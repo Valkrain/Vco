@@ -1,10 +1,13 @@
 package com.example
 
+import com.example.game.audio.AudioVoicePool
 import com.example.game.audio.ProceduralAudioEngine
 import com.example.game.core.AnimalKind
 import com.example.game.core.BlockId
+import com.example.game.core.BossProgressRecord
 import com.example.game.core.CommandBus
 import com.example.game.core.ContextActionKind
+import com.example.game.core.FireTimerSave
 import com.example.game.core.HudSnapshot
 import com.example.game.core.InputState
 import com.example.game.core.InventoryOps
@@ -17,6 +20,8 @@ import com.example.game.core.ToolEnchant
 import com.example.game.core.ToolTier
 import com.example.game.core.ToolType
 import com.example.game.core.WorldGrid
+import com.example.game.core.WorldLoadPayload
+import com.example.game.core.WorldMetaData
 import com.example.game.core.WorldMode
 import com.example.game.sim.BlockMechanics
 import com.example.game.sim.EndCrystalState
@@ -344,5 +349,149 @@ class SimulationSystemsTest {
         assertNotNull(lastSave)
         assertEquals(77.5f, lastSave!!.meta.worldTime, 0.001f)
         assertEquals(WorldMode.CLASSIC, lastHud!!.worldMode)
+    }
+
+    // --- 9. AudioVoicePool & Reliability ---
+
+    @Test
+    fun audioVoicePoolCapsAllocationsReusesIdleVoicesAndReleasesAll() {
+        var nowNs = 1_000_000_000L
+        var created = 0
+        var played = 0
+        var stopped = 0
+        var released = 0
+        val pool = AudioVoicePool(
+            maxVoices = 4,
+            sampleRate = 22050,
+            createVoice = { ++created },
+            playOnVoice = { _, _ -> played++ },
+            stopVoice = { stopped++ },
+            releaseVoice = { released++ },
+            clockNs = { nowNs },
+        )
+        val clip = ShortArray(2205) // 100ms @ 22050Hz
+
+        // Burst of 20 rapid SFX calls never allocates beyond maxVoices = 4
+        repeat(20) {
+            assertTrue(pool.play(clip))
+            nowNs += 5_000_000L
+        }
+        assertEquals(4, created)
+        assertEquals(4, pool.allocatedCount)
+        assertEquals(20, played)
+
+        // Advancing clock past clip completion reuses idle voices cleanly
+        nowNs += 500_000_000L
+        assertTrue(pool.play(clip))
+        assertEquals(4, created)
+
+        // Releasing cleans up every allocated voice and blocks further playback
+        pool.releaseAll()
+        assertEquals(4, stopped)
+        assertEquals(4, released)
+        assertEquals(0, pool.allocatedCount)
+        assertFalse(pool.play(clip))
+    }
+
+    @Test
+    fun persistenceHydrationClampsAllBoundsRestoresFireAndDebuffsAndFlushesImmediately() {
+        var flushedSave: SaveSnapshot? = null
+        val sim = newSim(onSave = { flushedSave = it })
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+
+        // Prepare chunk snapshot containing one valid FIRE voxel at (2, 1, 2)
+        sim.world.setBlock(2, 0, 2, BlockId.STONE)
+        sim.world.setBlock(2, 1, 2, BlockId.FIRE)
+        val firePacked = GrowthNode.packCoord(2, 1, 2)
+        val staleFirePacked = GrowthNode.packCoord(3, 1, 3)
+        val chunkList = sim.world.chunks.mapIndexed { idx, bytes -> idx to bytes.copyOf() }
+
+        val corruptedMeta = WorldMetaData(
+            worldMode = WorldMode.CLASSIC,
+            blocksMined = -15,
+            phaseIndex = 99,
+            islandTier = -4,
+            dayTime = Float.NaN,
+            worldTime = -25f,
+            playerX = 999f,
+            playerY = -50f,
+            playerZ = Float.POSITIVE_INFINITY,
+            yaw = Float.NaN,
+            pitch = 160f,
+            health = -10f,
+            maxHealth = 120f,
+            hunger = 50f,
+            xp = -100,
+            level = 0,
+            selectedHotbarIndex = 99,
+            lookSensitivity = 4.2f,
+            fov = 12f,
+            coreBlockId = 0,
+            portalEyesSocketed = 42,
+            dragonDefeatedCount = -2,
+            dragonBestTimeMs = -500L,
+            furnaceFuelCharges = -3,
+            furnaceElapsed = Float.NaN,
+            burnTimer = 4.5f,
+            poisonTimer = 45f,
+            slowTimer = Float.NaN,
+        )
+        val payload = WorldLoadPayload(
+            meta = corruptedMeta,
+            chunks = chunkList,
+            slots = emptyList(),
+            bossProgress = List(5) { BossProgressRecord(it) },
+            fireTimers = listOf(
+                FireTimerSave(firePacked, 11.25f),
+                FireTimerSave(staleFirePacked, 6.0f),
+            ),
+            isNewWorld = false,
+        )
+
+        sim.applyLoadedWorld(payload)
+
+        assertEquals(0, sim.blocksMined)
+        assertEquals(ProgressionRegistry.phases.lastIndex, sim.phaseIndex)
+        assertEquals(0, sim.islandTier)
+        assertEquals(0.22f, sim.dayTime, 0.001f)
+        assertEquals(0f, sim.worldTime, 0.001f)
+        assertEquals(WorldGrid.WORLD_MAX_X.toFloat(), sim.playerX, 0.001f)
+        assertEquals(1.0f, sim.playerY, 0.001f)
+        assertEquals(1.35f, sim.playerZ, 0.001f)
+        assertEquals(0f, sim.yaw, 0.001f)
+        assertEquals(GameSimulation.MAX_PITCH_DEG, sim.pitch, 0.001f)
+        assertEquals(36f, sim.maxHealth, 0.001f)
+        assertEquals(1f, sim.health, 0.001f)
+        assertEquals(20f, sim.hunger, 0.001f)
+        assertEquals(0, sim.xp)
+        assertEquals(1, sim.level)
+        assertEquals(8, sim.selectedHotbarIndex)
+        assertEquals(0.7f, sim.lookSensitivity, 0.001f)
+        assertEquals(55f, sim.fov, 0.001f)
+        assertTrue(sim.coreBlockId != BlockId.AIR)
+        assertEquals(6, sim.portalEyesSocketed)
+        assertEquals(0, sim.dragonDefeatedCount)
+        assertEquals(0L, sim.dragonBestTimeMs)
+        assertEquals(0, sim.furnaceFuelCharges)
+        assertEquals(0f, sim.furnaceElapsed, 0.001f)
+
+        // Status debuffs restored & clamped
+        assertEquals(4.5f, sim.burnTimer, 0.001f)
+        assertEquals(30f, sim.poisonTimer, 0.001f)
+        assertEquals(0f, sim.slowTimer, 0.001f)
+
+        // Fire timer restored only for active FIRE voxel, stale AIR coord filtered out
+        assertEquals(11.25f, sim.activeFireTimers[firePacked]!!, 0.001f)
+        assertNull(sim.activeFireTimers[staleFirePacked])
+
+        // Direct GL-thread flushSaveNow() emits snapshot immediately and clears saveDirty
+        sim.saveDirty = true
+        sim.flushSaveNow()
+        assertFalse(sim.saveDirty)
+        assertNotNull(flushedSave)
+        assertEquals(4.5f, flushedSave!!.meta.burnTimer, 0.001f)
+        assertEquals(30f, flushedSave!!.meta.poisonTimer, 0.001f)
+        assertEquals(1, flushedSave!!.fireTimers.size)
+        assertEquals(11.25f, flushedSave!!.fireTimers[0].elapsedSeconds, 0.001f)
     }
 }

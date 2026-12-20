@@ -5,20 +5,99 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import com.example.game.core.SoundKind
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Lightweight 100% offline procedural PCM sound synthesizer.
- * Zero external audio assets required; runs off the GL and main threads.
+ * Bounded pool of reusable audio voices.
+ * Eliminates per-SFX native AudioTrack allocation and Looper-dependent marker callbacks by
+ * capping active tracks at [maxVoices], reusing idle voices, and stealing the oldest voice
+ * only under burst polyphony.
+ */
+internal class AudioVoicePool<T : Any>(
+    val maxVoices: Int,
+    private val sampleRate: Int,
+    private val createVoice: () -> T?,
+    private val playOnVoice: (T, ShortArray) -> Unit,
+    private val stopVoice: (T) -> Unit,
+    private val releaseVoice: (T) -> Unit,
+    private val clockNs: () -> Long = System::nanoTime,
+) {
+    private class VoiceSlot<T>(
+        val handle: T,
+        var busyUntilNs: Long = 0L,
+    )
+
+    private val slots = ArrayList<VoiceSlot<T>>(maxVoices)
+    var released: Boolean = false
+        private set
+
+    val allocatedCount: Int get() = slots.size
+
+    fun play(pcm: ShortArray): Boolean {
+        if (released || pcm.isEmpty() || maxVoices <= 0) return false
+        val nowNs = clockNs()
+        val durationNs = ((pcm.size.toLong() * 1_000_000_000L) / sampleRate.coerceAtLeast(1))
+        val slot = selectSlot(nowNs) ?: return false
+        playOnVoice(slot.handle, pcm)
+        slot.busyUntilNs = nowNs + durationNs
+        return true
+    }
+
+    private fun selectSlot(nowNs: Long): VoiceSlot<T>? {
+        // 1. Prefer an already-allocated idle voice
+        for (slot in slots) {
+            if (nowNs >= slot.busyUntilNs) return slot
+        }
+        // 2. Lazily allocate up to the hard cap
+        if (slots.size < maxVoices) {
+            val handle = createVoice() ?: return slots.minByOrNull { it.busyUntilNs }
+            val created = VoiceSlot(handle)
+            slots.add(created)
+            return created
+        }
+        // 3. Steal the oldest active voice when at polyphony cap
+        return slots.minByOrNull { it.busyUntilNs }
+    }
+
+    fun stopAll() {
+        for (slot in slots) {
+            runCatching { stopVoice(slot.handle) }
+            slot.busyUntilNs = 0L
+        }
+    }
+
+    fun releaseAll() {
+        released = true
+        for (slot in slots) {
+            runCatching { stopVoice(slot.handle) }
+            runCatching { releaseVoice(slot.handle) }
+        }
+        slots.clear()
+    }
+}
+
+/**
+ * Lightweight 100% offline procedural PCM sound synthesizer backed by a bounded pool of
+ * reusable [AudioTrack] voices. Zero external audio assets required; runs off the GL and main threads.
  */
 class ProceduralAudioEngine {
+    companion object {
+        const val MAX_VOICES = 8
+        private const val SAMPLE_RATE = 22050
+        // Longest clip is synthBossHorn (0.72s @ 22050Hz = 15,876 shorts = 31,752 bytes)
+        private const val MIN_POOL_BUFFER_BYTES = 36_864
+    }
+
     @Volatile var enabled: Boolean = true
 
-    private val sampleRate = 22050
-    private val executor = Executors.newSingleThreadExecutor()
+    private val released = AtomicBoolean(false)
+    private val executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "VoidCraft-Audio").apply { isDaemon = true }
+    }
 
     private class SoundBank(
         val hitBuffers: Map<SoundKind, ShortArray>,
@@ -36,6 +115,15 @@ class ProceduralAudioEngine {
 
     @Volatile
     private var bank: SoundBank? = null
+
+    private val voicePool = AudioVoicePool(
+        maxVoices = MAX_VOICES,
+        sampleRate = SAMPLE_RATE,
+        createVoice = ::createStreamTrack,
+        playOnVoice = ::writeAndPlayTrack,
+        stopVoice = ::stopAndFlushTrack,
+        releaseVoice = { track -> track.release() },
+    )
 
     init {
         // Synthesize PCM buffers off the main thread so cold startup never delays the first frame.
@@ -77,47 +165,72 @@ class ProceduralAudioEngine {
     fun playChest() = playWith { it.chestBuffer }
 
     private fun playWith(select: (SoundBank) -> ShortArray) {
-        if (!enabled) return
+        if (!enabled || released.get()) return
         val current = bank ?: return
         play(select(current))
     }
 
     private fun play(pcm: ShortArray) {
-        if (!enabled) return
-        executor.execute {
-            runCatching {
-                val track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setSampleRate(sampleRate)
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setBufferSizeInBytes(pcm.size * 2)
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .build()
-                track.write(pcm, 0, pcm.size)
-                track.setNotificationMarkerPosition(pcm.size)
-                track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
-                    override fun onMarkerReached(t: AudioTrack?) {
-                        runCatching { t?.release() }
-                    }
-                    override fun onPeriodicNotification(t: AudioTrack?) = Unit
-                })
-                track.play()
+        if (!enabled || released.get()) return
+        runCatching {
+            executor.execute {
+                if (!enabled || released.get()) return@execute
+                runCatching { voicePool.play(pcm) }
             }
         }
     }
 
+    private fun createStreamTrack(): AudioTrack? = runCatching {
+        val minBuf = AudioTrack.getMinBufferSize(
+            SAMPLE_RATE,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        ).coerceAtLeast(0)
+        val bufferBytes = maxOf(minBuf, MIN_POOL_BUFFER_BYTES)
+        AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(SAMPLE_RATE)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build(),
+            )
+            .setBufferSizeInBytes(bufferBytes)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+    }.getOrNull()
+
+    private fun writeAndPlayTrack(track: AudioTrack, pcm: ShortArray) {
+        if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+            track.pause()
+            track.flush()
+        } else if (track.playState == AudioTrack.PLAYSTATE_PAUSED) {
+            track.flush()
+        }
+        track.write(pcm, 0, pcm.size, AudioTrack.WRITE_NON_BLOCKING)
+        track.play()
+    }
+
+    private fun stopAndFlushTrack(track: AudioTrack) {
+        if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+            track.pause()
+        }
+        track.flush()
+        track.stop()
+    }
+
     fun release() {
-        executor.shutdownNow()
+        if (!released.compareAndSet(false, true)) return
+        runCatching {
+            executor.execute { voicePool.releaseAll() }
+        }
+        executor.shutdown()
     }
 
     private fun synthBlockHit(kind: SoundKind, isBreak: Boolean): ShortArray {
@@ -137,15 +250,15 @@ class ProceduralAudioEngine {
             SoundKind.GLASS -> 0.45f
             else -> 0.35f
         }
-        val len = (sampleRate * dur).toInt()
+        val len = (SAMPLE_RATE * dur).toInt()
         val out = ShortArray(len)
         val rng = Random(kind.ordinal * 31 + if (isBreak) 7 else 1)
         var phase = 0.0
         for (i in 0 until len) {
-            val t = i.toFloat() / sampleRate
+            val t = i.toFloat() / SAMPLE_RATE
             val env = exp((-t / (dur * 0.35f)).toDouble()).toFloat()
             val pitch = baseFreq * (1f - 0.35f * (i.toFloat() / len))
-            phase += 2.0 * PI * pitch / sampleRate
+            phase += 2.0 * PI * pitch / SAMPLE_RATE
             val tone = sin(phase).toFloat()
             val noise = rng.nextFloat() * 2f - 1f
             val s = (tone * (1f - noiseMix) + noise * noiseMix) * env * (if (isBreak) 0.38f else 0.24f)
@@ -155,14 +268,14 @@ class ProceduralAudioEngine {
     }
 
     private fun synthNoisePop(freq: Float, dur: Float, vol: Float): ShortArray {
-        val len = (sampleRate * dur).toInt()
+        val len = (SAMPLE_RATE * dur).toInt()
         val out = ShortArray(len)
         var phase = 0.0
         for (i in 0 until len) {
-            val t = i.toFloat() / sampleRate
+            val t = i.toFloat() / SAMPLE_RATE
             val env = exp((-t / (dur * 0.3f)).toDouble()).toFloat()
             val f = freq * (1f + 0.6f * (1f - i.toFloat() / len))
-            phase += 2.0 * PI * f / sampleRate
+            phase += 2.0 * PI * f / SAMPLE_RATE
             val s = (sin(phase).toFloat() * 0.8f + (Random.nextFloat() - 0.5f) * 0.4f) * env * vol
             out[i] = (s.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
         }
@@ -170,14 +283,14 @@ class ProceduralAudioEngine {
     }
 
     private fun synthToneSweep(f0: Float, f1: Float, dur: Float, vol: Float): ShortArray {
-        val len = (sampleRate * dur).toInt()
+        val len = (SAMPLE_RATE * dur).toInt()
         val out = ShortArray(len)
         var phase = 0.0
         for (i in 0 until len) {
             val p = i.toFloat() / len
             val env = sin(p * PI).toFloat()
             val f = f0 + (f1 - f0) * p
-            phase += 2.0 * PI * f / sampleRate
+            phase += 2.0 * PI * f / SAMPLE_RATE
             val s = sin(phase).toFloat() * env * vol
             out[i] = (s.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
         }
@@ -186,14 +299,14 @@ class ProceduralAudioEngine {
 
     private fun synthSwordSlash(): ShortArray {
         val dur = 0.14f
-        val len = (sampleRate * dur).toInt()
+        val len = (SAMPLE_RATE * dur).toInt()
         val out = ShortArray(len)
         var phase = 0.0
         for (i in 0 until len) {
             val p = i.toFloat() / len
             val env = (1f - p) * (1f - p)
             val f = 520f - 360f * p
-            phase += 2.0 * PI * f / sampleRate
+            phase += 2.0 * PI * f / SAMPLE_RATE
             val s = (sin(phase).toFloat() * 0.45f + (Random.nextFloat() * 2f - 1f) * 0.55f) * env * 0.34f
             out[i] = (s.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
         }
@@ -201,10 +314,10 @@ class ProceduralAudioEngine {
     }
 
     private fun synthChord(freqs: FloatArray, dur: Float, vol: Float): ShortArray {
-        val len = (sampleRate * dur).toInt()
+        val len = (SAMPLE_RATE * dur).toInt()
         val out = ShortArray(len)
         for (i in 0 until len) {
-            val t = i.toFloat() / sampleRate
+            val t = i.toFloat() / SAMPLE_RATE
             val env = exp((-t / (dur * 0.45f)).toDouble()).toFloat()
             var acc = 0f
             for (f in freqs) acc += sin(2.0 * PI * f * t).toFloat()
@@ -215,12 +328,12 @@ class ProceduralAudioEngine {
     }
 
     private fun synthArpeggio(notes: FloatArray, noteDur: Float, vol: Float): ShortArray {
-        val noteLen = (sampleRate * noteDur).toInt()
+        val noteLen = (SAMPLE_RATE * noteDur).toInt()
         val out = ShortArray(noteLen * notes.size)
         for (n in notes.indices) {
             val f = notes[n]
             for (i in 0 until noteLen) {
-                val t = i.toFloat() / sampleRate
+                val t = i.toFloat() / SAMPLE_RATE
                 val env = exp((-t / (noteDur * 0.55f)).toDouble()).toFloat()
                 val s = sin(2.0 * PI * f * t).toFloat() * env * vol
                 out[n * noteLen + i] = (s.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
@@ -231,11 +344,11 @@ class ProceduralAudioEngine {
 
     private fun synthBossHorn(): ShortArray {
         val dur = 0.72f
-        val len = (sampleRate * dur).toInt()
+        val len = (SAMPLE_RATE * dur).toInt()
         val out = ShortArray(len)
         for (i in 0 until len) {
             val p = i.toFloat() / len
-            val t = i.toFloat() / sampleRate
+            val t = i.toFloat() / SAMPLE_RATE
             val attack = (p / 0.12f).coerceAtMost(1f)
             val release = ((1f - p) / 0.35f).coerceAtMost(1f)
             val env = attack * release

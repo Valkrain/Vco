@@ -15,6 +15,7 @@ import com.example.game.core.BlockId
 import com.example.game.core.BossProgressRecord
 import com.example.game.core.CameraMode
 import com.example.game.core.FarmlandDryTimerSave
+import com.example.game.core.FireTimerSave
 import com.example.game.core.GrowthNodeSave
 import com.example.game.core.InventorySlot
 import com.example.game.core.PassiveAnimalSave
@@ -25,6 +26,7 @@ import com.example.game.core.WorldLoadPayload
 import com.example.game.core.WorldMetaData
 import com.example.game.core.WorldMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
@@ -63,6 +65,9 @@ data class WorldMetaEntity(
     val activeFurnaceRecipeId: String? = null,
     val furnaceFuelCharges: Int = 0,
     val furnaceElapsed: Float = 0f,
+    val burnTimer: Float = 0f,
+    val poisonTimer: Float = 0f,
+    val slowTimer: Float = 0f,
     val lastSavedAt: Long,
 )
 
@@ -121,6 +126,12 @@ data class FarmlandDryTimerEntity(
     val elapsedSeconds: Float,
 )
 
+@Entity(tableName = "fire_timers")
+data class FireTimerEntity(
+    @PrimaryKey val packedCoord: Int,
+    val elapsedSeconds: Float,
+)
+
 @Dao
 interface WorldSaveDao {
     @Query("SELECT * FROM world_meta WHERE id = 0 LIMIT 1")
@@ -149,6 +160,9 @@ interface WorldSaveDao {
 
     @Query("SELECT * FROM farmland_dry_timers")
     suspend fun getAllFarmlandDryTimers(): List<FarmlandDryTimerEntity>
+
+    @Query("SELECT * FROM fire_timers")
+    suspend fun getAllFireTimers(): List<FireTimerEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMeta(meta: WorldMetaEntity)
@@ -186,6 +200,12 @@ interface WorldSaveDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFarmlandDryTimers(entries: List<FarmlandDryTimerEntity>)
 
+    @Query("DELETE FROM fire_timers")
+    suspend fun clearFireTimers()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFireTimers(entries: List<FireTimerEntity>)
+
     @Query("DELETE FROM world_meta")
     suspend fun clearMeta()
 
@@ -208,6 +228,7 @@ interface WorldSaveDao {
         growthNodes: List<GrowthNodeEntity>,
         waterFlow: List<WaterFlowEntity>,
         farmlandDryTimers: List<FarmlandDryTimerEntity>,
+        fireTimers: List<FireTimerEntity>,
     ) {
         upsertMeta(meta)
         upsertChunks(chunks)
@@ -221,6 +242,8 @@ interface WorldSaveDao {
         if (waterFlow.isNotEmpty()) upsertWaterFlow(waterFlow)
         clearFarmlandDryTimers()
         if (farmlandDryTimers.isNotEmpty()) upsertFarmlandDryTimers(farmlandDryTimers)
+        clearFireTimers()
+        if (fireTimers.isNotEmpty()) upsertFireTimers(fireTimers)
     }
 
     @Transaction
@@ -233,6 +256,7 @@ interface WorldSaveDao {
         clearGrowthNodes()
         clearWaterFlow()
         clearFarmlandDryTimers()
+        clearFireTimers()
     }
 }
 
@@ -246,8 +270,9 @@ interface WorldSaveDao {
         GrowthNodeEntity::class,
         WaterFlowEntity::class,
         FarmlandDryTimerEntity::class,
+        FireTimerEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 abstract class VoidCraftDatabase : RoomDatabase() {
@@ -272,6 +297,9 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
 
     val metaFlow: Flow<WorldMetaEntity?> = dao.observeMeta()
 
+    private fun safeFloat(value: Float, fallback: Float, min: Float, max: Float): Float =
+        if (value.isFinite()) value.coerceIn(min, max) else fallback
+
     suspend fun loadWorld(): WorldLoadPayload = withContext(Dispatchers.IO) {
         val metaEntity = dao.getMeta()
         if (metaEntity == null) {
@@ -284,6 +312,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
                 growthNodes = emptyList(),
                 waterFlow = emptyList(),
                 farmlandDryTimers = emptyList(),
+                fireTimers = emptyList(),
                 isNewWorld = true,
             )
         }
@@ -291,28 +320,29 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             .getOrDefault(CameraMode.FIRST_PERSON)
         val mode = runCatching { WorldMode.valueOf(metaEntity.worldModeName) }
             .getOrDefault(WorldMode.FORGIVING)
+        val safeMaxHealth = safeFloat(metaEntity.maxHealth, 20f, 20f, 36f)
         val safeMeta = WorldMetaData(
             worldMode = mode,
             blocksMined = metaEntity.blocksMined.coerceAtLeast(0),
             phaseIndex = metaEntity.phaseIndex.coerceIn(0, 7),
             islandTier = metaEntity.islandTier.coerceIn(0, 5),
-            dayTime = metaEntity.dayTime.coerceIn(0f, 1f),
-            worldTime = metaEntity.worldTime.coerceAtLeast(0f),
-            playerX = metaEntity.playerX.coerceIn(WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat()),
-            playerY = metaEntity.playerY.coerceIn(1.0f, WorldGrid.WORLD_MAX_Y - 1f),
-            playerZ = metaEntity.playerZ.coerceIn(WorldGrid.WORLD_MIN_Z + 1f, WorldGrid.WORLD_MAX_Z.toFloat()),
-            yaw = metaEntity.yaw,
-            pitch = metaEntity.pitch.coerceIn(-85f, 85f),
-            health = metaEntity.health.coerceIn(1f, metaEntity.maxHealth.coerceAtLeast(20f)),
-            maxHealth = metaEntity.maxHealth.coerceAtLeast(20f),
-            hunger = metaEntity.hunger.coerceIn(0f, 20f),
+            dayTime = safeFloat(metaEntity.dayTime, 0.22f, 0f, 1f),
+            worldTime = safeFloat(metaEntity.worldTime, 0f, 0f, Float.MAX_VALUE),
+            playerX = safeFloat(metaEntity.playerX, 0.5f, WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat()),
+            playerY = safeFloat(metaEntity.playerY, 1.05f, 1.0f, WorldGrid.WORLD_MAX_Y - 1f),
+            playerZ = safeFloat(metaEntity.playerZ, 1.35f, WorldGrid.WORLD_MIN_Z + 1f, WorldGrid.WORLD_MAX_Z.toFloat()),
+            yaw = if (metaEntity.yaw.isFinite()) metaEntity.yaw % 360f else 0f,
+            pitch = safeFloat(metaEntity.pitch, -18f, -89f, 89f),
+            health = safeFloat(metaEntity.health, safeMaxHealth, 1f, safeMaxHealth),
+            maxHealth = safeMaxHealth,
+            hunger = safeFloat(metaEntity.hunger, 20f, 0f, 20f),
             xp = metaEntity.xp.coerceAtLeast(0),
             level = metaEntity.level.coerceAtLeast(1),
             selectedHotbarIndex = metaEntity.selectedHotbarIndex.coerceIn(0, 8),
             cameraMode = cam,
             autoJump = metaEntity.autoJump,
-            lookSensitivity = metaEntity.lookSensitivity.coerceIn(0.08f, 0.7f),
-            fov = metaEntity.fov.coerceIn(55f, 95f),
+            lookSensitivity = safeFloat(metaEntity.lookSensitivity, 0.24f, 0.08f, 0.7f),
+            fov = safeFloat(metaEntity.fov, 72f, 55f, 95f),
             soundEnabled = metaEntity.soundEnabled,
             showFps = metaEntity.showFps,
             coreBlockId = metaEntity.coreBlockId.coerceIn(1, BlockId.MAX_ID).toByte(),
@@ -323,7 +353,10 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             dragonBestTimeMs = metaEntity.dragonBestTimeMs.coerceAtLeast(0L),
             activeFurnaceRecipeId = metaEntity.activeFurnaceRecipeId,
             furnaceFuelCharges = metaEntity.furnaceFuelCharges.coerceAtLeast(0),
-            furnaceElapsed = metaEntity.furnaceElapsed.coerceAtLeast(0f),
+            furnaceElapsed = safeFloat(metaEntity.furnaceElapsed, 0f, 0f, 600f),
+            burnTimer = safeFloat(metaEntity.burnTimer, 0f, 0f, 30f),
+            poisonTimer = safeFloat(metaEntity.poisonTimer, 0f, 0f, 30f),
+            slowTimer = safeFloat(metaEntity.slowTimer, 0f, 0f, 30f),
         )
         val chunks = dao.getAllChunks()
             .filter { it.chunkIndex in 0 until WorldGrid.TOTAL_CHUNKS && it.voxels.size == WorldGrid.VOXELS_PER_CHUNK }
@@ -345,7 +378,10 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             WaterFlowSave(it.packedCoord, it.isSource, it.wave)
         }
         val farmlandDryTimers = dao.getAllFarmlandDryTimers().map {
-            FarmlandDryTimerSave(it.packedCoord, it.elapsedSeconds.coerceAtLeast(0f))
+            FarmlandDryTimerSave(it.packedCoord, safeFloat(it.elapsedSeconds, 0f, 0f, 28f))
+        }
+        val fireTimers = dao.getAllFireTimers().map {
+            FireTimerSave(it.packedCoord, safeFloat(it.elapsedSeconds, 0f, 0f, 18f))
         }
 
         WorldLoadPayload(
@@ -357,46 +393,51 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             growthNodes = growthNodes,
             waterFlow = waterFlow,
             farmlandDryTimers = farmlandDryTimers,
+            fireTimers = fireTimers,
             isNewWorld = chunks.isEmpty(),
         )
     }
 
-    suspend fun saveWorld(snapshot: SaveSnapshot) = withContext(Dispatchers.IO) {
+    suspend fun saveWorld(snapshot: SaveSnapshot) = withContext(Dispatchers.IO + NonCancellable) {
         val m = snapshot.meta
+        val safeMaxHealth = safeFloat(m.maxHealth, 20f, 20f, 36f)
         val metaEntity = WorldMetaEntity(
             id = 0,
             worldModeName = m.worldMode.name,
-            blocksMined = m.blocksMined,
-            phaseIndex = m.phaseIndex,
-            islandTier = m.islandTier,
-            dayTime = m.dayTime,
-            worldTime = m.worldTime.coerceAtLeast(0f),
-            playerX = m.playerX,
-            playerY = m.playerY,
-            playerZ = m.playerZ,
-            yaw = m.yaw,
-            pitch = m.pitch,
-            health = m.health,
-            maxHealth = m.maxHealth,
-            hunger = m.hunger,
-            xp = m.xp,
-            level = m.level,
-            selectedHotbarIndex = m.selectedHotbarIndex,
+            blocksMined = m.blocksMined.coerceAtLeast(0),
+            phaseIndex = m.phaseIndex.coerceIn(0, 7),
+            islandTier = m.islandTier.coerceIn(0, 5),
+            dayTime = safeFloat(m.dayTime, 0.22f, 0f, 1f),
+            worldTime = safeFloat(m.worldTime, 0f, 0f, Float.MAX_VALUE),
+            playerX = safeFloat(m.playerX, 0.5f, WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat()),
+            playerY = safeFloat(m.playerY, 1.05f, 1.0f, WorldGrid.WORLD_MAX_Y - 1f),
+            playerZ = safeFloat(m.playerZ, 1.35f, WorldGrid.WORLD_MIN_Z + 1f, WorldGrid.WORLD_MAX_Z.toFloat()),
+            yaw = if (m.yaw.isFinite()) m.yaw % 360f else 0f,
+            pitch = safeFloat(m.pitch, -18f, -89f, 89f),
+            health = safeFloat(m.health, safeMaxHealth, 1f, safeMaxHealth),
+            maxHealth = safeMaxHealth,
+            hunger = safeFloat(m.hunger, 20f, 0f, 20f),
+            xp = m.xp.coerceAtLeast(0),
+            level = m.level.coerceAtLeast(1),
+            selectedHotbarIndex = m.selectedHotbarIndex.coerceIn(0, 8),
             cameraModeName = m.cameraMode.name,
             autoJump = m.autoJump,
-            lookSensitivity = m.lookSensitivity,
-            fov = m.fov,
+            lookSensitivity = safeFloat(m.lookSensitivity, 0.24f, 0.08f, 0.7f),
+            fov = safeFloat(m.fov, 72f, 55f, 95f),
             soundEnabled = m.soundEnabled,
             showFps = m.showFps,
             coreBlockId = m.coreBlockId.toInt() and 0xFF,
             portalUnlocked = m.portalUnlocked,
-            portalEyesSocketed = m.portalEyesSocketed,
+            portalEyesSocketed = m.portalEyesSocketed.coerceIn(0, 6),
             portalActive = m.portalActive,
-            dragonDefeatedCount = m.dragonDefeatedCount,
-            dragonBestTimeMs = m.dragonBestTimeMs,
+            dragonDefeatedCount = m.dragonDefeatedCount.coerceAtLeast(0),
+            dragonBestTimeMs = m.dragonBestTimeMs.coerceAtLeast(0L),
             activeFurnaceRecipeId = m.activeFurnaceRecipeId,
-            furnaceFuelCharges = m.furnaceFuelCharges,
-            furnaceElapsed = m.furnaceElapsed,
+            furnaceFuelCharges = m.furnaceFuelCharges.coerceAtLeast(0),
+            furnaceElapsed = safeFloat(m.furnaceElapsed, 0f, 0f, 600f),
+            burnTimer = safeFloat(m.burnTimer, 0f, 0f, 30f),
+            poisonTimer = safeFloat(m.poisonTimer, 0f, 0f, 30f),
+            slowTimer = safeFloat(m.slowTimer, 0f, 0f, 30f),
             lastSavedAt = System.currentTimeMillis(),
         )
         val chunkEntities = snapshot.chunks.mapIndexed { idx, bytes -> ChunkDataEntity(idx, bytes) }
@@ -416,7 +457,10 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             WaterFlowEntity(it.packedCoord, it.isSource, it.wave)
         }
         val farmlandDryTimerEntities = snapshot.farmlandDryTimers.map {
-            FarmlandDryTimerEntity(it.packedCoord, it.elapsedSeconds.coerceAtLeast(0f))
+            FarmlandDryTimerEntity(it.packedCoord, safeFloat(it.elapsedSeconds, 0f, 0f, 28f))
+        }
+        val fireTimerEntities = snapshot.fireTimers.map {
+            FireTimerEntity(it.packedCoord, safeFloat(it.elapsedSeconds, 0f, 0f, 18f))
         }
         dao.saveWorldTransaction(
             meta = metaEntity,
@@ -427,10 +471,11 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             growthNodes = growthEntities,
             waterFlow = waterFlowEntities,
             farmlandDryTimers = farmlandDryTimerEntities,
+            fireTimers = fireTimerEntities,
         )
     }
 
-    suspend fun clearAll() = withContext(Dispatchers.IO) {
+    suspend fun clearAll() = withContext(Dispatchers.IO + NonCancellable) {
         dao.clearAllTransaction()
     }
 }

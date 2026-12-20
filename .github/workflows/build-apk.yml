@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-apk:
@@ -86,18 +86,23 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Generate version tag
+      - name: Generate release version tag
+        if: success() && github.event_name == 'push'
         id: version
         run: |
           TAG="v1.0.${{ github.run_number }}"
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Create GitHub Release with APK
+      - name: Publish GitHub Release with APK
+        if: success() && github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          name: Release ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: VoidCraft One ${{ steps.version.outputs.tag }}
           generate_release_notes: true
+          make_latest: true
+          fail_on_unmatched_files: true
           files: app/build/outputs/apk/debug/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

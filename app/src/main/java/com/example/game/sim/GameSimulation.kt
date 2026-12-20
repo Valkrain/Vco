@@ -195,7 +195,7 @@ class GameSimulation(
     var screenShake = 0f
 
     // Player stats & settings
-    var loaded = false
+    @Volatile var loaded = false
     var hasExistingSave = false
     var worldMode: WorldMode = WorldMode.FORGIVING
     var blocksMined = 0
@@ -473,6 +473,10 @@ class GameSimulation(
     internal fun rebuildTrackedWorldBlocks() = worldPersistenceSystem.rebuildTrackedWorldBlocks()
     internal fun ensureSolidCoreBlock() = worldPersistenceSystem.ensureSolidCoreBlock()
     fun emitSaveSnapshot() = worldPersistenceSystem.emitSaveSnapshot()
+    fun flushSaveNow() {
+        saveDirty = false
+        emitSaveSnapshot()
+    }
     fun pushHudSnapshot() = worldPersistenceSystem.pushHudSnapshot()
 
     fun canStandUp(px: Float, py: Float, pz: Float): Boolean = physicsSystem.canStandUp(px, py, pz)

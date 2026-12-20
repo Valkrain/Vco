@@ -16,11 +16,15 @@ import com.example.game.data.VoidCraftDatabase
 import com.example.game.data.WorldSaveRepository
 import com.example.game.render.VoxelRenderer
 import com.example.game.sim.GameSimulation
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class HudDrawer {
     CRAFT, FURNACE, ISLAND, ALTAR, SETTINGS
@@ -49,16 +53,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _activeDrawer = MutableStateFlow<HudDrawer?>(null)
     val activeDrawer: StateFlow<HudDrawer?> = _activeDrawer.asStateFlow()
 
+    private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val saveMutex = Mutex()
+
     val simulation = GameSimulation(
         input = input,
         commands = commands,
         audio = audio,
         onHudUpdate = { snap -> _hud.value = snap },
         onRequestSave = { saveSnap ->
-            viewModelScope.launch { repository.saveWorld(saveSnap) }
+            persistenceScope.launch {
+                saveMutex.withLock { repository.saveWorld(saveSnap) }
+            }
         },
         onRequestClearSave = {
-            viewModelScope.launch { repository.clearAll() }
+            persistenceScope.launch {
+                saveMutex.withLock { repository.clearAll() }
+            }
         },
         onRequestOpenCraft = {
             viewModelScope.launch { openDrawer(HudDrawer.CRAFT) }

@@ -85,6 +85,11 @@ data class FarmlandDryTimerSave(
     val elapsedSeconds: Float,
 )
 
+data class FireTimerSave(
+    val packedCoord: Int,
+    val elapsedSeconds: Float,
+)
+
 data class WorldMetaData(
     val worldMode: WorldMode = WorldMode.FORGIVING,
     val blocksMined: Int = 0,
@@ -118,6 +123,9 @@ data class WorldMetaData(
     val activeFurnaceRecipeId: String? = null,
     val furnaceFuelCharges: Int = 0,
     val furnaceElapsed: Float = 0f,
+    val burnTimer: Float = 0f,
+    val poisonTimer: Float = 0f,
+    val slowTimer: Float = 0f,
 )
 
 data class WorldLoadPayload(
@@ -129,6 +137,7 @@ data class WorldLoadPayload(
     val growthNodes: List<GrowthNodeSave> = emptyList(),
     val waterFlow: List<WaterFlowSave> = emptyList(),
     val farmlandDryTimers: List<FarmlandDryTimerSave> = emptyList(),
+    val fireTimers: List<FireTimerSave> = emptyList(),
     val isNewWorld: Boolean,
 )
 
@@ -141,6 +150,7 @@ data class SaveSnapshot(
     val growthNodes: List<GrowthNodeSave> = emptyList(),
     val waterFlow: List<WaterFlowSave> = emptyList(),
     val farmlandDryTimers: List<FarmlandDryTimerSave> = emptyList(),
+    val fireTimers: List<FireTimerSave> = emptyList(),
 )
 
 /** Lock-free touch input bridge read directly by GL thread at 60 Hz with zero Compose churn. */

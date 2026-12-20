@@ -7,6 +7,7 @@ import com.example.game.core.BlockRegistry
 import com.example.game.core.BossProgressRecord
 import com.example.game.core.DragonHud
 import com.example.game.core.FarmlandDryTimerSave
+import com.example.game.core.FireTimerSave
 import com.example.game.core.GrowthNodeSave
 import com.example.game.core.HudSnapshot
 import com.example.game.core.InventoryOps
@@ -100,6 +101,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         pushHudSnapshot()
     }
 
+    private fun finiteFloat(value: Float, fallback: Float, min: Float, max: Float): Float =
+        if (value.isFinite()) value.coerceIn(min, max) else fallback
+
     fun applyLoadedWorld(payload: WorldLoadPayload) {
         val m = payload.meta
         if (payload.isNewWorld) {
@@ -111,32 +115,38 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         }
         sim.hasExistingSave = true
         sim.worldMode = m.worldMode
-        sim.blocksMined = m.blocksMined
+        sim.blocksMined = m.blocksMined.coerceAtLeast(0)
         sim.phaseIndex = m.phaseIndex.coerceIn(0, ProgressionRegistry.phases.lastIndex)
-        sim.islandTier = m.islandTier
-        sim.dayTime = m.dayTime
-        sim.worldTime = m.worldTime.coerceAtLeast(0f)
-        sim.playerX = m.playerX; sim.playerY = m.playerY; sim.playerZ = m.playerZ
-        sim.yaw = m.yaw; sim.pitch = m.pitch
-        sim.health = m.health; sim.maxHealth = m.maxHealth; sim.hunger = m.hunger
-        sim.xp = m.xp; sim.level = m.level
-        sim.selectedHotbarIndex = m.selectedHotbarIndex
+        sim.islandTier = m.islandTier.coerceIn(0, 5)
+        sim.dayTime = finiteFloat(m.dayTime, 0.22f, 0f, 1f)
+        sim.worldTime = finiteFloat(m.worldTime, 0f, 0f, Float.MAX_VALUE)
+        sim.playerX = finiteFloat(m.playerX, 0.5f, WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat())
+        sim.playerY = finiteFloat(m.playerY, 1.05f, 1.0f, WorldGrid.WORLD_MAX_Y - 1f)
+        sim.playerZ = finiteFloat(m.playerZ, 1.35f, WorldGrid.WORLD_MIN_Z + 1f, WorldGrid.WORLD_MAX_Z.toFloat())
+        sim.yaw = if (m.yaw.isFinite()) m.yaw % 360f else 0f
+        sim.pitch = finiteFloat(m.pitch, -18f, -GameSimulation.MAX_PITCH_DEG, GameSimulation.MAX_PITCH_DEG)
+        sim.maxHealth = finiteFloat(m.maxHealth, 20f, 20f, 36f)
+        sim.health = finiteFloat(m.health, sim.maxHealth, 1f, sim.maxHealth)
+        sim.hunger = finiteFloat(m.hunger, 20f, 0f, 20f)
+        sim.xp = m.xp.coerceAtLeast(0)
+        sim.level = m.level.coerceAtLeast(1)
+        sim.selectedHotbarIndex = m.selectedHotbarIndex.coerceIn(0, 8)
         sim.cameraMode = m.cameraMode
         sim.autoJump = m.autoJump
-        sim.lookSensitivity = m.lookSensitivity
-        sim.fov = m.fov
+        sim.lookSensitivity = finiteFloat(m.lookSensitivity, 0.24f, 0.08f, 0.7f)
+        sim.fov = finiteFloat(m.fov, 72f, 55f, 95f)
         sim.soundEnabled = m.soundEnabled
         sim.audio.enabled = m.soundEnabled
         sim.showFps = m.showFps
-        sim.coreBlockId = m.coreBlockId
+        sim.coreBlockId = if ((m.coreBlockId.toInt() and 0xFF) in 1..BlockId.MAX_ID) m.coreBlockId else BlockId.GRASS
         sim.portalUnlocked = m.portalUnlocked
-        sim.portalEyesSocketed = m.portalEyesSocketed
+        sim.portalEyesSocketed = m.portalEyesSocketed.coerceIn(0, 6)
         sim.portalActive = m.portalActive
-        sim.dragonDefeatedCount = m.dragonDefeatedCount
-        sim.dragonBestTimeMs = m.dragonBestTimeMs
+        sim.dragonDefeatedCount = m.dragonDefeatedCount.coerceAtLeast(0)
+        sim.dragonBestTimeMs = m.dragonBestTimeMs.coerceAtLeast(0L)
         sim.activeFurnaceRecipeId = m.activeFurnaceRecipeId
-        sim.furnaceFuelCharges = m.furnaceFuelCharges
-        sim.furnaceElapsed = m.furnaceElapsed
+        sim.furnaceFuelCharges = m.furnaceFuelCharges.coerceAtLeast(0)
+        sim.furnaceElapsed = finiteFloat(m.furnaceElapsed, 0f, 0f, 600f)
         sim.bowCooldown = 0f
 
         sim.world.clear()
@@ -197,13 +207,25 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.worldInteractionSystem.resetTimers()
         sim.physicsSystem.clearStatusEffects()
         sim.physicsSystem.resetTimers()
+        sim.burnTimer = finiteFloat(m.burnTimer, 0f, 0f, 30f)
+        sim.poisonTimer = finiteFloat(m.poisonTimer, 0f, 0f, 30f)
+        sim.slowTimer = finiteFloat(m.slowTimer, 0f, 0f, 30f)
         rebuildTrackedWorldBlocks()
         for (timer in payload.farmlandDryTimers) {
             val tx = GrowthNode.unpackX(timer.packedCoord)
             val ty = GrowthNode.unpackY(timer.packedCoord)
             val tz = GrowthNode.unpackZ(timer.packedCoord)
             if (WorldGrid.inBounds(tx, ty, tz) && sim.world.getBlock(tx, ty, tz) == BlockId.FARMLAND) {
-                sim.dryFarmlandTimers[timer.packedCoord] = timer.elapsedSeconds.coerceIn(0f, 28f)
+                sim.dryFarmlandTimers[timer.packedCoord] = finiteFloat(timer.elapsedSeconds, 0f, 0f, 28f)
+            }
+        }
+        for (timer in payload.fireTimers) {
+            val fx = GrowthNode.unpackX(timer.packedCoord)
+            val fy = GrowthNode.unpackY(timer.packedCoord)
+            val fz = GrowthNode.unpackZ(timer.packedCoord)
+            if (WorldGrid.inBounds(fx, fy, fz) && sim.world.getBlock(fx, fy, fz) == BlockId.FIRE) {
+                sim.activeFireTimers[timer.packedCoord] =
+                    finiteFloat(timer.elapsedSeconds, 0f, 0f, GameSimulation.FIRE_BURNOUT_SECONDS)
             }
         }
         sim.loaded = true
@@ -268,6 +290,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         val farmlandDryTimerCopies = sim.dryFarmlandTimers.map { (packed, elapsed) ->
             FarmlandDryTimerSave(packed, elapsed)
         }
+        val fireTimerCopies = sim.activeFireTimers.map { (packed, elapsed) ->
+            FireTimerSave(packed, elapsed)
+        }
         val meta = WorldMetaData(
             worldMode = sim.worldMode,
             blocksMined = sim.blocksMined,
@@ -301,6 +326,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             activeFurnaceRecipeId = sim.activeFurnaceRecipeId,
             furnaceFuelCharges = sim.furnaceFuelCharges,
             furnaceElapsed = sim.furnaceElapsed,
+            burnTimer = sim.burnTimer,
+            poisonTimer = sim.poisonTimer,
+            slowTimer = sim.slowTimer,
         )
         sim.onRequestSave(
             SaveSnapshot(
@@ -312,6 +340,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 growthNodes = growthCopies,
                 waterFlow = waterFlowCopies,
                 farmlandDryTimers = farmlandDryTimerCopies,
+                fireTimers = fireTimerCopies,
             ),
         )
     }

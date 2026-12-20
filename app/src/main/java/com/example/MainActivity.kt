@@ -6,6 +6,8 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -75,7 +77,23 @@ class MainActivity : ComponentActivity() {
                     val observer = LifecycleEventObserver { _, event ->
                         when (event) {
                             Lifecycle.Event.ON_RESUME -> glView.onResume()
-                            Lifecycle.Event.ON_PAUSE -> glView.onPause()
+                            Lifecycle.Event.ON_PAUSE -> {
+                                // Drain a clean GL-thread save snapshot before suspending the GL loop.
+                                if (gameViewModel.simulation.loaded) {
+                                    val latch = CountDownLatch(1)
+                                    glView.queueEvent {
+                                        try {
+                                            if (gameViewModel.simulation.loaded) {
+                                                gameViewModel.simulation.flushSaveNow()
+                                            }
+                                        } finally {
+                                            latch.countDown()
+                                        }
+                                    }
+                                    runCatching { latch.await(250, TimeUnit.MILLISECONDS) }
+                                }
+                                glView.onPause()
+                            }
                             else -> Unit
                         }
                     }
@@ -179,7 +197,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        gameViewModel.flushSave()
         super.onPause()
     }
 
