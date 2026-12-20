@@ -775,6 +775,17 @@ fun GameHudOverlay(
                                             .padding(end = 3.dp, bottom = 1.dp),
                                     )
                                 }
+                                if (slot.enchant != com.example.game.core.ToolEnchant.NONE) {
+                                    Text(
+                                        text = com.example.game.core.ToolEnchant.shortLabel(slot.enchant),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = ArcaneAmethyst,
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(start = 2.dp, top = 1.dp),
+                                    )
+                                }
                                 val maxDur = ItemRegistry.get(slot.itemId)?.toolTier?.durability ?: 0
                                 if (maxDur > 0 && slot.durability in 1 until maxDur) {
                                     Box(

@@ -418,6 +418,95 @@ object ProceduralAtlasGenerator {
         drawBorder(TileId.DRAGON_SCALE, 0xFF4C1D95.toInt(), 0)
         for (y in 4..11 step 4) for (x in 3..12 step 4) setPx(TileId.DRAGON_SCALE, x, y, 0xFFA855F7.toInt())
 
+        // Overworld natural block tiles (128..149)
+        fillNoise(TileId.MYCELIUM_TOP, 0xFF7D6B82.toInt(), 15, 1400)
+        run {
+            val r = Random(1400)
+            for (i in 0..20) setPx(TileId.MYCELIUM_TOP, r.nextInt(16), r.nextInt(16), 0xFF9E8CA3.toInt())
+        }
+        fillNoise(TileId.MYCELIUM_SIDE, 0xFF7E5535.toInt(), 12, 1401)
+        run {
+            val r = Random(1401)
+            for (x in 0..15) for (y in 0 until (3 + r.nextInt(2))) setPx(TileId.MYCELIUM_SIDE, x, y, jitter(0xFF7D6B82.toInt(), 12, r))
+        }
+        fillNoise(TileId.PODZOL_TOP, 0xFF6B4E2B.toInt(), 16, 1402)
+        run {
+            val r = Random(1402)
+            for (i in 0..24) setPx(TileId.PODZOL_TOP, r.nextInt(16), r.nextInt(16), 0xFF8C6233.toInt())
+        }
+        fillNoise(TileId.PODZOL_SIDE, 0xFF7E5535.toInt(), 12, 1403)
+        run {
+            val r = Random(1403)
+            for (x in 0..15) for (y in 0 until (3 + r.nextInt(2))) setPx(TileId.PODZOL_SIDE, x, y, jitter(0xFF6B4E2B.toInt(), 12, r))
+        }
+        fillNoise(TileId.COARSE_DIRT, 0xFF6F4D31.toInt(), 20, 1404)
+        run {
+            val r = Random(1404)
+            for (i in 0..22) setPx(TileId.COARSE_DIRT, r.nextInt(16), r.nextInt(16), 0xFF867E77.toInt())
+        }
+        fillNoise(TileId.RED_SAND, 0xFFC76832.toInt(), 15, 1405)
+        fillBricks(TileId.COBBLED_DEEPSLATE, 0xFF424752.toInt(), 0xFF282B33.toInt(), 1406)
+        fillNoise(TileId.DIORITE, 0xFFC9C9C4.toInt(), 22, 1407)
+        run {
+            val r = Random(1407)
+            for (i in 0..26) setPx(TileId.DIORITE, r.nextInt(16), r.nextInt(16), 0xFF8B8D8F.toInt())
+        }
+        fillNoise(TileId.ANDESITE, 0xFF83868A.toInt(), 18, 1408)
+        fillNoise(TileId.TUFF, 0xFF6B6F68.toInt(), 16, 1409)
+        fillNoise(TileId.CALCITE, 0xFFE6E8E2.toInt(), 10, 1410)
+        drawBorder(TileId.CALCITE, 0xFFD0D4CC.toInt(), 1)
+        fillOre(TileId.COPPER_ORE, 0xFF868C94.toInt(), 0xFFD47B52.toInt(), 0xFF4ADE80.toInt(), 1411)
+        fillNoise(TileId.ICE, 0xC893C5FD.toInt(), 14, 1412)
+        drawBorder(TileId.ICE, 0xDCE0F2FE.toInt(), 0)
+        for (i in 3..10) setPx(TileId.ICE, i, 13 - i, 0xEEFFFFFF.toInt())
+        fillNoise(TileId.BLUE_ICE, 0xEE60A5FA.toInt(), 14, 1413)
+        drawBorder(TileId.BLUE_ICE, 0xFFBFDBFE.toInt(), 0)
+        // Short grass (alpha cutout tufts)
+        for (y in 0..15) for (x in 0..15) setPx(TileId.SHORT_GRASS, x, y, 0x00000000)
+        run {
+            val r = Random(1414)
+            for (bx in listOf(2, 5, 7, 10, 13)) {
+                val h = 6 + r.nextInt(7)
+                for (y in (16 - h)..15) {
+                    val col = if (y < 16 - h + 3) 0xFF84CC16.toInt() else 0xFF4D7C0F.toInt()
+                    setPx(TileId.SHORT_GRASS, bx, y, col)
+                    if (y < 13 && r.nextFloat() < 0.35f) setPx(TileId.SHORT_GRASS, bx + 1, y, col)
+                }
+            }
+        }
+        // Melon
+        fillNoise(TileId.MELON_TOP, 0xFF65A30D.toInt(), 14, 1415)
+        for (x in 0..15 step 4) for (y in 0..15) setPx(TileId.MELON_TOP, x, y, 0xFF3F6212.toInt())
+        fillNoise(TileId.MELON_SIDE, 0xFF65A30D.toInt(), 12, 1416)
+        for (x in 0..15 step 4) for (y in 0..15) setPx(TileId.MELON_SIDE, x, y, 0xFF3F6212.toInt())
+        // Pumpkin
+        fillNoise(TileId.PUMPKIN_TOP, 0xFFEA7B1E.toInt(), 12, 1417)
+        for (y in 6..9) for (x in 6..9) setPx(TileId.PUMPKIN_TOP, x, y, 0xFF6B4E2B.toInt())
+        fillNoise(TileId.PUMPKIN_SIDE, 0xFFEA7B1E.toInt(), 14, 1418)
+        for (x in 0..15 step 4) for (y in 0..15) setPx(TileId.PUMPKIN_SIDE, x, y, 0xFFB85611.toInt())
+        // Sculk (Deep Dark cyan veins)
+        fillNoise(TileId.SCULK, 0xFF0A2229.toInt(), 8, 1419)
+        run {
+            val r = Random(1419)
+            for (i in 0..24) setPx(TileId.SCULK, r.nextInt(16), r.nextInt(16), if (i % 3 == 0) 0xFF2DD4BF.toInt() else 0xFF0E7490.toInt())
+        }
+        // Dead Coral & Amethyst Cluster
+        fillNoise(TileId.DEAD_CORAL, 0xFF8C8684.toInt(), 20, 1420)
+        for (y in 0..15) for (x in 0..15) setPx(TileId.AMETHYST_CLUSTER, x, y, 0x00000000)
+        for (y in 5..15) {
+            setPx(TileId.AMETHYST_CLUSTER, 6, y, 0xFF9333EA.toInt())
+            setPx(TileId.AMETHYST_CLUSTER, 7, y, 0xFFC084FC.toInt())
+            setPx(TileId.AMETHYST_CLUSTER, 8, y, 0xFFE879F9.toInt())
+            if (y >= 8) {
+                setPx(TileId.AMETHYST_CLUSTER, 3, y, 0xFF7E22CE.toInt())
+                setPx(TileId.AMETHYST_CLUSTER, 4, y, 0xFFA855F7.toInt())
+                setPx(TileId.AMETHYST_CLUSTER, 11, y, 0xFF9333EA.toInt())
+                setPx(TileId.AMETHYST_CLUSTER, 12, y, 0xFFC084FC.toInt())
+            }
+        }
+        setPx(TileId.AMETHYST_CLUSTER, 7, 3, 0xFFF5D0FE.toInt())
+        setPx(TileId.AMETHYST_CLUSTER, 7, 4, 0xFFE879F9.toInt())
+
         return Bitmap.createBitmap(pixels, ATLAS_SIZE, ATLAS_SIZE, Bitmap.Config.ARGB_8888)
     }
 }

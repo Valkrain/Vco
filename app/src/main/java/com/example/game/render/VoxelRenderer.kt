@@ -728,7 +728,9 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glUniform1f(uWorldFogStart, 50f)
         GLES30.glUniform1f(uWorldFogEnd, 100f)
 
-        val heldDef = ItemRegistry.get(sim.slots[sim.selectedHotbarIndex].itemId)
+        val heldSlot = sim.slots[sim.selectedHotbarIndex]
+        val heldDef = ItemRegistry.get(heldSlot.itemId)
+        val enchantGlow = if (heldSlot.enchant != 0) 0.55f else 0f
         viewmodelBatch.reset()
         when {
             heldDef == null -> {
@@ -741,18 +743,28 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             heldDef.toolType == ToolType.PICKAXE -> {
                 val headTile = toolTierTile(heldDef.toolTier)
                 viewmodelBatch.addBox(0f, -0.1f, 0f, 0.08f, 0.55f, 0.08f, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD)
-                viewmodelBatch.addBox(0f, 0.2f, -0.05f, 0.44f, 0.11f, 0.11f, headTile, headTile, headTile, emissive = if (heldDef.toolTier == ToolTier.VOID) 0.7f else 0.1f)
+                viewmodelBatch.addBox(0f, 0.2f, -0.05f, 0.44f, 0.11f, 0.11f, headTile, headTile, headTile, emissive = maxOf(enchantGlow, if (heldDef.toolTier == ToolTier.VOID) 0.7f else 0.1f))
             }
             heldDef.toolType == ToolType.SWORD -> {
                 val bladeTile = toolTierTile(heldDef.toolTier)
                 viewmodelBatch.addBox(0f, -0.2f, 0f, 0.08f, 0.25f, 0.08f, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD)
                 viewmodelBatch.addBox(0f, -0.05f, 0f, 0.26f, 0.07f, 0.11f, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD)
-                viewmodelBatch.addBox(0f, 0.30f, 0f, 0.10f, 0.65f, 0.05f, bladeTile, bladeTile, bladeTile, emissive = if (heldDef.toolTier == ToolTier.VOID) 0.8f else 0.15f)
+                viewmodelBatch.addBox(0f, 0.30f, 0f, 0.10f, 0.65f, 0.05f, bladeTile, bladeTile, bladeTile, emissive = maxOf(enchantGlow, if (heldDef.toolTier == ToolTier.VOID) 0.8f else 0.15f))
+            }
+            heldDef.toolType == ToolType.SHEARS -> {
+                viewmodelBatch.addBox(-0.07f, 0.05f, 0f, 0.09f, 0.42f, 0.06f, TileId.SWATCH_IRON, TileId.SWATCH_IRON, TileId.SWATCH_IRON, emissive = maxOf(enchantGlow, 0.15f))
+                viewmodelBatch.addBox(0.07f, 0.05f, 0f, 0.09f, 0.42f, 0.06f, TileId.SWATCH_IRON, TileId.SWATCH_IRON, TileId.SWATCH_IRON, emissive = maxOf(enchantGlow, 0.15f))
+                viewmodelBatch.addBox(0f, -0.05f, 0f, 0.18f, 0.09f, 0.09f, TileId.SWATCH_STONE, TileId.SWATCH_STONE, TileId.SWATCH_STONE)
+            }
+            heldDef.toolType == ToolType.HOE -> {
+                val headTile = toolTierTile(heldDef.toolTier)
+                viewmodelBatch.addBox(0f, -0.1f, 0f, 0.08f, 0.55f, 0.08f, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD)
+                viewmodelBatch.addBox(0.11f, 0.2f, -0.04f, 0.28f, 0.09f, 0.09f, headTile, headTile, headTile, emissive = maxOf(enchantGlow, if (heldDef.toolTier == ToolTier.VOID) 0.7f else 0.1f))
             }
             heldDef.toolType == ToolType.AXE || heldDef.toolType == ToolType.SHOVEL -> {
                 val headTile = toolTierTile(heldDef.toolTier)
                 viewmodelBatch.addBox(0f, -0.1f, 0f, 0.08f, 0.55f, 0.08f, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD)
-                viewmodelBatch.addBox(0.08f, 0.2f, 0f, 0.24f, 0.24f, 0.10f, headTile, headTile, headTile)
+                viewmodelBatch.addBox(0.08f, 0.2f, 0f, 0.24f, 0.24f, 0.10f, headTile, headTile, headTile, emissive = enchantGlow)
             }
             else -> {
                 val tile = if (heldDef.bossTier >= 0) TileId.SWATCH_VOID else TileId.SWATCH_GOLD

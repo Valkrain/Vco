@@ -12,6 +12,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.game.core.BlockId
 import com.example.game.core.BossProgressRecord
 import com.example.game.core.CameraMode
 import com.example.game.core.GrowthNodeSave
@@ -72,6 +73,7 @@ data class InventorySlotEntity(
     val itemId: Int,
     val count: Int,
     val durability: Int,
+    val enchant: Int = 0,
 )
 
 @Entity(tableName = "boss_progress")
@@ -170,7 +172,7 @@ interface WorldSaveDao {
         PassiveAnimalEntity::class,
         GrowthNodeEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class VoidCraftDatabase : RoomDatabase() {
@@ -211,6 +213,12 @@ abstract class VoidCraftDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE inventory_slots ADD COLUMN enchant INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var INSTANCE: VoidCraftDatabase? = null
 
@@ -220,7 +228,7 @@ abstract class VoidCraftDatabase : RoomDatabase() {
                     context.applicationContext,
                     VoidCraftDatabase::class.java,
                     "voidcraft_offline.db",
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }
@@ -269,7 +277,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             fov = metaEntity.fov.coerceIn(55f, 95f),
             soundEnabled = metaEntity.soundEnabled,
             showFps = metaEntity.showFps,
-            coreBlockId = metaEntity.coreBlockId.coerceIn(1, 71).toByte(),
+            coreBlockId = metaEntity.coreBlockId.coerceIn(1, BlockId.MAX_ID).toByte(),
             portalUnlocked = metaEntity.portalUnlocked,
             portalEyesSocketed = metaEntity.portalEyesSocketed.coerceIn(0, 6),
             portalActive = metaEntity.portalActive,
@@ -281,7 +289,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             .map { it.chunkIndex to it.voxels }
         val slots = dao.getAllSlots()
             .filter { it.slotIndex in 0 until 40 }
-            .map { it.slotIndex to InventorySlot(it.itemId, it.count, it.durability) }
+            .map { it.slotIndex to InventorySlot(it.itemId, it.count, it.durability, it.enchant) }
         val bosses = dao.getAllBossProgress()
             .filter { it.bossId in 0..4 }
             .map { BossProgressRecord(it.bossId, it.defeatCount, it.bestKillTimeMs, it.trophyUnlocked) }
@@ -341,7 +349,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             )
         )
         dao.upsertChunks(snapshot.chunks.mapIndexed { idx, bytes -> ChunkDataEntity(idx, bytes) })
-        dao.upsertSlots(snapshot.slots.mapIndexed { idx, slot -> InventorySlotEntity(idx, slot.itemId, slot.count, slot.durability) })
+        dao.upsertSlots(snapshot.slots.mapIndexed { idx, slot -> InventorySlotEntity(idx, slot.itemId, slot.count, slot.durability, slot.enchant) })
         dao.upsertBossProgress(snapshot.bossProgress.map { BossProgressEntity(it.bossId, it.defeatCount, it.bestKillTimeMs, it.trophyUnlocked) })
         dao.clearAnimals()
         if (snapshot.animals.isNotEmpty()) {

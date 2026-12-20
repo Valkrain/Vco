@@ -426,4 +426,118 @@ class VoidCraftCoreTest {
         )
         assertTrue(noSelfTrap == null || noSelfTrap != Triple(0, 1, 0))
     }
+
+    @Test
+    fun overworldHarvestRulesAndDropsMatchSpec() {
+        val rng = Random(42)
+        val none = com.example.game.core.ToolEnchant.NONE
+        val silk = com.example.game.core.ToolEnchant.SILK_TOUCH
+        val fort3 = com.example.game.core.ToolEnchant.FORTUNE_3
+        val pick = com.example.game.core.ToolType.PICKAXE
+        val shov = com.example.game.core.ToolType.SHOVEL
+        val shears = com.example.game.core.ToolType.SHEARS
+        val axe = com.example.game.core.ToolType.AXE
+        val hand = com.example.game.core.ToolType.NONE
+        val tHand = com.example.game.core.ToolTier.HAND
+        val tWood = com.example.game.core.ToolTier.WOOD
+        val tStone = com.example.game.core.ToolTier.STONE
+        val tIron = com.example.game.core.ToolTier.IRON
+        val tDiam = com.example.game.core.ToolTier.DIAMOND
+
+        // 1. Terrain, Soil & Stone
+        assertEquals(listOf(BlockId.DIRT.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.GRASS, hand, tHand, none, rng).drops)
+        assertEquals(listOf(BlockId.GRASS.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.GRASS, shov, tWood, silk, rng).drops)
+        assertEquals(listOf(BlockId.DIRT.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.MYCELIUM, hand, tHand, none, rng).drops)
+        assertEquals(listOf(BlockId.MYCELIUM.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.MYCELIUM, shov, tWood, silk, rng).drops)
+        assertEquals(listOf(BlockId.PODZOL.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.PODZOL, shov, tWood, silk, rng).drops)
+        assertEquals(listOf(ItemId.CLAY_BALL to 4), GameSimulation.resolveBlockHarvest(BlockId.CLAY, hand, tHand, none, rng).drops)
+        assertEquals(listOf(BlockId.CLAY.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.CLAY, shov, tWood, silk, rng).drops)
+        assertEquals(listOf(ItemId.FLINT to 1), GameSimulation.resolveBlockHarvest(BlockId.GRAVEL, shov, tWood, fort3, rng).drops)
+        assertTrue(GameSimulation.resolveBlockHarvest(BlockId.STONE, hand, tHand, none, rng).drops.isEmpty())
+        assertEquals(listOf(BlockId.COBBLESTONE.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.STONE, pick, tWood, none, rng).drops)
+        assertEquals(listOf(BlockId.STONE.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.STONE, pick, tWood, silk, rng).drops)
+        assertEquals(listOf(BlockId.COBBLED_DEEPSLATE.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.DEEPSLATE, pick, tWood, none, rng).drops)
+        assertEquals(listOf(BlockId.DEEPSLATE.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.DEEPSLATE, pick, tWood, silk, rng).drops)
+        assertTrue(GameSimulation.resolveBlockHarvest(BlockId.OBSIDIAN, pick, tIron, none, rng).drops.isEmpty())
+        assertEquals(listOf(BlockId.OBSIDIAN.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.OBSIDIAN, pick, tDiam, none, rng).drops)
+
+        // 2. Ores & Minerals
+        assertEquals(listOf(ItemId.COAL to 1), GameSimulation.resolveBlockHarvest(BlockId.COAL_ORE, pick, tWood, none, rng).drops)
+        assertTrue(GameSimulation.resolveBlockHarvest(BlockId.COPPER_ORE, pick, tWood, none, rng).drops.isEmpty())
+        val copperDrop = GameSimulation.resolveBlockHarvest(BlockId.COPPER_ORE, pick, tStone, none, rng).drops.single()
+        assertEquals(ItemId.RAW_COPPER, copperDrop.first)
+        assertTrue(copperDrop.second in 2..5)
+        assertTrue(GameSimulation.resolveBlockHarvest(BlockId.IRON_ORE, pick, tWood, none, rng).drops.isEmpty())
+        assertEquals(listOf(ItemId.RAW_IRON to 1), GameSimulation.resolveBlockHarvest(BlockId.IRON_ORE, pick, tStone, none, rng).drops)
+        val lapisDrop = GameSimulation.resolveBlockHarvest(BlockId.LAPIS_ORE, pick, tStone, none, rng).drops.single()
+        assertEquals(ItemId.LAPIS, lapisDrop.first)
+        assertTrue(lapisDrop.second in 4..9)
+        assertTrue(GameSimulation.resolveBlockHarvest(BlockId.GOLD_ORE, pick, tStone, none, rng).drops.isEmpty())
+        assertEquals(listOf(ItemId.RAW_GOLD to 1), GameSimulation.resolveBlockHarvest(BlockId.GOLD_ORE, pick, tIron, none, rng).drops)
+        val redstoneDrop = GameSimulation.resolveBlockHarvest(BlockId.REDSTONE_ORE, pick, tIron, none, rng).drops.single()
+        assertEquals(ItemId.REDSTONE, redstoneDrop.first)
+        assertTrue(redstoneDrop.second in 4..5)
+        assertTrue(GameSimulation.resolveBlockHarvest(BlockId.DIAMOND_ORE, pick, tStone, none, rng).drops.isEmpty())
+        assertEquals(listOf(ItemId.DIAMOND to 1), GameSimulation.resolveBlockHarvest(BlockId.DIAMOND_ORE, pick, tIron, none, rng).drops)
+        assertEquals(listOf(BlockId.DIAMOND_ORE.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.DIAMOND_ORE, pick, tIron, silk, rng).drops)
+        assertEquals(listOf(ItemId.EMERALD to 1), GameSimulation.resolveBlockHarvest(BlockId.EMERALD_ORE, pick, tIron, none, rng).drops)
+        assertEquals(listOf(ItemId.AMETHYST_SHARD to 4), GameSimulation.resolveBlockHarvest(BlockId.AMETHYST_CLUSTER, pick, tWood, none, rng).drops)
+        assertEquals(listOf(ItemId.AMETHYST_SHARD to 2), GameSimulation.resolveBlockHarvest(BlockId.AMETHYST_CLUSTER, hand, tHand, none, rng).drops)
+        assertEquals(listOf(BlockId.AMETHYST_CLUSTER.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.AMETHYST_CLUSTER, pick, tWood, silk, rng).drops)
+
+        // 3. Trees, Plants & Vegetation
+        assertEquals(listOf(BlockId.OAK_LEAVES.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.OAK_LEAVES, shears, tIron, none, rng).drops)
+        assertEquals(listOf(BlockId.OAK_LEAVES.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.OAK_LEAVES, hand, tHand, silk, rng).drops)
+        val handLeafDrops = GameSimulation.resolveBlockHarvest(BlockId.OAK_LEAVES, hand, tHand, none, rng).drops
+        assertTrue(handLeafDrops.none { it.first == BlockId.OAK_LEAVES.toInt() })
+        assertEquals(listOf(BlockId.SHORT_GRASS.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.SHORT_GRASS, shears, tIron, none, rng).drops)
+        val melonDrop = GameSimulation.resolveBlockHarvest(BlockId.MELON, axe, tWood, none, rng).drops.single()
+        assertEquals(ItemId.MELON_SLICE, melonDrop.first)
+        assertTrue(melonDrop.second in 3..7)
+        assertEquals(listOf(BlockId.MELON.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.MELON, axe, tWood, silk, rng).drops)
+        val sculkNoSilk = GameSimulation.resolveBlockHarvest(BlockId.SCULK, hand, tHand, none, rng)
+        assertTrue(sculkNoSilk.drops.isEmpty())
+        assertTrue(sculkNoSilk.xp > 0)
+        assertEquals(listOf(BlockId.SCULK.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.SCULK, hand, tHand, silk, rng).drops)
+
+        // 4. Water, Ice, Snow & Coral
+        assertTrue(GameSimulation.resolveBlockHarvest(BlockId.SNOW, hand, tHand, none, rng).drops.isEmpty())
+        assertEquals(listOf(ItemId.SNOWBALL to 4), GameSimulation.resolveBlockHarvest(BlockId.SNOW, shov, tWood, none, rng).drops)
+        assertEquals(listOf(BlockId.SNOW.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.SNOW, shov, tWood, silk, rng).drops)
+        val iceNoSilk = GameSimulation.resolveBlockHarvest(BlockId.ICE, pick, tWood, none, rng)
+        assertTrue(iceNoSilk.drops.isEmpty())
+        assertEquals(BlockId.WATER, iceNoSilk.replaceWithBlock)
+        assertEquals(listOf(BlockId.ICE.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.ICE, pick, tWood, silk, rng).drops)
+        assertTrue(GameSimulation.resolveBlockHarvest(BlockId.PACKED_ICE, pick, tWood, none, rng).drops.isEmpty())
+        assertEquals(listOf(BlockId.PACKED_ICE.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.PACKED_ICE, pick, tWood, silk, rng).drops)
+        assertTrue(GameSimulation.resolveBlockHarvest(BlockId.BLUE_ICE, pick, tWood, none, rng).drops.isEmpty())
+        assertEquals(listOf(BlockId.DEAD_CORAL.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.CORAL, pick, tWood, none, rng).drops)
+        assertEquals(listOf(BlockId.CORAL.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.CORAL, pick, tWood, silk, rng).drops)
+
+        // Raw ore smelting & shears recipes exist
+        assertNotNull(ProgressionRegistry.recipes.firstOrNull { it.id == "smelt_raw_iron" })
+        assertNotNull(ProgressionRegistry.recipes.firstOrNull { it.id == "smelt_raw_gold" })
+        assertNotNull(ProgressionRegistry.recipes.firstOrNull { it.id == "smelt_raw_copper" })
+        assertNotNull(ProgressionRegistry.recipes.firstOrNull { it.id == "shears" })
+    }
+
+    @Test
+    fun gravityDropsSandRedSandAndGravelDownward() {
+        val grid = WorldGrid()
+        grid.setBlock(4, 0, 4, BlockId.STONE)
+        grid.setBlock(4, 3, 4, BlockId.SAND)
+        val landedY = GameSimulation.applyGravityAt(grid, 4, 3, 4)
+        assertEquals(1, landedY)
+        assertEquals(BlockId.AIR, grid.getBlock(4, 3, 4))
+        assertEquals(BlockId.SAND, grid.getBlock(4, 1, 4))
+
+        // Red sand & gravel cascade upward when support breaks
+        grid.setBlock(4, 2, 4, BlockId.RED_SAND)
+        grid.setBlock(4, 3, 4, BlockId.GRAVEL)
+        grid.setBlock(4, 1, 4, BlockId.AIR)
+        GameSimulation.applyGravityAbove(grid, 4, 1, 4)
+        assertEquals(BlockId.RED_SAND, grid.getBlock(4, 1, 4))
+        assertEquals(BlockId.GRAVEL, grid.getBlock(4, 2, 4))
+        assertEquals(BlockId.AIR, grid.getBlock(4, 3, 4))
+    }
 }

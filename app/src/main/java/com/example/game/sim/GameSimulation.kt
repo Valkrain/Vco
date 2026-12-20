@@ -3,6 +3,7 @@ package com.example.game.sim
 import com.example.game.audio.ProceduralAudioEngine
 import com.example.game.core.ActiveBossHud
 import com.example.game.core.AnimalKind
+import com.example.game.core.BlockDef
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
 import com.example.game.core.BossAttackKind
@@ -30,6 +31,7 @@ import com.example.game.core.RaycastHit
 import com.example.game.core.RecipeIngredient
 import com.example.game.core.SaveSnapshot
 import com.example.game.core.TileId
+import com.example.game.core.ToolEnchant
 import com.example.game.core.ToolTier
 import com.example.game.core.ToolType
 import com.example.game.core.WorldGrid
@@ -273,6 +275,166 @@ class GameSimulation(
                 }
             }
             return formed
+        }
+
+        data class HarvestOutcome(
+            val drops: List<Pair<Int, Int>>,
+            val xp: Int,
+            val replaceWithBlock: Byte = BlockId.AIR,
+            val missingToolHint: String? = null,
+        )
+
+        fun isToolSufficient(def: BlockDef, toolType: ToolType, toolTier: ToolTier): Boolean =
+            def.requiredTool == ToolType.NONE ||
+                (toolType == def.requiredTool && toolTier.level >= def.minToolTier.level)
+
+        fun applyFortuneQty(baseQty: Int, fortuneLevel: Int, maxCap: Int, rng: Random): Int {
+            if (fortuneLevel <= 0 || baseQty <= 0) return baseQty
+            val bonus = if (baseQty == 1) {
+                val roll = rng.nextInt(fortuneLevel + 2) - 1
+                if (roll < 0) 0 else roll
+            } else {
+                rng.nextInt(0, fortuneLevel + 2)
+            }
+            return (baseQty + bonus).coerceAtMost(maxCap)
+        }
+
+        /** Authentic Minecraft Overworld natural block harvesting & drop resolver. */
+        fun resolveBlockHarvest(
+            blockId: Byte,
+            toolType: ToolType,
+            toolTier: ToolTier,
+            enchant: Int,
+            rng: Random,
+        ): HarvestOutcome {
+            val def = BlockRegistry.get(blockId)
+            val silk = ToolEnchant.isSilkTouch(enchant)
+            val fortune = ToolEnchant.fortuneLevel(enchant)
+            val sufficient = isToolSufficient(def, toolType, toolTier)
+
+            if (!sufficient) {
+                return if (def.wrongToolDropItemId > 0 && def.wrongToolDropCount > 0) {
+                    HarvestOutcome(listOf(def.wrongToolDropItemId to def.wrongToolDropCount), def.xpDrop / 2)
+                } else {
+                    val reqName = if (def.minToolTier == ToolTier.HAND || def.minToolTier == ToolTier.WOOD) {
+                        def.requiredTool.name.lowercase().replaceFirstChar { it.uppercase() }
+                    } else {
+                        "${def.minToolTier.label} ${def.requiredTool.name.lowercase().replaceFirstChar { it.uppercase() }}"
+                    }
+                    HarvestOutcome(emptyList(), 0, missingToolHint = "Requires $reqName!")
+                }
+            }
+
+            // Special case: Leaves require Shears or Silk Touch for leaf block; otherwise drop saplings/sticks/apples
+            if (blockId == BlockId.OAK_LEAVES) {
+                return if (toolType == ToolType.SHEARS || silk) {
+                    HarvestOutcome(listOf(blockId.toInt() to 1), 0)
+                } else {
+                    val out = mutableListOf<Pair<Int, Int>>()
+                    if (rng.nextFloat() < 0.14f) out.add(ItemId.SAPLING_OAK to 1)
+                    if (rng.nextFloat() < 0.10f) out.add(ItemId.STICK to 1)
+                    if (rng.nextFloat() < 0.08f) out.add(ItemId.APPLE to 1)
+                    HarvestOutcome(out, def.xpDrop)
+                }
+            }
+
+            // Special case: Short Grass drops itself with Shears/Silk Touch, else chance for Wheat Seeds
+            if (blockId == BlockId.SHORT_GRASS) {
+                return if (toolType == ToolType.SHEARS || silk) {
+                    HarvestOutcome(listOf(blockId.toInt() to 1), 0)
+                } else {
+                    val out = if (rng.nextFloat() < 0.18f) listOf(ItemId.WHEAT_SEEDS to 1) else emptyList()
+                    HarvestOutcome(out, 0)
+                }
+            }
+
+            // Special case: Amethyst Cluster drops 4 shards w/ Pickaxe, 2 by hand/wrong tool, self w/ Silk Touch
+            if (blockId == BlockId.AMETHYST_CLUSTER) {
+                if (silk && toolType == ToolType.PICKAXE) {
+                    return HarvestOutcome(listOf(blockId.toInt() to 1), 0)
+                }
+                if (toolType != ToolType.PICKAXE) {
+                    return HarvestOutcome(listOf(ItemId.AMETHYST_SHARD to 2), def.xpDrop / 2)
+                }
+                val qty = applyFortuneQty(4, fortune, 16, rng)
+                return HarvestOutcome(listOf(ItemId.AMETHYST_SHARD to qty), def.xpDrop)
+            }
+
+            // Special case: Gravel drops 10% Flint (100% w/ Fortune III), or self with Silk Touch
+            if (blockId == BlockId.GRAVEL) {
+                if (silk) return HarvestOutcome(listOf(BlockId.GRAVEL.toInt() to 1), 0)
+                val flintChance = when (fortune) {
+                    1 -> 0.14f
+                    2 -> 0.25f
+                    3 -> 1.0f
+                    else -> 0.10f
+                }
+                val drop = if (rng.nextFloat() < flintChance) ItemId.FLINT else BlockId.GRAVEL.toInt()
+                return HarvestOutcome(listOf(drop to 1), def.xpDrop)
+            }
+
+            // Special case: Ice turns to Water when broken without Silk Touch
+            if (blockId == BlockId.ICE) {
+                return if (silk) {
+                    HarvestOutcome(listOf(BlockId.ICE.toInt() to 1), 0)
+                } else {
+                    HarvestOutcome(emptyList(), 0, replaceWithBlock = BlockId.WATER)
+                }
+            }
+
+            // Silk Touch returns the block itself whenever enabled
+            if (silk && def.silkTouchDropsSelf) {
+                return HarvestOutcome(listOf(blockId.toInt() to 1), 0)
+            }
+
+            // Blocks that drop nothing without Silk Touch (Packed Ice, Blue Ice, Sculk -> XP only)
+            if (def.noDropWithoutSilk) {
+                return HarvestOutcome(emptyList(), def.xpDrop)
+            }
+
+            if (def.dropItemId <= 0) {
+                return HarvestOutcome(emptyList(), def.xpDrop)
+            }
+
+            val baseQty = if (def.dropMax > def.dropMin) rng.nextInt(def.dropMin, def.dropMax + 1) else def.dropMin
+            val maxCap = if (blockId == BlockId.MELON) 9 else maxOf(baseQty * (fortune + 1), def.dropMax + fortune * 3)
+            val finalQty = if (def.fortuneAffected) applyFortuneQty(baseQty, fortune, maxCap, rng) else baseQty
+            val drops = mutableListOf<Pair<Int, Int>>()
+            if (finalQty > 0) drops.add(def.dropItemId to finalQty)
+            if (blockId == BlockId.WHEAT_3) {
+                drops.add(ItemId.WHEAT_SEEDS to (1 + rng.nextInt(2)))
+            }
+            return HarvestOutcome(drops, def.xpDrop)
+        }
+
+        /** Drops a single gravity-affected block downward until it rests on a solid block or falls into the void. */
+        fun applyGravityAt(world: WorldGrid, x: Int, y: Int, z: Int): Int {
+            if (!WorldGrid.inBounds(x, y, z)) return y
+            if (x == WorldGrid.CORE_X && y == WorldGrid.CORE_Y && z == WorldGrid.CORE_Z) return y
+            val id = world.getBlock(x, y, z)
+            if (!BlockRegistry.get(id).gravity) return y
+            var targetY = y
+            while (targetY > WorldGrid.WORLD_MIN_Y && !BlockRegistry.isSolid(world.getBlock(x, targetY - 1, z))) {
+                targetY--
+            }
+            if (targetY == y) return y
+            world.setBlock(x, y, z, BlockId.AIR)
+            if (targetY > WorldGrid.WORLD_MIN_Y || BlockRegistry.isSolid(world.getBlock(x, targetY - 1, z))) {
+                world.setBlock(x, targetY, z, id)
+                return targetY
+            }
+            return Int.MIN_VALUE // fell into the void
+        }
+
+        /** Cascades gravity upward above a newly vacated cell. */
+        fun applyGravityAbove(world: WorldGrid, x: Int, startY: Int, z: Int) {
+            var cy = startY + 1
+            while (cy <= WorldGrid.WORLD_MAX_Y) {
+                val id = world.getBlock(x, cy, z)
+                if (!BlockRegistry.get(id).gravity) break
+                applyGravityAt(world, x, cy, z)
+                cy++
+            }
         }
     }
 
@@ -647,6 +809,7 @@ class GameSimulation(
                 }
                 GameCommand.TriggerContextAction -> handleContextAction()
                 is GameCommand.Craft -> handleCraft(cmd.recipeId)
+                is GameCommand.EnchantHeldTool -> handleEnchantHeldTool(cmd.enchant)
                 is GameCommand.UpgradeIsland -> handleIslandUpgrade(cmd.tier)
                 is GameCommand.SummonBoss -> handleSummonBoss(cmd.bossId)
                 GameCommand.SocketEnderEye -> handleSocketEnderEye()
@@ -986,12 +1149,16 @@ class GameSimulation(
             if (swingProgress <= 0.1f) swingProgress = 1f
             val def = BlockRegistry.get(blockId)
             val heldDef = ItemRegistry.get(slots[selectedHotbarIndex].itemId)
-            val speed = if (heldDef != null && heldDef.toolType == def.preferredTool && heldDef.toolType != ToolType.NONE) {
-                heldDef.toolTier.speedMult
-            } else if (heldDef != null && heldDef.toolType == ToolType.PICKAXE && def.preferredTool == ToolType.NONE) {
-                1.3f
-            } else {
-                1.0f
+            val heldToolType = heldDef?.toolType ?: ToolType.NONE
+            val heldToolTier = heldDef?.toolTier ?: ToolTier.HAND
+            val sufficient = isToolSufficient(def, heldToolType, heldToolTier)
+            val speed = when {
+                blockId == BlockId.OAK_LEAVES && heldToolType == ToolType.SHEARS -> 12.0f
+                blockId == BlockId.BAMBOO && (heldToolType == ToolType.AXE || heldToolType == ToolType.SWORD) -> heldToolTier.speedMult
+                !sufficient -> 0.42f
+                heldDef != null && heldToolType == def.preferredTool && heldToolType != ToolType.NONE -> heldToolTier.speedMult
+                heldDef != null && heldToolType == ToolType.PICKAXE && def.preferredTool == ToolType.NONE -> 1.3f
+                else -> 1.0f
             }
             breakProgress += (dt * speed) / def.hardness.coerceAtLeast(0.25f)
             miningHitSoundTimer -= dt
@@ -1082,6 +1249,9 @@ class GameSimulation(
             } else held.copy(durability = nd)
         }
 
+        val isCore = (bx == WorldGrid.CORE_X && by == WorldGrid.CORE_Y && bz == WorldGrid.CORE_Z)
+        var replaceBlock = BlockId.AIR
+
         if (blockId == BlockId.BONUS_CHEST) {
             audio.playChest()
             val chestLoot = ProgressionRegistry.rollChestLoot(phaseIndex, rng)
@@ -1090,24 +1260,25 @@ class GameSimulation(
             }
             addXp(def.xpDrop)
             showToast("Milestone Chest opened!", 0xFFFBBF24)
-        } else if (def.dropItemId > 0) {
-            val qty = if (def.dropMax > def.dropMin) rng.nextInt(def.dropMin, def.dropMax + 1) else def.dropMin
-            if (qty > 0) spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, def.dropItemId, qty)
-            // Classic leaf bonus: chance for saplings & seeds!
-            if (blockId == BlockId.OAK_LEAVES && rng.nextFloat() < 0.35f) {
-                spawnLootDrop(bx + 0.5f, by + 0.9f, bz + 0.5f, ItemId.SAPLING_OAK, 1)
-            } else if (blockId == BlockId.GRASS && rng.nextFloat() < 0.22f) {
-                spawnLootDrop(bx + 0.5f, by + 0.9f, bz + 0.5f, ItemId.WHEAT_SEEDS, 1)
-            } else if (blockId == BlockId.WHEAT_3) {
-                spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, ItemId.WHEAT_SEEDS, 1 + rng.nextInt(2))
+        } else {
+            val outcome = resolveBlockHarvest(
+                blockId = blockId,
+                toolType = heldDef?.toolType ?: ToolType.NONE,
+                toolTier = heldDef?.toolTier ?: ToolTier.HAND,
+                enchant = held.enchant,
+                rng = rng,
+            )
+            for ((itemId, qty) in outcome.drops) {
+                if (qty > 0) spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, itemId, qty)
             }
-            addXp(def.xpDrop)
+            if (outcome.xp > 0) addXp(outcome.xp)
+            if (outcome.missingToolHint != null) showToast(outcome.missingToolHint, 0xFFF59E0B)
+            replaceBlock = outcome.replaceWithBlock
         }
 
         // Remove any growth node attached to broken block
         growthNodes.remove(GrowthNode.packCoord(bx, by, bz))
 
-        val isCore = (bx == WorldGrid.CORE_X && by == WorldGrid.CORE_Y && bz == WorldGrid.CORE_Z)
         if (isCore) {
             blocksMined++
             val newPhase = ProgressionRegistry.phaseForBlocks(blocksMined)
@@ -1136,9 +1307,37 @@ class GameSimulation(
             coreBlockId = ProgressionRegistry.rollCoreBlock(phaseIndex, rng)
             world.setBlock(bx, by, bz, coreBlockId)
         } else {
-            world.setBlock(bx, by, bz, BlockId.AIR)
+            world.setBlock(bx, by, bz, replaceBlock)
+            if (replaceBlock == BlockId.AIR) {
+                applyGravityAbove(world, bx, by, bz)
+            }
         }
         saveDirty = true
+    }
+
+    internal fun handleEnchantHeldTool(enchant: Int) {
+        val slot = slots[selectedHotbarIndex]
+        val def = ItemRegistry.get(slot.itemId)
+        if (def == null || def.toolType == ToolType.NONE || def.toolType == ToolType.SWORD) {
+            showToast("Hold a Pickaxe, Shovel, Axe, Hoe, or Shears!", 0xFFF59E0B)
+            return
+        }
+        val costs = ProgressionRegistry.enchantCosts(enchant)
+        if (costs.isEmpty()) return
+        if (!InventoryOps.canAfford(slots, costs)) {
+            showToast("Need more Lapis & gems to enchant!", 0xFFEF4444)
+            return
+        }
+        if (slot.enchant == enchant) {
+            showToast("Already has ${ToolEnchant.displayName(enchant)}!", 0xFF94A3B8)
+            return
+        }
+        InventoryOps.deduct(slots, costs)
+        slots[selectedHotbarIndex] = slot.copy(enchant = enchant)
+        audio.playLevelUp()
+        showToast("${def.name} enchanted: ${ToolEnchant.displayName(enchant)}!", 0xFFA78BFA)
+        saveDirty = true
+        pushHudSnapshot()
     }
 
     internal fun handlePlaceOrUse(
@@ -1231,6 +1430,7 @@ class GameSimulation(
                 if (!WorldGrid.inBounds(ax, ay, az)) return
                 if (world.getBlock(ax, ay, az) != BlockId.AIR) return
                 world.setBlock(ax, ay, az, heldDef!!.placeBlockId)
+                if (BlockRegistry.get(heldDef.placeBlockId).gravity) applyGravityAt(world, ax, ay, az)
                 val newCount = held.count - 1
                 slots[selectedHotbarIndex] = if (newCount <= 0) InventorySlot() else held.copy(count = newCount)
                 swingProgress = 1f
@@ -1374,6 +1574,7 @@ class GameSimulation(
         if (overlaps) return
 
         world.setBlock(px, py, pz, heldDef.placeBlockId)
+        if (BlockRegistry.get(heldDef.placeBlockId).gravity) applyGravityAt(world, px, py, pz)
         val newCount = held.count - 1
         slots[selectedHotbarIndex] = if (newCount <= 0) InventorySlot() else held.copy(count = newCount)
         swingProgress = 1f

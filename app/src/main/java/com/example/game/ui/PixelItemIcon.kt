@@ -172,6 +172,24 @@ fun PixelItemIcon(
                 drawRect(Color(0xFF0F172A), Offset(cx - w * 0.06f, cy - h * 0.16f), Size(w * 0.12f, h * 0.32f))
                 drawCircle(Color.White.copy(alpha = 0.75f), radius = w * 0.08f, center = Offset(w * 0.38f, h * 0.36f))
             }
+            IconStyle.SHEARS -> {
+                drawLine(secondary, Offset(w * 0.24f, h * 0.78f), Offset(w * 0.74f, h * 0.24f), strokeWidth = w * 0.13f)
+                drawLine(primary, Offset(w * 0.74f, h * 0.78f), Offset(w * 0.24f, h * 0.24f), strokeWidth = w * 0.13f)
+                drawCircle(highlight, radius = w * 0.09f, center = Offset(cx, cy))
+            }
+            IconStyle.HOE -> {
+                drawLine(Color(0xFF9C6E42), Offset(w * 0.22f, h * 0.80f), Offset(w * 0.68f, h * 0.30f), strokeWidth = w * 0.10f)
+                val blade = Path().apply {
+                    moveTo(w * 0.38f, h * 0.22f)
+                    lineTo(w * 0.80f, h * 0.22f)
+                    lineTo(w * 0.80f, h * 0.42f)
+                    lineTo(w * 0.64f, h * 0.34f)
+                    lineTo(w * 0.38f, h * 0.34f)
+                    close()
+                }
+                drawPath(blade, primary)
+                drawPath(blade, secondary, style = Stroke(w * 0.04f))
+            }
         }
     }
 }

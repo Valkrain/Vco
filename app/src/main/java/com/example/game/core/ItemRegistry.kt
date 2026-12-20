@@ -13,7 +13,7 @@ enum class ArmorSlot(val slotIndex: Int, val label: String) {
 
 enum class IconStyle {
     BLOCK_CUBE, INGOT, GEM, STICK, FOOD, PICKAXE, AXE, SHOVEL, SWORD, ARMOR, ORB, RELIC,
-    BUCKET, SAPLING, WHEAT, EYE,
+    BUCKET, SAPLING, WHEAT, EYE, SHEARS, HOE,
 }
 
 object ItemId {
@@ -58,6 +58,14 @@ object ItemId {
     const val SLIMEBALL = 152
     const val ENDER_EYE = 153
     const val DRAGON_SCALE = 154
+    const val FLINT = 155
+    const val CLAY_BALL = 156
+    const val SNOWBALL = 157
+    const val RAW_COPPER = 158
+    const val RAW_IRON = 159
+    const val RAW_GOLD = 160
+    const val COPPER_INGOT = 161
+    const val MELON_SLICE = 162
 
     // Tools & Weapons (200..224)
     const val WOOD_PICKAXE = 200
@@ -84,6 +92,13 @@ object ItemId {
     const val VOID_AXE = 217
     const val VOID_SHOVEL = 218
     const val VOID_SWORD = 219
+
+    const val SHEARS = 220
+    const val WOOD_HOE = 221
+    const val STONE_HOE = 222
+    const val IRON_HOE = 223
+    const val DIAMOND_HOE = 224
+    const val VOID_HOE = 225
 
     // Armor (250..265)
     const val IRON_HELMET = 250
@@ -139,7 +154,7 @@ object ItemRegistry {
             BlockId.SAPLING_OAK, BlockId.SAPLING_SPRUCE, BlockId.SAPLING_JUNGLE,
             BlockId.PORTAL_FRAME, BlockId.PORTAL_VORTEX, BlockId.DRAGON_EGG,
         )
-        for (id in 1..71) {
+        for (id in 1..BlockId.MAX_ID) {
             val b = BlockRegistry.get(id.toByte())
             if (b.id !in skipBlocks && b.id != BlockId.AIR) {
                 reg(
@@ -195,6 +210,14 @@ object ItemRegistry {
         reg(ItemDef(ItemId.SLIMEBALL, "Slimeball", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF4ADE80.toInt(), secondaryColor = 0xFF15803D.toInt(), iconStyle = IconStyle.ORB))
         reg(ItemDef(ItemId.ENDER_EYE, "Ender Eye", ItemCategory.ORB, maxStack = 16, primaryColor = 0xFF14B8A6.toInt(), secondaryColor = 0xFFA78BFA.toInt(), iconStyle = IconStyle.EYE))
         reg(ItemDef(ItemId.DRAGON_SCALE, "Dragon Scale", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFFC084FC.toInt(), secondaryColor = 0xFF3B0764.toInt(), iconStyle = IconStyle.RELIC))
+        reg(ItemDef(ItemId.FLINT, "Flint", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF4B5563.toInt(), secondaryColor = 0xFF1F2937.toInt(), iconStyle = IconStyle.GEM))
+        reg(ItemDef(ItemId.CLAY_BALL, "Clay Ball", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF9BA5B8.toInt(), secondaryColor = 0xFF64748B.toInt(), iconStyle = IconStyle.ORB))
+        reg(ItemDef(ItemId.SNOWBALL, "Snowball", ItemCategory.MATERIAL, maxStack = 16, primaryColor = 0xFFF8FAFC.toInt(), secondaryColor = 0xFFCBD5E1.toInt(), iconStyle = IconStyle.ORB))
+        reg(ItemDef(ItemId.RAW_COPPER, "Raw Copper", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFD97752.toInt(), secondaryColor = 0xFF7C3AED.toInt().let { 0xFF4ADE80.toInt() }, iconStyle = IconStyle.GEM))
+        reg(ItemDef(ItemId.RAW_IRON, "Raw Iron", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFD6B49B.toInt(), secondaryColor = 0xFF8A6F5C.toInt(), iconStyle = IconStyle.GEM))
+        reg(ItemDef(ItemId.RAW_GOLD, "Raw Gold", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFFACC15.toInt(), secondaryColor = 0xFFB45309.toInt(), iconStyle = IconStyle.GEM))
+        reg(ItemDef(ItemId.COPPER_INGOT, "Copper Ingot", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFE07A4B.toInt(), secondaryColor = 0xFF9A4424.toInt(), iconStyle = IconStyle.INGOT))
+        reg(ItemDef(ItemId.MELON_SLICE, "Melon Slice", ItemCategory.FOOD, maxStack = 64, healAmount = 2f, hungerAmount = 3f, primaryColor = 0xFFEF4444.toInt(), secondaryColor = 0xFF4ADE80.toInt(), iconStyle = IconStyle.FOOD))
 
         // Tools & Swords
         registerToolSet(ItemId.WOOD_PICKAXE, ToolTier.WOOD, 0xFFB0844E.toInt(), 0xFF6B4728.toInt())
@@ -202,6 +225,14 @@ object ItemRegistry {
         registerToolSet(ItemId.IRON_PICKAXE, ToolTier.IRON, 0xFFE2E8F0.toInt(), 0xFF64748B.toInt())
         registerToolSet(ItemId.DIAMOND_PICKAXE, ToolTier.DIAMOND, 0xFF22D3EE.toInt(), 0xFF0E7490.toInt())
         registerToolSet(ItemId.VOID_PICKAXE, ToolTier.VOID, 0xFFA78BFA.toInt(), 0xFF34D399.toInt())
+
+        // Shears & Hoes
+        reg(ItemDef(ItemId.SHEARS, "Shears", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.SHEARS, toolTier = ToolTier.IRON, attackDamage = 2f, primaryColor = 0xFFE2E8F0.toInt(), secondaryColor = 0xFF64748B.toInt(), iconStyle = IconStyle.SHEARS))
+        reg(ItemDef(ItemId.WOOD_HOE, "Wood Hoe", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.HOE, toolTier = ToolTier.WOOD, attackDamage = 2f, primaryColor = 0xFFB0844E.toInt(), secondaryColor = 0xFF6B4728.toInt(), iconStyle = IconStyle.HOE))
+        reg(ItemDef(ItemId.STONE_HOE, "Stone Hoe", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.HOE, toolTier = ToolTier.STONE, attackDamage = 2f, primaryColor = 0xFF9CA3AF.toInt(), secondaryColor = 0xFF4B5563.toInt(), iconStyle = IconStyle.HOE))
+        reg(ItemDef(ItemId.IRON_HOE, "Iron Hoe", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.HOE, toolTier = ToolTier.IRON, attackDamage = 3f, primaryColor = 0xFFE2E8F0.toInt(), secondaryColor = 0xFF64748B.toInt(), iconStyle = IconStyle.HOE))
+        reg(ItemDef(ItemId.DIAMOND_HOE, "Diamond Hoe", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.HOE, toolTier = ToolTier.DIAMOND, attackDamage = 3f, primaryColor = 0xFF22D3EE.toInt(), secondaryColor = 0xFF0E7490.toInt(), iconStyle = IconStyle.HOE))
+        reg(ItemDef(ItemId.VOID_HOE, "Void Hoe", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.HOE, toolTier = ToolTier.VOID, attackDamage = 4f, primaryColor = 0xFFA78BFA.toInt(), secondaryColor = 0xFF34D399.toInt(), iconStyle = IconStyle.HOE))
 
         // Armor
         registerArmorSet(ItemId.IRON_HELMET, "Iron", 1.5f, 0xFFCBD5E1.toInt(), 0xFF64748B.toInt())

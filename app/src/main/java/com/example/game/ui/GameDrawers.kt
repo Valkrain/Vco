@@ -414,6 +414,67 @@ private fun CraftAndPackContent(
             }
             val recipes = remember(selectedTab) { ProgressionRegistry.recipes.filter { it.tab == selectedTab } }
             LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (selectedTab == CraftTab.TOOLS) {
+                    item(key = "enchant_bar") {
+                        val heldSlot = hud.slots.getOrNull(hud.selectedHotbarIndex)
+                        val heldDef = heldSlot?.let { ItemRegistry.get(it.itemId) }
+                        val canHoldEnchant = heldDef != null &&
+                            heldDef.toolType != com.example.game.core.ToolType.NONE &&
+                            heldDef.toolType != com.example.game.core.ToolType.SWORD
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(ObsidianSlateDeep, RoundedCornerShape(6.dp))
+                                .border(1.dp, ArcaneAmethyst.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = if (canHoldEnchant) {
+                                    "ENCHANT HELD: ${heldDef!!.name}" +
+                                        if (heldSlot!!.enchant != com.example.game.core.ToolEnchant.NONE) {
+                                            " (${com.example.game.core.ToolEnchant.displayName(heldSlot.enchant)})"
+                                        } else ""
+                                } else {
+                                    "ENCHANT (Select a Pickaxe/Shovel/Axe/Hoe/Shears)"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ArcaneAmethyst,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    com.example.game.core.ToolEnchant.SILK_TOUCH to "SILK TOUCH",
+                                    com.example.game.core.ToolEnchant.FORTUNE_3 to "FORTUNE III",
+                                ).forEach { (encId, label) ->
+                                    val costs = ProgressionRegistry.enchantCosts(encId)
+                                    val affordable = InventoryOps.canAfford(slotArray, costs)
+                                    val already = heldSlot?.enchant == encId
+                                    Button(
+                                        onClick = { onCommand(GameCommand.EnchantHeldTool(encId)) },
+                                        enabled = canHoldEnchant && affordable && !already,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = ArcaneAmethyst,
+                                            contentColor = ObsidianSlateDeep,
+                                            disabledContainerColor = SteelSurface,
+                                            disabledContentColor = MutedMist,
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("enchant_$encId"),
+                                    ) {
+                                        Text(
+                                            text = if (already) "$label ✓" else label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 items(recipes, key = { it.id }) { recipe ->
                     val canCraft = InventoryOps.canAfford(slotArray, recipe.ingredients)
                     Row(

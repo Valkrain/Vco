@@ -8,10 +8,44 @@ enum class WorldMode { CLASSIC, FORGIVING }
 
 enum class GameScreenMode { LOADING, TITLE, PLAYING, PAUSED }
 
+object ToolEnchant {
+    const val NONE = 0
+    const val SILK_TOUCH = 1
+    const val FORTUNE_1 = 2
+    const val FORTUNE_2 = 3
+    const val FORTUNE_3 = 4
+
+    fun fortuneLevel(enchant: Int): Int = when (enchant) {
+        FORTUNE_1 -> 1
+        FORTUNE_2 -> 2
+        FORTUNE_3 -> 3
+        else -> 0
+    }
+
+    fun isSilkTouch(enchant: Int): Boolean = enchant == SILK_TOUCH
+
+    fun shortLabel(enchant: Int): String = when (enchant) {
+        SILK_TOUCH -> "SLK"
+        FORTUNE_1 -> "F1"
+        FORTUNE_2 -> "F2"
+        FORTUNE_3 -> "F3"
+        else -> ""
+    }
+
+    fun displayName(enchant: Int): String = when (enchant) {
+        SILK_TOUCH -> "Silk Touch"
+        FORTUNE_1 -> "Fortune I"
+        FORTUNE_2 -> "Fortune II"
+        FORTUNE_3 -> "Fortune III"
+        else -> "None"
+    }
+}
+
 data class InventorySlot(
     val itemId: Int = 0,
     val count: Int = 0,
     val durability: Int = 0,
+    val enchant: Int = ToolEnchant.NONE,
 ) {
     val isEmpty: Boolean get() = itemId == 0 || count <= 0
 }
@@ -170,6 +204,7 @@ sealed interface GameCommand {
     data class SetSprint(val sprinting: Boolean) : GameCommand
     data object TriggerContextAction : GameCommand
     data class Craft(val recipeId: String) : GameCommand
+    data class EnchantHeldTool(val enchant: Int) : GameCommand
     data class UpgradeIsland(val tier: Int) : GameCommand
     data class SummonBoss(val bossId: Int) : GameCommand
     data object SocketEnderEye : GameCommand
