@@ -144,6 +144,34 @@ fun PixelItemIcon(
                 drawCircle(highlight, radius = w * 0.12f, center = Offset(w * 0.40f, h * 0.40f))
                 drawCircle(Color.White.copy(alpha = 0.6f), radius = w * 0.36f, center = Offset(cx, cy), style = Stroke(w * 0.04f))
             }
+            IconStyle.BUCKET -> {
+                val p = Path().apply {
+                    moveTo(w * 0.22f, h * 0.28f)
+                    lineTo(w * 0.78f, h * 0.28f)
+                    lineTo(w * 0.68f, h * 0.84f)
+                    lineTo(w * 0.32f, h * 0.84f)
+                    close()
+                }
+                drawPath(p, secondary)
+                drawRect(primary, Offset(w * 0.26f, h * 0.28f), Size(w * 0.48f, h * 0.20f))
+                drawPath(p, Color.White.copy(alpha = 0.35f), style = Stroke(w * 0.04f))
+            }
+            IconStyle.SAPLING -> {
+                drawRect(secondary, Offset(cx - w * 0.06f, h * 0.48f), Size(w * 0.12f, h * 0.38f))
+                drawCircle(primary, radius = w * 0.24f, center = Offset(cx, h * 0.34f))
+                drawCircle(highlight, radius = w * 0.11f, center = Offset(w * 0.42f, h * 0.28f))
+            }
+            IconStyle.WHEAT -> {
+                drawLine(secondary, Offset(w * 0.30f, h * 0.84f), Offset(w * 0.40f, h * 0.26f), strokeWidth = w * 0.09f)
+                drawLine(primary, Offset(cx, h * 0.84f), Offset(cx, h * 0.18f), strokeWidth = w * 0.10f)
+                drawLine(highlight, Offset(w * 0.70f, h * 0.84f), Offset(w * 0.60f, h * 0.26f), strokeWidth = w * 0.09f)
+            }
+            IconStyle.EYE -> {
+                drawCircle(secondary, radius = w * 0.38f, center = Offset(cx, cy))
+                drawCircle(primary, radius = w * 0.30f, center = Offset(cx, cy))
+                drawRect(Color(0xFF0F172A), Offset(cx - w * 0.06f, cy - h * 0.16f), Size(w * 0.12f, h * 0.32f))
+                drawCircle(Color.White.copy(alpha = 0.75f), radius = w * 0.08f, center = Offset(w * 0.38f, h * 0.36f))
+            }
         }
     }
 }

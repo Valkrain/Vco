@@ -9,6 +9,9 @@ import com.example.game.core.GameCommand
 import com.example.game.core.GameScreenMode
 import com.example.game.core.HudSnapshot
 import com.example.game.core.InputState
+import com.example.game.core.TouchSettings
+import com.example.game.core.TouchSettingsStore
+import com.example.game.core.WorldMode
 import com.example.game.data.VoidCraftDatabase
 import com.example.game.data.WorldSaveRepository
 import com.example.game.render.VoxelRenderer
@@ -25,9 +28,16 @@ enum class HudDrawer {
 class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val db = VoidCraftDatabase.getInstance(application)
     private val repository = WorldSaveRepository(db.worldSaveDao())
+    private val touchStore = TouchSettingsStore(application)
     val audio = ProceduralAudioEngine()
     val input = InputState()
     val commands = CommandBus()
+
+    private val _touchSettings = MutableStateFlow(touchStore.load())
+    val touchSettings: StateFlow<TouchSettings> = _touchSettings.asStateFlow()
+
+    private val _customizingControls = MutableStateFlow(false)
+    val customizingControls: StateFlow<Boolean> = _customizingControls.asStateFlow()
 
     private val _hud = MutableStateFlow(HudSnapshot())
     val hud: StateFlow<HudSnapshot> = _hud.asStateFlow()
@@ -54,10 +64,49 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val renderer = VoxelRenderer(simulation)
 
     init {
+        syncTouchSettingsToEngine(_touchSettings.value, emitCommand = false)
         viewModelScope.launch {
             val payload = repository.loadWorld()
             commands.post(GameCommand.LoadWorld(payload))
+            syncTouchSettingsToEngine(_touchSettings.value, emitCommand = true)
             _screenMode.value = GameScreenMode.TITLE
+        }
+    }
+
+    fun updateTouchSettings(settings: TouchSettings) {
+        _touchSettings.value = settings
+        touchStore.save(settings)
+        syncTouchSettingsToEngine(settings, emitCommand = true)
+    }
+
+    fun openCustomizeControls(open: Boolean) {
+        _customizingControls.value = open
+        if (open) {
+            _activeDrawer.value = null
+            input.simPaused = true
+            input.clearActions()
+        } else {
+            val pauseSim = (_activeDrawer.value != null || _screenMode.value != GameScreenMode.PLAYING)
+            input.simPaused = pauseSim
+        }
+    }
+
+    private fun syncTouchSettingsToEngine(s: TouchSettings, emitCommand: Boolean) {
+        input.controlMode = s.controlMode
+        input.splitControls = s.splitControls
+        input.invertYAxis = s.invertYAxis
+        input.sprintUsingJoystick = s.sprintUsingJoystick
+        if (emitCommand) {
+            val cur = _hud.value
+            commands.post(
+                GameCommand.UpdateSettings(
+                    lookSensitivity = s.lookSensitivityMultiplier(),
+                    fov = cur.fov,
+                    soundEnabled = cur.soundEnabled,
+                    showFps = cur.showFps,
+                    autoJump = s.autoJump,
+                )
+            )
         }
     }
 
@@ -67,9 +116,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         commands.post(GameCommand.StartPlaying)
     }
 
-    fun startNewWorld() {
+    fun startNewWorld(mode: WorldMode = WorldMode.CLASSIC) {
         _activeDrawer.value = null
-        commands.post(GameCommand.NewWorld)
+        commands.post(GameCommand.NewWorld(mode))
         _screenMode.value = GameScreenMode.PLAYING
         commands.post(GameCommand.StartPlaying)
     }

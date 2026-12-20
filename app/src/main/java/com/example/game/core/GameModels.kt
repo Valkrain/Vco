@@ -4,6 +4,8 @@ import java.util.concurrent.ConcurrentLinkedQueue
 
 enum class CameraMode { FIRST_PERSON, THIRD_PERSON }
 
+enum class WorldMode { CLASSIC, FORGIVING }
+
 enum class GameScreenMode { LOADING, TITLE, PLAYING, PAUSED }
 
 data class InventorySlot(
@@ -21,7 +23,25 @@ data class BossProgressRecord(
     val trophyUnlocked: Boolean = false,
 )
 
+data class PassiveAnimalSave(
+    val id: Int,
+    val kindName: String,
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val yaw: Float,
+    val fedTimer: Float,
+    val produceTimer: Float,
+)
+
+data class GrowthNodeSave(
+    val packedCoord: Int,
+    val blockId: Int,
+    val age: Float,
+)
+
 data class WorldMetaData(
+    val worldMode: WorldMode = WorldMode.FORGIVING,
     val blocksMined: Int = 0,
     val phaseIndex: Int = 0,
     val islandTier: Int = 0,
@@ -44,6 +64,11 @@ data class WorldMetaData(
     val soundEnabled: Boolean = true,
     val showFps: Boolean = true,
     val coreBlockId: Byte = BlockId.GRASS,
+    val portalUnlocked: Boolean = false,
+    val portalEyesSocketed: Int = 0,
+    val portalActive: Boolean = false,
+    val dragonDefeatedCount: Int = 0,
+    val dragonBestTimeMs: Long = 0L,
 )
 
 data class WorldLoadPayload(
@@ -51,6 +76,8 @@ data class WorldLoadPayload(
     val chunks: List<Pair<Int, ByteArray>>,
     val slots: List<Pair<Int, InventorySlot>>,
     val bossProgress: List<BossProgressRecord>,
+    val animals: List<PassiveAnimalSave> = emptyList(),
+    val growthNodes: List<GrowthNodeSave> = emptyList(),
     val isNewWorld: Boolean,
 )
 
@@ -59,6 +86,8 @@ data class SaveSnapshot(
     val chunks: Array<ByteArray>,
     val slots: Array<InventorySlot>,
     val bossProgress: List<BossProgressRecord>,
+    val animals: List<PassiveAnimalSave> = emptyList(),
+    val growthNodes: List<GrowthNodeSave> = emptyList(),
 )
 
 /** Lock-free touch input bridge read directly by GL thread at 60 Hz with zero Compose churn. */
@@ -66,12 +95,31 @@ class InputState {
     @Volatile var moveX: Float = 0f
     @Volatile var moveY: Float = 0f
     @Volatile var isSneaking: Boolean = false
+    @Volatile var isSprinting: Boolean = false
     @Volatile var isMining: Boolean = false
     @Volatile var jumpQueued: Boolean = false
+    @Volatile var jumpHeld: Boolean = false
     @Volatile var placeQueued: Boolean = false
     @Volatile var attackQueued: Boolean = false
     @Volatile var simPaused: Boolean = true
     @Volatile var inTitleDiorama: Boolean = true
+
+    // Bedrock touch control configuration mirrored lock-free for GL thread
+    @Volatile var controlMode: ControlMode = ControlMode.JOYSTICK_CROSSHAIR
+    @Volatile var splitControls: Boolean = false
+    @Volatile var invertYAxis: Boolean = false
+    @Volatile var sprintUsingJoystick: Boolean = true
+    @Volatile var gamepadConnected: Boolean = false
+
+    // Direct Tap-to-Interact screen NDC rays (-1..1)
+    @Volatile var pointerTapRay: Pair<Float, Float>? = null
+    @Volatile var pointerMineActive: Boolean = false
+    @Volatile var pointerMineNdcX: Float = 0f
+    @Volatile var pointerMineNdcY: Float = 0f
+
+    // Continuous gamepad right-stick camera rotation (-1..1)
+    @Volatile var stickLookX: Float = 0f
+    @Volatile var stickLookY: Float = 0f
 
     private var lookAccumX = 0f
     private var lookAccumY = 0f
@@ -96,23 +144,35 @@ class InputState {
     fun clearActions() {
         moveX = 0f
         moveY = 0f
+        isSprinting = false
         isMining = false
         jumpQueued = false
+        jumpHeld = false
         placeQueued = false
         attackQueued = false
+        pointerTapRay = null
+        pointerMineActive = false
+        stickLookX = 0f
+        stickLookY = 0f
     }
 }
 
 sealed interface GameCommand {
     data object StartPlaying : GameCommand
     data object ReturnToTitle : GameCommand
-    data object NewWorld : GameCommand
+    data class NewWorld(val mode: WorldMode = WorldMode.CLASSIC) : GameCommand
     data class SelectHotbar(val index: Int) : GameCommand
     data object ToggleCamera : GameCommand
     data object ToggleSneak : GameCommand
+    data class SetSneak(val sneaking: Boolean) : GameCommand
+    data class SetSprint(val sprinting: Boolean) : GameCommand
+    data object TriggerContextAction : GameCommand
     data class Craft(val recipeId: String) : GameCommand
     data class UpgradeIsland(val tier: Int) : GameCommand
     data class SummonBoss(val bossId: Int) : GameCommand
+    data object SocketEnderEye : GameCommand
+    data object EnterEndPortal : GameCommand
+    data object DismissVictory : GameCommand
     data class EquipOrUseSlot(val slotIndex: Int) : GameCommand
     data class SwapSlots(val from: Int, val to: Int) : GameCommand
     data class UpdateSettings(
@@ -141,18 +201,32 @@ data class ActiveBossHud(
     val accentHex: Long,
 )
 
+data class DragonHud(
+    val hp: Float,
+    val maxHp: Float,
+    val crystalsAlive: Int,
+)
+
 data class HudSnapshot(
     val loaded: Boolean = false,
+    val worldMode: WorldMode = WorldMode.FORGIVING,
     val blocksMined: Int = 0,
     val phaseIndex: Int = 0,
-    val phaseName: String = "Sky Meadow",
-    val nextPhaseBlocks: Int = 40,
+    val phaseName: String = "Plains",
+    val nextPhaseBlocks: Int = 150,
     val phaseStartBlocks: Int = 0,
     val islandTier: Int = 0,
+    val animalCount: Int = 0,
     val coreBlockName: String = "Grass",
     val targetBlockName: String = "",
     val targetDistance: Float = 0f,
     val nearAltar: Boolean = false,
+    val nearPortal: Boolean = false,
+    val portalUnlocked: Boolean = false,
+    val portalEyesSocketed: Int = 0,
+    val portalActive: Boolean = false,
+    val dragonDefeatedCount: Int = 0,
+    val showVictoryBanner: Boolean = false,
     val breakProgress: Float = 0f,
     val health: Float = 20f,
     val maxHealth: Float = 20f,
@@ -163,6 +237,10 @@ data class HudSnapshot(
     val selectedHotbarIndex: Int = 0,
     val cameraMode: CameraMode = CameraMode.FIRST_PERSON,
     val isSneaking: Boolean = false,
+    val isSprinting: Boolean = false,
+    val inWater: Boolean = false,
+    val gamepadConnected: Boolean = false,
+    val contextPrompt: ContextActionPrompt? = null,
     val hitFlashAlpha: Float = 0f,
     val voidRescueAlpha: Float = 0f,
     val dayTimeLabel: String = "Day",
@@ -175,9 +253,10 @@ data class HudSnapshot(
     val slots: List<InventorySlot> = List(40) { InventorySlot() },
     val bossProgress: List<BossProgressRecord> = List(5) { BossProgressRecord(it) },
     val activeBoss: ActiveBossHud? = null,
+    val activeDragon: DragonHud? = null,
     val toast: HudToast? = null,
     val hasExistingSave: Boolean = false,
-    val coordsText: String = "0, 1, 1",
+    val coordsText: String = "0, 1, 0",
     val damageNumbers: String = "",
 )
 

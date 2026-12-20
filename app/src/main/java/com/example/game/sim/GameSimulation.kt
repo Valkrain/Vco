@@ -2,7 +2,7 @@ package com.example.game.sim
 
 import com.example.game.audio.ProceduralAudioEngine
 import com.example.game.core.ActiveBossHud
-import com.example.game.core.ArmorSlot
+import com.example.game.core.AnimalKind
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
 import com.example.game.core.BossAttackKind
@@ -10,7 +10,11 @@ import com.example.game.core.BossDef
 import com.example.game.core.BossProgressRecord
 import com.example.game.core.CameraMode
 import com.example.game.core.CommandBus
+import com.example.game.core.ContextActionKind
+import com.example.game.core.ContextActionPrompt
+import com.example.game.core.DragonHud
 import com.example.game.core.GameCommand
+import com.example.game.core.GrowthNodeSave
 import com.example.game.core.HudSnapshot
 import com.example.game.core.HudToast
 import com.example.game.core.InputState
@@ -19,16 +23,22 @@ import com.example.game.core.InventorySlot
 import com.example.game.core.ItemCategory
 import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
+import com.example.game.core.TouchInputMath
+import com.example.game.core.PassiveAnimalSave
 import com.example.game.core.ProgressionRegistry
 import com.example.game.core.RaycastHit
+import com.example.game.core.RecipeIngredient
 import com.example.game.core.SaveSnapshot
+import com.example.game.core.TileId
 import com.example.game.core.ToolTier
 import com.example.game.core.ToolType
 import com.example.game.core.WorldGrid
 import com.example.game.core.WorldLoadPayload
 import com.example.game.core.WorldMetaData
+import com.example.game.core.WorldMode
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
@@ -76,9 +86,67 @@ class ActiveBossState(
     var spawnTimeMs: Long = System.currentTimeMillis(),
 )
 
+class PassiveAnimalEntityState(
+    val id: Int,
+    val kind: AnimalKind,
+    var x: Float, var y: Float, var z: Float,
+    var yaw: Float,
+    var hp: Float = 8f,
+    var walkTimer: Float = 1.5f,
+    var walkDirX: Float = 0f,
+    var walkDirZ: Float = 0f,
+    var animPhase: Float = 0f,
+    var fedTimer: Float = 0f,
+    var produceTimer: Float = 22f,
+    var hitFlash: Float = 0f,
+)
+
+class GrowthNode(
+    val x: Int, val y: Int, val z: Int,
+    var blockId: Byte,
+    var age: Float = 0f,
+) {
+    fun packedCoord(): Int = packCoord(x, y, z)
+    companion object {
+        fun packCoord(x: Int, y: Int, z: Int): Int =
+            ((x + 64) and 0xFF) or (((y + 64) and 0xFF) shl 8) or (((z + 64) and 0xFF) shl 16)
+        fun unpackX(p: Int): Int = (p and 0xFF) - 64
+        fun unpackY(p: Int): Int = ((p shr 8) and 0xFF) - 64
+        fun unpackZ(p: Int): Int = ((p shr 16) and 0xFF) - 64
+    }
+}
+
+class EndCrystalState(
+    val x: Float, val y: Float, val z: Float,
+    var alive: Boolean = true,
+    var hitFlash: Float = 0f,
+)
+
+class ActiveDragonState(
+    var x: Float, var y: Float, var z: Float,
+    var yaw: Float = 0f,
+    var hp: Float = 760f,
+    val maxHp: Float = 760f,
+    var orbitAngle: Float = 0f,
+    var wingPhase: Float = 0f,
+    var attackTimer: Float = 3.2f,
+    var diving: Boolean = false,
+    var diveTimer: Float = 0f,
+    var hitFlash: Float = 0f,
+    var spawnTimeMs: Long = System.currentTimeMillis(),
+    val crystals: List<EndCrystalState> = listOf(
+        EndCrystalState(-9f, 5.2f, -9f),
+        EndCrystalState(9f, 5.2f, -9f),
+        EndCrystalState(-9f, 5.2f, 9f),
+        EndCrystalState(9f, 5.2f, 9f),
+    ),
+)
+
 /**
  * Pure GL-thread owned 60 Hz simulation engine.
- * Communicates outward only through throttled immutable HudSnapshot & SaveSnapshot callbacks.
+ * Supports Classic vs Forgiving One Block modes, 8 classic biomes (150-500 quotas),
+ * passive farm animals, sapling/wheat farming, Water/Lava cobblestone generation,
+ * 5 repeatable Boss Altar waves, and the End Portal Ender Void Dragon finale.
  */
 class GameSimulation(
     val input: InputState,
@@ -88,6 +156,33 @@ class GameSimulation(
     private val onRequestSave: (SaveSnapshot) -> Unit,
     private val onRequestClearSave: () -> Unit,
 ) {
+    companion object {
+        const val MAX_ANIMALS = 16
+
+        /** Shared reaction helper used by both simulation and JVM tests. */
+        fun applyFluidReaction(world: WorldGrid, x: Int, y: Int, z: Int, placedFluid: Byte): Int {
+            var formed = 0
+            val neighbors = arrayOf(
+                intArrayOf(1, 0, 0), intArrayOf(-1, 0, 0),
+                intArrayOf(0, 1, 0), intArrayOf(0, -1, 0),
+                intArrayOf(0, 0, 1), intArrayOf(0, 0, -1),
+            )
+            for (n in neighbors) {
+                val nx = x + n[0]; val ny = y + n[1]; val nz = z + n[2]
+                val nb = world.getBlock(nx, ny, nz)
+                if (placedFluid == BlockId.WATER && nb == BlockId.LAVA) {
+                    world.setBlock(nx, ny, nz, BlockId.COBBLESTONE)
+                    formed++
+                } else if (placedFluid == BlockId.LAVA && nb == BlockId.WATER) {
+                    world.setBlock(x, y, z, BlockId.COBBLESTONE)
+                    formed++
+                    break
+                }
+            }
+            return formed
+        }
+    }
+
     val world = WorldGrid()
     val slots: Array<InventorySlot> = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
     val bossProgress: Array<BossProgressRecord> = Array(5) { BossProgressRecord(it) }
@@ -96,19 +191,23 @@ class GameSimulation(
     val particles = ArrayList<Particle>(256)
     val projectiles = mutableListOf<Projectile>()
     val shockwaves = mutableListOf<ShockwaveRing>()
+    val animals = mutableListOf<PassiveAnimalEntityState>()
+    val growthNodes = LinkedHashMap<Int, GrowthNode>()
 
     var activeBoss: ActiveBossState? = null
+    var activeDragon: ActiveDragonState? = null
     var targetHit: RaycastHit? = null
+    private var nextAnimalId = 1
 
     // Player state
     var playerX = 0.5f
     var playerY = 1.05f
-    var playerZ = 1.35f
+    var playerZ = 0.5f
     var velX = 0f
     var velY = 0f
     var velZ = 0f
     var yaw = 0f
-    var pitch = -18f
+    var pitch = -28f
     var onGround = false
     var coyoteTimer = 0f
     var jumpBuffer = 0f
@@ -123,6 +222,7 @@ class GameSimulation(
     // Player stats & settings
     var loaded = false
     var hasExistingSave = false
+    var worldMode: WorldMode = WorldMode.FORGIVING
     var blocksMined = 0
     var phaseIndex = 0
     var islandTier = 0
@@ -141,17 +241,34 @@ class GameSimulation(
     var showFps = true
     var coreBlockId: Byte = BlockId.GRASS
 
+    // End Portal & Dragon progression
+    var portalUnlocked = false
+    var portalEyesSocketed = 0
+    var portalActive = false
+    var dragonDefeatedCount = 0
+    var dragonBestTimeMs = 0L
+    var showVictoryBanner = false
+
     // Break tracking
     private var breakingX = 0
     private var breakingY = -99
     private var breakingZ = 0
     var breakProgress = 0f
 
+    // Latest inverse view-projection matrix from VoxelRenderer for Tap-to-Interact rays
+    private val renderInvVp = FloatArray(16).also { it[0] = 1f; it[5] = 1f; it[10] = 1f; it[15] = 1f }
+    private var inWaterNow = false
+
+    fun setRenderInvViewProj(invVp: FloatArray) {
+        System.arraycopy(invVp, 0, renderInvVp, 0, 16)
+    }
+
     // Visual pulses
     var worldTime = 0f
     var hitFlashAlpha = 0f
     var voidRescueAlpha = 0f
     var bossSkyBlend = 0f
+    var endSkyBlend = 0f
     var fpsCurrent = 60
 
     // Timers
@@ -165,39 +282,61 @@ class GameSimulation(
     private var rng = Random(System.currentTimeMillis())
 
     init {
-        initNewWorld(saveNow = false)
+        initNewWorld(mode = WorldMode.FORGIVING, saveNow = false)
     }
 
-    fun initNewWorld(saveNow: Boolean) {
+    fun initNewWorld(mode: WorldMode, saveNow: Boolean) {
+        worldMode = mode
         blocksMined = 0
         phaseIndex = 0
         islandTier = 0
         dayTime = 0.22f
         coreBlockId = BlockId.GRASS
-        world.generateStarterIsland(coreBlockId)
+        portalUnlocked = false
+        portalEyesSocketed = 0
+        portalActive = false
+        dragonDefeatedCount = 0
+        dragonBestTimeMs = 0L
+        showVictoryBanner = false
+        world.generateStarterIsland(coreBlockId, mode)
+
         for (i in slots.indices) slots[i] = InventorySlot()
-        // Starter kit so the player feels empowered immediately
         InventoryOps.addItem(slots, ItemId.WOOD_PICKAXE, 1)
         InventoryOps.addItem(slots, ItemId.WOOD_SWORD, 1)
-        InventoryOps.addItem(slots, BlockId.OAK_PLANKS.toInt(), 8)
         InventoryOps.addItem(slots, ItemId.APPLE, 4)
+        if (mode == WorldMode.FORGIVING) {
+            InventoryOps.addItem(slots, BlockId.OAK_PLANKS.toInt(), 8)
+            InventoryOps.addItem(slots, ItemId.WHEAT_SEEDS, 2)
+        } else {
+            // Classic starts lean: wooden pick, sword, apples, and sneak auto-hinted!
+            InventoryOps.addItem(slots, BlockId.OAK_PLANKS.toInt(), 2)
+        }
 
         for (i in bossProgress.indices) bossProgress[i] = BossProgressRecord(i)
         activeBoss = null
+        activeDragon = null
         drops.clear()
         particles.clear()
         projectiles.clear()
         shockwaves.clear()
+        animals.clear()
+        growthNodes.clear()
+        nextAnimalId = 1
 
-        playerX = 0.5f; playerY = 1.05f; playerZ = 1.35f
+        playerX = 0.5f
+        playerY = 1.05f
+        playerZ = if (mode == WorldMode.CLASSIC) 0.5f else 1.35f
         velX = 0f; velY = 0f; velZ = 0f
-        yaw = 0f; pitch = -20f
+        yaw = 0f
+        pitch = if (mode == WorldMode.CLASSIC) -65f else -20f
+        input.isSneaking = (mode == WorldMode.CLASSIC)
         health = 20f; maxHealth = 20f; hunger = 20f
         xp = 0; level = 1
         selectedHotbarIndex = 0
         breakProgress = 0f
         hitFlashAlpha = 0f
         voidRescueAlpha = 0f
+
         if (saveNow) {
             hasExistingSave = true
             saveDirty = true
@@ -210,14 +349,15 @@ class GameSimulation(
         val m = payload.meta
         if (payload.isNewWorld) {
             hasExistingSave = false
-            initNewWorld(saveNow = false)
+            initNewWorld(mode = WorldMode.FORGIVING, saveNow = false)
             loaded = true
             pushHudSnapshot()
             return
         }
         hasExistingSave = true
+        worldMode = m.worldMode
         blocksMined = m.blocksMined
-        phaseIndex = m.phaseIndex
+        phaseIndex = m.phaseIndex.coerceIn(0, ProgressionRegistry.phases.lastIndex)
         islandTier = m.islandTier
         dayTime = m.dayTime
         playerX = m.playerX; playerY = m.playerY; playerZ = m.playerZ
@@ -233,6 +373,11 @@ class GameSimulation(
         audio.enabled = m.soundEnabled
         showFps = m.showFps
         coreBlockId = m.coreBlockId
+        portalUnlocked = m.portalUnlocked
+        portalEyesSocketed = m.portalEyesSocketed
+        portalActive = m.portalActive
+        dragonDefeatedCount = m.dragonDefeatedCount
+        dragonBestTimeMs = m.dragonBestTimeMs
 
         world.clear()
         for ((idx, bytes) in payload.chunks) {
@@ -240,7 +385,6 @@ class GameSimulation(
                 bytes.copyInto(world.chunks[idx])
             }
         }
-        // Always ensure core block matches meta
         if (world.getBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z) == BlockId.AIR) {
             world.setBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z, coreBlockId)
         }
@@ -253,7 +397,24 @@ class GameSimulation(
         for (rec in payload.bossProgress) {
             if (rec.bossId in bossProgress.indices) bossProgress[rec.bossId] = rec
         }
+        animals.clear()
+        for (a in payload.animals) {
+            if (animals.size >= MAX_ANIMALS) break
+            val kind = runCatching { AnimalKind.valueOf(a.kindName) }.getOrNull() ?: continue
+            animals.add(PassiveAnimalEntityState(a.id, kind, a.x, a.y, a.z, a.yaw, fedTimer = a.fedTimer, produceTimer = a.produceTimer))
+            if (a.id >= nextAnimalId) nextAnimalId = a.id + 1
+        }
+        growthNodes.clear()
+        for (g in payload.growthNodes) {
+            val gx = GrowthNode.unpackX(g.packedCoord)
+            val gy = GrowthNode.unpackY(g.packedCoord)
+            val gz = GrowthNode.unpackZ(g.packedCoord)
+            if (WorldGrid.inBounds(gx, gy, gz)) {
+                growthNodes[g.packedCoord] = GrowthNode(gx, gy, gz, g.blockId.toByte(), g.age)
+            }
+        }
         activeBoss = null
+        activeDragon = null
         drops.clear()
         projectiles.clear()
         shockwaves.clear()
@@ -272,10 +433,11 @@ class GameSimulation(
             if (toastTimer <= 0f) currentToast = null
         }
 
-        // Gentle sky cycle & boss atmosphere transition even in title screen
         dayTime = (dayTime + dt * 0.0022f) % 1f
         val targetBossBlend = if (activeBoss != null) 1f else 0f
         bossSkyBlend += (targetBossBlend - bossSkyBlend) * (dt * 2.5f).coerceAtMost(1f)
+        val targetEndBlend = if (activeDragon != null) 1f else 0f
+        endSkyBlend += (targetEndBlend - endSkyBlend) * (dt * 2.0f).coerceAtMost(1f)
 
         if (input.simPaused || input.inTitleDiorama) {
             updateParticles(dt)
@@ -287,12 +449,11 @@ class GameSimulation(
             return
         }
 
-        // Smooth camera look from touch delta
         val (dx, dy) = input.consumeLookDelta()
-        yaw = (yaw + dx * lookSensitivity) % 360f
-        pitch = (pitch - dy * lookSensitivity).coerceIn(-85f, 85f)
+        val ySign = if (input.invertYAxis) -1f else 1f
+        yaw = (yaw + dx * lookSensitivity + input.stickLookX * 160f * dt) % 360f
+        pitch = (pitch - dy * lookSensitivity * ySign - input.stickLookY * 120f * dt * ySign).coerceIn(-85f, 85f)
 
-        // Timers
         if (attackCooldown > 0f) attackCooldown -= dt
         if (invulnTimer > 0f) invulnTimer -= dt
         if (screenShake > 0f) screenShake = (screenShake - dt * 4.5f).coerceAtLeast(0f)
@@ -303,12 +464,14 @@ class GameSimulation(
         updatePlayerPhysics(dt)
         updateRaycastAndActions(dt)
         updateLootDrops(dt)
+        updateAnimals(dt)
+        updateGrowthNodes(dt)
         updateBoss(dt)
+        updateDragon(dt)
         updateProjectilesAndShockwaves(dt)
         updateParticles(dt)
         updateHungerRegen(dt)
 
-        // Debounced offline save
         if (saveDirty) {
             autoSaveTimer += dt
             if (autoSaveTimer >= 4.0f) {
@@ -319,7 +482,7 @@ class GameSimulation(
         }
 
         hudAccum += dt
-        if (hudAccum >= 0.066f) { // ~15 Hz HUD updates
+        if (hudAccum >= 0.066f) {
             hudAccum = 0f
             pushHudSnapshot()
         }
@@ -343,10 +506,13 @@ class GameSimulation(
                     emitSaveSnapshot()
                     pushHudSnapshot()
                 }
-                GameCommand.NewWorld -> {
+                is GameCommand.NewWorld -> {
                     onRequestClearSave()
-                    initNewWorld(saveNow = true)
-                    showToast("Fresh Void Core initialized!", 0xFF34D399)
+                    initNewWorld(mode = cmd.mode, saveNow = true)
+                    showToast(
+                        if (cmd.mode == WorldMode.CLASSIC) "CLASSIC One Block: Sneak & expand!" else "Forgiving Skyblock ready!",
+                        0xFF34D399,
+                    )
                 }
                 is GameCommand.SelectHotbar -> {
                     selectedHotbarIndex = cmd.index.coerceIn(0, 8)
@@ -360,11 +526,28 @@ class GameSimulation(
                 }
                 GameCommand.ToggleSneak -> {
                     input.isSneaking = !input.isSneaking
+                    if (input.isSneaking) input.isSprinting = false
                     pushHudSnapshot()
                 }
+                is GameCommand.SetSneak -> {
+                    input.isSneaking = cmd.sneaking
+                    if (cmd.sneaking) input.isSprinting = false
+                    pushHudSnapshot()
+                }
+                is GameCommand.SetSprint -> {
+                    input.isSprinting = cmd.sprinting && !input.isSneaking
+                    pushHudSnapshot()
+                }
+                GameCommand.TriggerContextAction -> handleContextAction()
                 is GameCommand.Craft -> handleCraft(cmd.recipeId)
                 is GameCommand.UpgradeIsland -> handleIslandUpgrade(cmd.tier)
                 is GameCommand.SummonBoss -> handleSummonBoss(cmd.bossId)
+                GameCommand.SocketEnderEye -> handleSocketEnderEye()
+                GameCommand.EnterEndPortal -> handleEnterEndPortal()
+                GameCommand.DismissVictory -> {
+                    showVictoryBanner = false
+                    pushHudSnapshot()
+                }
                 is GameCommand.EquipOrUseSlot -> handleEquipOrUseSlot(cmd.slotIndex)
                 is GameCommand.SwapSlots -> {
                     if (cmd.from in slots.indices && cmd.to in slots.indices && cmd.from != cmd.to) {
@@ -400,12 +583,26 @@ class GameSimulation(
         val rightX = cos(yawRad)
         val rightZ = sin(yawRad)
 
-        val moveSpeed = if (input.isSneaking) 2.55f else 4.9f
         val mx = input.moveX
         val my = input.moveY
+        val stickMag = sqrt(mx * mx + my * my)
+        val autoSprintActive = input.sprintUsingJoystick && !input.isSneaking && my > 0.35f && stickMag >= 0.88f
+        if (stickMag < 0.25f) input.isSprinting = false
+        val sprintingNow = (input.isSprinting || autoSprintActive) && !input.isSneaking && my > 0.1f
+
+        val feetBlock = world.getBlock(floor(playerX).toInt(), floor(playerY + 0.15f).toInt(), floor(playerZ).toInt())
+        val bodyBlock = world.getBlock(floor(playerX).toInt(), floor(playerY + 0.9f).toInt(), floor(playerZ).toInt())
+        inWaterNow = (feetBlock == BlockId.WATER || bodyBlock == BlockId.WATER)
+
+        val moveSpeed = when {
+            input.isSneaking -> 2.55f
+            inWaterNow -> if (sprintingNow) 4.4f else 3.4f
+            sprintingNow -> 6.85f
+            else -> 4.9f
+        }
         val targetVx = (fwdX * my + rightX * mx) * moveSpeed
         val targetVz = (fwdZ * my + rightZ * mx) * moveSpeed
-        val accel = if (onGround) 16f else 7.5f
+        val accel = if (inWaterNow) 10f else if (onGround) 16f else 7.5f
         velX += (targetVx - velX) * (dt * accel).coerceAtMost(1f)
         velZ += (targetVz - velZ) * (dt * accel).coerceAtMost(1f)
 
@@ -413,26 +610,35 @@ class GameSimulation(
             jumpBuffer = 0.14f
             input.jumpQueued = false
         }
-        if (onGround) coyoteTimer = 0.12f else coyoteTimer = (coyoteTimer - dt).coerceAtLeast(0f)
-        if (jumpBuffer > 0f) jumpBuffer -= dt
 
-        if (jumpBuffer > 0f && coyoteTimer > 0f) {
-            velY = 8.15f
+        if (inWaterNow) {
+            // Underwater swimming physics: hold Jump to ascend, hold Sneak to descend
+            val targetVy = when {
+                input.jumpHeld -> 3.8f
+                input.isSneaking -> -3.2f
+                else -> -0.65f
+            }
+            velY += (targetVy - velY) * (dt * 7f).coerceAtMost(1f)
             onGround = false
-            coyoteTimer = 0f
-            jumpBuffer = 0f
+        } else {
+            if (onGround) coyoteTimer = 0.12f else coyoteTimer = (coyoteTimer - dt).coerceAtLeast(0f)
+            if (jumpBuffer > 0f) jumpBuffer -= dt
+
+            if (jumpBuffer > 0f && coyoteTimer > 0f) {
+                velY = 8.15f
+                onGround = false
+                coyoteTimer = 0f
+                jumpBuffer = 0f
+            }
+
+            velY = (velY - 22.5f * dt).coerceAtLeast(-28f)
         }
 
-        // Gravity
-        velY = (velY - 22.5f * dt).coerceAtLeast(-28f)
-
-        // Sneak ledge guard (prevents falling off floating island while sneaking!)
         val nextX = playerX + velX * dt
         val nextZ = playerZ + velZ * dt
-        val dx = if (input.isSneaking && onGround && !hasGroundBelow(nextX, playerY, playerZ)) 0f else velX * dt
-        val dz = if (input.isSneaking && onGround && !hasGroundBelow(playerX + dx, playerY, nextZ)) 0f else velZ * dt
+        val dx = if (input.isSneaking && !inWaterNow && onGround && !hasGroundBelow(nextX, playerY, playerZ)) 0f else velX * dt
+        val dz = if (input.isSneaking && !inWaterNow && onGround && !hasGroundBelow(playerX + dx, playerY, nextZ)) 0f else velZ * dt
 
-        // Move X with collision & optional auto-jump step up
         val prevX = playerX
         playerX += dx
         if (collidesPlayer(playerX, playerY, playerZ)) {
@@ -444,7 +650,6 @@ class GameSimulation(
             velX = 0f
         }
 
-        // Move Z with collision
         val prevZ = playerZ
         playerZ += dz
         if (collidesPlayer(playerX, playerY, playerZ)) {
@@ -456,7 +661,6 @@ class GameSimulation(
             velZ = 0f
         }
 
-        // Move Y
         val prevY = playerY
         playerY += velY * dt
         if (collidesPlayer(playerX, playerY, playerZ)) {
@@ -472,20 +676,47 @@ class GameSimulation(
             onGround = hasGroundBelow(playerX, playerY - 0.04f, playerZ) && velY <= 0f
         }
 
-        // Walk bob animation
         val horizSpeed = sqrt(velX * velX + velZ * velZ)
         walkAmount += ((if (onGround) (horizSpeed / 4.8f).coerceIn(0f, 1f) else 0f) - walkAmount) * (dt * 10f).coerceAtMost(1f)
         walkBobPhase += dt * (4f + horizSpeed * 2.1f)
 
-        // Void safety rescue
+        // Check walking directly into an active End Portal vortex
+        if (portalActive && activeDragon == null) {
+            val pd = sqrt((playerX - (WorldGrid.PORTAL_X + 0.5f)) * (playerX - (WorldGrid.PORTAL_X + 0.5f)) +
+                (playerZ - (WorldGrid.PORTAL_Z + 0.5f)) * (playerZ - (WorldGrid.PORTAL_Z + 0.5f)))
+            if (pd < 1.3f && abs(playerY - WorldGrid.PORTAL_Y) < 1.2f) {
+                handleEnterEndPortal()
+            }
+        }
+
+        // Classic vs Forgiving Void Hazard
         if (playerY < -10.5f) {
             playerX = 0.5f
             playerY = 1.6f
-            playerZ = 1.35f
+            playerZ = if (worldMode == WorldMode.CLASSIC) 0.5f else 1.35f
             velX = 0f; velY = 0f; velZ = 0f
             voidRescueAlpha = 1f
-            damagePlayer(3f, canKill = false)
-            showToast("Rescued from the Void!", 0xFFA78BFA)
+            if (worldMode == WorldMode.CLASSIC) {
+                // Classic Void penalty: lose ~25% of loose block/material stacks on void death
+                var lostCount = 0
+                for (i in 0 until 36) {
+                    val s = slots[i]
+                    val def = ItemRegistry.get(s.itemId)
+                    if (!s.isEmpty && s.count > 1 && def?.category != ItemCategory.TOOL && def?.category != ItemCategory.WEAPON && def?.category != ItemCategory.ARMOR && def?.category != ItemCategory.ORB) {
+                        val drop = maxOf(1, s.count / 4)
+                        slots[i] = s.copy(count = s.count - drop)
+                        lostCount += drop
+                    }
+                }
+                health = maxHealth * 0.5f
+                hitFlashAlpha = 0.9f
+                audio.playHurt()
+                showToast(if (lostCount > 0) "Fell in Void! Lost $lostCount items." else "Fell into the Void!", 0xFFEF4444)
+                saveDirty = true
+            } else {
+                damagePlayer(3f, canKill = false)
+                showToast("Rescued from the Void!", 0xFFA78BFA)
+            }
         }
     }
 
@@ -534,38 +765,93 @@ class GameSimulation(
         val (dx, dy, dz) = getLookDirection()
         targetHit = world.raycast(ox, oy, oz, dx, dy, dz, 5.6f)
 
-        // Place / Use Food / Activate Altar
+        // Direct Tap-to-Interact quick tap (attack entity OR place/use block face at tap position)
+        val tapNdc = input.pointerTapRay
+        if (tapNdc != null) {
+            input.pointerTapRay = null
+            val (ro, rd) = TouchInputMath.unprojectNdcRay(renderInvVp, tapNdc.first, tapNdc.second)
+            val tapCrystal = findDragonCrystalInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
+            val tapBoss = findBossInMeleeCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
+            val tapDragon = findDragonInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
+            val tapAnimal = findAnimalInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
+            val held = slots[selectedHotbarIndex]
+            val animalInteract = tapAnimal != null && held.itemId in listOf(
+                ItemId.BUCKET_EMPTY, ItemId.WHEAT, ItemId.WHEAT_SEEDS, ItemId.APPLE
+            )
+            when {
+                tapCrystal != null -> smashDragonCrystal(tapCrystal)
+                tapBoss != null -> strikeBoss(tapBoss)
+                tapDragon != null -> strikeDragon(tapDragon)
+                animalInteract -> handlePlaceOrUse(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f))
+                tapAnimal != null -> strikeAnimal(tapAnimal)
+                else -> {
+                    val tapHit = world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f)
+                    if (tapHit != null) {
+                        targetHit = tapHit
+                        handlePlaceOrUse(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], tapHit)
+                    } else {
+                        handlePlaceOrUse(ox, oy, oz, dx, dy, dz, null)
+                    }
+                }
+            }
+        }
+
         if (input.placeQueued) {
             input.placeQueued = false
-            handlePlaceOrUse()
+            handlePlaceOrUse(ox, oy, oz, dx, dy, dz, targetHit)
         }
 
-        // Dedicated Attack or Mine-hits-boss synergy
-        val hitBossInCone = findBossInMeleeCone(ox, oy, oz, dx, dy, dz)
+        // Resolve active mining ray (dedicated button uses center crosshair; Tap-to-Interact hold uses finger NDC)
+        val ptrMining = input.pointerMineActive
+        val mox: Float
+        val moy: Float
+        val moz: Float
+        val mdx: Float
+        val mdy: Float
+        val mdz: Float
+        if (ptrMining) {
+            val (ro, rd) = TouchInputMath.unprojectNdcRay(renderInvVp, input.pointerMineNdcX, input.pointerMineNdcY)
+            targetHit = world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f)
+            mox = ro[0]; moy = ro[1]; moz = ro[2]
+            mdx = rd[0]; mdy = rd[1]; mdz = rd[2]
+        } else {
+            mox = ox; moy = oy; moz = oz
+            mdx = dx; mdy = dy; mdz = dz
+        }
+
+        val hitBoss = findBossInMeleeCone(mox, moy, moz, mdx, mdy, mdz)
+        val hitCrystal = findDragonCrystalInCone(mox, moy, moz, mdx, mdy, mdz)
+        val hitDragon = findDragonInCone(mox, moy, moz, mdx, mdy, mdz)
+        val hitAnimal = findAnimalInCone(mox, moy, moz, mdx, mdy, mdz)
+
         if (input.attackQueued) {
             input.attackQueued = false
-            if (hitBossInCone != null) {
-                strikeBoss(hitBossInCone)
-            } else {
-                swingProgress = 1f
-                audio.playSword()
+            when {
+                hitCrystal != null -> smashDragonCrystal(hitCrystal)
+                hitBoss != null -> strikeBoss(hitBoss)
+                hitDragon != null -> strikeDragon(hitDragon)
+                hitAnimal != null -> strikeAnimal(hitAnimal)
+                else -> {
+                    swingProgress = 1f
+                    audio.playSword()
+                }
             }
         }
 
-        if (input.isMining) {
-            // If aiming at boss and close enough, continuously strike boss with melee swing
-            if (hitBossInCone != null && attackCooldown <= 0f) {
-                strikeBoss(hitBossInCone)
-                breakProgress = 0f
-                return
-            }
+        if (input.isMining || ptrMining) {
+            if (hitCrystal != null && attackCooldown <= 0f) { smashDragonCrystal(hitCrystal); breakProgress = 0f; return }
+            if (hitBoss != null && attackCooldown <= 0f) { strikeBoss(hitBoss); breakProgress = 0f; return }
+            if (hitDragon != null && attackCooldown <= 0f) { strikeDragon(hitDragon); breakProgress = 0f; return }
+
             val hit = targetHit
             if (hit == null) {
                 breakProgress = 0f
                 return
             }
             val blockId = world.getBlock(hit.x, hit.y, hit.z)
-            if (blockId == BlockId.AIR || blockId == BlockId.BEDROCK || blockId == BlockId.ALTAR_PEDESTAL) {
+            if (blockId == BlockId.AIR || blockId == BlockId.BEDROCK || blockId == BlockId.ALTAR_PEDESTAL ||
+                blockId == BlockId.PORTAL_FRAME || blockId == BlockId.PORTAL_VORTEX || blockId == BlockId.DRAGON_EGG
+            ) {
                 breakProgress = 0f
                 return
             }
@@ -599,13 +885,63 @@ class GameSimulation(
         }
     }
 
+    private fun handleContextAction() {
+        val prompt = computeContextPrompt() ?: return
+        val (ox, oy, oz) = getEyePosition()
+        val (dx, dy, dz) = getLookDirection()
+        when (prompt.kind) {
+            ContextActionKind.MILK_COW, ContextActionKind.FEED_ANIMAL -> handlePlaceOrUse(ox, oy, oz, dx, dy, dz, targetHit)
+            ContextActionKind.SUMMON_ALTAR -> {
+                val orbSlot = slots.firstOrNull { ItemRegistry.get(it.itemId)?.bossTier ?: -1 >= 0 }
+                if (orbSlot != null) handleSummonBoss(ItemRegistry.get(orbSlot.itemId)!!.bossTier)
+            }
+            ContextActionKind.SOCKET_EYE -> handleSocketEnderEye()
+            ContextActionKind.ENTER_PORTAL -> handleEnterEndPortal()
+            ContextActionKind.NONE -> Unit
+        }
+    }
+
+    private fun computeContextPrompt(): ContextActionPrompt? {
+        val (ox, oy, oz) = getEyePosition()
+        val (dx, dy, dz) = getLookDirection()
+        val heldId = slots[selectedHotbarIndex].itemId
+        val nearAnimal = findAnimalInCone(ox, oy, oz, dx, dy, dz)
+        if (nearAnimal != null) {
+            if (heldId == ItemId.BUCKET_EMPTY && nearAnimal.kind == AnimalKind.COW) {
+                return ContextActionPrompt(ContextActionKind.MILK_COW, "MILK COW")
+            }
+            if (heldId in listOf(ItemId.WHEAT, ItemId.WHEAT_SEEDS, ItemId.APPLE)) {
+                return ContextActionPrompt(ContextActionKind.FEED_ANIMAL, "FEED ${nearAnimal.kind.displayName.uppercase()}")
+            }
+        }
+        val portalDist = sqrt(
+            (playerX - 0.5f) * (playerX - 0.5f) + (playerZ - (WorldGrid.PORTAL_Z + 0.5f)) * (playerZ - (WorldGrid.PORTAL_Z + 0.5f))
+        )
+        if (portalUnlocked && portalDist < 4.5f) {
+            if (portalActive && activeDragon == null) {
+                return ContextActionPrompt(ContextActionKind.ENTER_PORTAL, "ENTER PORTAL")
+            }
+            if (!portalActive && InventoryOps.countOf(slots, ItemId.ENDER_EYE) > 0) {
+                return ContextActionPrompt(ContextActionKind.SOCKET_EYE, "SOCKET EYE")
+            }
+        }
+        val altarDist = sqrt(
+            (playerX - 0.5f) * (playerX - 0.5f) + (playerZ - (WorldGrid.ALTAR_Z + 0.5f)) * (playerZ - (WorldGrid.ALTAR_Z + 0.5f))
+        )
+        if (altarDist < 4.5f && activeBoss == null && activeDragon == null) {
+            if (slots.any { ItemRegistry.get(it.itemId)?.bossTier ?: -1 >= 0 }) {
+                return ContextActionPrompt(ContextActionKind.SUMMON_ALTAR, "SUMMON BOSS")
+            }
+        }
+        return null
+    }
+
     private fun finishBreakBlock(bx: Int, by: Int, bz: Int, blockId: Byte) {
         val def = BlockRegistry.get(blockId)
         audio.playBreak(def.sound)
-        screenShake = 0.25f
+        screenShake = 0.22f
         spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, def.sideTile, 14, def.emissive)
 
-        // Durability tick on equipped tool
         val held = slots[selectedHotbarIndex]
         val heldDef = ItemRegistry.get(held.itemId)
         if (heldDef != null && heldDef.toolTier != ToolTier.HAND && heldDef.toolType != ToolType.NONE && held.durability > 0) {
@@ -623,12 +959,23 @@ class GameSimulation(
                 spawnLootDrop(bx + 0.5f, by + 0.9f, bz + 0.5f, reward.itemId, reward.count)
             }
             addXp(def.xpDrop)
-            showToast("Bonus Loot Chest opened!", 0xFFFBBF24)
+            showToast("Milestone Chest opened!", 0xFFFBBF24)
         } else if (def.dropItemId > 0) {
             val qty = if (def.dropMax > def.dropMin) rng.nextInt(def.dropMin, def.dropMax + 1) else def.dropMin
             if (qty > 0) spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, def.dropItemId, qty)
+            // Classic leaf bonus: chance for saplings & seeds!
+            if (blockId == BlockId.OAK_LEAVES && rng.nextFloat() < 0.35f) {
+                spawnLootDrop(bx + 0.5f, by + 0.9f, bz + 0.5f, ItemId.SAPLING_OAK, 1)
+            } else if (blockId == BlockId.GRASS && rng.nextFloat() < 0.22f) {
+                spawnLootDrop(bx + 0.5f, by + 0.9f, bz + 0.5f, ItemId.WHEAT_SEEDS, 1)
+            } else if (blockId == BlockId.WHEAT_3) {
+                spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, ItemId.WHEAT_SEEDS, 1 + rng.nextInt(2))
+            }
             addXp(def.xpDrop)
         }
+
+        // Remove any growth node attached to broken block
+        growthNodes.remove(GrowthNode.packCoord(bx, by, bz))
 
         val isCore = (bx == WorldGrid.CORE_X && by == WorldGrid.CORE_Y && bz == WorldGrid.CORE_Z)
         if (isCore) {
@@ -638,8 +985,23 @@ class GameSimulation(
                 phaseIndex = newPhase.index
                 audio.playLevelUp()
                 showToast("Phase ${phaseIndex + 1}: ${newPhase.name}!", newPhase.accentHex.toLong() and 0xFFFFFFFFL)
-                // Bonus celebration drop on phase unlock
                 spawnLootDrop(0.5f, 1.3f, 0.5f, ItemId.RELIC_DUST, 2)
+                if (phaseIndex >= ProgressionRegistry.END_PHASE_INDEX && !portalUnlocked) {
+                    portalUnlocked = true
+                    world.buildEndPortalArch(active = false)
+                    showToast("End Portal Unlocked! Socket 6 Ender Eyes!", 0xFFA78BFA)
+                }
+            }
+            // Spawn passive biome animal safely on top of the One Block!
+            val animalKind = ProgressionRegistry.rollAnimalSpawn(phaseIndex, rng)
+            if (animalKind != null) {
+                if (animals.size < MAX_ANIMALS) {
+                    spawnAnimal(animalKind, 0.5f, 1.15f, 0.5f)
+                    showToast("${animalKind.displayName} spawned!", 0xFF4ADE80)
+                } else {
+                    // Beyond 16 cap, emit friendly bonus produce drop so FPS stays locked at 60!
+                    spawnLootDrop(0.5f, 1.25f, 0.5f, animalKind.interactBonusItemId, 1)
+                }
             }
             coreBlockId = ProgressionRegistry.rollCoreBlock(phaseIndex, rng)
             world.setBlock(bx, by, bz, coreBlockId)
@@ -649,17 +1011,68 @@ class GameSimulation(
         saveDirty = true
     }
 
-    private fun handlePlaceOrUse() {
+    private fun handlePlaceOrUse(
+        ox: Float,
+        oy: Float,
+        oz: Float,
+        dx: Float,
+        dy: Float,
+        dz: Float,
+        hitOverride: RaycastHit?,
+    ) {
         val held = slots[selectedHotbarIndex]
         val heldDef = ItemRegistry.get(held.itemId)
 
-        // If holding an Altar Orb, summon its boss right away!
+        // 1. Interact with nearby passive animal (feed/milk/harvest bonus)
+        val nearAnimal = findAnimalInCone(ox, oy, oz, dx, dy, dz)
+        if (nearAnimal != null && heldDef != null) {
+            when {
+                held.itemId == ItemId.BUCKET_EMPTY && nearAnimal.kind == AnimalKind.COW -> {
+                    slots[selectedHotbarIndex] = InventorySlot(ItemId.MILK_BUCKET, 1)
+                    audio.playPickup()
+                    showToast("Milked Cow!", 0xFFF8FAFC)
+                    saveDirty = true
+                    return
+                }
+                held.itemId in listOf(ItemId.WHEAT, ItemId.WHEAT_SEEDS, ItemId.APPLE) -> {
+                    val nc = held.count - 1
+                    slots[selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
+                    nearAnimal.fedTimer = 20f
+                    audio.playPickup()
+                    spawnBlockParticles(nearAnimal.x, nearAnimal.y + 0.9f, nearAnimal.z, TileId.SWATCH_FIRE, 6, 0.9f)
+                    // Breeding check with another fed animal nearby
+                    val mate = animals.firstOrNull {
+                        it.id != nearAnimal.id && it.kind == nearAnimal.kind && it.fedTimer > 0f &&
+                            sqrt((it.x - nearAnimal.x) * (it.x - nearAnimal.x) + (it.z - nearAnimal.z) * (it.z - nearAnimal.z)) < 4.5f
+                    }
+                    if (mate != null && animals.size < MAX_ANIMALS) {
+                        mate.fedTimer = 0f
+                        nearAnimal.fedTimer = 0f
+                        spawnAnimal(nearAnimal.kind, (nearAnimal.x + mate.x) * 0.5f, nearAnimal.y + 0.3f, (nearAnimal.z + mate.z) * 0.5f)
+                        showToast("Baby ${nearAnimal.kind.displayName} born!", 0xFF4ADE80)
+                    } else {
+                        spawnLootDrop(nearAnimal.x, nearAnimal.y + 0.9f, nearAnimal.z, nearAnimal.kind.interactBonusItemId, 1)
+                        showToast("Fed ${nearAnimal.kind.displayName}!", 0xFF4ADE80)
+                    }
+                    saveDirty = true
+                    return
+                }
+            }
+        }
+
+        // 2. Ender Eye activation
+        if (held.itemId == ItemId.ENDER_EYE) {
+            handleSocketEnderEye()
+            return
+        }
+
+        // 3. Boss Altar Orb activation
         if (heldDef != null && heldDef.category == ItemCategory.ORB && heldDef.bossTier >= 0) {
             handleSummonBoss(heldDef.bossTier)
             return
         }
 
-        // If holding Food, consume it!
+        // 4. Food consumption
         if (heldDef != null && heldDef.category == ItemCategory.FOOD) {
             if (health < maxHealth || hunger < 20f) {
                 health = (health + heldDef.healAmount).coerceAtMost(maxHealth)
@@ -673,10 +1086,11 @@ class GameSimulation(
             return
         }
 
-        // Check placing block on target hit face
-        val hit = targetHit ?: return
-        if (world.getBlock(hit.x, hit.y, hit.z) == BlockId.ALTAR_PEDESTAL) {
-            // Find any orb in inventory
+        // 5. Block / Fluid / Seed / Sapling / Bone Meal placement
+        val hit = hitOverride ?: return
+        val hitBlock = world.getBlock(hit.x, hit.y, hit.z)
+
+        if (hitBlock == BlockId.ALTAR_PEDESTAL) {
             val orbSlot = slots.firstOrNull { ItemRegistry.get(it.itemId)?.bossTier ?: -1 >= 0 }
             if (orbSlot != null) {
                 handleSummonBoss(ItemRegistry.get(orbSlot.itemId)!!.bossTier)
@@ -685,16 +1099,108 @@ class GameSimulation(
             }
             return
         }
+        if (hitBlock == BlockId.PORTAL_FRAME) {
+            handleSocketEnderEye()
+            return
+        }
+        if (hitBlock == BlockId.PORTAL_VORTEX) {
+            handleEnterEndPortal()
+            return
+        }
+        if (held.itemId == ItemId.BONE_MEAL) {
+            val key = GrowthNode.packCoord(hit.x, hit.y, hit.z)
+            val node = growthNodes[key]
+            if (node != null || hitBlock in BlockId.WHEAT_0..BlockId.WHEAT_2 || hitBlock in BlockId.SAPLING_OAK..BlockId.SAPLING_JUNGLE) {
+                advanceGrowth(hit.x, hit.y, hit.z, hitBlock, instant = true)
+                val nc = held.count - 1
+                slots[selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
+                audio.playUpgrade()
+                saveDirty = true
+            }
+            return
+        }
 
-        if (heldDef == null || heldDef.placeBlockId == BlockId.AIR) return
         val px = hit.x + hit.nx
         val py = hit.y + hit.ny
         val pz = hit.z + hit.nz
         if (!WorldGrid.inBounds(px, py, pz)) return
+
+        // Water & Lava buckets
+        when (held.itemId) {
+            ItemId.BUCKET_WATER -> {
+                if (world.getBlock(px, py, pz) == BlockId.AIR) {
+                    world.setBlock(px, py, pz, BlockId.WATER)
+                    val cobble = applyFluidReaction(world, px, py, pz, BlockId.WATER)
+                    slots[selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_EMPTY, 1)
+                    audio.playPlace()
+                    if (cobble > 0) showToast("Water + Lava = Cobblestone!", 0xFF38BDF8)
+                    saveDirty = true
+                }
+                return
+            }
+            ItemId.BUCKET_LAVA -> {
+                if (world.getBlock(px, py, pz) == BlockId.AIR) {
+                    world.setBlock(px, py, pz, BlockId.LAVA)
+                    val cobble = applyFluidReaction(world, px, py, pz, BlockId.LAVA)
+                    slots[selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_EMPTY, 1)
+                    audio.playPlace()
+                    if (cobble > 0) showToast("Lava + Water = Cobblestone!", 0xFFFB923C)
+                    saveDirty = true
+                }
+                return
+            }
+            ItemId.BUCKET_EMPTY -> {
+                // Check adjacent face voxel for Water or Lava source scoop
+                if (world.getBlock(px, py, pz) == BlockId.WATER) {
+                    world.setBlock(px, py, pz, BlockId.AIR)
+                    slots[selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_WATER, 1)
+                    audio.playPickup()
+                    saveDirty = true
+                } else if (world.getBlock(px, py, pz) == BlockId.LAVA) {
+                    world.setBlock(px, py, pz, BlockId.AIR)
+                    slots[selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_LAVA, 1)
+                    audio.playPickup()
+                    saveDirty = true
+                }
+                return
+            }
+            ItemId.WHEAT_SEEDS -> {
+                if ((hitBlock == BlockId.FARMLAND || hitBlock == BlockId.DIRT || hitBlock == BlockId.GRASS) &&
+                    world.getBlock(hit.x, hit.y + 1, hit.z) == BlockId.AIR
+                ) {
+                    world.setBlock(hit.x, hit.y + 1, hit.z, BlockId.WHEAT_0)
+                    growthNodes[GrowthNode.packCoord(hit.x, hit.y + 1, hit.z)] = GrowthNode(hit.x, hit.y + 1, hit.z, BlockId.WHEAT_0)
+                    val nc = held.count - 1
+                    slots[selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
+                    audio.playPlace()
+                    saveDirty = true
+                }
+                return
+            }
+            ItemId.SAPLING_OAK, ItemId.SAPLING_SPRUCE, ItemId.SAPLING_JUNGLE -> {
+                if ((hitBlock == BlockId.GRASS || hitBlock == BlockId.DIRT || hitBlock == BlockId.MOSS || hitBlock == BlockId.SNOW) &&
+                    world.getBlock(hit.x, hit.y + 1, hit.z) == BlockId.AIR
+                ) {
+                    val sapBlock = when (held.itemId) {
+                        ItemId.SAPLING_SPRUCE -> BlockId.SAPLING_SPRUCE
+                        ItemId.SAPLING_JUNGLE -> BlockId.SAPLING_JUNGLE
+                        else -> BlockId.SAPLING_OAK
+                    }
+                    world.setBlock(hit.x, hit.y + 1, hit.z, sapBlock)
+                    growthNodes[GrowthNode.packCoord(hit.x, hit.y + 1, hit.z)] = GrowthNode(hit.x, hit.y + 1, hit.z, sapBlock)
+                    val nc = held.count - 1
+                    slots[selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
+                    audio.playPlace()
+                    saveDirty = true
+                }
+                return
+            }
+        }
+
+        if (heldDef == null || heldDef.placeBlockId == BlockId.AIR) return
         if (px == WorldGrid.CORE_X && py == WorldGrid.CORE_Y && pz == WorldGrid.CORE_Z) return
         if (world.getBlock(px, py, pz) != BlockId.AIR) return
 
-        // Do not trap player inside newly placed block
         val hw = 0.28f
         val pH = 1.65f
         val overlaps = (playerX + hw > px && playerX - hw < px + 1f &&
@@ -708,6 +1214,91 @@ class GameSimulation(
         swingProgress = 1f
         audio.playPlace()
         saveDirty = true
+    }
+
+    private fun advanceGrowth(x: Int, y: Int, z: Int, blockId: Byte, instant: Boolean) {
+        val key = GrowthNode.packCoord(x, y, z)
+        when (blockId) {
+            BlockId.WHEAT_0 -> {
+                val next = if (instant) BlockId.WHEAT_2 else BlockId.WHEAT_1
+                world.setBlock(x, y, z, next)
+                growthNodes[key] = GrowthNode(x, y, z, next, 0f)
+            }
+            BlockId.WHEAT_1 -> {
+                val next = if (instant) BlockId.WHEAT_3 else BlockId.WHEAT_2
+                world.setBlock(x, y, z, next)
+                if (next == BlockId.WHEAT_3) growthNodes.remove(key) else growthNodes[key] = GrowthNode(x, y, z, next, 0f)
+            }
+            BlockId.WHEAT_2 -> {
+                world.setBlock(x, y, z, BlockId.WHEAT_3)
+                growthNodes.remove(key)
+            }
+            BlockId.SAPLING_OAK -> { world.growTree(x, y, z, BlockId.OAK_LOG); growthNodes.remove(key) }
+            BlockId.SAPLING_SPRUCE -> { world.growTree(x, y, z, BlockId.SPRUCE_LOG); growthNodes.remove(key) }
+            BlockId.SAPLING_JUNGLE -> { world.growTree(x, y, z, BlockId.JUNGLE_LOG); growthNodes.remove(key) }
+        }
+        spawnBlockParticles(x + 0.5f, y + 0.5f, z + 0.5f, TileId.SWATCH_GLOW_GREEN, 6, 0.8f)
+    }
+
+    private fun updateGrowthNodes(dt: Float) {
+        if (growthNodes.isEmpty()) return
+        val snapshotKeys = growthNodes.keys.toList()
+        for (key in snapshotKeys) {
+            val node = growthNodes[key] ?: continue
+            val hydrated = world.isNearWater(node.x, node.y, node.z, radius = 3)
+            node.age += dt * if (hydrated) 3.0f else 1.0f
+            val threshold = if (node.blockId in BlockId.SAPLING_OAK..BlockId.SAPLING_JUNGLE) 26f else 18f
+            if (node.age >= threshold) {
+                advanceGrowth(node.x, node.y, node.z, node.blockId, instant = false)
+                saveDirty = true
+            }
+        }
+    }
+
+    private fun handleSocketEnderEye() {
+        if (!portalUnlocked) {
+            showToast("Reach Phase 8 (The End) to unlock the End Portal!", 0xFFA78BFA)
+            return
+        }
+        if (portalActive) {
+            handleEnterEndPortal()
+            return
+        }
+        if (!InventoryOps.deduct(slots, listOf(RecipeIngredient(ItemId.ENDER_EYE, 1)))) {
+            showToast("Craft an Ender Eye first!", 0xFFA78BFA)
+            return
+        }
+        portalEyesSocketed = (portalEyesSocketed + 1).coerceAtMost(ProgressionRegistry.END_PORTAL_REQUIRED_EYES)
+        audio.playUpgrade()
+        spawnBlockParticles(WorldGrid.PORTAL_X + 0.5f, WorldGrid.PORTAL_Y + 1.0f, WorldGrid.PORTAL_Z + 0.5f, TileId.SWATCH_VOID, 20, 1f)
+        if (portalEyesSocketed >= ProgressionRegistry.END_PORTAL_REQUIRED_EYES) {
+            portalActive = true
+            world.buildEndPortalArch(active = true)
+            audio.playBossHorn()
+            showToast("END PORTAL IGNITED! Enter to face the Dragon!", 0xFFC084FC)
+        } else {
+            showToast("Ender Eye socketed ($portalEyesSocketed/6)!", 0xFF14B8A6)
+        }
+        saveDirty = true
+        emitSaveSnapshot()
+        pushHudSnapshot()
+    }
+
+    private fun handleEnterEndPortal() {
+        if (!portalActive) {
+            showToast("Socket all 6 Ender Eyes first ($portalEyesSocketed/6).", 0xFFA78BFA)
+            return
+        }
+        if (activeDragon != null) {
+            showToast("The Ender Void Dragon is already soaring above!", 0xFFC084FC)
+            return
+        }
+        activeBoss = null
+        activeDragon = ActiveDragonState(0.5f, 7.5f, -6f)
+        audio.playBossHorn()
+        screenShake = 0.7f
+        showToast("ENDER VOID DRAGON AWAKENS! Smash the 4 Crystals!", 0xFFC084FC)
+        pushHudSnapshot()
     }
 
     private fun handleCraft(recipeId: String) {
@@ -736,7 +1327,7 @@ class GameSimulation(
         islandTier = tier
         world.applyIslandUpgrade(tier)
         audio.playUpgrade()
-        spawnBlockParticles(0.5f, 1.2f, 0.5f, com.example.game.core.TileId.SWATCH_GLOW_GREEN, 24, 1f)
+        spawnBlockParticles(0.5f, 1.2f, 0.5f, TileId.SWATCH_GLOW_GREEN, 24, 1f)
         showToast("Unlocked: ${def.name}!", 0xFF34D399)
         saveDirty = true
         emitSaveSnapshot()
@@ -744,16 +1335,15 @@ class GameSimulation(
     }
 
     private fun handleSummonBoss(bossId: Int) {
-        if (activeBoss != null) {
-            showToast("Defeat the active boss first!", 0xFFF59E0B)
+        if (activeBoss != null || activeDragon != null) {
+            showToast("Finish the active boss battle first!", 0xFFF59E0B)
             return
         }
         val bossDef = ProgressionRegistry.bosses.find { it.id == bossId } ?: return
-        if (!InventoryOps.deduct(slots, listOf(com.example.game.core.RecipeIngredient(bossDef.orbItemId, 1)))) {
+        if (!InventoryOps.deduct(slots, listOf(RecipeIngredient(bossDef.orbItemId, 1)))) {
             showToast("Craft a ${ItemRegistry.nameOf(bossDef.orbItemId)} first!", 0xFFA78BFA)
             return
         }
-        // Spawn safely either on the Boss Altar (if unlocked) or slightly north of the core
         val sx = if (islandTier >= 2) WorldGrid.ALTAR_X + 0.5f else 0.5f
         val sy = if (islandTier >= 2) WorldGrid.ALTAR_Y + 1.2f else 1.5f
         val sz = if (islandTier >= 2) WorldGrid.ALTAR_Z + 0.5f else -2.2f
@@ -789,15 +1379,94 @@ class GameSimulation(
             showToast("Healed with ${def.name}", 0xFF34D399)
             saveDirty = true
             pushHudSnapshot()
+        } else if (def.id == ItemId.ENDER_EYE) {
+            handleSocketEnderEye()
         } else if (def.category == ItemCategory.ORB) {
             handleSummonBoss(def.bossTier)
         } else if (slotIndex in 9..35) {
-            // Quick-swap backpack item into selected hotbar slot
             val old = slots[selectedHotbarIndex]
             slots[selectedHotbarIndex] = s
             slots[slotIndex] = old
             saveDirty = true
             pushHudSnapshot()
+        }
+    }
+
+    private fun spawnAnimal(kind: AnimalKind, x: Float, y: Float, z: Float) {
+        if (animals.size >= MAX_ANIMALS) return
+        animals.add(PassiveAnimalEntityState(nextAnimalId++, kind, x, y, z, rng.nextFloat() * 360f))
+        saveDirty = true
+    }
+
+    private fun updateAnimals(dt: Float) {
+        val it = animals.iterator()
+        while (it.hasNext()) {
+            val a = it.next()
+            if (a.hitFlash > 0f) a.hitFlash = (a.hitFlash - dt * 4f).coerceAtLeast(0f)
+            if (a.fedTimer > 0f) a.fedTimer -= dt
+            a.produceTimer -= dt
+            if (a.produceTimer <= 0f) {
+                a.produceTimer = 32f + rng.nextFloat() * 16f
+                spawnLootDrop(a.x, a.y + 0.6f, a.z, a.kind.interactBonusItemId, 1)
+            }
+            a.walkTimer -= dt
+            if (a.walkTimer <= 0f) {
+                a.walkTimer = 1.6f + rng.nextFloat() * 2.8f
+                if (rng.nextFloat() < 0.45f) {
+                    a.walkDirX = 0f; a.walkDirZ = 0f
+                } else {
+                    val ang = rng.nextFloat() * 2f * PI.toFloat()
+                    a.walkDirX = cos(ang)
+                    a.walkDirZ = sin(ang)
+                    a.yaw = Math.toDegrees(atan2(a.walkDirX.toDouble(), (-a.walkDirZ).toDouble())).toFloat()
+                }
+            }
+            if (a.walkDirX != 0f || a.walkDirZ != 0f) {
+                val spd = if (a.kind == AnimalKind.CHICKEN) 1.0f else 1.25f
+                val nx = a.x + a.walkDirX * spd * dt
+                val nz = a.z + a.walkDirZ * spd * dt
+                val gy = floor(a.y - 0.1f).toInt()
+                // Smart ledge-avoidance so passive animals stay safely on your skyblock platform!
+                if (BlockRegistry.isSolid(world.getBlock(floor(nx).toInt(), gy, floor(nz).toInt())) &&
+                    !BlockRegistry.isSolid(world.getBlock(floor(nx).toInt(), gy + 1, floor(nz).toInt()))
+                ) {
+                    a.x = nx; a.z = nz
+                    a.animPhase += dt * 6f
+                } else {
+                    a.walkDirX = 0f; a.walkDirZ = 0f
+                }
+            }
+            if (a.y < -12f) it.remove()
+        }
+    }
+
+    private fun findAnimalInCone(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): PassiveAnimalEntityState? {
+        for (a in animals) {
+            val tx = a.x - ox; val ty = (a.y + 0.5f) - oy; val tz = a.z - oz
+            val dist = sqrt(tx * tx + ty * ty + tz * tz)
+            if (dist < 4.0f) {
+                val dot = (tx * dx + ty * dy + tz * dz) / dist.coerceAtLeast(0.01f)
+                if (dot > 0.78f || dist < 1.8f) return a
+            }
+        }
+        return null
+    }
+
+    private fun strikeAnimal(a: PassiveAnimalEntityState) {
+        if (attackCooldown > 0f) return
+        attackCooldown = 0.34f
+        swingProgress = 1f
+        audio.playSword()
+        val heldDef = ItemRegistry.get(slots[selectedHotbarIndex].itemId)
+        val dmg = heldDef?.attackDamage ?: 2.5f
+        a.hp -= dmg
+        a.hitFlash = 1f
+        spawnBlockParticles(a.x, a.y + 0.5f, a.z, a.kind.primaryTile, 6, 0f)
+        if (a.hp <= 0f) {
+            spawnLootDrop(a.x, a.y + 0.6f, a.z, a.kind.dropItemId, 1 + rng.nextInt(2))
+            if (a.kind == AnimalKind.COW) spawnLootDrop(a.x, a.y + 0.6f, a.z, ItemId.LEATHER, 1)
+            animals.remove(a)
+            saveDirty = true
         }
     }
 
@@ -812,6 +1481,129 @@ class GameSimulation(
         return if (dot > 0.62f || dist < 2.2f) b else null
     }
 
+    private fun findDragonCrystalInCone(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): EndCrystalState? {
+        val d = activeDragon ?: return null
+        for (c in d.crystals) {
+            if (!c.alive) continue
+            val tx = c.x - ox; val ty = c.y - oy; val tz = c.z - oz
+            val dist = sqrt(tx * tx + ty * ty + tz * tz)
+            if (dist < 16f) {
+                val dot = (tx * dx + ty * dy + tz * dz) / dist.coerceAtLeast(0.01f)
+                if (dot > 0.90f) return c
+            }
+        }
+        return null
+    }
+
+    private fun findDragonInCone(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): ActiveDragonState? {
+        val d = activeDragon ?: return null
+        val tx = d.x - ox; val ty = d.y - oy; val tz = d.z - oz
+        val dist = sqrt(tx * tx + ty * ty + tz * tz)
+        if (dist > 14f) return null
+        val dot = (tx * dx + ty * dy + tz * dz) / dist.coerceAtLeast(0.01f)
+        return if (dot > 0.72f || dist < 4.5f) d else null
+    }
+
+    private fun smashDragonCrystal(c: EndCrystalState) {
+        c.alive = false
+        audio.playBreak(com.example.game.core.SoundKind.GLASS)
+        audio.playChest()
+        screenShake = 0.55f
+        spawnBlockParticles(c.x, c.y, c.z, TileId.SWATCH_VOID, 26, 1f)
+        activeDragon?.let {
+            it.hp = (it.hp - 40f).coerceAtLeast(10f)
+            it.hitFlash = 1f
+        }
+        showToast("Void Crystal shattered! (-40 Dragon HP)", 0xFFC084FC)
+    }
+
+    private fun strikeDragon(d: ActiveDragonState) {
+        if (attackCooldown > 0f) return
+        attackCooldown = 0.34f
+        swingProgress = 1f
+        audio.playSword()
+        val heldDef = ItemRegistry.get(slots[selectedHotbarIndex].itemId)
+        val dmg = (heldDef?.attackDamage ?: 4f) * 1.45f
+        d.hp -= dmg
+        d.hitFlash = 1f
+        screenShake = 0.25f
+        spawnBlockParticles(d.x, d.y, d.z, TileId.DRAGON_SCALE, 10, 1f)
+        if (d.hp <= 0f) {
+            onDragonDefeated(d)
+        }
+    }
+
+    private fun onDragonDefeated(d: ActiveDragonState) {
+        activeDragon = null
+        dragonDefeatedCount++
+        val elapsed = (System.currentTimeMillis() - d.spawnTimeMs).coerceAtLeast(1000L)
+        if (dragonBestTimeMs == 0L || elapsed < dragonBestTimeMs) dragonBestTimeMs = elapsed
+        world.placeDragonEgg()
+        audio.playLevelUp()
+        audio.playUpgrade()
+        spawnBlockParticles(0.5f, 3.5f, 0.5f, TileId.DRAGON_EGG, 48, 1f)
+        addXp(650)
+        spawnLootDrop(playerX, playerY + 1.2f, playerZ, ItemId.DRAGON_SCALE, 8)
+        spawnLootDrop(playerX, playerY + 1.2f, playerZ, ItemId.MYTHRIL_INGOT, 10)
+        spawnLootDrop(playerX, playerY + 1.2f, playerZ, ItemId.VOID_ELIXIR, 3)
+        showVictoryBanner = true
+        showToast("ENDER VOID DRAGON SLAIN! Egg monument raised!", 0xFFFBBF24)
+        saveDirty = true
+        emitSaveSnapshot()
+        pushHudSnapshot()
+    }
+
+    private fun updateDragon(dt: Float) {
+        val d = activeDragon ?: return
+        d.wingPhase += dt * 4.8f
+        if (d.hitFlash > 0f) d.hitFlash = (d.hitFlash - dt * 3.5f).coerceAtLeast(0f)
+
+        // Healing from surviving Void Crystals
+        val livingCrystals = d.crystals.count { it.alive }
+        if (livingCrystals > 0) {
+            d.hp = (d.hp + livingCrystals * 1.4f * dt).coerceAtMost(d.maxHp)
+        }
+
+        if (d.diving) {
+            d.diveTimer -= dt
+            val tx = playerX - d.x; val ty = (playerY + 2.2f) - d.y; val tz = playerZ - d.z
+            val dist = sqrt(tx * tx + ty * ty + tz * tz).coerceAtLeast(0.01f)
+            d.x += (tx / dist) * 9.5f * dt
+            d.y += (ty / dist) * 9.5f * dt
+            d.z += (tz / dist) * 9.5f * dt
+            d.yaw = Math.toDegrees(atan2(tx.toDouble(), (-tz).toDouble())).toFloat()
+            if (dist < 2.2f) {
+                damagePlayer(8.5f)
+                d.diving = false
+            } else if (d.diveTimer <= 0f) {
+                d.diving = false
+            }
+        } else {
+            d.orbitAngle += dt * 0.65f
+            val rad = 9.5f
+            val tx = 0.5f + cos(d.orbitAngle) * rad
+            val tz = sin(d.orbitAngle) * rad
+            val ty = 5.4f + sin(d.orbitAngle * 2f) * 1.4f
+            d.yaw = Math.toDegrees(atan2((tx - d.x).toDouble(), (-(tz - d.z)).toDouble())).toFloat()
+            d.x += (tx - d.x) * (dt * 2.5f).coerceAtMost(1f)
+            d.y += (ty - d.y) * (dt * 2.5f).coerceAtMost(1f)
+            d.z += (tz - d.z) * (dt * 2.5f).coerceAtMost(1f)
+        }
+
+        d.attackTimer -= dt
+        if (d.attackTimer <= 0f) {
+            d.attackTimer = 3.2f
+            if (rng.nextFloat() < 0.42f) {
+                d.diving = true
+                d.diveTimer = 2.4f
+            } else {
+                val tx = playerX - d.x; val ty = (playerY + 1.0f) - d.y; val tz = playerZ - d.z
+                val dist = sqrt(tx * tx + ty * ty + tz * tz).coerceAtLeast(0.01f)
+                projectiles.add(Projectile(d.x, d.y, d.z, (tx / dist) * 8.4f, (ty / dist) * 8.4f, (tz / dist) * 8.4f, 6.5f, 3.8f, TileId.SWATCH_VOID))
+            }
+        }
+    }
+
     private fun strikeBoss(boss: ActiveBossState) {
         if (attackCooldown > 0f) return
         attackCooldown = 0.34f
@@ -821,7 +1613,6 @@ class GameSimulation(
         val dmg = heldDef?.attackDamage ?: 2.5f
         boss.hp -= dmg
         boss.hitFlash = 1f
-        // Knockback away from player
         val kx = boss.x - playerX
         val kz = boss.z - playerZ
         val kl = sqrt(kx * kx + kz * kz).coerceAtLeast(0.01f)
@@ -829,7 +1620,6 @@ class GameSimulation(
         boss.z += (kz / kl) * 0.45f
         screenShake = 0.22f
         spawnBlockParticles(boss.x, boss.y + 1.2f * boss.def.scale, boss.z, boss.def.accentTile, 10, 1f)
-
         if (boss.hp <= 0f) {
             onBossDefeated(boss)
         }
@@ -839,7 +1629,7 @@ class GameSimulation(
         activeBoss = null
         audio.playLevelUp()
         audio.playChest()
-        spawnBlockParticles(boss.x, boss.y + 1.2f, boss.z, com.example.game.core.TileId.SWATCH_GOLD, 36, 1f)
+        spawnBlockParticles(boss.x, boss.y + 1.2f, boss.z, TileId.SWATCH_GOLD, 36, 1f)
         addXp(boss.def.rewardXp)
         for (reward in boss.def.rewardItems) {
             spawnLootDrop(boss.x, boss.y + 1.0f, boss.z, reward.itemId, reward.count)
@@ -865,20 +1655,17 @@ class GameSimulation(
         val dx = playerX - boss.x
         val dz = playerZ - boss.z
         val dist = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
-        boss.yaw = Math.toDegrees(kotlin.math.atan2(dx.toDouble(), (-dz).toDouble())).toFloat()
+        boss.yaw = Math.toDegrees(atan2(dx.toDouble(), (-dz).toDouble())).toFloat()
 
-        // Smooth hover / chase movement keeping boss safely within arena bounds
         if (dist > 2.2f) {
             val spd = boss.def.moveSpeed
             boss.x = (boss.x + (dx / dist) * spd * dt).coerceIn(-12f, 12f)
             boss.z = (boss.z + (dz / dist) * spd * dt).coerceIn(-17f, 10f)
             boss.walkAnim += dt * 5.2f
         }
-        // Bob gracefully near player elevation so flying/floating bosses feel crisp over gaps
         val targetY = maxOf(playerY, 0.9f) + if (boss.def.attackKind == BossAttackKind.VOLLEY) 0.8f else 0.0f
         boss.y += (targetY - boss.y) * (dt * 2.4f).coerceAtMost(1f)
 
-        // Attack cadence
         boss.attackTimer -= dt
         if (boss.attackTimer <= 0f) {
             boss.swingAnim = 1f
@@ -962,16 +1749,16 @@ class GameSimulation(
         audio.playHurt()
         if (health <= 0f) {
             if (canKill) {
-                // Soft skyblock respawn: keep inventory, dismiss boss cleanly, full heal at spawn
                 health = maxHealth
                 hunger = 20f
-                playerX = 0.5f; playerY = 1.6f; playerZ = 1.35f
+                playerX = 0.5f; playerY = 1.6f; playerZ = if (worldMode == WorldMode.CLASSIC) 0.5f else 1.35f
                 velX = 0f; velY = 0f; velZ = 0f
                 activeBoss = null
+                activeDragon = null
                 projectiles.clear()
                 shockwaves.clear()
                 voidRescueAlpha = 1f
-                showToast("Fallen! Respawned at Void Core.", 0xFFEF4444)
+                showToast("Defeated! Respawned at One Block.", 0xFFEF4444)
             } else {
                 health = 1f
             }
@@ -979,6 +1766,7 @@ class GameSimulation(
     }
 
     private fun updateLootDrops(dt: Float) {
+        val magnetRadius = if (worldMode == WorldMode.CLASSIC) 2.2f else 3.2f
         val it = drops.iterator()
         while (it.hasNext()) {
             val d = it.next()
@@ -988,8 +1776,7 @@ class GameSimulation(
             val dz = playerZ - d.z
             val dist = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.01f)
 
-            if (d.age > 0.25f && dist < 3.2f) {
-                // Magnetic pull into player inventory
+            if (d.age > 0.25f && dist < magnetRadius) {
                 val pull = 9.5f * dt
                 d.x += (dx / dist) * pull
                 d.y += (dy / dist) * pull
@@ -1018,8 +1805,15 @@ class GameSimulation(
                     d.vy = 0f
                 }
             }
-            if (d.age > 45f || d.y < -12f) {
-                // Auto-collect rather than losing Void Core drops over edge
+            if (d.y < -12f) {
+                if (worldMode == WorldMode.CLASSIC) {
+                    // Authentic Classic void item loss!
+                    showToast("${ItemRegistry.nameOf(d.itemId)} lost to the Void!", 0xFFEF4444)
+                } else {
+                    InventoryOps.addItem(slots, d.itemId, d.count)
+                }
+                it.remove()
+            } else if (d.age > 45f) {
                 InventoryOps.addItem(slots, d.itemId, d.count)
                 it.remove()
             }
@@ -1052,8 +1846,8 @@ class GameSimulation(
 
     private fun spawnLootDrop(x: Float, y: Float, z: Float, itemId: Int, count: Int) {
         val ang = rng.nextFloat() * 2f * PI.toFloat()
-        val spd = 1.0f + rng.nextFloat() * 1.2f
-        drops.add(LootDrop(x, y, z, cos(ang) * spd, 4.4f, sin(ang) * spd, itemId, count))
+        val spd = if (worldMode == WorldMode.CLASSIC) 0.4f + rng.nextFloat() * 0.55f else 1.0f + rng.nextFloat() * 1.1f
+        drops.add(LootDrop(x, y, z, cos(ang) * spd, 4.2f, sin(ang) * spd, itemId, count))
     }
 
     fun spawnBlockParticles(x: Float, y: Float, z: Float, tileId: Int, count: Int, emissive: Float) {
@@ -1103,7 +1897,10 @@ class GameSimulation(
         val chunkCopies = Array(WorldGrid.TOTAL_CHUNKS) { i -> world.chunks[i].copyOf() }
         val slotCopies = Array(InventoryOps.TOTAL_SLOTS) { i -> slots[i].copy() }
         val bossCopies = bossProgress.toList()
+        val animalCopies = animals.map { PassiveAnimalSave(it.id, it.kind.name, it.x, it.y, it.z, it.yaw, it.fedTimer, it.produceTimer) }
+        val growthCopies = growthNodes.values.map { GrowthNodeSave(it.packedCoord(), it.blockId.toInt(), it.age) }
         val meta = WorldMetaData(
+            worldMode = worldMode,
             blocksMined = blocksMined,
             phaseIndex = phaseIndex,
             islandTier = islandTier,
@@ -1126,8 +1923,13 @@ class GameSimulation(
             soundEnabled = soundEnabled,
             showFps = showFps,
             coreBlockId = coreBlockId,
+            portalUnlocked = portalUnlocked,
+            portalEyesSocketed = portalEyesSocketed,
+            portalActive = portalActive,
+            dragonDefeatedCount = dragonDefeatedCount,
+            dragonBestTimeMs = dragonBestTimeMs,
         )
-        onRequestSave(SaveSnapshot(meta, chunkCopies, slotCopies, bossCopies))
+        onRequestSave(SaveSnapshot(meta, chunkCopies, slotCopies, bossCopies, animalCopies, growthCopies))
     }
 
     fun pushHudSnapshot() {
@@ -1141,7 +1943,11 @@ class GameSimulation(
         val altarDist = sqrt(
             (playerX - 0.5f) * (playerX - 0.5f) + (playerZ - (WorldGrid.ALTAR_Z + 0.5f)) * (playerZ - (WorldGrid.ALTAR_Z + 0.5f))
         )
+        val portalDist = sqrt(
+            (playerX - 0.5f) * (playerX - 0.5f) + (playerZ - (WorldGrid.PORTAL_Z + 0.5f)) * (playerZ - (WorldGrid.PORTAL_Z + 0.5f))
+        )
         val timeLabel = when {
+            activeDragon != null -> "The End"
             activeBoss != null -> "Boss Wave"
             dayTime in 0.12f..0.48f -> "Day"
             dayTime in 0.48f..0.60f -> "Sunset"
@@ -1150,29 +1956,34 @@ class GameSimulation(
         }
         val b = activeBoss
         val bossHud = if (b != null) {
-            ActiveBossHud(
-                bossId = b.def.id,
-                name = b.def.name,
-                title = b.def.title,
-                hp = b.hp.coerceAtLeast(0f),
-                maxHp = b.def.maxHp,
-                accentHex = b.def.accentColor.toLong() and 0xFFFFFFFFL,
-            )
+            ActiveBossHud(b.def.id, b.def.name, b.def.title, b.hp.coerceAtLeast(0f), b.def.maxHp, b.def.accentColor.toLong() and 0xFFFFFFFFL)
+        } else null
+        val dr = activeDragon
+        val dragonHud = if (dr != null) {
+            DragonHud(dr.hp.coerceAtLeast(0f), dr.maxHp, dr.crystals.count { it.alive })
         } else null
 
         onHudUpdate(
             HudSnapshot(
                 loaded = loaded,
+                worldMode = worldMode,
                 blocksMined = blocksMined,
                 phaseIndex = phaseIndex,
                 phaseName = curPhase.name,
                 nextPhaseBlocks = nextPhase?.minBlocks ?: (blocksMined + 100),
                 phaseStartBlocks = curPhase.minBlocks,
                 islandTier = islandTier,
+                animalCount = animals.size,
                 coreBlockName = BlockRegistry.get(coreBlockId).name,
                 targetBlockName = targetName,
                 targetDistance = hit?.distance ?: 0f,
                 nearAltar = altarDist < 4.5f,
+                nearPortal = portalDist < 4.5f,
+                portalUnlocked = portalUnlocked,
+                portalEyesSocketed = portalEyesSocketed,
+                portalActive = portalActive,
+                dragonDefeatedCount = dragonDefeatedCount,
+                showVictoryBanner = showVictoryBanner,
                 breakProgress = breakProgress.coerceIn(0f, 1f),
                 health = health,
                 maxHealth = maxHealth,
@@ -1183,6 +1994,10 @@ class GameSimulation(
                 selectedHotbarIndex = selectedHotbarIndex,
                 cameraMode = cameraMode,
                 isSneaking = input.isSneaking,
+                isSprinting = input.isSprinting || (input.sprintUsingJoystick && !input.isSneaking && input.moveY > 0.35f && sqrt(input.moveX * input.moveX + input.moveY * input.moveY) >= 0.88f),
+                inWater = inWaterNow,
+                gamepadConnected = input.gamepadConnected,
+                contextPrompt = computeContextPrompt(),
                 hitFlashAlpha = hitFlashAlpha,
                 voidRescueAlpha = voidRescueAlpha,
                 dayTimeLabel = timeLabel,
@@ -1195,6 +2010,7 @@ class GameSimulation(
                 slots = slots.toList(),
                 bossProgress = bossProgress.toList(),
                 activeBoss = bossHud,
+                activeDragon = dragonHud,
                 toast = currentToast,
                 hasExistingSave = hasExistingSave,
                 coordsText = "${floor(playerX).toInt()}, ${floor(playerY).toInt()}, ${floor(playerZ).toInt()}",

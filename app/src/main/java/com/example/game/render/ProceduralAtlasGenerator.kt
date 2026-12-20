@@ -291,6 +291,133 @@ object ProceduralAtlasGenerator {
             fillNoise(tid, col, 6, 1200 + tid)
         }
 
+        // Classic One Block expansion tiles (96..127)
+        fillNoise(TileId.SNOW, 0xFFF1F5F9.toInt(), 6, 1301)
+        fillNoise(TileId.PACKED_ICE, 0xCC7DD3FC.toInt(), 12, 1302)
+        drawBorder(TileId.PACKED_ICE, 0xFFE0F2FE.toInt(), 0)
+        for (i in 2..12) setPx(TileId.PACKED_ICE, i, 15 - i, 0xFFFFFFFF.toInt())
+
+        // Spruce, Jungle, Mangrove logs
+        run {
+            val r = Random(1303)
+            for (y in 0..15) for (x in 0..15) {
+                val ring = maxOf(abs(x - 7.5f), abs(y - 7.5f)).toInt()
+                setPx(TileId.SPRUCE_TOP, x, y, jitter(if (ring >= 7) 0xFF362315.toInt() else 0xFF6B4C32.toInt(), 7, r))
+                setPx(TileId.SPRUCE_SIDE, x, y, jitter(if (x % 4 == 0) 0xFF332012.toInt() else 0xFF4A3321.toInt(), 8, r))
+                setPx(TileId.JUNGLE_TOP, x, y, jitter(if (ring >= 7) 0xFF4F3B22.toInt() else 0xFF9C724A.toInt(), 8, r))
+                setPx(TileId.JUNGLE_SIDE, x, y, jitter(if (y % 4 == 0) 0xFF523F26.toInt() else 0xFF6E5535.toInt(), 8, r))
+                setPx(TileId.MANGROVE_TOP, x, y, jitter(if (ring >= 7) 0xFF4E1E22.toInt() else 0xFF8C3E44.toInt(), 8, r))
+                setPx(TileId.MANGROVE_SIDE, x, y, jitter(if (x % 3 == 0) 0xFF4E1E22.toInt() else 0xFF6E2F34.toInt(), 9, r))
+            }
+        }
+        // Bamboo
+        run {
+            val r = Random(1304)
+            for (y in 0..15) for (x in 0..15) {
+                val node = y % 5 == 0
+                setPx(TileId.BAMBOO, x, y, if (node) 0xFF4D7C0F.toInt() else jitter(0xFF84CC16.toInt(), 12, r))
+            }
+        }
+        fillNoise(TileId.MUD, 0xFF3E363A.toInt(), 10, 1305)
+        fillNoise(TileId.SLIME_BLOCK, 0xCC4ADE80.toInt(), 16, 1306)
+        drawBorder(TileId.SLIME_BLOCK, 0xFF86EFAC.toInt(), 1)
+        for (y in 4..11) for (x in 4..11) setPx(TileId.SLIME_BLOCK, x, y, 0xEE22C55E.toInt())
+
+        // Water & Lava shimmering translucent/emissive tiles
+        run {
+            val r = Random(1307)
+            for (y in 0..15) for (x in 0..15) {
+                val ripple = (x + y * 2) % 6 == 0
+                setPx(TileId.WATER_TILE, x, y, if (ripple) 0xCCBAE6FD.toInt() else jitter(0xBA0284C7.toInt(), 14, r))
+                val vein = (x * 2 - y + 16) % 7 == 0
+                setPx(TileId.LAVA_TILE, x, y, if (vein) 0xFFFDE047.toInt() else jitter(0xFFF97316.toInt(), 20, r))
+            }
+        }
+
+        // Wheat stages 0..3
+        for (stage in 0..3) {
+            val tid = TileId.WHEAT_0 + stage
+            val stemH = 4 + stage * 3
+            val col = when (stage) {
+                0 -> 0xFF65A30D.toInt()
+                1 -> 0xFF84CC16.toInt()
+                2 -> 0xFFEAB308.toInt()
+                else -> 0xFFFACC15.toInt()
+            }
+            for (y in 0..15) for (x in 0..15) setPx(tid, x, y, 0x00000000)
+            for (sx in listOf(3, 7, 11)) {
+                for (y in (15 - stemH)..15) {
+                    setPx(tid, sx, y, col)
+                    if (stage >= 2 && y <= 15 - stemH + 3) {
+                        setPx(tid, sx + 1, y, 0xFFFEF08A.toInt())
+                    }
+                }
+            }
+        }
+
+        // Saplings (oak, spruce, jungle)
+        val saplingCols = listOf(
+            TileId.SAPLING_OAK to 0xFF4ADE80.toInt(),
+            TileId.SAPLING_SPRUCE to 0xFF15803D.toInt(),
+            TileId.SAPLING_JUNGLE to 0xFF84CC16.toInt(),
+        )
+        for ((tid, leafCol) in saplingCols) {
+            for (y in 0..15) for (x in 0..15) setPx(tid, x, y, 0x00000000)
+            for (y in 8..15) {
+                setPx(tid, 7, y, 0xFF6B4728.toInt())
+                setPx(tid, 8, y, 0xFF52351C.toInt())
+            }
+            for (y in 2..9) for (x in 4..11) {
+                if (abs(x - 7.5f) + abs(y - 5.5f) <= 4.6f) {
+                    setPx(tid, x, y, leafCol)
+                }
+            }
+        }
+
+        // End Portal Frame, Swirling Vortex, Dragon Egg & Workbench
+        fillNoise(TileId.PORTAL_FRAME, 0xFF1E3A3F.toInt(), 8, 1320)
+        drawBorder(TileId.PORTAL_FRAME, 0xFF14B8A6.toInt(), 0)
+        drawBorder(TileId.PORTAL_FRAME, 0xFFE3E0A8.toInt(), 2)
+        for (y in 6..9) for (x in 6..9) setPx(TileId.PORTAL_FRAME, x, y, 0xFF34D399.toInt())
+
+        fillNoise(TileId.PORTAL_VORTEX, 0xDD1E0836.toInt(), 12, 1321)
+        for (y in 0..15) for (x in 0..15) {
+            val d = (x - 7.5f) * (x - 7.5f) + (y - 7.5f) * (y - 7.5f)
+            if (d in 14f..28f || d < 6f) setPx(TileId.PORTAL_VORTEX, x, y, 0xEEC084FC.toInt())
+            else if (d in 36f..50f) setPx(TileId.PORTAL_VORTEX, x, y, 0xEE38BDF8.toInt())
+        }
+
+        fillNoise(TileId.DRAGON_EGG, 0xFF190C2B.toInt(), 10, 1322)
+        drawBorder(TileId.DRAGON_EGG, 0xFFC084FC.toInt(), 1)
+        for (i in 4..11 step 3) {
+            setPx(TileId.DRAGON_EGG, i, 6, 0xFFE879F9.toInt())
+            setPx(TileId.DRAGON_EGG, i + 1, 10, 0xFFA78BFA.toInt())
+        }
+
+        fillNoise(TileId.CRAFT_TABLE, 0xFFB0844E.toInt(), 10, 1323)
+        drawBorder(TileId.CRAFT_TABLE, 0xFF5C3E22.toInt(), 0)
+        for (i in 0..15) {
+            setPx(TileId.CRAFT_TABLE, i, 5, 0xFF5C3E22.toInt())
+            setPx(TileId.CRAFT_TABLE, i, 10, 0xFF5C3E22.toInt())
+            setPx(TileId.CRAFT_TABLE, 5, i, 0xFF5C3E22.toInt())
+            setPx(TileId.CRAFT_TABLE, 10, i, 0xFF5C3E22.toInt())
+        }
+
+        // Mob & Dragon swatches (120..127)
+        fillNoise(TileId.FUR_COW, 0xFF543C2D.toInt(), 12, 1330)
+        for (y in 2..6) for (x in 2..7) setPx(TileId.FUR_COW, x, y, 0xFFF1EEE8.toInt())
+        for (y in 9..13) for (x in 9..13) setPx(TileId.FUR_COW, x, y, 0xFFF1EEE8.toInt())
+        fillNoise(TileId.FUR_SHEEP, 0xFFF5F3EE.toInt(), 8, 1331)
+        fillNoise(TileId.FUR_PIG, 0xFFF49BB4.toInt(), 10, 1332)
+        fillNoise(TileId.FUR_CHICKEN, 0xFFF8FAFC.toInt(), 6, 1333)
+        fillNoise(TileId.FUR_PANDA, 0xFFF8FAFC.toInt(), 6, 1334)
+        for (y in 0..5) for (x in 0..15) setPx(TileId.FUR_PANDA, x, y, 0xFF1F2937.toInt())
+        fillNoise(TileId.FUR_FROG, 0xFF4ADE80.toInt(), 14, 1335)
+        fillNoise(TileId.FUR_POLAR, 0xFFE2E8F0.toInt(), 8, 1336)
+        fillNoise(TileId.DRAGON_SCALE, 0xFF181426.toInt(), 12, 1337)
+        drawBorder(TileId.DRAGON_SCALE, 0xFF4C1D95.toInt(), 0)
+        for (y in 4..11 step 4) for (x in 3..12 step 4) setPx(TileId.DRAGON_SCALE, x, y, 0xFFA855F7.toInt())
+
         return Bitmap.createBitmap(pixels, ATLAS_SIZE, ATLAS_SIZE, Bitmap.Config.ARGB_8888)
     }
 }

@@ -12,6 +12,8 @@ import com.example.game.core.ToolTier
 import com.example.game.core.ToolType
 import com.example.game.core.WorldGrid
 import com.example.game.sim.GameSimulation
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
@@ -67,6 +69,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     private val wireCubeBuf: FloatBuffer = WireGeometry.buildUnitCubeLines()
     private val ringBuf: FloatBuffer = WireGeometry.buildRingVertices(36)
     private val skyTriBuf: FloatBuffer = WireGeometry.buildFullscreenTriangle()
+    private val crystalBeamBuf: FloatBuffer = ByteBuffer.allocateDirect(4 * 2 * 3 * 4)
+        .order(ByteOrder.nativeOrder()).asFloatBuffer()
 
     private val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
@@ -272,7 +276,18 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             sunColor[2] = lerp3(sunColor[2], 0.65f, b * 0.4f)
         }
 
-        return nightW
+        // Deep starry End Void sky during the Ender Void Dragon finale
+        val e = sim.endSkyBlend
+        if (e > 0.01f) {
+            zenith[0] = lerp3(zenith[0], 0.04f, e * 0.95f)
+            zenith[1] = lerp3(zenith[1], 0.02f, e * 0.95f)
+            zenith[2] = lerp3(zenith[2], 0.09f, e * 0.95f)
+            horizon[0] = lerp3(horizon[0], 0.18f, e * 0.92f)
+            horizon[1] = lerp3(horizon[1], 0.07f, e * 0.92f)
+            horizon[2] = lerp3(horizon[2], 0.28f, e * 0.92f)
+        }
+
+        return maxOf(nightW, e)
     }
 
     private fun updateCameraMatrices(): FloatArray {
@@ -311,6 +326,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
         Matrix.invertM(invVpMatrix, 0, vpMatrix, 0)
+        sim.setRenderInvViewProj(invVpMatrix)
         return camPos
     }
 
@@ -406,6 +422,11 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
         drawBatch(entityBatch)
 
+        // Articulated Passive Farm Animals
+        for (animal in sim.animals) {
+            drawPassiveAnimal(animal)
+        }
+
         // Articulated Third-Person Player Rig
         if (sim.cameraMode == CameraMode.THIRD_PERSON || sim.input.inTitleDiorama) {
             drawPlayerAvatar()
@@ -416,6 +437,92 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         if (boss != null) {
             drawBossModel(boss)
         }
+
+        // Articulated Ender Void Dragon + Healing Void Crystals
+        val dragon = sim.activeDragon
+        if (dragon != null) {
+            drawDragonAndCrystals(dragon)
+        }
+    }
+
+    private fun drawPassiveAnimal(a: com.example.game.sim.PassiveAnimalEntityState) {
+        entityBatch.reset()
+        val s = a.kind.scale
+        val p = a.kind.primaryTile
+        val acc = a.kind.accentTile
+        val leg = sin(a.animPhase) * 0.10f * s
+        // Legs
+        entityBatch.addBox(-0.18f * s, 0.20f * s, -0.22f * s + leg, 0.14f * s, 0.40f * s, 0.14f * s, acc, acc, acc)
+        entityBatch.addBox(0.18f * s, 0.20f * s, -0.22f * s - leg, 0.14f * s, 0.40f * s, 0.14f * s, acc, acc, acc)
+        entityBatch.addBox(-0.18f * s, 0.20f * s, 0.22f * s - leg, 0.14f * s, 0.40f * s, 0.14f * s, acc, acc, acc)
+        entityBatch.addBox(0.18f * s, 0.20f * s, 0.22f * s + leg, 0.14f * s, 0.40f * s, 0.14f * s, acc, acc, acc)
+        // Body
+        entityBatch.addBox(0f, 0.52f * s, 0f, 0.52f * s, 0.44f * s, 0.72f * s, p, p, p)
+        // Head
+        entityBatch.addBox(0f, 0.68f * s, -0.44f * s, 0.36f * s, 0.34f * s, 0.34f * s, p, p, acc)
+        // Eyes
+        entityBatch.addBox(-0.09f * s, 0.72f * s, -0.62f * s, 0.06f * s, 0.06f * s, 0.04f * s, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW)
+        entityBatch.addBox(0.09f * s, 0.72f * s, -0.62f * s, 0.06f * s, 0.06f * s, 0.04f * s, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW)
+
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, a.x, a.y, a.z)
+        Matrix.rotateM(modelMatrix, 0, -a.yaw, 0f, 1f, 0f)
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+        GLES30.glUniformMatrix4fv(uWorldMvp, 1, false, mvpMatrix, 0)
+        val fl = a.hitFlash
+        GLES30.glUniform4f(uWorldTint, 1f + fl * 1.4f, 1f - fl * 0.2f, 1f - fl * 0.2f, 1f)
+        drawBatch(entityBatch)
+        GLES30.glUniform4f(uWorldTint, 1f, 1f, 1f, 1f)
+        GLES30.glUniformMatrix4fv(uWorldMvp, 1, false, vpMatrix, 0)
+    }
+
+    private fun drawDragonAndCrystals(d: com.example.game.sim.ActiveDragonState) {
+        // Draw 4 glowing Void Crystals hovering above arena perimeter
+        entityBatch.reset()
+        for (c in d.crystals) {
+            if (!c.alive) continue
+            val bob = sin(sim.worldTime * 3.5f + c.x) * 0.25f
+            entityBatch.addBox(c.x, c.y + bob, c.z, 0.95f, 1.35f, 0.95f, TileId.VOID_CRYSTAL, TileId.VOID_CRYSTAL, TileId.VOID_CRYSTAL, emissive = 1f)
+        }
+        drawBatch(entityBatch)
+
+        // Draw Articulated Flapping Ender Void Dragon
+        entityBatch.reset()
+        val s = TileId.DRAGON_SCALE
+        val glow = TileId.SWATCH_VOID
+        val flap = sin(d.wingPhase) * 0.9f
+        val tailWave = sin(sim.worldTime * 5f) * 0.35f
+
+        // Torso
+        entityBatch.addBox(0f, 0f, 0f, 1.6f, 1.3f, 3.6f, s, s, s, emissive = 0.22f)
+        // Spine ridges
+        entityBatch.addBox(0f, 0.85f, -0.8f, 0.32f, 0.45f, 0.5f, glow, glow, glow, emissive = 1f)
+        entityBatch.addBox(0f, 0.85f, 0.2f, 0.32f, 0.45f, 0.5f, glow, glow, glow, emissive = 1f)
+        entityBatch.addBox(0f, 0.85f, 1.2f, 0.32f, 0.45f, 0.5f, glow, glow, glow, emissive = 1f)
+        // Neck & Head with glowing eyes
+        entityBatch.addBox(0f, 0.28f, -2.5f, 0.88f, 0.82f, 1.6f, s, s, s, emissive = 0.25f)
+        entityBatch.addBox(0f, 0.40f, -3.7f, 1.15f, 0.92f, 1.4f, s, s, s, emissive = 0.25f)
+        entityBatch.addBox(-0.34f, 0.55f, -4.42f, 0.26f, 0.16f, 0.1f, glow, glow, glow, emissive = 1f)
+        entityBatch.addBox(0.34f, 0.55f, -4.42f, 0.26f, 0.16f, 0.1f, glow, glow, glow, emissive = 1f)
+        // Undulating Tail
+        entityBatch.addBox(tailWave * 0.5f, -0.1f, 2.5f, 0.72f, 0.65f, 1.8f, s, s, s)
+        entityBatch.addBox(tailWave, -0.15f, 4.1f, 0.46f, 0.42f, 1.6f, glow, s, s, emissive = 0.5f)
+        // Huge Flapping Wings (Left + Right inner/outer segments)
+        entityBatch.addBox(-2.2f, 0.4f + flap * 0.7f, -0.3f, 2.8f, 0.22f, 2.2f, s, glow, s, emissive = 0.2f)
+        entityBatch.addBox(-4.4f, 0.6f + flap * 1.6f, 0.2f, 2.2f, 0.16f, 1.8f, glow, s, s, emissive = 0.4f)
+        entityBatch.addBox(2.2f, 0.4f + flap * 0.7f, -0.3f, 2.8f, 0.22f, 2.2f, s, glow, s, emissive = 0.2f)
+        entityBatch.addBox(4.4f, 0.6f + flap * 1.6f, 0.2f, 2.2f, 0.16f, 1.8f, glow, s, s, emissive = 0.4f)
+
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, d.x, d.y, d.z)
+        Matrix.rotateM(modelMatrix, 0, -d.yaw, 0f, 1f, 0f)
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+        GLES30.glUniformMatrix4fv(uWorldMvp, 1, false, mvpMatrix, 0)
+        val fl = d.hitFlash
+        GLES30.glUniform4f(uWorldTint, 1f + fl * 1.5f, 1f + fl * 1.5f, 1f + fl * 1.5f, 1f)
+        drawBatch(entityBatch)
+        GLES30.glUniform4f(uWorldTint, 1f, 1f, 1f, 1f)
+        GLES30.glUniformMatrix4fv(uWorldMvp, 1, false, vpMatrix, 0)
     }
 
     private fun drawPlayerAvatar() {
@@ -551,6 +658,44 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glLineWidth(3.5f)
         GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, ringBuf)
         GLES30.glDrawArrays(GLES30.GL_LINES, 0, 72)
+
+        // Glowing teal/violet ring marking the End Portal when unlocked
+        if (sim.portalUnlocked) {
+            val portalPulse = if (sim.portalActive) 2.2f + sin(sim.worldTime * 5f) * 0.25f else 2.1f
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, WorldGrid.PORTAL_X + 0.5f, WorldGrid.PORTAL_Y + 1.08f, WorldGrid.PORTAL_Z + 0.5f)
+            Matrix.scaleM(modelMatrix, 0, portalPulse, 1f, portalPulse)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES30.glUniformMatrix4fv(uColMvp, 1, false, mvpMatrix, 0)
+            if (sim.portalActive) GLES30.glUniform4f(uColColor, 0.85f, 0.35f, 1.0f, 0.95f)
+            else GLES30.glUniform4f(uColColor, 0.08f, 0.82f, 0.72f, 0.78f)
+            GLES30.glLineWidth(4.5f)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, ringBuf)
+            GLES30.glDrawArrays(GLES30.GL_LINES, 0, 72)
+        }
+
+        // Purple healing beam tethers from surviving Void Crystals to the Ender Void Dragon
+        val dragon = sim.activeDragon
+        if (dragon != null) {
+            crystalBeamBuf.clear()
+            var lineVerts = 0
+            for (c in dragon.crystals) {
+                if (!c.alive) continue
+                val bob = sin(sim.worldTime * 3.5f + c.x) * 0.25f
+                crystalBeamBuf.put(c.x).put(c.y + bob).put(c.z)
+                crystalBeamBuf.put(dragon.x).put(dragon.y).put(dragon.z)
+                lineVerts += 2
+            }
+            if (lineVerts > 0) {
+                crystalBeamBuf.flip()
+                GLES30.glUniformMatrix4fv(uColMvp, 1, false, vpMatrix, 0)
+                val beamPulse = 0.65f + 0.30f * sin(sim.worldTime * 7f)
+                GLES30.glUniform4f(uColColor, 0.88f, 0.38f, 1.0f, beamPulse)
+                GLES30.glLineWidth(4.0f)
+                GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, crystalBeamBuf)
+                GLES30.glDrawArrays(GLES30.GL_LINES, 0, lineVerts)
+            }
+        }
 
         GLES30.glDisableVertexAttribArray(0)
     }

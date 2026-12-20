@@ -104,6 +104,42 @@ object TileId {
     const val SWATCH_TIDE = 93
     const val SWATCH_SHADOW = 94
     const val SWATCH_GLOW_GREEN = 95
+
+    // Classic One Block expansion tiles (96..127)
+    const val SNOW = 96
+    const val PACKED_ICE = 97
+    const val SPRUCE_SIDE = 98
+    const val SPRUCE_TOP = 99
+    const val JUNGLE_SIDE = 100
+    const val JUNGLE_TOP = 101
+    const val BAMBOO = 102
+    const val MUD = 103
+    const val MANGROVE_SIDE = 104
+    const val MANGROVE_TOP = 105
+    const val SLIME_BLOCK = 106
+    const val WATER_TILE = 107
+
+    const val LAVA_TILE = 108
+    const val WHEAT_0 = 109
+    const val WHEAT_1 = 110
+    const val WHEAT_2 = 111
+    const val WHEAT_3 = 112
+    const val SAPLING_OAK = 113
+    const val SAPLING_SPRUCE = 114
+    const val SAPLING_JUNGLE = 115
+    const val PORTAL_FRAME = 116
+    const val PORTAL_VORTEX = 117
+    const val DRAGON_EGG = 118
+    const val CRAFT_TABLE = 119
+
+    const val FUR_COW = 120
+    const val FUR_SHEEP = 121
+    const val FUR_PIG = 122
+    const val FUR_CHICKEN = 123
+    const val FUR_PANDA = 124
+    const val FUR_FROG = 125
+    const val FUR_POLAR = 126
+    const val DRAGON_SCALE = 127
 }
 
 /** Persistent numeric block IDs stored inside chunk ByteArrays (0..127). */
@@ -159,6 +195,29 @@ object BlockId {
     const val LANTERN: Byte = 48
     const val FARMLAND: Byte = 49
     const val ANVIL: Byte = 50
+
+    // Classic One Block expansion blocks (51..71)
+    const val SNOW: Byte = 51
+    const val PACKED_ICE: Byte = 52
+    const val SPRUCE_LOG: Byte = 53
+    const val JUNGLE_LOG: Byte = 54
+    const val BAMBOO: Byte = 55
+    const val MUD: Byte = 56
+    const val MANGROVE_LOG: Byte = 57
+    const val SLIME_BLOCK: Byte = 58
+    const val WATER: Byte = 59
+    const val LAVA: Byte = 60
+    const val WHEAT_0: Byte = 61
+    const val WHEAT_1: Byte = 62
+    const val WHEAT_2: Byte = 63
+    const val WHEAT_3: Byte = 64
+    const val SAPLING_OAK: Byte = 65
+    const val SAPLING_SPRUCE: Byte = 66
+    const val SAPLING_JUNGLE: Byte = 67
+    const val PORTAL_FRAME: Byte = 68
+    const val PORTAL_VORTEX: Byte = 69
+    const val DRAGON_EGG: Byte = 70
+    const val CRAFT_TABLE: Byte = 71
 }
 
 data class BlockDef(
@@ -235,6 +294,29 @@ object BlockRegistry {
         register(BlockDef(BlockId.LANTERN, "Sky Lantern", TileId.LANTERN, TileId.LANTERN, TileId.LANTERN, 0.5f, ToolType.PICKAXE, emissive = 1.0f, xpDrop = 3, colorRgb = 0xFFFFD166.toInt(), sound = SoundKind.GLASS))
         register(BlockDef(BlockId.FARMLAND, "Rich Soil", TileId.FARMLAND, TileId.DIRT, TileId.DIRT, 0.55f, ToolType.SHOVEL, xpDrop = 2, colorRgb = 0xFF593A22.toInt(), sound = SoundKind.GRASS))
         register(BlockDef(BlockId.ANVIL, "Forge Anvil", TileId.FORGE_ANVIL, TileId.FORGE_ANVIL, TileId.DEEPSLATE, 2.5f, ToolType.PICKAXE, emissive = 0.1f, xpDrop = 5, colorRgb = 0xFF475569.toInt(), sound = SoundKind.ORE))
+
+        // Classic One Block expansion blocks (51..71)
+        register(BlockDef(BlockId.SNOW, "Snow Block", TileId.SNOW, TileId.SNOW, TileId.SNOW, 0.35f, ToolType.SHOVEL, xpDrop = 2, colorRgb = 0xFFF1F5F9.toInt(), sound = SoundKind.SAND))
+        register(BlockDef(BlockId.PACKED_ICE, "Packed Ice", TileId.PACKED_ICE, TileId.PACKED_ICE, TileId.PACKED_ICE, 0.8f, ToolType.PICKAXE, translucent = true, xpDrop = 3, colorRgb = 0xFF7DD3FC.toInt(), sound = SoundKind.GLASS))
+        register(BlockDef(BlockId.SPRUCE_LOG, "Spruce Log", TileId.SPRUCE_TOP, TileId.SPRUCE_SIDE, TileId.SPRUCE_TOP, 0.9f, ToolType.AXE, xpDrop = 3, colorRgb = 0xFF4A3321.toInt(), sound = SoundKind.WOOD))
+        register(BlockDef(BlockId.JUNGLE_LOG, "Jungle Log", TileId.JUNGLE_TOP, TileId.JUNGLE_SIDE, TileId.JUNGLE_TOP, 0.9f, ToolType.AXE, xpDrop = 3, colorRgb = 0xFF6B5335.toInt(), sound = SoundKind.WOOD))
+        register(BlockDef(BlockId.BAMBOO, "Bamboo", TileId.BAMBOO, TileId.BAMBOO, TileId.BAMBOO, 0.45f, ToolType.AXE, xpDrop = 2, colorRgb = 0xFF65A30D.toInt(), sound = SoundKind.WOOD))
+        register(BlockDef(BlockId.MUD, "Mud Block", TileId.MUD, TileId.MUD, TileId.MUD, 0.5f, ToolType.SHOVEL, xpDrop = 2, colorRgb = 0xFF3E3639.toInt(), sound = SoundKind.GRASS))
+        register(BlockDef(BlockId.MANGROVE_LOG, "Mangrove", TileId.MANGROVE_TOP, TileId.MANGROVE_SIDE, TileId.MANGROVE_TOP, 0.95f, ToolType.AXE, xpDrop = 3, colorRgb = 0xFF6D2E32.toInt(), sound = SoundKind.WOOD))
+        register(BlockDef(BlockId.SLIME_BLOCK, "Slime Block", TileId.SLIME_BLOCK, TileId.SLIME_BLOCK, TileId.SLIME_BLOCK, 0.25f, ToolType.NONE, translucent = true, emissive = 0.2f, xpDrop = 5, colorRgb = 0xFF4ADE80.toInt(), sound = SoundKind.GRASS))
+        register(BlockDef(BlockId.WATER, "Water", TileId.WATER_TILE, TileId.WATER_TILE, TileId.WATER_TILE, 99f, translucent = true, solid = false, dropItemId = 0, xpDrop = 0, colorRgb = 0xFF38BDF8.toInt(), sound = SoundKind.GLASS))
+        register(BlockDef(BlockId.LAVA, "Lava", TileId.LAVA_TILE, TileId.LAVA_TILE, TileId.LAVA_TILE, 99f, emissive = 1.0f, translucent = true, solid = false, dropItemId = 0, xpDrop = 0, colorRgb = 0xFFFF6D1F.toInt(), sound = SoundKind.STONE))
+        register(BlockDef(BlockId.WHEAT_0, "Wheat Sprout", TileId.WHEAT_0, TileId.WHEAT_0, TileId.WHEAT_0, 0.15f, solid = false, dropItemId = ItemId.WHEAT_SEEDS, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFF84CC16.toInt(), sound = SoundKind.GRASS))
+        register(BlockDef(BlockId.WHEAT_1, "Wheat Shoot", TileId.WHEAT_1, TileId.WHEAT_1, TileId.WHEAT_1, 0.15f, solid = false, dropItemId = ItemId.WHEAT_SEEDS, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFFA3E635.toInt(), sound = SoundKind.GRASS))
+        register(BlockDef(BlockId.WHEAT_2, "Wheat Young", TileId.WHEAT_2, TileId.WHEAT_2, TileId.WHEAT_2, 0.15f, solid = false, dropItemId = ItemId.WHEAT_SEEDS, dropMin = 1, dropMax = 2, xpDrop = 2, colorRgb = 0xFFEAB308.toInt(), sound = SoundKind.GRASS))
+        register(BlockDef(BlockId.WHEAT_3, "Ripe Wheat", TileId.WHEAT_3, TileId.WHEAT_3, TileId.WHEAT_3, 0.15f, solid = false, dropItemId = ItemId.WHEAT, dropMin = 1, dropMax = 2, xpDrop = 4, colorRgb = 0xFFFACC15.toInt(), sound = SoundKind.GRASS))
+        register(BlockDef(BlockId.SAPLING_OAK, "Oak Sapling", TileId.SAPLING_OAK, TileId.SAPLING_OAK, TileId.SAPLING_OAK, 0.2f, solid = false, dropItemId = ItemId.SAPLING_OAK, xpDrop = 1, colorRgb = 0xFF4ADE80.toInt(), sound = SoundKind.GRASS))
+        register(BlockDef(BlockId.SAPLING_SPRUCE, "Spruce Sapling", TileId.SAPLING_SPRUCE, TileId.SAPLING_SPRUCE, TileId.SAPLING_SPRUCE, 0.2f, solid = false, dropItemId = ItemId.SAPLING_SPRUCE, xpDrop = 1, colorRgb = 0xFF22C55E.toInt(), sound = SoundKind.GRASS))
+        register(BlockDef(BlockId.SAPLING_JUNGLE, "Jungle Sapling", TileId.SAPLING_JUNGLE, TileId.SAPLING_JUNGLE, TileId.SAPLING_JUNGLE, 0.2f, solid = false, dropItemId = ItemId.SAPLING_JUNGLE, xpDrop = 1, colorRgb = 0xFF84CC16.toInt(), sound = SoundKind.GRASS))
+        register(BlockDef(BlockId.PORTAL_FRAME, "End Frame", TileId.PORTAL_FRAME, TileId.PORTAL_FRAME, TileId.END_STONE, 99f, emissive = 0.55f, dropItemId = 0, xpDrop = 0, colorRgb = 0xFF14B8A6.toInt(), sound = SoundKind.ALTAR))
+        register(BlockDef(BlockId.PORTAL_VORTEX, "End Portal", TileId.PORTAL_VORTEX, TileId.PORTAL_VORTEX, TileId.PORTAL_VORTEX, 99f, emissive = 1.0f, translucent = true, solid = false, dropItemId = 0, xpDrop = 0, colorRgb = 0xFF9333EA.toInt(), sound = SoundKind.ALTAR))
+        register(BlockDef(BlockId.DRAGON_EGG, "Dragon Egg", TileId.DRAGON_EGG, TileId.DRAGON_EGG, TileId.DRAGON_EGG, 99f, emissive = 0.9f, dropItemId = 0, xpDrop = 0, colorRgb = 0xFFC084FC.toInt(), sound = SoundKind.ALTAR))
+        register(BlockDef(BlockId.CRAFT_TABLE, "Workbench", TileId.CRAFT_TABLE, TileId.OAK_PLANKS, TileId.OAK_PLANKS, 0.85f, ToolType.AXE, xpDrop = 2, colorRgb = 0xFFB0844E.toInt(), sound = SoundKind.WOOD))
     }
 
     private fun register(def: BlockDef) {

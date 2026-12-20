@@ -67,8 +67,11 @@ import com.example.game.core.CraftTab
 import com.example.game.core.GameCommand
 import com.example.game.core.HudSnapshot
 import com.example.game.core.InventoryOps
+import com.example.game.core.ControlMode
 import com.example.game.core.ItemRegistry
 import com.example.game.core.ProgressionRegistry
+import com.example.game.core.TouchSettings
+import com.example.game.core.WorldMode
 import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.CrimsonHeart
 import com.example.ui.theme.CrispIvory
@@ -85,10 +88,10 @@ import com.example.ui.theme.VoidEmerald
 fun TitleOverlay(
     hud: HudSnapshot,
     onPlay: () -> Unit,
-    onNewWorld: () -> Unit,
+    onNewWorld: (WorldMode) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    var confirmReset by remember { mutableStateOf(false) }
+    var showModePicker by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -121,9 +124,10 @@ fun TitleOverlay(
             )
             Text(
                 text = if (hud.hasExistingSave) {
-                    "P${hud.phaseIndex + 1} ${hud.phaseName}  ·  ${hud.blocksMined} Core Breaks  ·  Island Tier ${hud.islandTier}"
+                    val modeTag = if (hud.worldMode == WorldMode.CLASSIC) "CLASSIC" else "FORGIVING"
+                    "$modeTag  ·  P${hud.phaseIndex + 1} ${hud.phaseName}  ·  ${hud.blocksMined} Breaks  ·  T${hud.islandTier}"
                 } else {
-                    "Offline 3D One Block Survival"
+                    "Offline 3D Classic One Block Survival"
                 },
                 style = MaterialTheme.typography.labelMedium,
                 color = VoidEmerald,
@@ -147,7 +151,7 @@ fun TitleOverlay(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 OutlinedButton(
-                    onClick = { if (hud.hasExistingSave) confirmReset = true else onNewWorld() },
+                    onClick = { showModePicker = true },
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -174,22 +178,88 @@ fun TitleOverlay(
         }
     }
 
-    if (confirmReset) {
+    if (showModePicker) {
         AlertDialog(
-            onDismissRequest = { confirmReset = false },
+            onDismissRequest = { showModePicker = false },
             containerColor = ObsidianSlate,
-            title = { Text("Reset Island?", color = CrispIvory, style = MaterialTheme.typography.titleLarge) },
-            text = { Text("This will replace your offline saved VoidCraft One world with a fresh starter island.", color = MutedMist) },
-            confirmButton = {
-                Button(
-                    onClick = { confirmReset = false; onNewWorld() },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonHeart, contentColor = CrispIvory),
-                ) { Text("RESET") }
+            title = { Text("Choose World Mode", color = CrispIvory, style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (hud.hasExistingSave) {
+                        Text(
+                            text = "Starting a new world replaces your existing offline save.",
+                            color = CrimsonHeart,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    ModeOptionCard(
+                        title = "CLASSIC ONE BLOCK",
+                        badge = "STRICT",
+                        accent = SolarGold,
+                        description = "True single regenerating block over empty void. Sneak starts ON. Fallen items are lost forever and void falls lose 25% of loose stacks.",
+                        tag = "btn_mode_classic",
+                        onClick = {
+                            showModePicker = false
+                            onNewWorld(WorldMode.CLASSIC)
+                        },
+                    )
+                    ModeOptionCard(
+                        title = "FORGIVING SKY",
+                        badge = "SAFE RIM",
+                        accent = VoidEmerald,
+                        description = "Starts on a 3×3 safety rim around the core. Void falls rescue you for -3 HP and automatically return dropped loot.",
+                        tag = "btn_mode_forgiving",
+                        onClick = {
+                            showModePicker = false
+                            onNewWorld(WorldMode.FORGIVING)
+                        },
+                    )
+                }
             },
+            confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { confirmReset = false }) { Text("CANCEL", color = MutedMist) }
+                TextButton(onClick = { showModePicker = false }) { Text("CANCEL", color = MutedMist) }
             },
         )
+    }
+}
+
+@Composable
+private fun ModeOptionCard(
+    title: String,
+    badge: String,
+    accent: Color,
+    description: String,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(ObsidianSlateDeep)
+            .border(1.5.dp, accent.copy(alpha = 0.75f), RoundedCornerShape(8.dp))
+            .testTag(tag)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = CrispIvory)
+            Text(
+                badge,
+                style = MaterialTheme.typography.labelSmall,
+                color = ObsidianSlateDeep,
+                modifier = Modifier
+                    .background(accent, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+        Text(description, style = MaterialTheme.typography.bodyMedium, color = MutedMist)
     }
 }
 
@@ -197,6 +267,9 @@ fun TitleOverlay(
 fun DrawerHost(
     drawer: HudDrawer,
     hud: HudSnapshot,
+    touchSettings: TouchSettings,
+    onUpdateTouchSettings: (TouchSettings) -> Unit,
+    onOpenCustomizeControls: () -> Unit,
     onCommand: (GameCommand) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -229,7 +302,7 @@ fun DrawerHost(
                     val (icon, title, tint) = when (drawer) {
                         HudDrawer.CRAFT -> Triple(Icons.Rounded.Construction, "CRAFT & PACK", SolarGold)
                         HudDrawer.ISLAND -> Triple(Icons.Rounded.Landscape, "ISLAND UPGRADES", VoidEmerald)
-                        HudDrawer.ALTAR -> Triple(Icons.Rounded.AutoAwesome, "BOSS ALTAR", ArcaneAmethyst)
+                        HudDrawer.ALTAR -> Triple(Icons.Rounded.AutoAwesome, "ALTAR & PORTAL", ArcaneAmethyst)
                         HudDrawer.SETTINGS -> Triple(Icons.Rounded.Settings, "SETTINGS", CrispIvory)
                     }
                     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
@@ -248,7 +321,13 @@ fun DrawerHost(
                 HudDrawer.CRAFT -> CraftAndPackContent(hud, slotArray, onCommand)
                 HudDrawer.ISLAND -> IslandUpgradesContent(hud, slotArray, onCommand)
                 HudDrawer.ALTAR -> BossAltarContent(hud, slotArray, onCommand)
-                HudDrawer.SETTINGS -> SettingsContent(hud, onCommand)
+                HudDrawer.SETTINGS -> SettingsContent(
+                    hud = hud,
+                    touchSettings = touchSettings,
+                    onUpdateTouchSettings = onUpdateTouchSettings,
+                    onOpenCustomizeControls = onOpenCustomizeControls,
+                    onCommand = onCommand,
+                )
             }
         }
     }
@@ -488,53 +567,225 @@ private fun BossAltarContent(
     slotArray: Array<com.example.game.core.InventorySlot>,
     onCommand: (GameCommand) -> Unit,
 ) {
-    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Text(
-                text = "Craft an Altar Orb (in Craft → Orbs & Food) and activate it anytime to summon that tier's boss for trophies and rare relics.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MutedMist,
-            )
-            Spacer(Modifier.height(4.dp))
-        }
-        items(ProgressionRegistry.bosses, key = { it.id }) { boss ->
-            val rec = hud.bossProgress.getOrNull(boss.id)
-            val orbCount = InventoryOps.countOf(slotArray, boss.orbItemId)
-            val canSummon = orbCount > 0 && hud.activeBoss == null
-            val accent = Color(boss.accentColor)
+    var selectedTab by remember { mutableStateOf(0) } // 0 = Boss Altar, 1 = End Portal
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
-                    .border(1.5.dp, if (canSummon) accent else SteelBorder, RoundedCornerShape(8.dp))
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                PixelItemIcon(boss.orbItemId, Modifier.size(42.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(boss.name, style = MaterialTheme.typography.titleMedium, color = accent)
-                        if (rec?.trophyUnlocked == true) {
-                            Icon(Icons.Rounded.EmojiEvents, contentDescription = "Defeated", tint = SolarGold, modifier = Modifier.size(16.dp))
-                            Text("×${rec.defeatCount}", style = MaterialTheme.typography.labelSmall, color = SolarGold)
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("BOSS ALTAR", "END PORTAL").forEachIndexed { idx, label ->
+                val active = selectedTab == idx
+                val accent = if (idx == 0) ArcaneAmethyst else VoidEmerald
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (active) accent.copy(alpha = 0.25f) else SteelSurface)
+                        .border(1.5.dp, if (active) accent else SteelBorder, RoundedCornerShape(6.dp))
+                        .testTag(if (idx == 0) "tab_boss_altar" else "tab_end_portal")
+                        .clickable { selectedTab = idx },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = if (active) accent else CrispIvory)
+                }
+            }
+        }
+
+        if (selectedTab == 0) {
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    Text(
+                        text = "Craft an Altar Orb (Craft → Farm & Orbs) and activate it anytime to summon that tier's boss for trophies, relics, and Ender Eyes.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MutedMist,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+                items(ProgressionRegistry.bosses, key = { it.id }) { boss ->
+                    val rec = hud.bossProgress.getOrNull(boss.id)
+                    val orbCount = InventoryOps.countOf(slotArray, boss.orbItemId)
+                    val canSummon = orbCount > 0 && hud.activeBoss == null && hud.activeDragon == null
+                    val accent = Color(boss.accentColor)
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                            .border(1.5.dp, if (canSummon) accent else SteelBorder, RoundedCornerShape(8.dp))
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        PixelItemIcon(boss.orbItemId, Modifier.size(42.dp))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(boss.name, style = MaterialTheme.typography.titleMedium, color = accent)
+                                if (rec?.trophyUnlocked == true) {
+                                    Icon(Icons.Rounded.EmojiEvents, contentDescription = "Defeated", tint = SolarGold, modifier = Modifier.size(16.dp))
+                                    Text("×${rec.defeatCount}", style = MaterialTheme.typography.labelSmall, color = SolarGold)
+                                }
+                            }
+                            Text("${boss.title}  ·  ${boss.maxHp.toInt()} HP", style = MaterialTheme.typography.bodyMedium, color = MutedMist)
+                            Text(
+                                text = "${ItemRegistry.nameOf(boss.orbItemId)} owned: $orbCount",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (orbCount > 0) VoidEmerald else MutedMist,
+                            )
+                        }
+                        Button(
+                            onClick = { onCommand(GameCommand.SummonBoss(boss.id)) },
+                            enabled = canSummon,
+                            colors = ButtonDefaults.buttonColors(containerColor = ArcaneAmethyst, contentColor = ObsidianSlateDeep),
+                            modifier = Modifier.height(48.dp).testTag("summon_boss_${boss.id}"),
+                        ) {
+                            Text(if (hud.activeBoss != null || hud.activeDragon != null) "ACTIVE" else "SUMMON", style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    Text("${boss.title}  ·  ${boss.maxHp.toInt()} HP", style = MaterialTheme.typography.bodyMedium, color = MutedMist)
-                    Text(
-                        text = "${ItemRegistry.nameOf(boss.orbItemId)} owned: $orbCount",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (orbCount > 0) VoidEmerald else MutedMist,
-                    )
                 }
-                Button(
-                    onClick = { onCommand(GameCommand.SummonBoss(boss.id)) },
-                    enabled = canSummon,
-                    colors = ButtonDefaults.buttonColors(containerColor = ArcaneAmethyst, contentColor = ObsidianSlateDeep),
-                    modifier = Modifier.height(48.dp).testTag("summon_boss_${boss.id}"),
-                ) {
-                    Text(if (hud.activeBoss != null) "ACTIVE" else "SUMMON", style = MaterialTheme.typography.labelLarge)
+            }
+        } else {
+            val eyesOwned = InventoryOps.countOf(slotArray, com.example.game.core.ItemId.ENDER_EYE)
+            val needed = ProgressionRegistry.END_PORTAL_REQUIRED_EYES
+            val canSocket = hud.portalUnlocked && hud.portalEyesSocketed < needed && eyesOwned > 0
+            val canEnter = hud.portalActive && hud.activeDragon == null && hud.activeBoss == null
+
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                            .border(
+                                1.5.dp,
+                                when {
+                                    hud.portalActive -> ArcaneAmethyst
+                                    hud.portalUnlocked -> VoidEmerald
+                                    else -> SteelBorder
+                                },
+                                RoundedCornerShape(8.dp),
+                            )
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                PixelItemIcon(com.example.game.core.ItemId.ENDER_EYE, Modifier.size(40.dp))
+                                Column {
+                                    Text("END PORTAL ARCH", style = MaterialTheme.typography.titleLarge, color = CrispIvory)
+                                    Text(
+                                        text = when {
+                                            hud.portalActive -> "Portal ignited — Ender Void Dragon awaits!"
+                                            hud.portalUnlocked -> "Unlocked! Socket $needed Ender Eyes to ignite."
+                                            else -> "Unlocks at Phase 8 · The End (1,850 core breaks)"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (hud.portalUnlocked) VoidEmerald else MutedMist,
+                                    )
+                                }
+                            }
+                            if (hud.dragonDefeatedCount > 0) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier
+                                        .background(SolarGold.copy(alpha = 0.2f), RoundedCornerShape(6.dp))
+                                        .border(1.dp, SolarGold, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                ) {
+                                    Icon(Icons.Rounded.EmojiEvents, contentDescription = "Dragon Slain", tint = SolarGold, modifier = Modifier.size(16.dp))
+                                    Text("×${hud.dragonDefeatedCount}", style = MaterialTheme.typography.labelLarge, color = SolarGold)
+                                }
+                            }
+                        }
+
+                        // 6 Ender Eye Socket Pips
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            for (i in 0 until needed) {
+                                val filled = i < hud.portalEyesSocketed
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .background(
+                                            if (filled) VoidEmerald.copy(alpha = 0.25f) else SteelSurface.copy(alpha = 0.5f),
+                                            RoundedCornerShape(6.dp),
+                                        )
+                                        .border(
+                                            1.5.dp,
+                                            if (filled) VoidEmerald else SteelBorder,
+                                            RoundedCornerShape(6.dp),
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (filled) {
+                                        PixelItemIcon(com.example.game.core.ItemId.ENDER_EYE, Modifier.size(28.dp))
+                                    } else {
+                                        Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = MutedMist)
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Ender Eyes owned: $eyesOwned  ·  Socketed: ${hud.portalEyesSocketed}/$needed",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (eyesOwned > 0 || hud.portalActive) VoidEmerald else MutedMist,
+                            )
+                            Text(
+                                text = "Break progress: ${hud.blocksMined}/1850",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SolarGold,
+                            )
+                        }
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { onCommand(GameCommand.SocketEnderEye) },
+                                enabled = canSocket,
+                                colors = ButtonDefaults.buttonColors(containerColor = VoidEmerald, contentColor = ObsidianSlateDeep),
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("btn_socket_eye"),
+                            ) {
+                                Text(
+                                    if (hud.portalEyesSocketed >= needed) "ALL SOCKETED" else "SOCKET EYE",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                            Button(
+                                onClick = { onCommand(GameCommand.EnterEndPortal) },
+                                enabled = canEnter,
+                                colors = ButtonDefaults.buttonColors(containerColor = ArcaneAmethyst, contentColor = ObsidianSlateDeep),
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("btn_enter_portal"),
+                            ) {
+                                Text(
+                                    when {
+                                        hud.activeDragon != null -> "DRAGON ACTIVE"
+                                        hud.dragonDefeatedCount > 0 -> "FIGHT AGAIN"
+                                        else -> "ENTER PORTAL"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                    }
+                }
+                item {
+                    Text(
+                        text = "Tip: Smash all 4 hovering Void Crystals first so the Ender Void Dragon stops regenerating health. Defeating it raises the Dragon Egg trophy monument on your island.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MutedMist,
+                    )
                 }
             }
         }
@@ -544,44 +795,159 @@ private fun BossAltarContent(
 @Composable
 private fun SettingsContent(
     hud: HudSnapshot,
+    touchSettings: TouchSettings,
+    onUpdateTouchSettings: (TouchSettings) -> Unit,
+    onOpenCustomizeControls: () -> Unit,
     onCommand: (GameCommand) -> Unit,
 ) {
-    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Text("Look Sensitivity (${String.format("%.2f", hud.lookSensitivity)})", style = MaterialTheme.typography.titleMedium, color = CrispIvory)
-            Slider(
-                value = hud.lookSensitivity,
-                onValueChange = {
-                    onCommand(GameCommand.UpdateSettings(it, hud.fov, hud.soundEnabled, hud.showFps, hud.autoJump))
-                },
-                valueRange = 0.08f..0.60f,
-                colors = SliderDefaults.colors(thumbColor = VoidEmerald, activeTrackColor = VoidEmerald),
-            )
-        }
-        item {
-            Text("Field of View (${hud.fov.toInt()}°)", style = MaterialTheme.typography.titleMedium, color = CrispIvory)
-            Slider(
-                value = hud.fov,
-                onValueChange = {
-                    onCommand(GameCommand.UpdateSettings(hud.lookSensitivity, it, hud.soundEnabled, hud.showFps, hud.autoJump))
-                },
-                valueRange = 58f..92f,
-                colors = SliderDefaults.colors(thumbColor = SolarGold, activeTrackColor = SolarGold),
-            )
-        }
-        item {
-            ToggleRow("Sound Effects (Offline PCM)", hud.soundEnabled) {
-                onCommand(GameCommand.UpdateSettings(hud.lookSensitivity, hud.fov, it, hud.showFps, hud.autoJump))
+    var selectedTab by remember { mutableStateOf(0) } // 0 = Touch, 1 = Video & Audio
+
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("TOUCH CONTROLS", "VIDEO & AUDIO").forEachIndexed { idx, label ->
+                val active = selectedTab == idx
+                val accent = if (idx == 0) VoidEmerald else SolarGold
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (active) accent.copy(alpha = 0.25f) else SteelSurface)
+                        .border(1.5.dp, if (active) accent else SteelBorder, RoundedCornerShape(6.dp))
+                        .testTag(if (idx == 0) "tab_settings_touch" else "tab_settings_video")
+                        .clickable { selectedTab = idx },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = if (active) accent else CrispIvory)
+                }
             }
         }
-        item {
-            ToggleRow("Auto-Jump 1-Block Ledges", hud.autoJump) {
-                onCommand(GameCommand.UpdateSettings(hud.lookSensitivity, hud.fov, hud.soundEnabled, hud.showFps, it))
+
+        if (selectedTab == 0) {
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    Text("CONTROL MODE", style = MaterialTheme.typography.labelLarge, color = VoidEmerald)
+                }
+                items(ControlMode.entries) { mode ->
+                    val active = touchSettings.controlMode == mode
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (active) VoidEmerald.copy(alpha = 0.14f) else ObsidianSlateDeep)
+                            .border(1.5.dp, if (active) VoidEmerald else SteelBorder, RoundedCornerShape(8.dp))
+                            .testTag("mode_${mode.name.lowercase()}")
+                            .clickable { onUpdateTouchSettings(touchSettings.copy(controlMode = mode)) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(mode.label, style = MaterialTheme.typography.titleMedium, color = if (active) VoidEmerald else CrispIvory)
+                            Text(mode.subtitle, style = MaterialTheme.typography.bodyMedium, color = MutedMist)
+                        }
+                        if (active) {
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = VoidEmerald, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
+                item {
+                    Button(
+                        onClick = onOpenCustomizeControls,
+                        colors = ButtonDefaults.buttonColors(containerColor = ArcaneAmethyst, contentColor = ObsidianSlateDeep),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("btn_customize_controls"),
+                    ) {
+                        Text("CUSTOMIZE CONTROLS (DRAG, SCALE, OPACITY)", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                item {
+                    Text("Sensitivity (${touchSettings.sensitivity} / 100)", style = MaterialTheme.typography.titleMedium, color = CrispIvory)
+                    Slider(
+                        value = touchSettings.sensitivity.toFloat(),
+                        onValueChange = {
+                            onUpdateTouchSettings(touchSettings.copy(sensitivity = it.toInt().coerceIn(0, 100)))
+                        },
+                        valueRange = 0f..100f,
+                        colors = SliderDefaults.colors(thumbColor = VoidEmerald, activeTrackColor = VoidEmerald),
+                    )
+                }
+                item {
+                    Text("Global Button Scale (${(touchSettings.globalScale * 100).toInt()}%)", style = MaterialTheme.typography.titleMedium, color = CrispIvory)
+                    Slider(
+                        value = touchSettings.globalScale,
+                        onValueChange = { onUpdateTouchSettings(touchSettings.copy(globalScale = it)) },
+                        valueRange = 0.70f..1.50f,
+                        colors = SliderDefaults.colors(thumbColor = SolarGold, activeTrackColor = SolarGold),
+                    )
+                }
+                item {
+                    Text("Global HUD Opacity (${(touchSettings.globalOpacity * 100).toInt()}%)", style = MaterialTheme.typography.titleMedium, color = CrispIvory)
+                    Slider(
+                        value = touchSettings.globalOpacity,
+                        onValueChange = { onUpdateTouchSettings(touchSettings.copy(globalOpacity = it)) },
+                        valueRange = 0.25f..1.00f,
+                        colors = SliderDefaults.colors(thumbColor = ArcaneAmethyst, activeTrackColor = ArcaneAmethyst),
+                    )
+                }
+                item {
+                    ToggleRow("Split Controls (Crosshair in D-Pad)", touchSettings.splitControls) {
+                        onUpdateTouchSettings(touchSettings.copy(splitControls = it))
+                    }
+                }
+                item {
+                    ToggleRow("Auto-Jump 1-Block Ledges", touchSettings.autoJump) {
+                        onUpdateTouchSettings(touchSettings.copy(autoJump = it))
+                    }
+                }
+                item {
+                    ToggleRow("Sprint Using Joystick", touchSettings.sprintUsingJoystick) {
+                        onUpdateTouchSettings(touchSettings.copy(sprintUsingJoystick = it))
+                    }
+                }
+                item {
+                    ToggleRow("Static Joystick (Lock Anchor)", touchSettings.staticJoystick) {
+                        onUpdateTouchSettings(touchSettings.copy(staticJoystick = it))
+                    }
+                }
+                item {
+                    ToggleRow("Toggle Crouch (Off = Hold)", touchSettings.toggleCrouch) {
+                        onUpdateTouchSettings(touchSettings.copy(toggleCrouch = it))
+                    }
+                }
+                item {
+                    ToggleRow("Invert Y-Axis", touchSettings.invertYAxis) {
+                        onUpdateTouchSettings(touchSettings.copy(invertYAxis = it))
+                    }
+                }
+                item {
+                    ToggleRow("Lefty Mode (Swap Zones)", touchSettings.leftyMode) {
+                        onUpdateTouchSettings(touchSettings.copy(leftyMode = it))
+                    }
+                }
             }
-        }
-        item {
-            ToggleRow("Show FPS & Coordinates", hud.showFps) {
-                onCommand(GameCommand.UpdateSettings(hud.lookSensitivity, hud.fov, hud.soundEnabled, it, hud.autoJump))
+        } else {
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Text("Field of View (${hud.fov.toInt()}°)", style = MaterialTheme.typography.titleMedium, color = CrispIvory)
+                    Slider(
+                        value = hud.fov,
+                        onValueChange = {
+                            onCommand(GameCommand.UpdateSettings(touchSettings.lookSensitivityMultiplier(), it, hud.soundEnabled, hud.showFps, touchSettings.autoJump))
+                        },
+                        valueRange = 58f..92f,
+                        colors = SliderDefaults.colors(thumbColor = SolarGold, activeTrackColor = SolarGold),
+                    )
+                }
+                item {
+                    ToggleRow("Sound Effects (Offline PCM)", hud.soundEnabled) {
+                        onCommand(GameCommand.UpdateSettings(touchSettings.lookSensitivityMultiplier(), hud.fov, it, hud.showFps, touchSettings.autoJump))
+                    }
+                }
+                item {
+                    ToggleRow("Show FPS & Coordinates", hud.showFps) {
+                        onCommand(GameCommand.UpdateSettings(touchSettings.lookSensitivityMultiplier(), hud.fov, hud.soundEnabled, it, touchSettings.autoJump))
+                    }
+                }
             }
         }
     }

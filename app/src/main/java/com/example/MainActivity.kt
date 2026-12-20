@@ -2,6 +2,9 @@ package com.example
 
 import android.os.Bundle
 import android.opengl.GLSurfaceView
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -26,11 +29,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.GameViewModel
 import com.example.game.HudDrawer
+import com.example.game.core.GameCommand
 import com.example.game.core.GameScreenMode
 import com.example.game.ui.DrawerHost
 import com.example.game.ui.GameHudOverlay
 import com.example.game.ui.PauseOverlay
 import com.example.game.ui.TitleOverlay
+import com.example.game.ui.TouchCustomizeOverlay
 import com.example.ui.theme.ObsidianSlateDeep
 import com.example.ui.theme.VoidCraftTheme
 import com.example.ui.theme.VoidEmerald
@@ -50,6 +55,8 @@ class MainActivity : ComponentActivity() {
                 val hud by gameViewModel.hud.collectAsStateWithLifecycle()
                 val screenMode by gameViewModel.screenMode.collectAsStateWithLifecycle()
                 val activeDrawer by gameViewModel.activeDrawer.collectAsStateWithLifecycle()
+                val touchSettings by gameViewModel.touchSettings.collectAsStateWithLifecycle()
+                val customizingControls by gameViewModel.customizingControls.collectAsStateWithLifecycle()
                 val context = LocalContext.current
 
                 val glView = remember {
@@ -93,15 +100,16 @@ class MainActivity : ComponentActivity() {
                             TitleOverlay(
                                 hud = hud,
                                 onPlay = { gameViewModel.startPlaying() },
-                                onNewWorld = { gameViewModel.startNewWorld() },
+                                onNewWorld = { mode -> gameViewModel.startNewWorld(mode) },
                                 onOpenSettings = { gameViewModel.openDrawer(HudDrawer.SETTINGS) },
                             )
                         }
                         GameScreenMode.PLAYING -> {
-                            if (activeDrawer == null) {
+                            if (activeDrawer == null && !customizingControls) {
                                 GameHudOverlay(
                                     hud = hud,
                                     input = gameViewModel.input,
+                                    touchSettings = touchSettings,
                                     onCommand = { gameViewModel.commands.post(it) },
                                     onToggleDrawer = { gameViewModel.toggleDrawer(it) },
                                     onTogglePause = { gameViewModel.togglePause() },
@@ -109,7 +117,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         GameScreenMode.PAUSED -> {
-                            if (activeDrawer == null) {
+                            if (activeDrawer == null && !customizingControls) {
                                 PauseOverlay(
                                     onResume = { gameViewModel.togglePause() },
                                     onOpenSettings = { gameViewModel.openDrawer(HudDrawer.SETTINGS) },
@@ -124,8 +132,19 @@ class MainActivity : ComponentActivity() {
                         DrawerHost(
                             drawer = drawer,
                             hud = hud,
+                            touchSettings = touchSettings,
+                            onUpdateTouchSettings = { gameViewModel.updateTouchSettings(it) },
+                            onOpenCustomizeControls = { gameViewModel.openCustomizeControls(true) },
                             onCommand = { gameViewModel.commands.post(it) },
                             onClose = { gameViewModel.openDrawer(null) },
+                        )
+                    }
+
+                    if (customizingControls) {
+                        TouchCustomizeOverlay(
+                            settings = touchSettings,
+                            onUpdate = { gameViewModel.updateTouchSettings(it) },
+                            onDone = { gameViewModel.openCustomizeControls(false) },
                         )
                     }
                 }
@@ -153,5 +172,88 @@ class MainActivity : ComponentActivity() {
         gameViewModel.flushSave()
         glSurfaceView?.onPause()
         super.onPause()
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        val isJoystick = (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        if (isJoystick && event.action == MotionEvent.ACTION_MOVE) {
+            val inp = gameViewModel.input
+            inp.gamepadConnected = true
+            fun dead(v: Float): Float = if (kotlin.math.abs(v) < 0.14f) 0f else v
+            inp.moveX = dead(event.getAxisValue(MotionEvent.AXIS_X))
+            inp.moveY = -dead(event.getAxisValue(MotionEvent.AXIS_Y))
+            val rx = dead(event.getAxisValue(MotionEvent.AXIS_Z))
+            val ry = dead(event.getAxisValue(MotionEvent.AXIS_RZ))
+            inp.stickLookX = rx
+            inp.stickLookY = ry
+            inp.isMining = event.getAxisValue(MotionEvent.AXIS_RTRIGGER) > 0.45f
+            if (event.getAxisValue(MotionEvent.AXIS_LTRIGGER) > 0.45f) {
+                inp.placeQueued = true
+            }
+            return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val inp = gameViewModel.input
+        val isGamepad = (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+        if (isGamepad) inp.gamepadConnected = true
+        when (keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_SPACE -> {
+                inp.jumpHeld = true
+                if (event.repeatCount == 0) inp.jumpQueued = true
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_SHIFT_LEFT -> {
+                if (event.repeatCount == 0) gameViewModel.commands.post(GameCommand.ToggleSneak)
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_F -> {
+                if (event.repeatCount == 0) inp.attackQueued = true
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_E -> {
+                if (event.repeatCount == 0) gameViewModel.toggleDrawer(HudDrawer.CRAFT)
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_L1 -> {
+                val prev = (gameViewModel.hud.value.selectedHotbarIndex + 8) % 9
+                gameViewModel.commands.post(GameCommand.SelectHotbar(prev))
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_R1 -> {
+                val next = (gameViewModel.hud.value.selectedHotbarIndex + 1) % 9
+                gameViewModel.commands.post(GameCommand.SelectHotbar(next))
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ESCAPE -> {
+                if (event.repeatCount == 0) gameViewModel.togglePause()
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_CTRL_LEFT -> {
+                if (event.repeatCount == 0) gameViewModel.commands.post(GameCommand.SetSprint(true))
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_THUMBR, KeyEvent.KEYCODE_F5 -> {
+                if (event.repeatCount == 0) gameViewModel.commands.post(GameCommand.ToggleCamera)
+                return true
+            }
+            KeyEvent.KEYCODE_W -> { inp.moveY = 1f; return true }
+            KeyEvent.KEYCODE_S -> { inp.moveY = -1f; return true }
+            KeyEvent.KEYCODE_A -> { inp.moveX = -1f; return true }
+            KeyEvent.KEYCODE_D -> { inp.moveX = 1f; return true }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val inp = gameViewModel.input
+        when (keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_SPACE -> { inp.jumpHeld = false; return true }
+            KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_S -> { inp.moveY = 0f; return true }
+            KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_D -> { inp.moveX = 0f; return true }
+        }
+        return super.onKeyUp(keyCode, event)
     }
 }

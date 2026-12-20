@@ -12,7 +12,8 @@ enum class ArmorSlot(val slotIndex: Int, val label: String) {
 }
 
 enum class IconStyle {
-    BLOCK_CUBE, INGOT, GEM, STICK, FOOD, PICKAXE, AXE, SHOVEL, SWORD, ARMOR, ORB, RELIC
+    BLOCK_CUBE, INGOT, GEM, STICK, FOOD, PICKAXE, AXE, SHOVEL, SWORD, ARMOR, ORB, RELIC,
+    BUCKET, SAPLING, WHEAT, EYE,
 }
 
 object ItemId {
@@ -37,6 +38,26 @@ object ItemId {
     const val APPLE = 130
     const val GOLDEN_APPLE = 131
     const val VOID_ELIXIR = 132
+    const val BREAD = 133
+    const val RAW_BEEF = 134
+    const val RAW_PORK = 135
+
+    // Classic One Block Farming, Buckets & End Portal (140..159)
+    const val BUCKET_EMPTY = 140
+    const val BUCKET_WATER = 141
+    const val BUCKET_LAVA = 142
+    const val MILK_BUCKET = 143
+    const val WHEAT_SEEDS = 144
+    const val WHEAT = 145
+    const val BONE_MEAL = 146
+    const val SAPLING_OAK = 147
+    const val SAPLING_SPRUCE = 148
+    const val SAPLING_JUNGLE = 149
+    const val LEATHER = 150
+    const val FEATHER = 151
+    const val SLIMEBALL = 152
+    const val ENDER_EYE = 153
+    const val DRAGON_SCALE = 154
 
     // Tools & Weapons (200..224)
     const val WOOD_PICKAXE = 200
@@ -111,10 +132,16 @@ object ItemRegistry {
     private val map = HashMap<Int, ItemDef>(128)
 
     init {
-        // Register placeable blocks 1..50 automatically
-        for (id in 1..50) {
+        // Register placeable blocks 1..71 automatically (excluding non-placeable/protected blocks)
+        val skipBlocks = setOf(
+            BlockId.AIR, BlockId.BEDROCK, BlockId.ALTAR_PEDESTAL, BlockId.BONUS_CHEST,
+            BlockId.WATER, BlockId.LAVA, BlockId.WHEAT_0, BlockId.WHEAT_1, BlockId.WHEAT_2, BlockId.WHEAT_3,
+            BlockId.SAPLING_OAK, BlockId.SAPLING_SPRUCE, BlockId.SAPLING_JUNGLE,
+            BlockId.PORTAL_FRAME, BlockId.PORTAL_VORTEX, BlockId.DRAGON_EGG,
+        )
+        for (id in 1..71) {
             val b = BlockRegistry.get(id.toByte())
-            if (b.id != BlockId.AIR && b.id != BlockId.BEDROCK && b.id != BlockId.ALTAR_PEDESTAL && b.id != BlockId.BONUS_CHEST) {
+            if (b.id !in skipBlocks && b.id != BlockId.AIR) {
                 reg(
                     ItemDef(
                         id = id,
@@ -148,6 +175,26 @@ object ItemRegistry {
         reg(ItemDef(ItemId.APPLE, "Apple", ItemCategory.FOOD, maxStack = 32, healAmount = 4f, hungerAmount = 5f, primaryColor = 0xFFEF4444.toInt(), secondaryColor = 0xFF84CC16.toInt(), iconStyle = IconStyle.FOOD))
         reg(ItemDef(ItemId.GOLDEN_APPLE, "Gold Apple", ItemCategory.FOOD, maxStack = 16, healAmount = 10f, hungerAmount = 8f, primaryColor = 0xFFFBBF24.toInt(), secondaryColor = 0xFFD97706.toInt(), iconStyle = IconStyle.FOOD))
         reg(ItemDef(ItemId.VOID_ELIXIR, "Void Elixir", ItemCategory.FOOD, maxStack = 16, healAmount = 18f, hungerAmount = 10f, primaryColor = 0xFF34D399.toInt(), secondaryColor = 0xFFA78BFA.toInt(), iconStyle = IconStyle.ORB))
+        reg(ItemDef(ItemId.BREAD, "Bread", ItemCategory.FOOD, maxStack = 32, healAmount = 5f, hungerAmount = 6f, primaryColor = 0xFFD99A4E.toInt(), secondaryColor = 0xFF8C5523.toInt(), iconStyle = IconStyle.INGOT))
+        reg(ItemDef(ItemId.RAW_BEEF, "Beef", ItemCategory.FOOD, maxStack = 32, healAmount = 4f, hungerAmount = 5f, primaryColor = 0xFFDC4C4C.toInt(), secondaryColor = 0xFF7F1D1D.toInt(), iconStyle = IconStyle.FOOD))
+        reg(ItemDef(ItemId.RAW_PORK, "Porkchop", ItemCategory.FOOD, maxStack = 32, healAmount = 4f, hungerAmount = 5f, primaryColor = 0xFFF48FB1.toInt(), secondaryColor = 0xFF9D174D.toInt(), iconStyle = IconStyle.FOOD))
+
+        // Farming, Buckets, Animal Products & End Portal
+        reg(ItemDef(ItemId.BUCKET_EMPTY, "Bucket", ItemCategory.MATERIAL, maxStack = 8, primaryColor = 0xFFCBD5E1.toInt(), secondaryColor = 0xFF64748B.toInt(), iconStyle = IconStyle.BUCKET))
+        reg(ItemDef(ItemId.BUCKET_WATER, "Water Bucket", ItemCategory.MATERIAL, maxStack = 1, primaryColor = 0xFF38BDF8.toInt(), secondaryColor = 0xFF94A3B8.toInt(), iconStyle = IconStyle.BUCKET))
+        reg(ItemDef(ItemId.BUCKET_LAVA, "Lava Bucket", ItemCategory.MATERIAL, maxStack = 1, primaryColor = 0xFFFF6D1F.toInt(), secondaryColor = 0xFF94A3B8.toInt(), iconStyle = IconStyle.BUCKET))
+        reg(ItemDef(ItemId.MILK_BUCKET, "Milk Bucket", ItemCategory.FOOD, maxStack = 1, healAmount = 6f, hungerAmount = 4f, primaryColor = 0xFFF8FAFC.toInt(), secondaryColor = 0xFF94A3B8.toInt(), iconStyle = IconStyle.BUCKET))
+        reg(ItemDef(ItemId.WHEAT_SEEDS, "Seeds", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF84CC16.toInt(), secondaryColor = 0xFF3F6212.toInt(), iconStyle = IconStyle.WHEAT))
+        reg(ItemDef(ItemId.WHEAT, "Wheat", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFFACC15.toInt(), secondaryColor = 0xFFA16207.toInt(), iconStyle = IconStyle.WHEAT))
+        reg(ItemDef(ItemId.BONE_MEAL, "Bone Meal", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFF1F5F9.toInt(), secondaryColor = 0xFFCBD5E1.toInt(), iconStyle = IconStyle.GEM))
+        reg(ItemDef(ItemId.SAPLING_OAK, "Oak Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF4ADE80.toInt(), secondaryColor = 0xFF6B4728.toInt(), iconStyle = IconStyle.SAPLING))
+        reg(ItemDef(ItemId.SAPLING_SPRUCE, "Spruce Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF15803D.toInt(), secondaryColor = 0xFF4A3321.toInt(), iconStyle = IconStyle.SAPLING))
+        reg(ItemDef(ItemId.SAPLING_JUNGLE, "Jungle Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF84CC16.toInt(), secondaryColor = 0xFF6B5335.toInt(), iconStyle = IconStyle.SAPLING))
+        reg(ItemDef(ItemId.LEATHER, "Leather", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFB4693E.toInt(), secondaryColor = 0xFF6C391D.toInt(), iconStyle = IconStyle.ARMOR))
+        reg(ItemDef(ItemId.FEATHER, "Feather", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFF8FAFC.toInt(), secondaryColor = 0xFF94A3B8.toInt(), iconStyle = IconStyle.STICK))
+        reg(ItemDef(ItemId.SLIMEBALL, "Slimeball", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF4ADE80.toInt(), secondaryColor = 0xFF15803D.toInt(), iconStyle = IconStyle.ORB))
+        reg(ItemDef(ItemId.ENDER_EYE, "Ender Eye", ItemCategory.ORB, maxStack = 16, primaryColor = 0xFF14B8A6.toInt(), secondaryColor = 0xFFA78BFA.toInt(), iconStyle = IconStyle.EYE))
+        reg(ItemDef(ItemId.DRAGON_SCALE, "Dragon Scale", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFFC084FC.toInt(), secondaryColor = 0xFF3B0764.toInt(), iconStyle = IconStyle.RELIC))
 
         // Tools & Swords
         registerToolSet(ItemId.WOOD_PICKAXE, ToolTier.WOOD, 0xFFB0844E.toInt(), 0xFF6B4728.toInt())

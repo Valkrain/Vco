@@ -42,6 +42,10 @@ class WorldGrid {
         const val ALTAR_Y = 1
         const val ALTAR_Z = -13
 
+        const val PORTAL_X = 0
+        const val PORTAL_Y = 1
+        const val PORTAL_Z = 13
+
         fun inBounds(x: Int, y: Int, z: Int): Boolean =
             x in WORLD_MIN_X..WORLD_MAX_X &&
                 y in WORLD_MIN_Y..WORLD_MAX_Y &&
@@ -135,13 +139,18 @@ class WorldGrid {
         }
     }
 
-    fun generateStarterIsland(coreBlock: Byte = BlockId.GRASS) {
+    fun generateStarterIsland(coreBlock: Byte = BlockId.GRASS, mode: WorldMode = WorldMode.FORGIVING) {
         clear()
-        // Central regenerating Void Core Block
+        // Central regenerating One Block at (0, 0, 0)
         setBlock(CORE_X, CORE_Y, CORE_Z, coreBlock)
-        // Small protective floating corner anchor under core so bottom looks grounded & majestic
+
+        if (mode == WorldMode.CLASSIC) {
+            // Pure Classic One Block Challenge: literally ONE single regenerating block over an empty void!
+            return
+        }
+
+        // Forgiving Skyblock mode: safe 3x3 starter rim + lantern + distant altar base
         setBlock(CORE_X, CORE_Y - 1, CORE_Z, BlockId.BEDROCK)
-        // Safe 3x3 starter rim around the core so phone players never step off accidentally on frame 1
         for (dx in -1..1) {
             for (dz in -1..1) {
                 if (dx == 0 && dz == 0) continue
@@ -149,12 +158,73 @@ class WorldGrid {
                 setBlock(dx, -1, dz, BlockId.DIRT)
             }
         }
-        // Decorative hanging bottom stalactite taper for rich floating-island silhouette
         setBlock(0, -2, 0, BlockId.STONE)
-        // Tiny warm lantern post on north-west corner
         setBlock(-1, 1, -1, BlockId.LANTERN)
-        // Distant floating Boss Altar island base (visible beacon in the sky; bridge unlocks at Tier 2!)
         buildAltarBase(onlyCorePedestal = true)
+    }
+
+    /** Constructs the south-side End Portal gateway when the player reaches Phase 8 (The End). */
+    fun buildEndPortalArch(active: Boolean) {
+        // Protective platform slab
+        for (dx in -3..3) {
+            for (dz in -3..3) {
+                setIfAir(PORTAL_X + dx, 0, PORTAL_Z + dz, BlockId.END_STONE)
+            }
+        }
+        // Subtle stepping bridge if absent
+        for (z in 3..9) {
+            setIfAir(0, 0, z, BlockId.END_STONE)
+        }
+        // 3x3 horizontal frame ring (corners excluded, authentic End Portal silhouette)
+        for (dx in -2..2) {
+            for (dz in -2..2) {
+                val isEdge = (abs(dx) == 2 && abs(dz) <= 1) || (abs(dz) == 2 && abs(dx) <= 1)
+                val isInner = abs(dx) <= 1 && abs(dz) <= 1
+                if (isEdge) {
+                    setBlock(PORTAL_X + dx, PORTAL_Y, PORTAL_Z + dz, BlockId.PORTAL_FRAME)
+                } else if (isInner) {
+                    setBlock(PORTAL_X + dx, PORTAL_Y, PORTAL_Z + dz, if (active) BlockId.PORTAL_VORTEX else BlockId.AIR)
+                }
+            }
+        }
+        // Corner obsidian pillars with lanterns
+        for (sx in listOf(-2, 2)) for (sz in listOf(-2, 2)) {
+            setIfAir(PORTAL_X + sx, 1, PORTAL_Z + sz, BlockId.OBSIDIAN)
+            setIfAir(PORTAL_X + sx, 2, PORTAL_Z + sz, BlockId.LANTERN)
+        }
+    }
+
+    fun placeDragonEgg() {
+        setBlock(PORTAL_X, PORTAL_Y + 1, PORTAL_Z, BlockId.DRAGON_EGG)
+    }
+
+    /** Grows a voxel tree from a planted sapling cleanly into air space. */
+    fun growTree(x: Int, y: Int, z: Int, logId: Byte) {
+        val height = when (logId) {
+            BlockId.SPRUCE_LOG -> 5
+            BlockId.JUNGLE_LOG -> 6
+            else -> 4
+        }
+        for (dy in 0 until height) {
+            setBlock(x, y + dy, z, logId)
+        }
+        val topY = y + height - 1
+        for (dx in -2..2) for (dz in -2..2) {
+            val d = abs(dx) + abs(dz)
+            if (d <= 3) setIfAir(x + dx, topY, z + dz, BlockId.OAK_LEAVES)
+            if (d <= 2) setIfAir(x + dx, topY + 1, z + dz, BlockId.OAK_LEAVES)
+            if (d <= 1) setIfAir(x + dx, topY + 2, z + dz, BlockId.OAK_LEAVES)
+        }
+    }
+
+    /** Checks if water sits within 3 blocks horizontally on same or adjacent Y level to hydrate farmland. */
+    fun isNearWater(wx: Int, wy: Int, wz: Int, radius: Int = 3): Boolean {
+        for (dx in -radius..radius) for (dz in -radius..radius) {
+            for (dy in -1..1) {
+                if (getBlock(wx + dx, wy + dy, wz + dz) == BlockId.WATER) return true
+            }
+        }
+        return false
     }
 
     private fun buildAltarBase(onlyCorePedestal: Boolean) {
@@ -222,7 +292,12 @@ class WorldGrid {
             3 -> { // Garden Terrace (East +X)
                 for (x in 3..7) {
                     for (z in -2..2) {
-                        setIfAir(x, 0, z, if (x in 4..6 && z in -1..1) BlockId.FARMLAND else BlockId.MOSS)
+                        val isCenterWater = (x == 5 && z == 0)
+                        setIfAir(x, 0, z, when {
+                            isCenterWater -> BlockId.WATER
+                            x in 4..6 && z in -1..1 -> BlockId.FARMLAND
+                            else -> BlockId.MOSS
+                        })
                         setIfAir(x, -1, z, BlockId.DIRT)
                     }
                 }

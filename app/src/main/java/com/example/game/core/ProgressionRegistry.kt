@@ -2,6 +2,26 @@ package com.example.game.core
 
 import kotlin.random.Random
 
+enum class AnimalKind(
+    val displayName: String,
+    val primaryTile: Int,
+    val accentTile: Int,
+    val scale: Float,
+    val dropItemId: Int,
+    val interactBonusItemId: Int,
+    val isAquatic: Boolean = false,
+) {
+    COW("Cow", TileId.FUR_COW, TileId.SWATCH_SKIN, 1.0f, ItemId.RAW_BEEF, ItemId.MILK_BUCKET),
+    SHEEP("Sheep", TileId.FUR_SHEEP, TileId.SWATCH_SKIN, 0.92f, BlockId.WOOL_WHITE.toInt(), BlockId.WOOL_WHITE.toInt()),
+    CHICKEN("Chicken", TileId.FUR_CHICKEN, TileId.SWATCH_GOLD, 0.62f, ItemId.FEATHER, ItemId.WHEAT_SEEDS),
+    PIG("Pig", TileId.FUR_PIG, TileId.SWATCH_SKIN, 0.88f, ItemId.RAW_PORK, ItemId.APPLE),
+    POLAR_BEAR("Polar Bear", TileId.FUR_POLAR, TileId.FUR_POLAR, 1.18f, ItemId.LEATHER, ItemId.LEATHER),
+    DOLPHIN("Dolphin", TileId.SWATCH_DIAMOND, TileId.SWATCH_WHITE, 0.92f, ItemId.LAPIS, ItemId.EMERALD, isAquatic = true),
+    PARROT("Parrot", TileId.SWATCH_GLOW_GREEN, TileId.SWATCH_FIRE, 0.55f, ItemId.FEATHER, ItemId.WHEAT_SEEDS),
+    PANDA("Panda", TileId.FUR_PANDA, TileId.SWATCH_SHADOW, 1.12f, BlockId.BAMBOO.toInt(), BlockId.BAMBOO.toInt()),
+    FROG("Frog", TileId.FUR_FROG, TileId.SWATCH_GOLD, 0.58f, ItemId.SLIMEBALL, ItemId.SLIMEBALL),
+}
+
 data class LootEntry(val blockId: Byte, val weight: Int)
 
 data class PhaseDef(
@@ -12,13 +32,15 @@ data class PhaseDef(
     val accentHex: Int,
     val lootTable: List<LootEntry>,
     val chestBonusChance: Float,
+    val animalSpawnChance: Float,
+    val animalPool: List<AnimalKind>,
 )
 
 enum class CraftTab(val label: String) {
     TOOLS("Tools"),
     COMBAT("Gear"),
     BLOCKS("Blocks"),
-    ALTAR("Orbs & Food"),
+    ALTAR("Farm & Orbs"),
 }
 
 data class RecipeIngredient(val itemId: Int, val count: Int)
@@ -60,10 +82,16 @@ data class BossDef(
 )
 
 object ProgressionRegistry {
+    const val END_PHASE_INDEX = 7
+    const val END_PORTAL_REQUIRED_EYES = 6
+
+    /** Classic 8-Biome One Block Challenge with authentic 150-500 break quotas (2,350 total). */
     val phases: List<PhaseDef> = listOf(
         PhaseDef(
-            index = 0, name = "Sky Meadow", subtitle = "Timber & Soil",
-            minBlocks = 0, accentHex = 0xFF4ADE80.toInt(), chestBonusChance = 0.06f,
+            index = 0, name = "Plains", subtitle = "Wood, Soil & Animals",
+            minBlocks = 0, accentHex = 0xFF4ADE80.toInt(), chestBonusChance = 0.055f,
+            animalSpawnChance = 0.065f,
+            animalPool = listOf(AnimalKind.COW, AnimalKind.SHEEP, AnimalKind.CHICKEN, AnimalKind.PIG),
             lootTable = listOf(
                 LootEntry(BlockId.GRASS, 24),
                 LootEntry(BlockId.DIRT, 22),
@@ -71,55 +99,95 @@ object ProgressionRegistry {
                 LootEntry(BlockId.OAK_LEAVES, 10),
                 LootEntry(BlockId.CLAY, 8),
                 LootEntry(BlockId.WOOL_WHITE, 8),
-                LootEntry(BlockId.COBBLESTONE, 10),
-                LootEntry(BlockId.COAL_ORE, 6),
+                LootEntry(BlockId.COBBLESTONE, 8),
             ),
         ),
         PhaseDef(
-            index = 1, name = "Stone Quarry", subtitle = "Iron & Coal",
-            minBlocks = 40, accentHex = 0xFF94A3B8.toInt(), chestBonusChance = 0.07f,
+            index = 1, name = "Underground", subtitle = "Stone & Ore Veins",
+            minBlocks = 150, accentHex = 0xFF94A3B8.toInt(), chestBonusChance = 0.06f,
+            animalSpawnChance = 0.01f,
+            animalPool = listOf(AnimalKind.PIG),
             lootTable = listOf(
-                LootEntry(BlockId.COBBLESTONE, 26),
-                LootEntry(BlockId.STONE, 16),
-                LootEntry(BlockId.COAL_ORE, 18),
-                LootEntry(BlockId.IRON_ORE, 18),
-                LootEntry(BlockId.BIRCH_LOG, 10),
-                LootEntry(BlockId.GRANITE, 8),
-                LootEntry(BlockId.GRAVEL, 8),
-                LootEntry(BlockId.GOLD_ORE, 4),
-            ),
-        ),
-        PhaseDef(
-            index = 2, name = "Deep Cavern", subtitle = "Gold & Diamond",
-            minBlocks = 100, accentHex = 0xFF22D3EE.toInt(), chestBonusChance = 0.08f,
-            lootTable = listOf(
-                LootEntry(BlockId.DEEPSLATE, 22),
+                LootEntry(BlockId.STONE, 20),
+                LootEntry(BlockId.COBBLESTONE, 22),
+                LootEntry(BlockId.COAL_ORE, 16),
                 LootEntry(BlockId.IRON_ORE, 16),
-                LootEntry(BlockId.GOLD_ORE, 14),
-                LootEntry(BlockId.REDSTONE_ORE, 12),
-                LootEntry(BlockId.LAPIS_ORE, 12),
-                LootEntry(BlockId.DIAMOND_ORE, 10),
-                LootEntry(BlockId.GLOWSTONE, 10),
-                LootEntry(BlockId.OBSIDIAN, 5),
+                LootEntry(BlockId.GOLD_ORE, 8),
+                LootEntry(BlockId.REDSTONE_ORE, 8),
+                LootEntry(BlockId.LAPIS_ORE, 6),
+                LootEntry(BlockId.DEEPSLATE, 10),
+                LootEntry(BlockId.GRAVEL, 8),
+                LootEntry(BlockId.DIAMOND_ORE, 4),
             ),
         ),
         PhaseDef(
-            index = 3, name = "Sunken Oasis", subtitle = "Prismarine & Emerald",
-            minBlocks = 180, accentHex = 0xFF2DD4BF.toInt(), chestBonusChance = 0.09f,
+            index = 2, name = "Winter", subtitle = "Snow, Ice & Spruce",
+            minBlocks = 350, accentHex = 0xFF7DD3FC.toInt(), chestBonusChance = 0.065f,
+            animalSpawnChance = 0.055f,
+            animalPool = listOf(AnimalKind.POLAR_BEAR, AnimalKind.SHEEP),
             lootTable = listOf(
-                LootEntry(BlockId.SAND, 18),
-                LootEntry(BlockId.SANDSTONE, 16),
-                LootEntry(BlockId.PRISMARINE, 20),
-                LootEntry(BlockId.CORAL, 12),
-                LootEntry(BlockId.MOSS, 14),
-                LootEntry(BlockId.EMERALD_ORE, 12),
-                LootEntry(BlockId.GLOWSTONE, 8),
-                LootEntry(BlockId.DIAMOND_ORE, 8),
+                LootEntry(BlockId.SNOW, 26),
+                LootEntry(BlockId.PACKED_ICE, 18),
+                LootEntry(BlockId.SPRUCE_LOG, 20),
+                LootEntry(BlockId.GRANITE, 10),
+                LootEntry(BlockId.COAL_ORE, 10),
+                LootEntry(BlockId.IRON_ORE, 12),
+                LootEntry(BlockId.LAPIS_ORE, 6),
             ),
         ),
         PhaseDef(
-            index = 4, name = "Crimson Nether", subtitle = "Quartz & Magma",
-            minBlocks = 280, accentHex = 0xFFFB7185.toInt(), chestBonusChance = 0.09f,
+            index = 3, name = "Ocean", subtitle = "Sand, Coral & Prismarine",
+            minBlocks = 550, accentHex = 0xFF2DD4BF.toInt(), chestBonusChance = 0.07f,
+            animalSpawnChance = 0.045f,
+            animalPool = listOf(AnimalKind.DOLPHIN),
+            lootTable = listOf(
+                LootEntry(BlockId.SAND, 20),
+                LootEntry(BlockId.SANDSTONE, 16),
+                LootEntry(BlockId.PRISMARINE, 22),
+                LootEntry(BlockId.CORAL, 14),
+                LootEntry(BlockId.CLAY, 10),
+                LootEntry(BlockId.EMERALD_ORE, 8),
+                LootEntry(BlockId.GLOWSTONE, 6),
+                LootEntry(BlockId.DIAMOND_ORE, 6),
+            ),
+        ),
+        PhaseDef(
+            index = 4, name = "Jungle", subtitle = "Bamboo, Moss & Canopy",
+            minBlocks = 800, accentHex = 0xFF84CC16.toInt(), chestBonusChance = 0.075f,
+            animalSpawnChance = 0.06f,
+            animalPool = listOf(AnimalKind.PARROT, AnimalKind.PANDA, AnimalKind.CHICKEN),
+            lootTable = listOf(
+                LootEntry(BlockId.JUNGLE_LOG, 22),
+                LootEntry(BlockId.BAMBOO, 20),
+                LootEntry(BlockId.MOSS, 18),
+                LootEntry(BlockId.OAK_LEAVES, 12),
+                LootEntry(BlockId.DIRT, 10),
+                LootEntry(BlockId.CLAY, 8),
+                LootEntry(BlockId.EMERALD_ORE, 10),
+                LootEntry(BlockId.GOLD_ORE, 6),
+            ),
+        ),
+        PhaseDef(
+            index = 5, name = "Swamp", subtitle = "Mud, Mangrove & Slime",
+            minBlocks = 1100, accentHex = 0xFF4ADE80.toInt(), chestBonusChance = 0.08f,
+            animalSpawnChance = 0.055f,
+            animalPool = listOf(AnimalKind.FROG, AnimalKind.PIG),
+            lootTable = listOf(
+                LootEntry(BlockId.MUD, 22),
+                LootEntry(BlockId.MANGROVE_LOG, 20),
+                LootEntry(BlockId.SLIME_BLOCK, 14),
+                LootEntry(BlockId.CLAY, 12),
+                LootEntry(BlockId.MOSS, 12),
+                LootEntry(BlockId.GLOWSTONE, 10),
+                LootEntry(BlockId.COAL_ORE, 8),
+                LootEntry(BlockId.REDSTONE_ORE, 8),
+            ),
+        ),
+        PhaseDef(
+            index = 6, name = "Nether", subtitle = "Quartz, Magma & Obsidian",
+            minBlocks = 1400, accentHex = 0xFFFB7185.toInt(), chestBonusChance = 0.085f,
+            animalSpawnChance = 0.0f,
+            animalPool = emptyList(),
             lootTable = listOf(
                 LootEntry(BlockId.NETHERRACK, 20),
                 LootEntry(BlockId.SOUL_SAND, 12),
@@ -128,35 +196,25 @@ object ProgressionRegistry {
                 LootEntry(BlockId.MAGMA, 12),
                 LootEntry(BlockId.BASALT, 12),
                 LootEntry(BlockId.OBSIDIAN, 10),
-                LootEntry(BlockId.GOLD_ORE, 10),
+                LootEntry(BlockId.GOLD_ORE, 8),
+                LootEntry(BlockId.ANCIENT_DEBRIS, 5),
             ),
         ),
         PhaseDef(
-            index = 5, name = "Gilded End", subtitle = "Amethyst & Debris",
-            minBlocks = 400, accentHex = 0xFFA78BFA.toInt(), chestBonusChance = 0.10f,
+            index = 7, name = "The End", subtitle = "End Portal & Dragon Era",
+            minBlocks = 1850, accentHex = 0xFFA78BFA.toInt(), chestBonusChance = 0.10f,
+            animalSpawnChance = 0.0f,
+            animalPool = emptyList(),
             lootTable = listOf(
                 LootEntry(BlockId.END_STONE, 22),
                 LootEntry(BlockId.PURPUR, 16),
-                LootEntry(BlockId.AMETHYST, 18),
-                LootEntry(BlockId.VOID_GLASS, 12),
-                LootEntry(BlockId.CHORUS_WOOD, 12),
-                LootEntry(BlockId.ANCIENT_DEBRIS, 10),
-                LootEntry(BlockId.DIAMOND_ORE, 8),
-                LootEntry(BlockId.OBSIDIAN, 8),
-            ),
-        ),
-        PhaseDef(
-            index = 6, name = "Aether Citadel", subtitle = "Mythril & Void Relics",
-            minBlocks = 550, accentHex = 0xFFFBBF24.toInt(), chestBonusChance = 0.12f,
-            lootTable = listOf(
-                LootEntry(BlockId.STARSTONE, 20),
-                LootEntry(BlockId.MYTHRIL_ORE, 18),
-                LootEntry(BlockId.SOLAR_GLASS, 14),
-                LootEntry(BlockId.RUNESTONE, 16),
-                LootEntry(BlockId.VOID_CRYSTAL, 14),
-                LootEntry(BlockId.ANCIENT_DEBRIS, 10),
-                LootEntry(BlockId.EMERALD_ORE, 10),
-                LootEntry(BlockId.DIAMOND_ORE, 10),
+                LootEntry(BlockId.AMETHYST, 14),
+                LootEntry(BlockId.VOID_GLASS, 10),
+                LootEntry(BlockId.CHORUS_WOOD, 10),
+                LootEntry(BlockId.STARSTONE, 10),
+                LootEntry(BlockId.MYTHRIL_ORE, 10),
+                LootEntry(BlockId.VOID_CRYSTAL, 10),
+                LootEntry(BlockId.RUNESTONE, 8),
             ),
         ),
     )
@@ -183,39 +241,67 @@ object ProgressionRegistry {
         return phase.lootTable.first().blockId
     }
 
+    fun rollAnimalSpawn(phaseIndex: Int, rng: Random = Random.Default): AnimalKind? {
+        val phase = phases[phaseIndex.coerceIn(0, phases.lastIndex)]
+        if (phase.animalPool.isEmpty()) return null
+        return if (rng.nextFloat() < phase.animalSpawnChance) {
+            phase.animalPool[rng.nextInt(phase.animalPool.size)]
+        } else null
+    }
+
+    /** Milestone bonus chests supply essential non-mineable skyblock items (buckets, saplings, seeds, Ender Eyes). */
     fun rollChestLoot(phaseIndex: Int, rng: Random = Random.Default): List<RecipeIngredient> {
         val out = mutableListOf<RecipeIngredient>()
         out.add(RecipeIngredient(ItemId.APPLE, 2 + rng.nextInt(2)))
-        out.add(RecipeIngredient(ItemId.RELIC_DUST, 1 + phaseIndex / 2 + rng.nextInt(2)))
-        when {
-            phaseIndex <= 0 -> {
+        out.add(RecipeIngredient(ItemId.RELIC_DUST, 1 + phaseIndex / 2))
+        out.add(RecipeIngredient(ItemId.BONE_MEAL, 3))
+        when (phaseIndex) {
+            0 -> { // Plains starter essentials
+                out.add(RecipeIngredient(ItemId.SAPLING_OAK, 2))
+                out.add(RecipeIngredient(ItemId.WHEAT_SEEDS, 4))
+                out.add(RecipeIngredient(ItemId.BUCKET_WATER, 1))
                 out.add(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 8))
-                out.add(RecipeIngredient(ItemId.COAL, 4))
-                out.add(RecipeIngredient(ItemId.IRON_INGOT, 2))
             }
-            phaseIndex == 1 -> {
-                out.add(RecipeIngredient(ItemId.IRON_INGOT, 4 + rng.nextInt(3)))
+            1 -> { // Underground essentials + Lava for cobble generator!
+                out.add(RecipeIngredient(ItemId.BUCKET_LAVA, 1))
+                out.add(RecipeIngredient(ItemId.IRON_INGOT, 5 + rng.nextInt(3)))
                 out.add(RecipeIngredient(ItemId.COAL, 6))
-                out.add(RecipeIngredient(ItemId.GOLD_INGOT, 2))
+                out.add(RecipeIngredient(ItemId.WHEAT_SEEDS, 4))
             }
-            phaseIndex == 2 -> {
-                out.add(RecipeIngredient(ItemId.DIAMOND, 2 + rng.nextInt(2)))
-                out.add(RecipeIngredient(ItemId.GOLD_INGOT, 4))
-                out.add(RecipeIngredient(ItemId.GOLDEN_APPLE, 1))
+            2 -> { // Winter
+                out.add(RecipeIngredient(ItemId.SAPLING_SPRUCE, 2))
+                out.add(RecipeIngredient(ItemId.IRON_INGOT, 6))
+                out.add(RecipeIngredient(ItemId.BUCKET_WATER, 1))
+                out.add(RecipeIngredient(ItemId.BREAD, 3))
             }
-            phaseIndex == 3 -> {
+            3 -> { // Ocean
                 out.add(RecipeIngredient(ItemId.EMERALD, 3 + rng.nextInt(2)))
                 out.add(RecipeIngredient(ItemId.DIAMOND, 2))
+                out.add(RecipeIngredient(ItemId.BUCKET_WATER, 1))
                 out.add(RecipeIngredient(ItemId.GOLDEN_APPLE, 1))
             }
-            phaseIndex == 4 -> {
+            4 -> { // Jungle
+                out.add(RecipeIngredient(ItemId.SAPLING_JUNGLE, 2))
+                out.add(RecipeIngredient(BlockId.BAMBOO.toInt(), 8))
+                out.add(RecipeIngredient(ItemId.EMERALD, 4))
+                out.add(RecipeIngredient(ItemId.GOLDEN_APPLE, 1))
+            }
+            5 -> { // Swamp
+                out.add(RecipeIngredient(ItemId.SLIMEBALL, 4 + rng.nextInt(3)))
+                out.add(RecipeIngredient(ItemId.VOID_ELIXIR, 1))
+                out.add(RecipeIngredient(ItemId.BONE_MEAL, 4))
+                out.add(RecipeIngredient(ItemId.GOLD_INGOT, 4))
+            }
+            6 -> { // Nether
+                out.add(RecipeIngredient(ItemId.BUCKET_LAVA, 1))
                 out.add(RecipeIngredient(ItemId.QUARTZ, 6))
-                out.add(RecipeIngredient(ItemId.AMETHYST_SHARD, 2))
+                out.add(RecipeIngredient(ItemId.ENDER_EYE, 1))
                 out.add(RecipeIngredient(ItemId.GOLDEN_APPLE, 2))
             }
-            else -> {
+            else -> { // The End
+                out.add(RecipeIngredient(ItemId.ENDER_EYE, 1 + rng.nextInt(2)))
+                out.add(RecipeIngredient(ItemId.VOID_SHARD, 3))
                 out.add(RecipeIngredient(ItemId.MYTHRIL_INGOT, 2 + rng.nextInt(2)))
-                out.add(RecipeIngredient(ItemId.VOID_SHARD, 2 + rng.nextInt(2)))
                 out.add(RecipeIngredient(ItemId.VOID_ELIXIR, 1))
             }
         }
@@ -224,8 +310,7 @@ object ProgressionRegistry {
 
     val islandUpgrades: List<IslandUpgradeDef> = listOf(
         IslandUpgradeDef(
-            tier = 1,
-            name = "Timber Deck",
+            tier = 1, name = "Timber Deck",
             description = "Expands an oak boardwalk around the Void Core with warm sky lanterns.",
             costs = listOf(
                 RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 8),
@@ -233,8 +318,7 @@ object ProgressionRegistry {
             ),
         ),
         IslandUpgradeDef(
-            tier = 2,
-            name = "Boss Altar Bridge",
+            tier = 2, name = "Boss Altar Bridge",
             description = "Raises the north stone bridge and unlocks the glowing Boss Altar pedestal.",
             costs = listOf(
                 RecipeIngredient(BlockId.COBBLESTONE.toInt(), 12),
@@ -242,18 +326,16 @@ object ProgressionRegistry {
             ),
         ),
         IslandUpgradeDef(
-            tier = 3,
-            name = "Garden Terrace",
-            description = "Builds an east moss terrace with irrigated beds and a sky oak tree.",
+            tier = 3, name = "Garden Terrace",
+            description = "Builds an east moss terrace with irrigated farmland, water trench, and sky oak tree.",
             costs = listOf(
                 RecipeIngredient(BlockId.DIRT.toInt(), 10),
                 RecipeIngredient(BlockId.OAK_LOG.toInt(), 6),
-                RecipeIngredient(ItemId.COAL, 4),
+                RecipeIngredient(ItemId.WHEAT_SEEDS, 2),
             ),
         ),
         IslandUpgradeDef(
-            tier = 4,
-            name = "Smithing Forge",
+            tier = 4, name = "Smithing Forge",
             description = "Adds a west deepslate workshop, magma hearth, chimney, and forge anvil.",
             costs = listOf(
                 RecipeIngredient(BlockId.COBBLESTONE.toInt(), 16),
@@ -262,8 +344,7 @@ object ProgressionRegistry {
             ),
         ),
         IslandUpgradeDef(
-            tier = 5,
-            name = "Aether Crown",
+            tier = 5, name = "Aether Crown",
             description = "Suspends glowing Void Crystal spires and runestone rings around the island.",
             costs = listOf(
                 RecipeIngredient(ItemId.DIAMOND, 4),
@@ -303,7 +384,7 @@ object ProgressionRegistry {
         ),
         BossDef(
             id = 2, name = "Tide Leviathan", title = "Oracle of the Oasis",
-            orbItemId = ItemId.ORB_OASIS, unlockPhase = 2,
+            orbItemId = ItemId.ORB_OASIS, unlockPhase = 3,
             maxHp = 330f, damage = 6.2f, moveSpeed = 3.5f, scale = 1.7f,
             primaryTile = TileId.PRISMARINE, accentTile = TileId.SWATCH_TIDE,
             bodyColor = 0xFF14B8A6.toInt(), accentColor = 0xFF5EEAD4.toInt(),
@@ -317,7 +398,7 @@ object ProgressionRegistry {
         ),
         BossDef(
             id = 3, name = "Cinder Warlord", title = "Scourge of the Nether",
-            orbItemId = ItemId.ORB_NETHER, unlockPhase = 3,
+            orbItemId = ItemId.ORB_NETHER, unlockPhase = 6,
             maxHp = 470f, damage = 7.8f, moveSpeed = 4.0f, scale = 1.85f,
             primaryTile = TileId.NETHER_BRICK, accentTile = TileId.SWATCH_FIRE,
             bodyColor = 0xFF991B1B.toInt(), accentColor = 0xFFFB923C.toInt(),
@@ -325,32 +406,38 @@ object ProgressionRegistry {
             rewardItems = listOf(
                 RecipeIngredient(ItemId.RELIC_DUST, 12),
                 RecipeIngredient(ItemId.MYTHRIL_INGOT, 4),
-                RecipeIngredient(ItemId.AMETHYST_SHARD, 6),
+                RecipeIngredient(ItemId.ENDER_EYE, 2),
                 RecipeIngredient(ItemId.VOID_ELIXIR, 2),
             ),
         ),
         BossDef(
             id = 4, name = "Void Sovereign", title = "Monarch of the Aether",
-            orbItemId = ItemId.ORB_VOID, unlockPhase = 5,
+            orbItemId = ItemId.ORB_VOID, unlockPhase = 7,
             maxHp = 680f, damage = 9.5f, moveSpeed = 4.2f, scale = 2.0f,
             primaryTile = TileId.OBSIDIAN, accentTile = TileId.SWATCH_VOID,
             bodyColor = 0xFF4C1D95.toInt(), accentColor = 0xFFE879F9.toInt(),
             attackKind = BossAttackKind.TELEPORT_BARRAGE, rewardXp = 400,
             rewardItems = listOf(
                 RecipeIngredient(ItemId.VOID_SHARD, 8),
+                RecipeIngredient(ItemId.ENDER_EYE, 3),
                 RecipeIngredient(ItemId.MYTHRIL_INGOT, 8),
-                RecipeIngredient(ItemId.RELIC_DUST, 20),
                 RecipeIngredient(ItemId.VOID_ELIXIR, 3),
             ),
         ),
     )
 
     val recipes: List<CraftRecipe> = listOf(
-        // Blocks & Basics
+        // Blocks & Workstations
         CraftRecipe("planks_oak", CraftTab.BLOCKS, BlockId.OAK_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.OAK_LOG.toInt(), 1))),
-        CraftRecipe("planks_birch", CraftTab.BLOCKS, BlockId.OAK_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.BIRCH_LOG.toInt(), 1))),
+        CraftRecipe("planks_spruce", CraftTab.BLOCKS, BlockId.OAK_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.SPRUCE_LOG.toInt(), 1))),
+        CraftRecipe("planks_jungle", CraftTab.BLOCKS, BlockId.OAK_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.JUNGLE_LOG.toInt(), 1))),
+        CraftRecipe("planks_mangrove", CraftTab.BLOCKS, BlockId.OAK_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.MANGROVE_LOG.toInt(), 1))),
+        CraftRecipe("planks_bamboo", CraftTab.BLOCKS, BlockId.OAK_PLANKS.toInt(), 2, listOf(RecipeIngredient(BlockId.BAMBOO.toInt(), 4))),
+        CraftRecipe("craft_table", CraftTab.BLOCKS, BlockId.CRAFT_TABLE.toInt(), 1, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 4))),
         CraftRecipe("sticks", CraftTab.BLOCKS, ItemId.STICK, 4, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 2))),
         CraftRecipe("lantern", CraftTab.BLOCKS, BlockId.LANTERN.toInt(), 4, listOf(RecipeIngredient(ItemId.COAL, 1), RecipeIngredient(ItemId.STICK, 1))),
+        CraftRecipe("farmland_soil", CraftTab.BLOCKS, BlockId.FARMLAND.toInt(), 4, listOf(RecipeIngredient(BlockId.DIRT.toInt(), 4))),
+        CraftRecipe("slime_block", CraftTab.BLOCKS, BlockId.SLIME_BLOCK.toInt(), 1, listOf(RecipeIngredient(ItemId.SLIMEBALL, 4))),
         CraftRecipe("stone_block", CraftTab.BLOCKS, BlockId.STONE.toInt(), 4, listOf(RecipeIngredient(BlockId.COBBLESTONE.toInt(), 4))),
         CraftRecipe("nether_brick", CraftTab.BLOCKS, BlockId.NETHER_BRICK.toInt(), 4, listOf(RecipeIngredient(BlockId.NETHERRACK.toInt(), 4))),
         CraftRecipe("void_glass", CraftTab.BLOCKS, BlockId.VOID_GLASS.toInt(), 4, listOf(RecipeIngredient(BlockId.SAND.toInt(), 2), RecipeIngredient(ItemId.AMETHYST_SHARD, 1))),
@@ -365,6 +452,7 @@ object ProgressionRegistry {
         CraftRecipe("stone_axe", CraftTab.TOOLS, ItemId.STONE_AXE, 1, listOf(RecipeIngredient(BlockId.COBBLESTONE.toInt(), 3), RecipeIngredient(ItemId.STICK, 2))),
         CraftRecipe("iron_pick", CraftTab.TOOLS, ItemId.IRON_PICKAXE, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 3), RecipeIngredient(ItemId.STICK, 2))),
         CraftRecipe("iron_axe", CraftTab.TOOLS, ItemId.IRON_AXE, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 3), RecipeIngredient(ItemId.STICK, 2))),
+        CraftRecipe("bucket", CraftTab.TOOLS, ItemId.BUCKET_EMPTY, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 3))),
         CraftRecipe("diamond_pick", CraftTab.TOOLS, ItemId.DIAMOND_PICKAXE, 1, listOf(RecipeIngredient(ItemId.DIAMOND, 3), RecipeIngredient(ItemId.STICK, 2))),
         CraftRecipe("diamond_axe", CraftTab.TOOLS, ItemId.DIAMOND_AXE, 1, listOf(RecipeIngredient(ItemId.DIAMOND, 3), RecipeIngredient(ItemId.STICK, 2))),
         CraftRecipe("void_pick", CraftTab.TOOLS, ItemId.VOID_PICKAXE, 1, listOf(RecipeIngredient(ItemId.MYTHRIL_INGOT, 3), RecipeIngredient(ItemId.VOID_SHARD, 2))),
@@ -388,9 +476,12 @@ object ProgressionRegistry {
         CraftRecipe("void_legs", CraftTab.COMBAT, ItemId.VOID_LEGS, 1, listOf(RecipeIngredient(ItemId.MYTHRIL_INGOT, 4), RecipeIngredient(ItemId.VOID_SHARD, 1))),
         CraftRecipe("void_boots", CraftTab.COMBAT, ItemId.VOID_BOOTS, 1, listOf(RecipeIngredient(ItemId.MYTHRIL_INGOT, 2), RecipeIngredient(ItemId.VOID_SHARD, 1))),
 
-        // Altar Orbs & Food
+        // Farming, Food, Ender Eyes & Altar Orbs
+        CraftRecipe("bread", CraftTab.ALTAR, ItemId.BREAD, 1, listOf(RecipeIngredient(ItemId.WHEAT, 3))),
+        CraftRecipe("bone_meal_craft", CraftTab.ALTAR, ItemId.BONE_MEAL, 3, listOf(RecipeIngredient(ItemId.QUARTZ, 1))),
         CraftRecipe("golden_apple", CraftTab.ALTAR, ItemId.GOLDEN_APPLE, 1, listOf(RecipeIngredient(ItemId.APPLE, 1), RecipeIngredient(ItemId.GOLD_INGOT, 3))),
         CraftRecipe("void_elixir", CraftTab.ALTAR, ItemId.VOID_ELIXIR, 1, listOf(RecipeIngredient(ItemId.GOLDEN_APPLE, 1), RecipeIngredient(ItemId.RELIC_DUST, 2))),
+        CraftRecipe("ender_eye", CraftTab.ALTAR, ItemId.ENDER_EYE, 1, listOf(RecipeIngredient(ItemId.AMETHYST_SHARD, 2), RecipeIngredient(ItemId.RELIC_DUST, 2))),
         CraftRecipe("orb_meadow", CraftTab.ALTAR, ItemId.ORB_MEADOW, 1, listOf(RecipeIngredient(BlockId.OAK_LOG.toInt(), 4), RecipeIngredient(BlockId.COBBLESTONE.toInt(), 4))),
         CraftRecipe("orb_cavern", CraftTab.ALTAR, ItemId.ORB_CAVERN, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 4), RecipeIngredient(ItemId.COAL, 4), RecipeIngredient(ItemId.RELIC_DUST, 2))),
         CraftRecipe("orb_oasis", CraftTab.ALTAR, ItemId.ORB_OASIS, 1, listOf(RecipeIngredient(ItemId.EMERALD, 2), RecipeIngredient(ItemId.DIAMOND, 2), RecipeIngredient(ItemId.RELIC_DUST, 3))),
