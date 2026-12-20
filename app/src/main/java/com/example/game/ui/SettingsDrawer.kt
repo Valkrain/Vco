@@ -51,6 +51,17 @@ import com.example.ui.theme.SteelBorder
 import com.example.ui.theme.SteelSurface
 import com.example.ui.theme.VoidEmerald
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material3.OutlinedButton
+import com.example.game.core.WorldMode
+import com.example.game.data.ExternalBackupUiState
+import com.example.game.data.WorldBackupCodec
+
 @Composable
 internal fun SettingsContent(
     hud: HudSnapshot,
@@ -58,6 +69,12 @@ internal fun SettingsContent(
     onUpdateTouchSettings: (TouchSettings) -> Unit,
     onOpenCustomizeControls: () -> Unit,
     onCommand: (GameCommand) -> Unit,
+    externalBackup: ExternalBackupUiState = ExternalBackupUiState(),
+    onPickBackupFolder: () -> Unit = {},
+    onBackupNow: () -> Unit = {},
+    onRestoreFromBackup: () -> Unit = {},
+    onToggleBackupAutoSync: (Boolean) -> Unit = {},
+    onUnlinkBackupFolder: () -> Unit = {},
 ) {
     var selectedTab by remember { mutableStateOf(0) } // 0 = Touch, 1 = Video & Audio
 
@@ -213,7 +230,10 @@ internal fun SettingsContent(
                 }
             }
         } else {
-            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).testTag("settings_video_list"),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 item {
                     Text(
                         stringResource(R.string.settings_fov_label, hud.fov.toInt()),
@@ -239,8 +259,139 @@ internal fun SettingsContent(
                         onCommand(GameCommand.UpdateSettings(touchSettings.lookSensitivityMultiplier(), hud.fov, hud.soundEnabled, it, touchSettings.autoJump))
                     }
                 }
+                item {
+                    ExternalBackupSectionCard(
+                        externalBackup = externalBackup,
+                        hasExistingSave = hud.hasExistingSave,
+                        onPickBackupFolder = onPickBackupFolder,
+                        onBackupNow = onBackupNow,
+                        onRestoreFromBackup = onRestoreFromBackup,
+                        onToggleBackupAutoSync = onToggleBackupAutoSync,
+                        onUnlinkBackupFolder = onUnlinkBackupFolder,
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+internal fun ExternalBackupSectionCard(
+    externalBackup: ExternalBackupUiState,
+    hasExistingSave: Boolean,
+    onPickBackupFolder: () -> Unit,
+    onBackupNow: () -> Unit,
+    onRestoreFromBackup: () -> Unit,
+    onToggleBackupAutoSync: (Boolean) -> Unit,
+    onUnlinkBackupFolder: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.5.dp, SteelBorder, RoundedCornerShape(8.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(R.string.backup_section_header),
+            style = MaterialTheme.typography.labelLarge,
+            color = VoidEmerald,
+        )
+        Text(
+            text = if (externalBackup.isLinked) {
+                stringResource(R.string.backup_folder_linked, externalBackup.folderLabel)
+            } else {
+                stringResource(R.string.backup_folder_none)
+            },
+            style = MaterialTheme.typography.titleMedium,
+            color = if (externalBackup.isLinked) VoidEmerald else CrispIvory,
+        )
+        externalBackup.remoteBackupSummary?.let { sum ->
+            val modeTag = stringResource(
+                if (sum.worldMode == WorldMode.CLASSIC) R.string.hud_mode_classic else R.string.hud_mode_forgiving,
+            )
+            Text(
+                text = stringResource(
+                    R.string.backup_remote_summary,
+                    modeTag,
+                    sum.phaseIndex + 1,
+                    sum.phaseName,
+                    sum.blocksMined,
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = SolarGold,
+            )
+        }
+        externalBackup.statusMessage?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.labelMedium,
+                color = ArcaneAmethyst,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = onPickBackupFolder,
+                enabled = !externalBackup.isBusy,
+                colors = ButtonDefaults.buttonColors(containerColor = VoidEmerald, contentColor = ObsidianSlateDeep),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_settings_select_backup_folder"),
+            ) {
+                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(if (externalBackup.isLinked) R.string.backup_change_folder else R.string.backup_select_folder),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            if (externalBackup.isLinked) {
+                OutlinedButton(
+                    onClick = onBackupNow,
+                    enabled = !externalBackup.isBusy && hasExistingSave,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_settings_backup_now"),
+                ) {
+                    Icon(Icons.Rounded.Save, contentDescription = null, tint = SolarGold, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.backup_save_now), style = MaterialTheme.typography.labelLarge, color = CrispIvory)
+                }
+            }
+        }
+        if (externalBackup.isLinked) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onRestoreFromBackup,
+                    enabled = !externalBackup.isBusy && externalBackup.hasBackupFile,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("btn_settings_restore_backup"),
+                ) {
+                    Icon(Icons.Rounded.Restore, contentDescription = null, tint = ArcaneAmethyst, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.backup_restore_now), style = MaterialTheme.typography.labelLarge, color = CrispIvory)
+                }
+                OutlinedButton(
+                    onClick = onUnlinkBackupFolder,
+                    enabled = !externalBackup.isBusy,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_settings_unlink_backup"),
+                ) {
+                    Text(stringResource(R.string.backup_unlink_folder), style = MaterialTheme.typography.labelLarge, color = MutedMist)
+                }
+            }
+            ToggleRow(
+                label = stringResource(R.string.backup_auto_sync_toggle),
+                checked = externalBackup.autoMirror,
+                onChanged = onToggleBackupAutoSync,
+            )
+        }
+        Text(
+            stringResource(R.string.backup_dialog_desc, WorldBackupCodec.BACKUP_FILE_NAME),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MutedMist,
+        )
     }
 }
 

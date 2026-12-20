@@ -78,13 +78,14 @@ class PassiveAnimalEntityState(
     var x: Float, var y: Float, var z: Float,
     var yaw: Float,
     var hp: Float = 8f,
-    var walkTimer: Float = 1.5f,
+    var walkTimer: Float = 0.35f,
     var walkDirX: Float = 0f,
     var walkDirZ: Float = 0f,
     var animPhase: Float = 0f,
     var fedTimer: Float = 0f,
     var produceTimer: Float = 22f,
     var hitFlash: Float = 0f,
+    var vy: Float = 0f,
 )
 
 class GrowthNode(

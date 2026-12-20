@@ -104,8 +104,81 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
 
     fun spawnAnimal(kind: AnimalKind, x: Float, y: Float, z: Float) {
         if (sim.animals.size >= GameSimulation.MAX_ANIMALS) return
-        sim.animals.add(PassiveAnimalEntityState(sim.nextAnimalId++, kind, x, y, z, sim.rng.nextFloat() * 360f))
+        val bx = floor(x).toInt()
+        val bz = floor(z).toInt()
+        var spawnY = y
+        val baseY = floor(y - 0.02f).toInt()
+        if (sim.isBlockSolidForMovement(bx, baseY + 1, bz)) {
+            for (dy in 1..4) {
+                val ty = baseY + dy
+                if (BlockRegistry.isSolid(sim.world.getBlock(bx, ty, bz)) && !sim.isBlockSolidForMovement(bx, ty + 1, bz)) {
+                    spawnY = (ty + 1).toFloat()
+                    break
+                }
+            }
+        }
+        sim.animals.add(PassiveAnimalEntityState(sim.nextAnimalId++, kind, x, spawnY, z, sim.rng.nextFloat() * 360f))
         sim.saveDirty = true
+    }
+
+    private fun findStandableGroundY(curX: Float, curZ: Float, nx: Float, nz: Float, curGroundY: Int): Int? {
+        val bx = floor(nx).toInt()
+        val bz = floor(nz).toInt()
+        val curBx = floor(curX).toInt()
+        val curBz = floor(curZ).toInt()
+
+        fun isCellStandable(cx: Int, gy: Int, cz: Int): Boolean {
+            if (!WorldGrid.inBounds(cx, gy, cz) || !WorldGrid.inBounds(cx, gy + 1, cz)) return false
+            val support = sim.world.getBlock(cx, gy, cz)
+            if (!BlockRegistry.isSolid(support) || support == com.example.game.core.BlockId.MAGMA) return false
+            if (sim.isBlockSolidForMovement(cx, gy + 1, cz)) return false
+            val above = sim.world.getBlock(cx, gy + 1, cz)
+            if (above == com.example.game.core.BlockId.LAVA || above == com.example.game.core.BlockId.FIRE) return false
+            return true
+        }
+
+        if (isCellStandable(bx, curGroundY, bz)) return curGroundY
+        if ((bx != curBx || bz != curBz) &&
+            !sim.isBlockSolidForMovement(curBx, curGroundY + 2, curBz) &&
+            isCellStandable(bx, curGroundY + 1, bz)
+        ) {
+            return curGroundY + 1
+        }
+        if ((bx != curBx || bz != curBz) &&
+            !sim.isBlockSolidForMovement(bx, curGroundY + 1, bz) &&
+            isCellStandable(bx, curGroundY - 1, bz)
+        ) {
+            return curGroundY - 1
+        }
+        return null
+    }
+
+    private fun pickWanderDirection(a: PassiveAnimalEntityState, curGroundY: Int): Boolean {
+        val baseAngle = sim.rng.nextFloat() * 2f * PI.toFloat()
+        val offsets = floatArrayOf(0f, 0.78f, -0.78f, 1.57f, -1.57f, 2.35f, -2.35f, 3.14f)
+        for (off in offsets) {
+            val ang = baseAngle + off
+            val dx = cos(ang)
+            val dz = sin(ang)
+            if (findStandableGroundY(a.x, a.z, a.x + dx * 0.45f, a.z + dz * 0.45f, curGroundY) != null) {
+                a.walkDirX = dx
+                a.walkDirZ = dz
+                a.yaw = Math.toDegrees(atan2(dx.toDouble(), (-dz).toDouble())).toFloat()
+                return true
+            }
+        }
+        // Fallback so even on a single 1x1 block the mob paces within the block bounds
+        val dx = cos(baseAngle)
+        val dz = sin(baseAngle)
+        if (findStandableGroundY(a.x, a.z, a.x + dx * 0.08f, a.z + dz * 0.08f, curGroundY) != null) {
+            a.walkDirX = dx
+            a.walkDirZ = dz
+            a.yaw = Math.toDegrees(atan2(dx.toDouble(), (-dz).toDouble())).toFloat()
+            return true
+        }
+        a.walkDirX = 0f
+        a.walkDirZ = 0f
+        return false
     }
 
     fun updateAnimals(dt: Float) {
@@ -119,30 +192,60 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 a.produceTimer = 32f + sim.rng.nextFloat() * 16f
                 sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, a.kind.interactBonusItemId, 1)
             }
-            a.walkTimer -= dt
-            if (a.walkTimer <= 0f) {
-                a.walkTimer = 1.6f + sim.rng.nextFloat() * 2.8f
-                if (sim.rng.nextFloat() < 0.45f) {
-                    a.walkDirX = 0f; a.walkDirZ = 0f
+
+            // Gravity & ground-snap so spawned or saved animals settle onto solid terrain
+            val curBx = floor(a.x).toInt()
+            val curBz = floor(a.z).toInt()
+            val checkSupportY = floor(a.y - 0.02f).toInt()
+            val groundedOnSupport = abs(a.y - (checkSupportY + 1f)) <= 0.08f &&
+                BlockRegistry.isSolid(sim.world.getBlock(curBx, checkSupportY, curBz)) &&
+                !sim.isBlockSolidForMovement(curBx, checkSupportY + 1, curBz)
+            if (groundedOnSupport) {
+                a.y = (checkSupportY + 1).toFloat()
+                a.vy = 0f
+            } else {
+                a.vy = (a.vy - 18f * dt).coerceAtLeast(-16f)
+                val nextY = a.y + a.vy * dt
+                val landY = floor(nextY - 0.01f).toInt()
+                if (a.vy <= 0f &&
+                    BlockRegistry.isSolid(sim.world.getBlock(curBx, landY, curBz)) &&
+                    !sim.isBlockSolidForMovement(curBx, landY + 1, curBz)
+                ) {
+                    a.y = (landY + 1).toFloat()
+                    a.vy = 0f
                 } else {
-                    val ang = sim.rng.nextFloat() * 2f * PI.toFloat()
-                    a.walkDirX = cos(ang)
-                    a.walkDirZ = sin(ang)
-                    a.yaw = Math.toDegrees(atan2(a.walkDirX.toDouble(), (-a.walkDirZ).toDouble())).toFloat()
+                    a.y = nextY
                 }
             }
+
+            val groundY = floor(a.y - 0.02f).toInt()
+            a.walkTimer -= dt
+            if (a.walkTimer <= 0f) {
+                if (sim.rng.nextFloat() < 0.28f) {
+                    a.walkDirX = 0f
+                    a.walkDirZ = 0f
+                    a.walkTimer = 0.9f + sim.rng.nextFloat() * 1.4f
+                } else {
+                    pickWanderDirection(a, groundY)
+                    a.walkTimer = 1.8f + sim.rng.nextFloat() * 2.4f
+                }
+            }
+
             if (a.walkDirX != 0f || a.walkDirZ != 0f) {
-                val spd = if (a.kind == AnimalKind.CHICKEN) 1.0f else 1.25f
+                val spd = if (a.kind == AnimalKind.CHICKEN) 1.1f else 1.35f
                 val nx = a.x + a.walkDirX * spd * dt
                 val nz = a.z + a.walkDirZ * spd * dt
-                val gy = floor(a.y - 0.1f).toInt()
-                if (BlockRegistry.isSolid(sim.world.getBlock(floor(nx).toInt(), gy, floor(nz).toInt())) &&
-                    !BlockRegistry.isSolid(sim.world.getBlock(floor(nx).toInt(), gy + 1, floor(nz).toInt()))
-                ) {
-                    a.x = nx; a.z = nz
+                val nextGroundY = findStandableGroundY(a.x, a.z, nx, nz, groundY)
+                if (nextGroundY != null) {
+                    a.x = nx
+                    a.z = nz
+                    if (nextGroundY != groundY) {
+                        a.y = (nextGroundY + 1).toFloat()
+                        a.vy = 0f
+                    }
                     a.animPhase += dt * 6f
-                } else {
-                    a.walkDirX = 0f; a.walkDirZ = 0f
+                } else if (!pickWanderDirection(a, groundY)) {
+                    a.walkTimer = 0.45f
                 }
             }
             if (a.y < -12f) it.remove()

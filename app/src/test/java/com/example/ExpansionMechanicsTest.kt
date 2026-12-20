@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.game.audio.ProceduralAudioEngine
+import com.example.game.core.AnimalKind
 import com.example.game.core.ArmorSlot
 import com.example.game.core.BlockId
 import com.example.game.core.CommandBus
@@ -13,10 +14,12 @@ import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
 import com.example.game.core.ProgressionRegistry
 import com.example.game.core.RaycastHit
+import com.example.game.core.SaveSnapshot
 import com.example.game.core.ToolEnchant
 import com.example.game.core.ToolTier
 import com.example.game.core.WorldGrid
 import com.example.game.core.WorldMode
+import com.example.game.data.WorldBackupCodec
 import com.example.game.sim.ActiveBossState
 import com.example.game.sim.GameSimulation
 import com.example.game.sim.GrowthNode
@@ -425,5 +428,77 @@ class ExpansionMechanicsTest {
         assertEquals(BlockId.AIR, sim.world.getBlock(2, 3, 0))
         assertEquals(BlockId.AIR, sim.world.getBlock(3, WorldGrid.WORLD_MIN_Y, 0))
         assertTrue(sim.flowingWater.isEmpty())
+    }
+
+    @Test
+    fun spawnedAndElevatedAnimalsSettleAndRoamAcrossIslandBlocks() {
+        val sim = newSim()
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+        sim.world.clear()
+        for (x in -4..4) for (z in -4..4) sim.world.setBlock(x, 0, z, BlockId.GRASS)
+        // Add a raised 1-block step on one side to verify step-up traversal
+        for (z in -2..2) sim.world.setBlock(2, 1, z, BlockId.OAK_PLANKS)
+
+        // Simulate both a freshly spawned cow (y=1.0) and a legacy-hovering sheep (y=1.15)
+        sim.combatAndAiSystem.spawnAnimal(AnimalKind.COW, 0.5f, 1.0f, 0.5f)
+        sim.combatAndAiSystem.spawnAnimal(AnimalKind.SHEEP, 0.5f, 1.15f, -0.5f)
+
+        repeat(240) { sim.combatAndAiSystem.updateAnimals(0.05f) } // 12 simulated seconds
+
+        val cow = sim.animals[0]
+        val sheep = sim.animals[1]
+        val cowDist = kotlin.math.hypot((cow.x - 0.5f).toDouble(), (cow.z - 0.5f).toDouble())
+        val sheepDist = kotlin.math.hypot((sheep.x - 0.5f).toDouble(), (sheep.z + 0.5f).toDouble())
+
+        assertTrue("Expected cow to roam off spawn block, moved $cowDist", cowDist > 0.6)
+        assertTrue("Expected legacy-hovering sheep to settle and roam, moved $sheepDist", sheepDist > 0.6)
+        assertTrue("Sheep should settle onto surface y=1.0 or 2.0, got ${sheep.y}", sheep.y == 1.0f || sheep.y == 2.0f)
+        assertTrue("Animals should animate walk phase", cow.animPhase > 0.5f && sheep.animPhase > 0.5f)
+    }
+
+    @Test
+    fun portableBackupCodecRoundTripsFullSaveSnapshot() {
+        var captured: SaveSnapshot? = null
+        val sim = GameSimulation(
+            input = InputState(),
+            commands = CommandBus(),
+            audio = ProceduralAudioEngine().also { it.enabled = false },
+            onHudUpdate = {},
+            onRequestSave = { captured = it },
+            onRequestClearSave = {},
+        )
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim.blocksMined = 321
+        sim.phaseIndex = 4
+        sim.islandTier = 2
+        sim.world.setBlock(3, 1, 2, BlockId.CHEST)
+        val chestPacked = GrowthNode.packCoord(3, 1, 2)
+        sim.chestInventories[chestPacked] = Array(18) { i ->
+            if (i == 0) InventorySlot(ItemId.DRAGON_SCALE, 5) else InventorySlot()
+        }
+        sim.world.setBlock(4, 1, 2, BlockId.SIGN)
+        sim.signTexts[GrowthNode.packCoord(4, 1, 2)] = "Sky Farm\nNorth"
+        sim.combatAndAiSystem.spawnAnimal(AnimalKind.COW, 0.5f, 1.0f, 0.5f)
+        sim.flushSaveNow()
+
+        val snap = captured!!
+        val bytes = WorldBackupCodec.encode(snap, savedAtMs = 123456789L)
+        val decoded = WorldBackupCodec.decode(bytes)
+
+        assertEquals(123456789L, decoded.summary.savedAtMs)
+        assertEquals(WorldMode.CLASSIC, decoded.payload.meta.worldMode)
+        assertEquals(321, decoded.payload.meta.blocksMined)
+        assertEquals(4, decoded.payload.meta.phaseIndex)
+        assertEquals(2, decoded.payload.meta.islandTier)
+        assertFalse(decoded.payload.isNewWorld)
+        assertEquals(1, decoded.payload.animals.size)
+        assertEquals("Sky Farm\nNorth", decoded.payload.signTexts.first { it.packedCoord == GrowthNode.packCoord(4, 1, 2) }.text)
+        assertEquals(ItemId.DRAGON_SCALE, decoded.payload.chestSlots.first { it.packedCoord == chestPacked }.itemId)
+
+        val restoredSim = newSim()
+        restoredSim.worldPersistenceSystem.applyLoadedWorld(decoded.payload)
+        assertEquals(321, restoredSim.blocksMined)
+        assertEquals(BlockId.CHEST, restoredSim.world.getBlock(3, 1, 2))
+        assertEquals(5, restoredSim.chestInventories[chestPacked]!![0].count)
     }
 }

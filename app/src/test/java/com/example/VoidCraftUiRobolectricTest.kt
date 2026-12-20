@@ -42,9 +42,13 @@ import com.example.game.core.ItemId
 import com.example.game.core.SignEditorHud
 import com.example.game.core.TouchSettings
 import com.example.game.core.UiText
+import com.example.game.core.WorldMode
+import com.example.game.data.BackupSummary
+import com.example.game.data.ExternalBackupUiState
 import com.example.game.ui.DrawerHost
 import com.example.game.ui.GameHudOverlay
 import com.example.game.ui.PauseOverlay
+import com.example.game.ui.TitleOverlay
 import com.example.game.ui.TouchCustomizeOverlay
 import com.example.ui.theme.VoidCraftTheme
 import org.junit.Assert.assertEquals
@@ -534,5 +538,63 @@ class VoidCraftUiRobolectricTest {
         assertTrue(GameCommand.ChestDepositMatching in commands)
         assertTrue(GameCommand.ChestTakeAll in commands)
         assertTrue(GameCommand.UpdateSignText(77, "Home Base\nLine 2") in commands)
+    }
+
+    @Test
+    fun titleExternalBackupDialogMeets48dpAndTriggersFolderBackupAndRestore() {
+        var pickClicks = 0
+        var backupClicks = 0
+        var restoreClicks = 0
+        var unlinkClicks = 0
+        val linkedState = ExternalBackupUiState(
+            folderUri = "content://com.android.externalstorage.documents/tree/primary%3AVoidCraft",
+            folderLabel = "VoidCraft",
+            autoMirror = true,
+            remoteBackupSummary = BackupSummary(WorldMode.FORGIVING, 240, 2, 1, 1000L),
+        )
+
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                TitleOverlay(
+                    hud = sampleHud().copy(hasExistingSave = true),
+                    onPlay = {},
+                    onNewWorld = {},
+                    onOpenSettings = {},
+                    externalBackup = linkedState,
+                    onPickBackupFolder = { pickClicks++ },
+                    onBackupNow = { backupClicks++ },
+                    onRestoreFromBackup = { restoreClicks++ },
+                    onUnlinkBackupFolder = { unlinkClicks++ },
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("btn_title_external_backup")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        for (tag in listOf(
+            "btn_settings_select_backup_folder",
+            "btn_settings_backup_now",
+            "btn_settings_restore_backup",
+            "btn_settings_unlink_backup",
+        )) {
+            composeTestRule.onNodeWithTag(tag)
+                .performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+        }
+        composeTestRule.onNodeWithTag("btn_close_backup_dialog")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, pickClicks)
+        assertEquals(1, backupClicks)
+        assertEquals(1, restoreClicks)
+        assertEquals(1, unlinkClicks)
     }
 }

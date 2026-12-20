@@ -377,7 +377,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             val animalKind = ProgressionRegistry.rollAnimalSpawn(sim.phaseIndex, sim.rng)
             if (animalKind != null) {
                 if (sim.animals.size < GameSimulation.MAX_ANIMALS) {
-                    sim.combatAndAiSystem.spawnAnimal(animalKind, 0.5f, 1.15f, 0.5f)
+                    sim.combatAndAiSystem.spawnAnimal(animalKind, 0.5f, 1.0f, 0.5f)
                     sim.showToast(
                         R.string.toast_animal_spawned,
                         0xFF4ADE80,

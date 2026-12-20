@@ -10,8 +10,10 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -63,8 +65,17 @@ class MainActivity : ComponentActivity() {
                 val activeDrawer by gameViewModel.activeDrawer.collectAsStateWithLifecycle()
                 val touchSettings by gameViewModel.touchSettings.collectAsStateWithLifecycle()
                 val customizingControls by gameViewModel.customizingControls.collectAsStateWithLifecycle()
+                val externalBackup by gameViewModel.externalBackup.collectAsStateWithLifecycle()
                 val context = LocalContext.current
                 val lifecycleOwner = LocalLifecycleOwner.current
+
+                val backupFolderPicker = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocumentTree(),
+                ) { uri ->
+                    if (uri != null) {
+                        gameViewModel.onBackupFolderSelected(uri)
+                    }
+                }
 
                 val glView = remember(context) {
                     GLSurfaceView(context).apply {
@@ -137,6 +148,12 @@ class MainActivity : ComponentActivity() {
                                 onPlay = { gameViewModel.startPlaying() },
                                 onNewWorld = { mode -> gameViewModel.startNewWorld(mode) },
                                 onOpenSettings = { gameViewModel.openDrawer(HudDrawer.SETTINGS) },
+                                externalBackup = externalBackup,
+                                onPickBackupFolder = { backupFolderPicker.launch(null) },
+                                onBackupNow = { gameViewModel.backupNowToExternalFolder() },
+                                onRestoreFromBackup = { gameViewModel.restoreFromExternalFolder() },
+                                onToggleBackupAutoSync = { gameViewModel.setExternalAutoMirror(it) },
+                                onUnlinkBackupFolder = { gameViewModel.unlinkBackupFolder() },
                             )
                         }
                         GameScreenMode.PLAYING -> {
@@ -173,6 +190,12 @@ class MainActivity : ComponentActivity() {
                             onOpenCustomizeControls = { gameViewModel.openCustomizeControls(true) },
                             onCommand = { gameViewModel.commands.post(it) },
                             onClose = { gameViewModel.openDrawer(null) },
+                            externalBackup = externalBackup,
+                            onPickBackupFolder = { backupFolderPicker.launch(null) },
+                            onBackupNow = { gameViewModel.backupNowToExternalFolder() },
+                            onRestoreFromBackup = { gameViewModel.restoreFromExternalFolder() },
+                            onToggleBackupAutoSync = { gameViewModel.setExternalAutoMirror(it) },
+                            onUnlinkBackupFolder = { gameViewModel.unlinkBackupFolder() },
                         )
                     }
 

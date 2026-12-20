@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Landscape
@@ -34,6 +35,9 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.example.game.data.ExternalBackupUiState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -82,8 +86,15 @@ fun TitleOverlay(
     onPlay: () -> Unit,
     onNewWorld: (WorldMode) -> Unit,
     onOpenSettings: () -> Unit,
+    externalBackup: ExternalBackupUiState = ExternalBackupUiState(),
+    onPickBackupFolder: () -> Unit = {},
+    onBackupNow: () -> Unit = {},
+    onRestoreFromBackup: () -> Unit = {},
+    onToggleBackupAutoSync: (Boolean) -> Unit = {},
+    onUnlinkBackupFolder: () -> Unit = {},
 ) {
     var showModePicker by remember { mutableStateOf(false) }
+    var showBackupDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -179,7 +190,63 @@ fun TitleOverlay(
                     Text(stringResource(R.string.title_settings), style = MaterialTheme.typography.labelLarge, color = CrispIvory)
                 }
             }
+            OutlinedButton(
+                onClick = { showBackupDialog = true },
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("btn_title_external_backup"),
+            ) {
+                Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = VoidEmerald, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (externalBackup.isLinked) {
+                        stringResource(R.string.backup_title_button_linked, externalBackup.folderLabel)
+                    } else {
+                        stringResource(R.string.backup_title_button)
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = CrispIvory,
+                )
+            }
         }
+    }
+
+    if (showBackupDialog) {
+        AlertDialog(
+            onDismissRequest = { showBackupDialog = false },
+            containerColor = ObsidianSlate,
+            title = {
+                Text(
+                    stringResource(R.string.backup_dialog_title),
+                    color = CrispIvory,
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ExternalBackupSectionCard(
+                        externalBackup = externalBackup,
+                        hasExistingSave = hud.hasExistingSave,
+                        onPickBackupFolder = onPickBackupFolder,
+                        onBackupNow = onBackupNow,
+                        onRestoreFromBackup = onRestoreFromBackup,
+                        onToggleBackupAutoSync = onToggleBackupAutoSync,
+                        onUnlinkBackupFolder = onUnlinkBackupFolder,
+                    )
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(
+                    onClick = { showBackupDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_close_backup_dialog"),
+                ) {
+                    Text(stringResource(R.string.action_close), color = MutedMist)
+                }
+            },
+        )
     }
 
     if (showModePicker) {
@@ -285,6 +352,12 @@ fun DrawerHost(
     onOpenCustomizeControls: () -> Unit,
     onCommand: (GameCommand) -> Unit,
     onClose: () -> Unit,
+    externalBackup: ExternalBackupUiState = ExternalBackupUiState(),
+    onPickBackupFolder: () -> Unit = {},
+    onBackupNow: () -> Unit = {},
+    onRestoreFromBackup: () -> Unit = {},
+    onToggleBackupAutoSync: (Boolean) -> Unit = {},
+    onUnlinkBackupFolder: () -> Unit = {},
 ) {
     BackHandler(onBack = onClose)
     val slotArray = remember(hud.slots) { hud.slots.toTypedArray() }
@@ -363,6 +436,12 @@ fun DrawerHost(
                     onUpdateTouchSettings = onUpdateTouchSettings,
                     onOpenCustomizeControls = onOpenCustomizeControls,
                     onCommand = onCommand,
+                    externalBackup = externalBackup,
+                    onPickBackupFolder = onPickBackupFolder,
+                    onBackupNow = onBackupNow,
+                    onRestoreFromBackup = onRestoreFromBackup,
+                    onToggleBackupAutoSync = onToggleBackupAutoSync,
+                    onUnlinkBackupFolder = onUnlinkBackupFolder,
                 )
                 HudDrawer.CHEST -> ChestDrawerContent(hud, onCommand)
                 HudDrawer.SIGN -> SignEditorContent(hud, onCommand, onClose)

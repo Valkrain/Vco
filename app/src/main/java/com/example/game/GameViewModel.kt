@@ -1,6 +1,7 @@
 package com.example.game
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.game.audio.ProceduralAudioEngine
@@ -12,6 +13,8 @@ import com.example.game.core.InputState
 import com.example.game.core.TouchSettings
 import com.example.game.core.TouchSettingsStore
 import com.example.game.core.WorldMode
+import com.example.game.data.ExternalBackupManager
+import com.example.game.data.ExternalBackupUiState
 import com.example.game.data.VoidCraftDatabase
 import com.example.game.data.WorldSaveRepository
 import com.example.game.render.VoxelRenderer
@@ -33,6 +36,7 @@ enum class HudDrawer {
 class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val db = VoidCraftDatabase.getInstance(application)
     private val repository = WorldSaveRepository(db.worldSaveDao())
+    private val externalBackupManager = ExternalBackupManager(application)
     private val touchStore = TouchSettingsStore(application)
     val audio = ProceduralAudioEngine()
     val input = InputState()
@@ -53,8 +57,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _activeDrawer = MutableStateFlow<HudDrawer?>(null)
     val activeDrawer: StateFlow<HudDrawer?> = _activeDrawer.asStateFlow()
 
+    private val _externalBackup = MutableStateFlow(externalBackupManager.initialState())
+    val externalBackup: StateFlow<ExternalBackupUiState> = _externalBackup.asStateFlow()
+
     private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val saveMutex = Mutex()
+    @Volatile
+    private var pendingForceExternalBackup = false
 
     val simulation = GameSimulation(
         input = input,
@@ -62,8 +71,34 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         audio = audio,
         onHudUpdate = { snap -> _hud.value = snap },
         onRequestSave = { saveSnap ->
+            val forceExternal = pendingForceExternalBackup
+            pendingForceExternalBackup = false
             persistenceScope.launch {
-                saveMutex.withLock { repository.saveWorld(saveSnap) }
+                saveMutex.withLock {
+                    repository.saveWorld(saveSnap)
+                    if (forceExternal || externalBackupManager.shouldAutoMirror()) {
+                        externalBackupManager.writeBackup(saveSnap).fold(
+                            onSuccess = { summary ->
+                                _externalBackup.value = externalBackupManager.currentState(
+                                    remoteSummary = summary,
+                                    statusMessage = if (forceExternal) {
+                                        "Backed up world (${summary.blocksMined} breaks)"
+                                    } else {
+                                        _externalBackup.value.statusMessage
+                                    },
+                                )
+                            },
+                            onFailure = { err ->
+                                if (forceExternal) {
+                                    _externalBackup.value = externalBackupManager.currentState(
+                                        remoteSummary = _externalBackup.value.remoteBackupSummary,
+                                        statusMessage = err.message ?: "External backup failed",
+                                    )
+                                }
+                            },
+                        )
+                    }
+                }
             }
         },
         onRequestClearSave = {
@@ -92,11 +127,81 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.Default) {
             renderer.prewarmAtlas()
         }
+        viewModelScope.launch(Dispatchers.IO) {
+            _externalBackup.value = externalBackupManager.refreshState()
+        }
         viewModelScope.launch {
             val payload = repository.loadWorld()
             commands.post(GameCommand.LoadWorld(payload))
             syncTouchSettingsToEngine(_touchSettings.value, emitCommand = true)
             _screenMode.value = GameScreenMode.TITLE
+        }
+    }
+
+    fun onBackupFolderSelected(uri: Uri) {
+        _externalBackup.value = _externalBackup.value.copy(isBusy = true, statusMessage = null)
+        persistenceScope.launch {
+            val state = saveMutex.withLock {
+                externalBackupManager.linkFolder(uri)
+            }
+            _externalBackup.value = state
+            if (!state.hasBackupFile && _hud.value.hasExistingSave && state.autoMirror) {
+                backupNowToExternalFolder()
+            }
+        }
+    }
+
+    fun unlinkBackupFolder() {
+        persistenceScope.launch {
+            val state = saveMutex.withLock {
+                externalBackupManager.unlinkFolder()
+            }
+            _externalBackup.value = state
+        }
+    }
+
+    fun setExternalAutoMirror(enabled: Boolean) {
+        persistenceScope.launch {
+            val state = saveMutex.withLock {
+                externalBackupManager.setAutoMirror(enabled)
+            }
+            _externalBackup.value = state
+        }
+    }
+
+    fun backupNowToExternalFolder() {
+        if (!_externalBackup.value.isLinked) return
+        _externalBackup.value = _externalBackup.value.copy(isBusy = true, statusMessage = null)
+        pendingForceExternalBackup = true
+        commands.post(GameCommand.RequestSaveFlush)
+    }
+
+    fun restoreFromExternalFolder() {
+        if (!_externalBackup.value.isLinked) return
+        _externalBackup.value = _externalBackup.value.copy(isBusy = true, statusMessage = null)
+        persistenceScope.launch {
+            val result = saveMutex.withLock {
+                externalBackupManager.readBackup().also { res ->
+                    res.onSuccess { decoded ->
+                        repository.saveWorld(decoded.snapshot)
+                    }
+                }
+            }
+            result.fold(
+                onSuccess = { decoded ->
+                    commands.post(GameCommand.LoadWorld(decoded.payload))
+                    _externalBackup.value = externalBackupManager.currentState(
+                        remoteSummary = decoded.summary,
+                        statusMessage = "Restored P${decoded.summary.phaseIndex + 1} ${decoded.summary.phaseName} (${decoded.summary.blocksMined} breaks)",
+                    )
+                },
+                onFailure = { err ->
+                    _externalBackup.value = externalBackupManager.currentState(
+                        remoteSummary = _externalBackup.value.remoteBackupSummary,
+                        statusMessage = err.message ?: "Restore failed",
+                    )
+                },
+            )
         }
     }
 

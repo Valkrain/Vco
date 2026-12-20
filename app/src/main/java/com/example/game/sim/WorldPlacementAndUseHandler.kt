@@ -75,7 +75,7 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     if (mate != null && sim.animals.size < GameSimulation.MAX_ANIMALS) {
                         mate.fedTimer = 0f
                         nearAnimal.fedTimer = 0f
-                        sim.combatAndAiSystem.spawnAnimal(nearAnimal.kind, (nearAnimal.x + mate.x) * 0.5f, nearAnimal.y + 0.3f, (nearAnimal.z + mate.z) * 0.5f)
+                        sim.combatAndAiSystem.spawnAnimal(nearAnimal.kind, (nearAnimal.x + mate.x) * 0.5f, nearAnimal.y, (nearAnimal.z + mate.z) * 0.5f)
                         sim.showToast(
                             R.string.toast_baby_animal_born,
                             0xFF4ADE80,
