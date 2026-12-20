@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.game.core.BlockId
+import com.example.game.core.BlockRegistry
 import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemId
@@ -296,7 +297,7 @@ class VoidCraftCoreTest {
     fun crouchBypassPlacesOnInteractiveSurfacesOnlyWhenSneakingWithBlock() {
         val interactives = listOf(
             BlockId.CRAFT_TABLE,
-            BlockId.ANVIL,
+            BlockId.FURNACE,
             BlockId.ALTAR_PEDESTAL,
             BlockId.PORTAL_FRAME,
             BlockId.PORTAL_VORTEX,
@@ -317,7 +318,8 @@ class VoidCraftCoreTest {
         assertTrue(GameSimulation.CROUCH_EYE_OFFSET < GameSimulation.STAND_EYE_OFFSET - 0.25f)
         assertTrue(GameSimulation.CROUCH_HEIGHT < 1.50f)
         assertTrue(GameSimulation.MAX_PITCH_DEG >= 88f)
-        assertTrue(GameSimulation.SNEAK_EDGE_OVERHANG > 0.30f)
+        assertTrue(GameSimulation.SNEAK_EDGE_OVERHANG <= GameSimulation.PLAYER_HALF_WIDTH)
+        assertTrue(GameSimulation.SNEAK_EDGE_OVERHANG >= 0.25f)
 
         val audio = com.example.game.audio.ProceduralAudioEngine()
         val input = com.example.game.core.InputState()
@@ -514,10 +516,13 @@ class VoidCraftCoreTest {
         assertEquals(listOf(BlockId.DEAD_CORAL.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.CORAL, pick, tWood, none, rng).drops)
         assertEquals(listOf(BlockId.CORAL.toInt() to 1), GameSimulation.resolveBlockHarvest(BlockId.CORAL, pick, tWood, silk, rng).drops)
 
-        // Raw ore smelting & shears recipes exist
-        assertNotNull(ProgressionRegistry.recipes.firstOrNull { it.id == "smelt_raw_iron" })
-        assertNotNull(ProgressionRegistry.recipes.firstOrNull { it.id == "smelt_raw_gold" })
-        assertNotNull(ProgressionRegistry.recipes.firstOrNull { it.id == "smelt_raw_copper" })
+        // Raw ore smelting moved exclusively to the Furnace; shears remains craftable
+        assertNull(ProgressionRegistry.recipes.firstOrNull { it.id == "smelt_raw_iron" })
+        assertNull(ProgressionRegistry.recipes.firstOrNull { it.id == "smelt_raw_gold" })
+        assertNull(ProgressionRegistry.recipes.firstOrNull { it.id == "smelt_raw_copper" })
+        assertNotNull(ProgressionRegistry.furnaceRecipes.firstOrNull { it.id == "smelt_raw_iron" })
+        assertNotNull(ProgressionRegistry.furnaceRecipes.firstOrNull { it.id == "smelt_raw_gold" })
+        assertNotNull(ProgressionRegistry.furnaceRecipes.firstOrNull { it.id == "smelt_raw_copper" })
         assertNotNull(ProgressionRegistry.recipes.firstOrNull { it.id == "shears" })
     }
 
@@ -539,5 +544,658 @@ class VoidCraftCoreTest {
         assertEquals(BlockId.RED_SAND, grid.getBlock(4, 1, 4))
         assertEquals(BlockId.GRAVEL, grid.getBlock(4, 2, 4))
         assertEquals(BlockId.AIR, grid.getBlock(4, 3, 4))
+    }
+
+    @Test
+    fun blockIdsAreContiguousAndBelowItemIds() {
+        assertTrue("Expected BlockId.MAX_ID < ItemId.STICK (100), got ${BlockId.MAX_ID}", BlockId.MAX_ID < ItemId.STICK)
+        for (id in 0..BlockId.MAX_ID) {
+            assertTrue("BlockId $id must be registered with no gaps", BlockRegistry.isRegistered(id.toByte()))
+        }
+    }
+
+    @Test
+    fun allFiveTreeFamiliesAndBambooPlanksHaveFullParity() {
+        data class TreeSpec(
+            val name: String,
+            val phaseIndex: Int,
+            val logId: Byte,
+            val planksId: Byte,
+            val leavesId: Byte,
+            val saplingBlockId: Byte,
+            val saplingItemId: Int,
+            val plankRecipeId: String,
+        )
+
+        val trees = listOf(
+            TreeSpec("Oak", 0, BlockId.OAK_LOG, BlockId.OAK_PLANKS, BlockId.OAK_LEAVES, BlockId.SAPLING_OAK, ItemId.SAPLING_OAK, "planks_oak"),
+            TreeSpec("Birch", 0, BlockId.BIRCH_LOG, BlockId.BIRCH_PLANKS, BlockId.BIRCH_LEAVES, BlockId.SAPLING_BIRCH, ItemId.SAPLING_BIRCH, "planks_birch"),
+            TreeSpec("Spruce", 2, BlockId.SPRUCE_LOG, BlockId.SPRUCE_PLANKS, BlockId.SPRUCE_LEAVES, BlockId.SAPLING_SPRUCE, ItemId.SAPLING_SPRUCE, "planks_spruce"),
+            TreeSpec("Jungle", 4, BlockId.JUNGLE_LOG, BlockId.JUNGLE_PLANKS, BlockId.JUNGLE_LEAVES, BlockId.SAPLING_JUNGLE, ItemId.SAPLING_JUNGLE, "planks_jungle"),
+            TreeSpec("Mangrove", 5, BlockId.MANGROVE_LOG, BlockId.MANGROVE_PLANKS, BlockId.MANGROVE_LEAVES, BlockId.SAPLING_MANGROVE, ItemId.SAPLING_MANGROVE, "planks_mangrove"),
+        )
+        val allSaplingItems = trees.map { it.saplingItemId }.toSet()
+        val shears = com.example.game.core.ToolType.SHEARS
+        val hand = com.example.game.core.ToolType.NONE
+        val silk = com.example.game.core.ToolEnchant.SILK_TOUCH
+        val none = com.example.game.core.ToolEnchant.NONE
+
+        for (t in trees) {
+            val phaseLoot = ProgressionRegistry.phases[t.phaseIndex].lootTable.map { it.blockId }
+            assertTrue("${t.name} log missing from phase ${t.phaseIndex}", t.logId in phaseLoot)
+            assertTrue("${t.name} leaves missing from phase ${t.phaseIndex}", t.leavesId in phaseLoot)
+
+            val recipe = ProgressionRegistry.recipes.firstOrNull { it.id == t.plankRecipeId }
+            assertNotNull("Missing plank recipe ${t.plankRecipeId}", recipe)
+            assertEquals(t.planksId.toInt(), recipe!!.outputItemId)
+            assertEquals(4, recipe.outputCount)
+            assertEquals(listOf(RecipeIngredient(t.logId.toInt(), 1)), recipe.ingredients)
+
+            assertTrue("${t.name} sapling not recognized", BlockRegistry.isSaplingBlock(t.saplingBlockId))
+            assertTrue("${t.name} leaves not recognized", BlockRegistry.isLeafBlock(t.leavesId))
+            assertEquals(t.saplingBlockId, BlockRegistry.saplingBlockForItem(t.saplingItemId))
+            assertEquals(t.logId, BlockRegistry.logForSapling(t.saplingBlockId))
+            assertEquals(t.leavesId, BlockRegistry.leavesForLog(t.logId))
+            assertEquals(t.saplingItemId, BlockRegistry.saplingItemForLeaves(t.leavesId))
+
+            val grid = WorldGrid()
+            grid.growTree(0, 1, 0, t.logId)
+            assertEquals(t.logId, grid.getBlock(0, 1, 0))
+            val height = BlockRegistry.treeHeightForLog(t.logId)
+            assertEquals(t.leavesId, grid.getBlock(0, 1 + height, 0))
+
+            // Leaves drop self on Shears or Silk Touch
+            assertEquals(
+                listOf(t.leavesId.toInt() to 1),
+                GameSimulation.resolveBlockHarvest(t.leavesId, shears, com.example.game.core.ToolTier.IRON, none, Random(1)).drops,
+            )
+            assertEquals(
+                listOf(t.leavesId.toInt() to 1),
+                GameSimulation.resolveBlockHarvest(t.leavesId, hand, com.example.game.core.ToolTier.HAND, silk, Random(1)).drops,
+            )
+
+            // Leaves broken by hand drop only their own species' sapling
+            val rng = Random(77)
+            var sawMatchingSapling = false
+            repeat(200) {
+                val drops = GameSimulation.resolveBlockHarvest(t.leavesId, hand, com.example.game.core.ToolTier.HAND, none, rng).drops
+                for ((itemId, _) in drops) {
+                    if (itemId in allSaplingItems) {
+                        assertEquals("${t.name} leaves dropped wrong sapling $itemId", t.saplingItemId, itemId)
+                        sawMatchingSapling = true
+                    }
+                }
+            }
+            assertTrue("Expected ${t.name} leaves to drop ${t.name} sapling", sawMatchingSapling)
+        }
+
+        // Bamboo -> dedicated Bamboo Planks
+        val bambooRecipe = ProgressionRegistry.recipes.firstOrNull { it.id == "planks_bamboo" }
+        assertNotNull(bambooRecipe)
+        assertEquals(BlockId.BAMBOO_PLANKS.toInt(), bambooRecipe!!.outputItemId)
+        assertEquals(2, bambooRecipe.outputCount)
+        assertEquals(listOf(RecipeIngredient(BlockId.BAMBOO.toInt(), 4)), bambooRecipe.ingredients)
+        assertTrue(BlockRegistry.isPlankBlock(BlockId.BAMBOO_PLANKS))
+    }
+
+    @Test
+    fun plainCraftedOutputsAcceptAnyPlanksAndDeductMixedStacks() {
+        val allPlanks = listOf(
+            BlockId.OAK_PLANKS.toInt(),
+            BlockId.BIRCH_PLANKS.toInt(),
+            BlockId.SPRUCE_PLANKS.toInt(),
+            BlockId.JUNGLE_PLANKS.toInt(),
+            BlockId.MANGROVE_PLANKS.toInt(),
+            BlockId.BAMBOO_PLANKS.toInt(),
+        )
+        val plainRecipeIds = listOf("sticks", "craft_table", "wood_pick", "wood_axe", "wood_shovel", "wood_hoe", "wood_sword")
+        for (id in plainRecipeIds) {
+            val recipe = ProgressionRegistry.recipes.firstOrNull { it.id == id }
+            assertNotNull("Missing recipe $id", recipe)
+            val plankIng = recipe!!.ingredients.firstOrNull { it.anyPlanks }
+            assertNotNull("Expected anyPlanks ingredient on $id", plankIng)
+            assertEquals("Planks", InventoryOps.labelFor(plankIng!!))
+        }
+
+        // No duplicate wood-typed stick or workbench recipes
+        assertTrue(ProgressionRegistry.recipes.filter { it.outputItemId == ItemId.STICK }.size == 1)
+        assertTrue(ProgressionRegistry.recipes.filter { it.outputItemId == BlockId.CRAFT_TABLE.toInt() }.size == 1)
+
+        // Crafting bench works with each plank type individually
+        val benchRecipe = ProgressionRegistry.recipes.first { it.id == "craft_table" }
+        for (plankId in allPlanks) {
+            val slots = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
+            InventoryOps.addItem(slots, plankId, 4)
+            assertTrue("Should afford workbench with plank $plankId", InventoryOps.canAfford(slots, benchRecipe.ingredients))
+            assertTrue(InventoryOps.deduct(slots, benchRecipe.ingredients))
+            assertEquals(0, InventoryOps.countOf(slots, plankId))
+        }
+
+        // Mixed stacks satisfy anyPlanks and deduct cleanly across types
+        val mixed = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
+        InventoryOps.addItem(mixed, BlockId.BIRCH_PLANKS.toInt(), 2)
+        InventoryOps.addItem(mixed, BlockId.BAMBOO_PLANKS.toInt(), 2)
+        assertEquals(4, InventoryOps.countFor(mixed, benchRecipe.ingredients.first()))
+        assertTrue(InventoryOps.canAfford(mixed, benchRecipe.ingredients))
+        assertTrue(InventoryOps.deduct(mixed, benchRecipe.ingredients))
+        assertEquals(0, InventoryOps.countFor(mixed, benchRecipe.ingredients.first()))
+    }
+
+    @Test
+    fun saplingsNeverAccelerateNearWater() {
+        val saplings = listOf(
+            BlockId.SAPLING_OAK,
+            BlockId.SAPLING_BIRCH,
+            BlockId.SAPLING_SPRUCE,
+            BlockId.SAPLING_JUNGLE,
+            BlockId.SAPLING_MANGROVE,
+        )
+        for (s in saplings) {
+            assertEquals("Sapling $s must not accelerate near water", 1.0f, GameSimulation.growthRateMultiplier(s, nearWater = true), 0.001f)
+            assertEquals(1.0f, GameSimulation.growthRateMultiplier(s, nearWater = false), 0.001f)
+        }
+        assertEquals(3.0f, GameSimulation.growthRateMultiplier(BlockId.WHEAT_0, nearWater = true), 0.001f)
+        assertEquals(1.0f, GameSimulation.growthRateMultiplier(BlockId.WHEAT_0, nearWater = false), 0.001f)
+    }
+
+    @Test
+    fun bonusChestsHaveNoGuaranteedDropsAndRespectBiomeTables() {
+        val trials = 200
+        for (p in 0..7) {
+            val table = ProgressionRegistry.chestLootTableForPhase(p)
+            val allowedIds = table.map { it.itemId }.toSet()
+            assertTrue("Phase $p chest table should not be empty", allowedIds.isNotEmpty())
+            val counts = mutableMapOf<Int, Int>()
+            val rng = Random(1000 + p)
+            repeat(trials) {
+                val chest = ProgressionRegistry.rollChestLoot(p, rng)
+                assertTrue("Chest in phase $p must never be empty", chest.isNotEmpty())
+                val seenInChest = mutableSetOf<Int>()
+                for ((itemId, qty) in chest) {
+                    assertTrue("Unexpected item $itemId in phase $p chest", itemId in allowedIds)
+                    assertTrue("Quantity must be positive for $itemId", qty > 0)
+                    seenInChest.add(itemId)
+                }
+                for (id in seenInChest) {
+                    counts[id] = (counts[id] ?: 0) + 1
+                }
+            }
+            for ((itemId, hitCount) in counts) {
+                assertTrue(
+                    "Item $itemId appeared in every chest roll ($hitCount/$trials) for phase $p — should not be guaranteed",
+                    hitCount < trials,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun allVoidToolsCraftableAndAllTiersRequireSticks() {
+        val voidRecipes = listOf(
+            Triple("void_pick", ItemId.VOID_PICKAXE, com.example.game.core.CraftTab.TOOLS) to listOf(
+                RecipeIngredient(ItemId.MYTHRIL_INGOT, 3),
+                RecipeIngredient(ItemId.VOID_SHARD, 2),
+                RecipeIngredient(ItemId.STICK, 2),
+            ),
+            Triple("void_axe", ItemId.VOID_AXE, com.example.game.core.CraftTab.TOOLS) to listOf(
+                RecipeIngredient(ItemId.MYTHRIL_INGOT, 3),
+                RecipeIngredient(ItemId.VOID_SHARD, 2),
+                RecipeIngredient(ItemId.STICK, 2),
+            ),
+            Triple("void_shovel", ItemId.VOID_SHOVEL, com.example.game.core.CraftTab.TOOLS) to listOf(
+                RecipeIngredient(ItemId.MYTHRIL_INGOT, 1),
+                RecipeIngredient(ItemId.VOID_SHARD, 1),
+                RecipeIngredient(ItemId.STICK, 2),
+            ),
+            Triple("void_hoe", ItemId.VOID_HOE, com.example.game.core.CraftTab.TOOLS) to listOf(
+                RecipeIngredient(ItemId.MYTHRIL_INGOT, 2),
+                RecipeIngredient(ItemId.VOID_SHARD, 1),
+                RecipeIngredient(ItemId.STICK, 2),
+            ),
+            Triple("void_sword", ItemId.VOID_SWORD, com.example.game.core.CraftTab.COMBAT) to listOf(
+                RecipeIngredient(ItemId.MYTHRIL_INGOT, 2),
+                RecipeIngredient(ItemId.VOID_SHARD, 2),
+                RecipeIngredient(ItemId.STICK, 1),
+            ),
+        )
+
+        for ((meta, expectedIngs) in voidRecipes) {
+            val (id, outItemId, expectedTab) = meta
+            val recipe = ProgressionRegistry.recipes.firstOrNull { it.id == id }
+            assertNotNull("Missing Void recipe $id", recipe)
+            assertEquals(expectedTab, recipe!!.tab)
+            assertEquals(outItemId, recipe.outputItemId)
+            assertEquals(1, recipe.outputCount)
+            assertEquals(expectedIngs, recipe.ingredients)
+
+            // Cannot craft if any single ingredient (including Sticks) is missing
+            for (dropIdx in expectedIngs.indices) {
+                val shortSlots = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
+                for ((i, ing) in expectedIngs.withIndex()) {
+                    if (i != dropIdx) InventoryOps.addItem(shortSlots, ing.itemId, ing.count)
+                }
+                assertFalse("Should not afford $id when missing ${expectedIngs[dropIdx].itemId}", InventoryOps.canAfford(shortSlots, recipe.ingredients))
+            }
+
+            // Full craft deducts all three ingredients cleanly
+            val fullSlots = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
+            for (ing in expectedIngs) InventoryOps.addItem(fullSlots, ing.itemId, ing.count)
+            assertTrue(InventoryOps.canAfford(fullSlots, recipe.ingredients))
+            assertTrue(InventoryOps.deduct(fullSlots, recipe.ingredients))
+            for (ing in expectedIngs) assertEquals(0, InventoryOps.countOf(fullSlots, ing.itemId))
+            InventoryOps.addItem(fullSlots, recipe.outputItemId, recipe.outputCount)
+            assertEquals(1, InventoryOps.countOf(fullSlots, outItemId))
+        }
+
+        // Universal Stick rule across ALL 5 tiers (Wood, Stone, Iron, Diamond, Void)
+        val tiers = listOf("wood", "stone", "iron", "diamond", "void")
+        for (tier in tiers) {
+            for (tool in listOf("pick", "axe", "shovel", "hoe")) {
+                val r = ProgressionRegistry.recipes.firstOrNull { it.id == "${tier}_${tool}" }
+                assertNotNull("Missing ${tier}_${tool}", r)
+                val stickIng = r!!.ingredients.firstOrNull { it.itemId == ItemId.STICK }
+                assertNotNull("${tier}_${tool} must require Sticks", stickIng)
+                assertEquals("${tier}_${tool} must require 2 Sticks", 2, stickIng!!.count)
+            }
+            val sword = ProgressionRegistry.recipes.firstOrNull { it.id == "${tier}_sword" }
+            assertNotNull("Missing ${tier}_sword", sword)
+            val stickIng = sword!!.ingredients.firstOrNull { it.itemId == ItemId.STICK }
+            assertNotNull("${tier}_sword must require Sticks", stickIng)
+            assertEquals("${tier}_sword must require 1 Stick", 1, stickIng!!.count)
+        }
+    }
+
+    @Test
+    fun crouchingPreventsFallingOffAllEdgesAndCornersOfSingleBlock() {
+        val directions = listOf(
+            0f to 1f,      // +forward
+            0f to -1f,     // -backward
+            1f to 0f,      // +right
+            -1f to 0f,     // -left
+            0.707f to 0.707f,   // diagonal corner
+            -0.707f to 0.707f,
+            0.707f to -0.707f,
+            -0.707f to -0.707f,
+        )
+        for ((mx, my) in directions) {
+            val input = com.example.game.core.InputState()
+            val sim = GameSimulation(
+                input = input,
+                commands = com.example.game.core.CommandBus(),
+                audio = com.example.game.audio.ProceduralAudioEngine(),
+                onHudUpdate = {},
+                onRequestSave = {},
+                onRequestClearSave = {},
+            )
+            sim.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+            input.simPaused = false
+            input.inTitleDiorama = false
+            sim.playerX = 0.5f
+            sim.playerY = 1.0f
+            sim.playerZ = 0.5f
+            sim.yaw = 0f
+            sim.onGround = true
+            input.isSneaking = true
+            input.moveX = mx
+            input.moveY = my
+
+            // Walk hard toward the edge for 120 ticks including large dt spikes
+            repeat(120) { idx ->
+                val dt = if (idx % 20 == 0) 0.10f else 0.03f
+                sim.step(dt)
+                assertTrue("Fell while crouching dir=($mx,$my) tick=$idx y=${sim.playerY}", sim.playerY >= 0.99f)
+                assertTrue("Lost ground while crouching dir=($mx,$my) tick=$idx x=${sim.playerX} z=${sim.playerZ}", sim.onGround)
+            }
+
+            // Releasing crouch while parked at the edge must NOT drop the player off
+            input.moveX = 0f
+            input.moveY = 0f
+            input.isSneaking = false
+            repeat(20) {
+                sim.step(0.03f)
+                assertTrue("Fell after releasing crouch at edge dir=($mx,$my) y=${sim.playerY}", sim.playerY >= 0.99f)
+                assertTrue("Lost ground after releasing crouch dir=($mx,$my)", sim.onGround)
+            }
+        }
+    }
+
+    @Test
+    fun furnaceAcceptsAnyStoneAndIsRequiredForSmeltingAndCooking() {
+        val furnaceRecipe = ProgressionRegistry.recipes.firstOrNull { it.id == "furnace" }
+        assertNotNull(furnaceRecipe)
+        assertEquals(BlockId.FURNACE.toInt(), furnaceRecipe!!.outputItemId)
+        val stoneCost = furnaceRecipe.ingredients.single()
+        assertTrue(stoneCost.anyStone)
+        assertEquals(8, stoneCost.count)
+        assertEquals("Stone", InventoryOps.labelFor(stoneCost))
+
+        val allStones = listOf(
+            BlockId.COBBLESTONE,
+            BlockId.STONE,
+            BlockId.GRANITE,
+            BlockId.DIORITE,
+            BlockId.ANDESITE,
+            BlockId.TUFF,
+            BlockId.CALCITE,
+            BlockId.DEEPSLATE,
+            BlockId.COBBLED_DEEPSLATE,
+        )
+        for (stone in allStones) {
+            val slots = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
+            InventoryOps.addItem(slots, stone.toInt(), 8)
+            assertTrue("Stone $stone must satisfy Furnace recipe", InventoryOps.canAfford(slots, furnaceRecipe.ingredients))
+        }
+        // Mixed stone stacks satisfy and deduct cleanly
+        val mixed = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
+        InventoryOps.addItem(mixed, BlockId.GRANITE.toInt(), 3)
+        InventoryOps.addItem(mixed, BlockId.DEEPSLATE.toInt(), 5)
+        assertTrue(InventoryOps.deduct(mixed, furnaceRecipe.ingredients))
+        assertEquals(0, InventoryOps.countFor(mixed, stoneCost))
+        // Non-stone rejected
+        val dirtOnly = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
+        InventoryOps.addItem(dirtOnly, BlockId.DIRT.toInt(), 16)
+        assertFalse(InventoryOps.canAfford(dirtOnly, furnaceRecipe.ingredients))
+
+        // Smelting requires fuel and outputs cooked meats & ingots
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        for (i in sim.slots.indices) sim.slots[i] = InventorySlot()
+        InventoryOps.addItem(sim.slots, ItemId.RAW_BEEF, 1)
+        assertFalse("Should fail without fuel", sim.handleStartSmelt("cook_beef"))
+
+        InventoryOps.addItem(sim.slots, ItemId.COAL, 1) // 8 charges
+        val expectedPairs = listOf(
+            Triple("cook_beef", ItemId.RAW_BEEF, ItemId.COOKED_BEEF),
+            Triple("cook_pork", ItemId.RAW_PORK, ItemId.COOKED_PORK),
+            Triple("smelt_raw_iron", ItemId.RAW_IRON, ItemId.IRON_INGOT),
+            Triple("smelt_raw_gold", ItemId.RAW_GOLD, ItemId.GOLD_INGOT),
+            Triple("smelt_raw_copper", ItemId.RAW_COPPER, ItemId.COPPER_INGOT),
+        )
+        for ((rid, inId, outId) in expectedPairs) {
+            if (InventoryOps.countOf(sim.slots, inId) < 1) InventoryOps.addItem(sim.slots, inId, 1)
+            assertTrue("Expected $rid to start smelting", sim.handleStartSmelt(rid))
+            sim.updateFurnace(4.5f)
+            assertEquals("Expected $rid to output $outId", 1, InventoryOps.countOf(sim.slots, outId))
+        }
+        assertEquals(3, sim.furnaceFuelCharges) // 8 - 5 = 3 charges left
+    }
+
+    @Test
+    fun flintFeatherLeatherRecipesAndFireExtinguishWork() {
+        val arrowRecipe = ProgressionRegistry.recipes.firstOrNull { it.id == "arrow" }
+        assertNotNull(arrowRecipe)
+        assertEquals(ItemId.ARROW, arrowRecipe!!.outputItemId)
+        assertEquals(4, arrowRecipe.outputCount)
+        assertEquals(
+            setOf(ItemId.FLINT, ItemId.STICK, ItemId.FEATHER),
+            arrowRecipe.ingredients.map { it.itemId }.toSet(),
+        )
+
+        val fnsRecipe = ProgressionRegistry.recipes.firstOrNull { it.id == "flint_and_steel" }
+        assertNotNull(fnsRecipe)
+        assertEquals(ItemId.FLINT_AND_STEEL, fnsRecipe!!.outputItemId)
+        assertEquals(setOf(ItemId.IRON_INGOT, ItemId.FLINT), fnsRecipe.ingredients.map { it.itemId }.toSet())
+
+        // Leather armor set exists and is weaker than Iron
+        val leatherSlots = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
+        val ironSlots = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
+        listOf("leather_helm" to ItemId.LEATHER_HELMET, "leather_chest" to ItemId.LEATHER_CHEST, "leather_legs" to ItemId.LEATHER_LEGS, "leather_boots" to ItemId.LEATHER_BOOTS).forEachIndexed { idx, (rid, itemId) ->
+            val r = ProgressionRegistry.recipes.firstOrNull { it.id == rid }
+            assertNotNull("Missing $rid", r)
+            assertEquals(itemId, r!!.outputItemId)
+            assertEquals(ItemId.LEATHER, r.ingredients.single().itemId)
+            leatherSlots[36 + idx] = InventorySlot(itemId, 1)
+        }
+        ironSlots[36] = InventorySlot(ItemId.IRON_HELMET, 1)
+        ironSlots[37] = InventorySlot(ItemId.IRON_CHEST, 1)
+        ironSlots[38] = InventorySlot(ItemId.IRON_LEGS, 1)
+        ironSlots[39] = InventorySlot(ItemId.IRON_BOOTS, 1)
+        assertTrue(InventoryOps.totalArmorDefense(leatherSlots) > 0f)
+        assertTrue(InventoryOps.totalArmorDefense(leatherSlots) < InventoryOps.totalArmorDefense(ironSlots))
+
+        // Flint & Steel ignites adjacent air cell to FIRE; Water extinguishes FIRE
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim.slots[0] = InventorySlot(ItemId.FLINT_AND_STEEL, 1)
+        sim.selectedHotbarIndex = 0
+        sim.handlePlaceOrUse(0.5f, 2.5f, 0.5f, 0f, -1f, 0f, com.example.game.core.RaycastHit(0, 0, 0, 0, 1, 0, 1.5f))
+        assertEquals(BlockId.FIRE, sim.world.getBlock(0, 1, 0))
+        val reacted = GameSimulation.applyFluidReaction(sim.world, 1, 1, 0, BlockId.WATER)
+        assertTrue(reacted > 0)
+        assertEquals(BlockId.AIR, sim.world.getBlock(0, 1, 0))
+    }
+
+    @Test
+    fun allToolEnchantsRollWithDescendingRarity() {
+        val enchants = listOf(
+            com.example.game.core.ToolEnchant.FORTUNE_1,
+            com.example.game.core.ToolEnchant.FORTUNE_2,
+            com.example.game.core.ToolEnchant.SILK_TOUCH,
+            com.example.game.core.ToolEnchant.FORTUNE_3,
+        )
+        for (enc in enchants) {
+            assertTrue("Enchant $enc must have non-empty cost", ProgressionRegistry.enchantCosts(enc).isNotEmpty())
+        }
+
+        val trials = 12_000
+        val craftCounts = mutableMapOf<Int, Int>()
+        val rollCounts = mutableMapOf<Int, Int>()
+        val rng = Random(2026)
+        repeat(trials) {
+            val ce = ProgressionRegistry.rollToolEnchant(rng, forCrafting = true)
+            craftCounts[ce] = (craftCounts[ce] ?: 0) + 1
+            val re = ProgressionRegistry.rollToolEnchant(rng, forCrafting = false)
+            rollCounts[re] = (rollCounts[re] ?: 0) + 1
+        }
+        val noneCount = craftCounts[com.example.game.core.ToolEnchant.NONE] ?: 0
+        assertTrue("Most crafted tools should be unenchanted ($noneCount/$trials)", noneCount > trials * 0.78)
+        for (counts in listOf(craftCounts, rollCounts)) {
+            val f1 = counts[com.example.game.core.ToolEnchant.FORTUNE_1] ?: 0
+            val f2 = counts[com.example.game.core.ToolEnchant.FORTUNE_2] ?: 0
+            val silk = counts[com.example.game.core.ToolEnchant.SILK_TOUCH] ?: 0
+            val f3 = counts[com.example.game.core.ToolEnchant.FORTUNE_3] ?: 0
+            assertTrue("Expected all 4 enchants to roll: f1=$f1 f2=$f2 silk=$silk f3=$f3", f1 > 0 && f2 > 0 && silk > 0 && f3 > 0)
+            assertTrue("Expected strictly rarer higher tiers: f1=$f1 f2=$f2 silk=$silk f3=$f3", f1 > f2 && f2 > silk && silk > f3)
+        }
+    }
+
+    @Test
+    fun reservedFutureItemsRemainRegisteredWithoutPlaceholderRecipes() {
+        val reserved = listOf(ItemId.COPPER_INGOT, ItemId.REDSTONE, ItemId.DRAGON_SCALE, ItemId.MILK_BUCKET)
+        for (id in reserved) {
+            assertNotNull("Reserved item $id must remain registered", com.example.game.core.ItemRegistry.get(id))
+            assertTrue(
+                "Reserved item $id should not be consumed by placeholder craft recipes",
+                ProgressionRegistry.recipes.none { r -> r.ingredients.any { it.itemId == id } },
+            )
+        }
+    }
+
+    @Test
+    fun tileIdsAreContiguousWithNoDeadConstantsAndChestFrontWired() {
+        val tileClass = com.example.game.core.TileId::class.java
+        val constants = tileClass.declaredFields
+            .filter {
+                !it.isSynthetic &&
+                    !it.name.startsWith("$") &&
+                    java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                    java.lang.reflect.Modifier.isFinal(it.modifiers) &&
+                    it.type == Int::class.javaPrimitiveType &&
+                    it.name != "COUNT"
+            }
+            .associate { it.name to it.getInt(null) }
+
+        val deadNames = setOf("TORCH_BODY", "WATER", "CORE_FRAME", "CROP_WHEAT", "SWATCH_MOSS")
+        for (dead in deadNames) {
+            assertFalse("Dead TileId $dead must be removed", dead in constants.keys)
+        }
+
+        // Expand CRACK_BASE into its 10 consecutive crack stages (0..9)
+        val occupied = mutableMapOf<Int, String>()
+        for ((name, value) in constants) {
+            if (name == "CRACK_BASE") {
+                for (stage in 0..9) {
+                    val slot = value + stage
+                    val prev = occupied.put(slot, "CRACK_$stage")
+                    assertNull("Tile slot $slot collision between $prev and CRACK_$stage", prev)
+                }
+            } else {
+                val prev = occupied.put(value, name)
+                assertNull("Tile slot $value collision between $prev and $name", prev)
+            }
+        }
+
+        assertEquals(com.example.game.core.TileId.COUNT, occupied.size)
+        assertTrue("Atlas must fit in 16x16 grid (256)", com.example.game.core.TileId.COUNT <= 256)
+        assertEquals((0 until com.example.game.core.TileId.COUNT).toSet(), occupied.keys)
+
+        // Verify WHEAT_0..WHEAT_3 remain consecutive for loop painting
+        assertEquals(com.example.game.core.TileId.WHEAT_0 + 1, com.example.game.core.TileId.WHEAT_1)
+        assertEquals(com.example.game.core.TileId.WHEAT_0 + 2, com.example.game.core.TileId.WHEAT_2)
+        assertEquals(com.example.game.core.TileId.WHEAT_0 + 3, com.example.game.core.TileId.WHEAT_3)
+
+        // Verify BONUS_CHEST routes CHEST_FRONT exclusively to +Z (face 4)
+        assertEquals(com.example.game.core.TileId.CHEST_SIDE, BlockRegistry.getTileForFace(BlockId.BONUS_CHEST, 0))
+        assertEquals(com.example.game.core.TileId.CHEST_SIDE, BlockRegistry.getTileForFace(BlockId.BONUS_CHEST, 1))
+        assertEquals(com.example.game.core.TileId.CHEST_TOP, BlockRegistry.getTileForFace(BlockId.BONUS_CHEST, 2))
+        assertEquals(com.example.game.core.TileId.CHEST_TOP, BlockRegistry.getTileForFace(BlockId.BONUS_CHEST, 3))
+        assertEquals(com.example.game.core.TileId.CHEST_FRONT, BlockRegistry.getTileForFace(BlockId.BONUS_CHEST, 4))
+        assertEquals(com.example.game.core.TileId.CHEST_SIDE, BlockRegistry.getTileForFace(BlockId.BONUS_CHEST, 5))
+
+        // Standard blocks without a custom frontTile keep returning sideTile on face 4
+        assertEquals(com.example.game.core.TileId.GRASS_SIDE, BlockRegistry.getTileForFace(BlockId.GRASS, 4))
+        assertEquals(com.example.game.core.TileId.OAK_PLANKS, BlockRegistry.getTileForFace(BlockId.OAK_PLANKS, 4))
+        assertEquals(com.example.game.core.TileId.OAK_PLANKS, BlockRegistry.getTileForFace(BlockId.CRAFT_TABLE, 4))
+    }
+
+    @Test
+    fun waterFlowsEightTilesInFourDirectionsFillingCircleRadiusEight() {
+        val grid = WorldGrid()
+        grid.setBlock(0, 1, 0, BlockId.WATER)
+        val placed = GameSimulation.applyWaterFlow(grid, 0, 1, 0)
+        assertEquals(196, placed) // 197 lattice cells in dx^2 + dz^2 <= 64, minus 1 source
+
+        // Exact cardinal extremes reached and nothing beyond 8
+        assertEquals(BlockId.WATER, grid.getBlock(8, 1, 0))
+        assertEquals(BlockId.WATER, grid.getBlock(-8, 1, 0))
+        assertEquals(BlockId.WATER, grid.getBlock(0, 1, 8))
+        assertEquals(BlockId.WATER, grid.getBlock(0, 1, -8))
+        assertEquals(BlockId.AIR, grid.getBlock(9, 1, 0))
+        assertEquals(BlockId.AIR, grid.getBlock(-9, 1, 0))
+        assertEquals(BlockId.AIR, grid.getBlock(0, 1, 9))
+        assertEquals(BlockId.AIR, grid.getBlock(0, 1, -9))
+
+        // True circular boundary check (not diamond and not square)
+        assertEquals(BlockId.WATER, grid.getBlock(5, 1, 6))   // 25 + 36 = 61 <= 64
+        assertEquals(BlockId.WATER, grid.getBlock(-5, 1, -6))
+        assertEquals(BlockId.WATER, grid.getBlock(6, 1, -5))
+        assertEquals(BlockId.AIR, grid.getBlock(6, 1, 6))     // 36 + 36 = 72 > 64
+        assertEquals(BlockId.AIR, grid.getBlock(8, 1, 1))     // 64 + 1 = 65 > 64
+
+        // Enclosed vertically to the source's plane (no void flooding below or above)
+        assertEquals(BlockId.AIR, grid.getBlock(0, 0, 0))
+        assertEquals(BlockId.AIR, grid.getBlock(0, 2, 0))
+    }
+
+    @Test
+    fun waterStaysStillWhenEnclosedExpandsOnBreachAndDriesWhenDammedOrScooped() {
+        val input = com.example.game.core.InputState()
+        val sim = GameSimulation(
+            input = input,
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.world.clear()
+        // Floor under source and 4-sided stone enclosure around (0, 1, 0)
+        sim.world.setBlock(0, 0, 0, BlockId.STONE)
+        sim.world.setBlock(1, 1, 0, BlockId.STONE)
+        sim.world.setBlock(-1, 1, 0, BlockId.STONE)
+        sim.world.setBlock(0, 1, 1, BlockId.STONE)
+        sim.world.setBlock(0, 1, -1, BlockId.STONE)
+
+        // Pour water bucket into enclosed well
+        sim.slots[0] = InventorySlot(ItemId.BUCKET_WATER, 1)
+        sim.selectedHotbarIndex = 0
+        sim.handlePlaceOrUse(0.5f, 3.0f, 0.5f, 0f, -1f, 0f, com.example.game.core.RaycastHit(0, 0, 0, 0, 1, 0, 2.0f))
+        assertEquals(BlockId.WATER, sim.world.getBlock(0, 1, 0))
+        assertEquals(ItemId.BUCKET_EMPTY, sim.slots[0].itemId)
+
+        // Advance full spread duration: enclosed water stays strictly 1x1
+        repeat(15) { sim.updateWaterFlow(0.15f) }
+        assertTrue(sim.flowingWater.isEmpty())
+        assertEquals(BlockId.AIR, sim.world.getBlock(2, 1, 0))
+
+        // Break east wall: water resumes spreading outward through the opening up to 8 blocks east
+        sim.world.setBlock(1, 1, 0, BlockId.AIR)
+        sim.reconcileWaterFlow(allowResumeExpand = true)
+        repeat(15) { sim.updateWaterFlow(0.15f) }
+        assertEquals(BlockId.WATER, sim.world.getBlock(1, 1, 0))
+        assertEquals(BlockId.WATER, sim.world.getBlock(8, 1, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(9, 1, 0))
+
+        // Attempting to scoop a flowing edge tile does NOT give infinite water or break source
+        sim.slots[0] = InventorySlot(ItemId.BUCKET_EMPTY, 1)
+        sim.handlePlaceOrUse(5.5f, 3.0f, 0.5f, 0f, -1f, 0f, com.example.game.core.RaycastHit(5, 0, 0, 0, 1, 0, 2.0f))
+        assertEquals(ItemId.BUCKET_EMPTY, sim.slots[0].itemId)
+        assertEquals(BlockId.WATER, sim.world.getBlock(5, 1, 0))
+
+        // Re-dam the east gap by placing stone directly inside flowing water -> outside dries up!
+        sim.slots[1] = InventorySlot(BlockId.STONE.toInt(), 2)
+        sim.selectedHotbarIndex = 1
+        sim.playerX = 0.5f; sim.playerY = 1.0f; sim.playerZ = 0.5f
+        // Place far enough from player (at 1,1,0)
+        sim.playerX = -4.0f
+        sim.handlePlaceOrUse(1.5f, 3.0f, 0.5f, 0f, -1f, 0f, com.example.game.core.RaycastHit(1, 0, 0, 0, 1, 0, 2.0f))
+        assertEquals(BlockId.STONE, sim.world.getBlock(1, 1, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(2, 1, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(8, 1, 0))
+        assertEquals(BlockId.WATER, sim.world.getBlock(0, 1, 0))
+
+        // Open wall, let flow again, then scoop source -> all flowing water dries up!
+        sim.world.setBlock(1, 1, 0, BlockId.AIR)
+        sim.reconcileWaterFlow(allowResumeExpand = true)
+        repeat(15) { sim.updateWaterFlow(0.15f) }
+        assertEquals(BlockId.WATER, sim.world.getBlock(4, 1, 0))
+        sim.selectedHotbarIndex = 0
+        sim.handlePlaceOrUse(0.5f, 3.0f, 0.5f, 0f, -1f, 0f, com.example.game.core.RaycastHit(0, 0, 0, 0, 1, 0, 2.0f))
+        assertEquals(ItemId.BUCKET_WATER, sim.slots[0].itemId)
+        assertEquals(BlockId.AIR, sim.world.getBlock(0, 1, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(4, 1, 0))
+        assertTrue(sim.flowingWater.isEmpty())
+    }
+
+    @Test
+    fun flowingWaterTurnsAdjacentLavaIntoCobblestoneAndStops() {
+        val grid = WorldGrid()
+        grid.setBlock(0, 1, 0, BlockId.WATER)
+        grid.setBlock(3, 1, 0, BlockId.LAVA)
+        // Build side bumpers so water hits lava straight down a narrow channel
+        for (x in 0..5) {
+            grid.setBlock(x, 1, 1, BlockId.STONE)
+            grid.setBlock(x, 1, -1, BlockId.STONE)
+        }
+        grid.setBlock(-1, 1, 0, BlockId.STONE)
+        GameSimulation.applyWaterFlow(grid, 0, 1, 0)
+        assertEquals(BlockId.WATER, grid.getBlock(1, 1, 0))
+        assertEquals(BlockId.WATER, grid.getBlock(2, 1, 0))
+        assertEquals(BlockId.COBBLESTONE, grid.getBlock(3, 1, 0))
+        assertEquals(BlockId.AIR, grid.getBlock(4, 1, 0))
     }
 }

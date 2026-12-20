@@ -198,22 +198,19 @@ class WorldGrid {
         setBlock(PORTAL_X, PORTAL_Y + 1, PORTAL_Z, BlockId.DRAGON_EGG)
     }
 
-    /** Grows a voxel tree from a planted sapling cleanly into air space. */
+    /** Grows a voxel tree from a planted sapling cleanly into air space with matching species leaves. */
     fun growTree(x: Int, y: Int, z: Int, logId: Byte) {
-        val height = when (logId) {
-            BlockId.SPRUCE_LOG -> 5
-            BlockId.JUNGLE_LOG -> 6
-            else -> 4
-        }
+        val height = BlockRegistry.treeHeightForLog(logId)
+        val leavesId = BlockRegistry.leavesForLog(logId)
         for (dy in 0 until height) {
             setBlock(x, y + dy, z, logId)
         }
         val topY = y + height - 1
         for (dx in -2..2) for (dz in -2..2) {
             val d = abs(dx) + abs(dz)
-            if (d <= 3) setIfAir(x + dx, topY, z + dz, BlockId.OAK_LEAVES)
-            if (d <= 2) setIfAir(x + dx, topY + 1, z + dz, BlockId.OAK_LEAVES)
-            if (d <= 1) setIfAir(x + dx, topY + 2, z + dz, BlockId.OAK_LEAVES)
+            if (d <= 3) setIfAir(x + dx, topY, z + dz, leavesId)
+            if (d <= 2) setIfAir(x + dx, topY + 1, z + dz, leavesId)
+            if (d <= 1) setIfAir(x + dx, topY + 2, z + dz, leavesId)
         }
     }
 
@@ -324,7 +321,7 @@ class WorldGrid {
                     setIfAir(-7, 2, z, BlockId.NETHER_BRICK)
                 }
                 setIfAir(-6, 0, 0, BlockId.MAGMA)
-                setIfAir(-5, 1, 1, BlockId.ANVIL)
+                setIfAir(-5, 1, 1, BlockId.CRAFT_TABLE)
                 setIfAir(-7, 3, 0, BlockId.NETHER_BRICK)
                 setIfAir(-7, 4, 0, BlockId.NETHER_BRICK)
                 setIfAir(-6, 1, -2, BlockId.GLOWSTONE)

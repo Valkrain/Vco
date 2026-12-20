@@ -10,8 +10,6 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.game.core.BlockId
 import com.example.game.core.BossProgressRecord
 import com.example.game.core.CameraMode
@@ -172,53 +170,13 @@ interface WorldSaveDao {
         PassiveAnimalEntity::class,
         GrowthNodeEntity::class,
     ],
-    version = 3,
+    version = 5,
     exportSchema = false,
 )
 abstract class VoidCraftDatabase : RoomDatabase() {
     abstract fun worldSaveDao(): WorldSaveDao
 
     companion object {
-        val MIGRATION_1_2 = object : Migration(1, 2) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE world_meta ADD COLUMN worldModeName TEXT NOT NULL DEFAULT 'FORGIVING'")
-                db.execSQL("ALTER TABLE world_meta ADD COLUMN portalUnlocked INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE world_meta ADD COLUMN portalEyesSocketed INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE world_meta ADD COLUMN portalActive INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE world_meta ADD COLUMN dragonDefeatedCount INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE world_meta ADD COLUMN dragonBestTimeMs INTEGER NOT NULL DEFAULT 0")
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS passive_animals (
-                        id INTEGER NOT NULL PRIMARY KEY,
-                        kindName TEXT NOT NULL,
-                        x REAL NOT NULL,
-                        y REAL NOT NULL,
-                        z REAL NOT NULL,
-                        yaw REAL NOT NULL,
-                        fedTimer REAL NOT NULL,
-                        produceTimer REAL NOT NULL
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS growth_nodes (
-                        packedCoord INTEGER NOT NULL PRIMARY KEY,
-                        blockId INTEGER NOT NULL,
-                        age REAL NOT NULL
-                    )
-                    """.trimIndent()
-                )
-            }
-        }
-
-        val MIGRATION_2_3 = object : Migration(2, 3) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE inventory_slots ADD COLUMN enchant INTEGER NOT NULL DEFAULT 0")
-            }
-        }
-
         @Volatile
         private var INSTANCE: VoidCraftDatabase? = null
 
@@ -228,7 +186,7 @@ abstract class VoidCraftDatabase : RoomDatabase() {
                     context.applicationContext,
                     VoidCraftDatabase::class.java,
                     "voidcraft_offline.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).fallbackToDestructiveMigration(dropAllTables = true).build().also { INSTANCE = it }
             }
     }
 }

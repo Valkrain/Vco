@@ -190,6 +190,44 @@ fun PixelItemIcon(
                 drawPath(blade, primary)
                 drawPath(blade, secondary, style = Stroke(w * 0.04f))
             }
+            IconStyle.ARROW -> {
+                // Wooden shaft
+                drawLine(Color(0xFF9C6E42), Offset(w * 0.22f, h * 0.80f), Offset(w * 0.74f, h * 0.26f), strokeWidth = w * 0.09f)
+                // White feather fletching
+                drawLine(secondary, Offset(w * 0.16f, h * 0.68f), Offset(w * 0.30f, h * 0.74f), strokeWidth = w * 0.08f)
+                drawLine(secondary, Offset(w * 0.28f, h * 0.84f), Offset(w * 0.34f, h * 0.68f), strokeWidth = w * 0.08f)
+                // Flint arrowhead
+                val tip = Path().apply {
+                    moveTo(w * 0.84f, h * 0.16f)
+                    lineTo(w * 0.58f, h * 0.24f)
+                    lineTo(w * 0.76f, h * 0.42f)
+                    close()
+                }
+                drawPath(tip, primary)
+            }
+            IconStyle.FLINT_STEEL -> {
+                // Iron C-striker
+                drawArc(
+                    color = primary,
+                    startAngle = 140f,
+                    sweepAngle = 220f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.18f, h * 0.18f),
+                    size = Size(w * 0.50f, h * 0.58f),
+                    style = Stroke(width = w * 0.12f),
+                )
+                // Dark flint piece
+                val flint = Path().apply {
+                    moveTo(w * 0.56f, h * 0.42f)
+                    lineTo(w * 0.84f, h * 0.54f)
+                    lineTo(w * 0.74f, h * 0.84f)
+                    lineTo(w * 0.46f, h * 0.70f)
+                    close()
+                }
+                drawPath(flint, secondary)
+                // Spark accent
+                drawCircle(Color(0xFFFACC15), radius = w * 0.07f, center = Offset(w * 0.62f, h * 0.30f))
+            }
         }
     }
 }

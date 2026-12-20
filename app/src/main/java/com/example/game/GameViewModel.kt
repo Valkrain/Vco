@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 enum class HudDrawer {
-    CRAFT, ISLAND, ALTAR, SETTINGS
+    CRAFT, FURNACE, ISLAND, ALTAR, SETTINGS
 }
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
@@ -61,6 +61,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         },
         onRequestOpenCraft = {
             viewModelScope.launch { openDrawer(HudDrawer.CRAFT) }
+        },
+        onRequestOpenFurnace = {
+            viewModelScope.launch { openDrawer(HudDrawer.FURNACE) }
         },
     )
 
@@ -128,6 +131,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openDrawer(drawer: HudDrawer?) {
         _activeDrawer.value = drawer
+        input.inFurnaceDrawer = (drawer == HudDrawer.FURNACE)
         val pauseSim = (drawer != null || _screenMode.value != GameScreenMode.PLAYING)
         input.simPaused = pauseSim
         if (pauseSim) input.clearActions()

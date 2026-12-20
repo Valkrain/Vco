@@ -138,6 +138,7 @@ class InputState {
     @Volatile var attackQueued: Boolean = false
     @Volatile var simPaused: Boolean = true
     @Volatile var inTitleDiorama: Boolean = true
+    @Volatile var inFurnaceDrawer: Boolean = false
 
     // Bedrock touch control configuration mirrored lock-free for GL thread
     @Volatile var controlMode: ControlMode = ControlMode.JOYSTICK_CROSSHAIR
@@ -205,6 +206,8 @@ sealed interface GameCommand {
     data object TriggerContextAction : GameCommand
     data class Craft(val recipeId: String) : GameCommand
     data class EnchantHeldTool(val enchant: Int) : GameCommand
+    data object RollEnchantHeldTool : GameCommand
+    data class StartSmelt(val recipeId: String) : GameCommand
     data class UpgradeIsland(val tier: Int) : GameCommand
     data class SummonBoss(val bossId: Int) : GameCommand
     data object SocketEnderEye : GameCommand
@@ -295,6 +298,9 @@ data class HudSnapshot(
     val hasExistingSave: Boolean = false,
     val coordsText: String = "0, 1, 0",
     val damageNumbers: String = "",
+    val activeFurnaceRecipeId: String? = null,
+    val furnaceProgress: Float = 0f,
+    val furnaceFuelCharges: Int = 0,
 )
 
 /** Helper operations shared by both simulation and unit tests. */
@@ -310,8 +316,54 @@ object InventoryOps {
         return total
     }
 
+    fun matches(slotItemId: Int, cost: RecipeIngredient): Boolean = when {
+        cost.anyPlanks -> BlockRegistry.isPlankItem(slotItemId)
+        cost.anyStone -> BlockRegistry.isStoneItem(slotItemId)
+        else -> slotItemId == cost.itemId
+    }
+
+    fun countFor(slots: Array<InventorySlot>, cost: RecipeIngredient): Int {
+        if (!cost.anyPlanks && !cost.anyStone) return countOf(slots, cost.itemId)
+        var total = 0
+        for (i in 0 until TOTAL_SLOTS) {
+            if (matches(slots[i].itemId, cost)) total += slots[i].count
+        }
+        return total
+    }
+
+    fun labelFor(cost: RecipeIngredient): String = when {
+        cost.anyPlanks -> "Planks"
+        cost.anyStone -> "Stone"
+        else -> ItemRegistry.nameOf(cost.itemId)
+    }
+
+    fun totalFuelCharges(slots: Array<InventorySlot>): Int {
+        var total = 0
+        for (i in 0 until 36) {
+            val s = slots[i]
+            if (!s.isEmpty) total += s.count * ProgressionRegistry.fuelChargesFor(s.itemId)
+        }
+        return total
+    }
+
+    /** Consumes 1 unit of the most efficient burnable fuel (Coal -> Logs -> Planks -> Sticks) and returns its charges (0 if none). */
+    fun consumeOneFuelUnit(slots: Array<InventorySlot>): Int {
+        val priority = listOf(8, 4, 2, 1)
+        for (targetCharge in priority) {
+            for (i in 0 until 36) {
+                val s = slots[i]
+                if (!s.isEmpty && ProgressionRegistry.fuelChargesFor(s.itemId) == targetCharge) {
+                    val left = s.count - 1
+                    slots[i] = if (left <= 0) InventorySlot() else s.copy(count = left)
+                    return targetCharge
+                }
+            }
+        }
+        return 0
+    }
+
     fun canAfford(slots: Array<InventorySlot>, costs: List<RecipeIngredient>): Boolean =
-        costs.all { countOf(slots, it.itemId) >= it.count }
+        costs.all { countFor(slots, it) >= it.count }
 
     fun deduct(slots: Array<InventorySlot>, costs: List<RecipeIngredient>): Boolean {
         if (!canAfford(slots, costs)) return false
@@ -319,7 +371,7 @@ object InventoryOps {
             var rem = cost.count
             for (i in 0 until TOTAL_SLOTS) {
                 if (rem <= 0) break
-                if (slots[i].itemId == cost.itemId) {
+                if (matches(slots[i].itemId, cost)) {
                     val take = minOf(rem, slots[i].count)
                     val newCount = slots[i].count - take
                     slots[i] = if (newCount <= 0) InventorySlot() else slots[i].copy(count = newCount)
@@ -330,18 +382,20 @@ object InventoryOps {
         return true
     }
 
-    fun addItem(slots: Array<InventorySlot>, itemId: Int, count: Int): Int {
+    fun addItem(slots: Array<InventorySlot>, itemId: Int, count: Int, enchant: Int = ToolEnchant.NONE): Int {
         if (itemId == 0 || count <= 0) return 0
         val maxStack = ItemRegistry.get(itemId)?.maxStack ?: 64
         var rem = count
-        // Stack into existing matching slots (hotbar then backpack)
-        for (i in 0 until 36) {
-            if (rem <= 0) break
-            val s = slots[i]
-            if (s.itemId == itemId && s.count < maxStack) {
-                val add = minOf(rem, maxStack - s.count)
-                slots[i] = s.copy(count = s.count + add)
-                rem -= add
+        if (enchant == ToolEnchant.NONE) {
+            // Stack into existing matching slots (hotbar then backpack)
+            for (i in 0 until 36) {
+                if (rem <= 0) break
+                val s = slots[i]
+                if (s.itemId == itemId && s.enchant == ToolEnchant.NONE && s.count < maxStack) {
+                    val add = minOf(rem, maxStack - s.count)
+                    slots[i] = s.copy(count = s.count + add)
+                    rem -= add
+                }
             }
         }
         // Fill empty slots
@@ -350,7 +404,7 @@ object InventoryOps {
             if (slots[i].isEmpty) {
                 val add = minOf(rem, maxStack)
                 val dur = ItemRegistry.get(itemId)?.toolTier?.durability ?: 0
-                slots[i] = InventorySlot(itemId, add, dur)
+                slots[i] = InventorySlot(itemId, add, dur, enchant)
                 rem -= add
             }
         }

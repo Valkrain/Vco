@@ -41,6 +41,7 @@ import com.example.game.core.WorldMode
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
@@ -158,6 +159,7 @@ class GameSimulation(
     private val onRequestSave: (SaveSnapshot) -> Unit,
     private val onRequestClearSave: () -> Unit,
     private val onRequestOpenCraft: () -> Unit = {},
+    private val onRequestOpenFurnace: () -> Unit = {},
 ) {
     companion object {
         const val MAX_ANIMALS = 16
@@ -167,7 +169,8 @@ class GameSimulation(
         const val CROUCH_EYE_OFFSET = 1.24f // sharper upward angle under overhangs
         const val MAX_PITCH_DEG = 89f
         const val PLACE_REPEAT_INTERVAL = 0.20f
-        const val SNEAK_EDGE_OVERHANG = 0.36f // lets player lean over edge to tap side face safely
+        const val PLAYER_HALF_WIDTH = 0.30f
+        const val SNEAK_EDGE_OVERHANG = 0.29f // strictly <= PLAYER_HALF_WIDTH so feet stay grounded at edges
 
         /** True for blocks with normal tap behaviors that crouching with a block bypasses. */
         fun isInteractiveBlock(blockId: Byte): Boolean =
@@ -175,8 +178,12 @@ class GameSimulation(
                 blockId == BlockId.PORTAL_FRAME ||
                 blockId == BlockId.PORTAL_VORTEX ||
                 blockId == BlockId.CRAFT_TABLE ||
-                blockId == BlockId.ANVIL ||
+                blockId == BlockId.FURNACE ||
                 blockId == BlockId.BONUS_CHEST
+
+        /** Calculates one growth tick step: water accelerates crops (3.0x) but never accelerates saplings (1.0x). */
+        fun growthRateMultiplier(blockId: Byte, nearWater: Boolean): Float =
+            if (!BlockRegistry.isSaplingBlock(blockId) && nearWater) 3.0f else 1.0f
 
         /** True when crouching + holding a placeable block should place onto the block face instead of triggering it. */
         fun shouldBypassInteract(isSneaking: Boolean, targetBlockId: Byte, heldPlaceBlockId: Byte): Boolean =
@@ -268,6 +275,9 @@ class GameSimulation(
                 if (placedFluid == BlockId.WATER && nb == BlockId.LAVA) {
                     world.setBlock(nx, ny, nz, BlockId.COBBLESTONE)
                     formed++
+                } else if (placedFluid == BlockId.WATER && nb == BlockId.FIRE) {
+                    world.setBlock(nx, ny, nz, BlockId.AIR)
+                    formed++
                 } else if (placedFluid == BlockId.LAVA && nb == BlockId.WATER) {
                     world.setBlock(x, y, z, BlockId.COBBLESTONE)
                     formed++
@@ -275,6 +285,91 @@ class GameSimulation(
                 }
             }
             return formed
+        }
+
+        const val WATER_FLOW_RADIUS = 8
+        const val WATER_SPREAD_INTERVAL = 0.14f
+
+        private val CARDINAL_OFFSETS = arrayOf(
+            intArrayOf(1, 0),
+            intArrayOf(-1, 0),
+            intArrayOf(0, 1),
+            intArrayOf(0, -1),
+        )
+
+        /** Returns true if flowing water can enter and pass through this block type. */
+        fun isWaterPassable(blockId: Byte): Boolean =
+            blockId == BlockId.AIR || blockId == BlockId.WATER || blockId == BlockId.FIRE
+
+        /**
+         * 4-directional BFS on the source's horizontal plane (y = sourceY) constrained to a true
+         * circular radius (dx^2 + dz^2 <= maxRadius^2). Cardinal streams reach up to maxRadius tiles
+         * and spread outward to fill the circle, stopping cleanly at any solid block or wall.
+         */
+        fun computeWaterFlowArea(
+            world: WorldGrid,
+            sourceX: Int,
+            sourceY: Int,
+            sourceZ: Int,
+            maxRadius: Int = WATER_FLOW_RADIUS,
+            maxRing: Int = maxRadius,
+        ): Set<Int> {
+            val result = LinkedHashSet<Int>()
+            if (!WorldGrid.inBounds(sourceX, sourceY, sourceZ)) return result
+            val maxDistSq = maxRadius * maxRadius
+            val queue = ArrayDeque<Int>()
+            val startPacked = GrowthNode.packCoord(sourceX, sourceY, sourceZ)
+            result.add(startPacked)
+            queue.add(startPacked)
+
+            while (queue.isNotEmpty()) {
+                val cur = queue.removeFirst()
+                val cx = GrowthNode.unpackX(cur)
+                val cz = GrowthNode.unpackZ(cur)
+                for (off in CARDINAL_OFFSETS) {
+                    val nx = cx + off[0]
+                    val nz = cz + off[1]
+                    if (!WorldGrid.inBounds(nx, sourceY, nz)) continue
+                    val dx = nx - sourceX
+                    val dz = nz - sourceZ
+                    val distSq = dx * dx + dz * dz
+                    if (distSq > maxDistSq) continue
+                    val ring = ceil(sqrt(distSq.toDouble())).toInt()
+                    if (ring > maxRing) continue
+                    val np = GrowthNode.packCoord(nx, sourceY, nz)
+                    if (np in result) continue
+                    if (!isWaterPassable(world.getBlock(nx, sourceY, nz))) continue
+                    result.add(np)
+                    queue.add(np)
+                }
+            }
+            return result
+        }
+
+        /** Immediately floods all reachable tiles within the circular radius from (sourceX, sourceY, sourceZ). */
+        fun applyWaterFlow(
+            world: WorldGrid,
+            sourceX: Int,
+            sourceY: Int,
+            sourceZ: Int,
+            maxRadius: Int = WATER_FLOW_RADIUS,
+        ): Int {
+            val area = computeWaterFlowArea(world, sourceX, sourceY, sourceZ, maxRadius, maxRadius)
+            val sourcePacked = GrowthNode.packCoord(sourceX, sourceY, sourceZ)
+            var placed = 0
+            for (packed in area) {
+                if (packed == sourcePacked) continue
+                val x = GrowthNode.unpackX(packed)
+                val y = GrowthNode.unpackY(packed)
+                val z = GrowthNode.unpackZ(packed)
+                val existing = world.getBlock(x, y, z)
+                if (existing == BlockId.AIR || existing == BlockId.FIRE) {
+                    world.setBlock(x, y, z, BlockId.WATER)
+                    applyFluidReaction(world, x, y, z, BlockId.WATER)
+                    placed++
+                }
+            }
+            return placed
         }
 
         data class HarvestOutcome(
@@ -325,13 +420,13 @@ class GameSimulation(
                 }
             }
 
-            // Special case: Leaves require Shears or Silk Touch for leaf block; otherwise drop saplings/sticks/apples
-            if (blockId == BlockId.OAK_LEAVES) {
+            // Special case: Leaves require Shears or Silk Touch for leaf block; otherwise drop matching species sapling/sticks/apples
+            if (BlockRegistry.isLeafBlock(blockId)) {
                 return if (toolType == ToolType.SHEARS || silk) {
                     HarvestOutcome(listOf(blockId.toInt() to 1), 0)
                 } else {
                     val out = mutableListOf<Pair<Int, Int>>()
-                    if (rng.nextFloat() < 0.14f) out.add(ItemId.SAPLING_OAK to 1)
+                    if (rng.nextFloat() < 0.14f) out.add(BlockRegistry.saplingItemForLeaves(blockId) to 1)
                     if (rng.nextFloat() < 0.10f) out.add(ItemId.STICK to 1)
                     if (rng.nextFloat() < 0.08f) out.add(ItemId.APPLE to 1)
                     HarvestOutcome(out, def.xpDrop)
@@ -449,10 +544,21 @@ class GameSimulation(
     val animals = mutableListOf<PassiveAnimalEntityState>()
     val growthNodes = LinkedHashMap<Int, GrowthNode>()
 
+    // Active player-placed water sources and their flowing horizontal circle tiles
+    val waterSources = LinkedHashSet<Int>()
+    val flowingWater = LinkedHashSet<Int>()
+    private val sourceWave = HashMap<Int, Int>()
+    private var waterSpreadTimer = 0f
+
     var activeBoss: ActiveBossState? = null
     var activeDragon: ActiveDragonState? = null
     var targetHit: RaycastHit? = null
     private var nextAnimalId = 1
+
+    // Furnace smelting/cooking state
+    var activeFurnaceRecipeId: String? = null
+    var furnaceElapsed: Float = 0f
+    var furnaceFuelCharges: Int = 0
 
     // Player state
     var playerX = 0.5f
@@ -578,7 +684,14 @@ class GameSimulation(
         shockwaves.clear()
         animals.clear()
         growthNodes.clear()
+        waterSources.clear()
+        flowingWater.clear()
+        sourceWave.clear()
+        waterSpreadTimer = 0f
         nextAnimalId = 1
+        activeFurnaceRecipeId = null
+        furnaceElapsed = 0f
+        furnaceFuelCharges = 0
 
         playerX = 0.5f
         playerY = 1.05f
@@ -646,6 +759,10 @@ class GameSimulation(
             world.setBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z, coreBlockId)
         }
         world.markAllDirty()
+        waterSources.clear()
+        flowingWater.clear()
+        sourceWave.clear()
+        waterSpreadTimer = 0f
 
         for (i in slots.indices) slots[i] = InventorySlot()
         for ((idx, slot) in payload.slots) {
@@ -696,6 +813,10 @@ class GameSimulation(
         val targetEndBlend = if (activeDragon != null) 1f else 0f
         endSkyBlend += (targetEndBlend - endSkyBlend) * (dt * 2.0f).coerceAtMost(1f)
 
+        if (!input.inTitleDiorama && (!input.simPaused || input.inFurnaceDrawer)) {
+            updateFurnace(dt)
+        }
+
         if (input.simPaused || input.inTitleDiorama) {
             updateParticles(dt)
             hudAccum += dt
@@ -723,6 +844,7 @@ class GameSimulation(
         updateLootDrops(dt)
         updateAnimals(dt)
         updateGrowthNodes(dt)
+        updateWaterFlow(dt)
         updateBoss(dt)
         updateDragon(dt)
         updateProjectilesAndShockwaves(dt)
@@ -810,6 +932,8 @@ class GameSimulation(
                 GameCommand.TriggerContextAction -> handleContextAction()
                 is GameCommand.Craft -> handleCraft(cmd.recipeId)
                 is GameCommand.EnchantHeldTool -> handleEnchantHeldTool(cmd.enchant)
+                GameCommand.RollEnchantHeldTool -> handleRollEnchantHeldTool()
+                is GameCommand.StartSmelt -> handleStartSmelt(cmd.recipeId)
                 is GameCommand.UpgradeIsland -> handleIslandUpgrade(cmd.tier)
                 is GameCommand.SummonBoss -> handleSummonBoss(cmd.bossId)
                 GameCommand.SocketEnderEye -> handleSocketEnderEye()
@@ -863,6 +987,14 @@ class GameSimulation(
         val feetBlock = world.getBlock(floor(playerX).toInt(), floor(playerY + 0.15f).toInt(), floor(playerZ).toInt())
         val bodyBlock = world.getBlock(floor(playerX).toInt(), floor(playerY + 0.9f).toInt(), floor(playerZ).toInt())
         inWaterNow = (feetBlock == BlockId.WATER || bodyBlock == BlockId.WATER)
+        if ((feetBlock == BlockId.FIRE || bodyBlock == BlockId.FIRE) && invulnTimer <= 0f) {
+            damagePlayer(1.5f, canKill = false)
+            invulnTimer = 0.85f
+        }
+        if ((feetBlock == BlockId.FIRE || bodyBlock == BlockId.FIRE) && invulnTimer <= 0f) {
+            damagePlayer(1.5f, canKill = false)
+            invulnTimer = 0.85f
+        }
 
         val moveSpeed = when {
             input.isSneaking -> 2.55f
@@ -904,12 +1036,12 @@ class GameSimulation(
             velY = (velY - 22.5f * dt).coerceAtLeast(-28f)
         }
 
-        val nextX = playerX + velX * dt
-        val nextZ = playerZ + velZ * dt
-        val dx = if (input.isSneaking && !inWaterNow && onGround && !hasGroundBelow(nextX, playerY, playerZ, SNEAK_EDGE_OVERHANG)) 0f else velX * dt
-        val dz = if (input.isSneaking && !inWaterNow && onGround && !hasGroundBelow(playerX + dx, playerY, nextZ, SNEAK_EDGE_OVERHANG)) 0f else velZ * dt
+        val sneakGuardActive = input.isSneaking && !inWaterNow && onGround
 
         val prevX = playerX
+        val rawDx = velX * dt
+        val dx = if (sneakGuardActive) clampSneakAxis(playerX, playerZ, rawDx, moveX = true) else rawDx
+        if (sneakGuardActive && dx != rawDx) velX = 0f
         playerX += dx
         if (collidesPlayer(playerX, playerY, playerZ)) {
             if (autoJump && onGround && !collidesPlayer(playerX, playerY + 1.05f, playerZ)) {
@@ -921,6 +1053,9 @@ class GameSimulation(
         }
 
         val prevZ = playerZ
+        val rawDz = velZ * dt
+        val dz = if (sneakGuardActive) clampSneakAxis(playerX, playerZ, rawDz, moveX = false) else rawDz
+        if (sneakGuardActive && dz != rawDz) velZ = 0f
         playerZ += dz
         if (collidesPlayer(playerX, playerY, playerZ)) {
             if (autoJump && onGround && !collidesPlayer(playerX, playerY + 1.05f, playerZ)) {
@@ -991,7 +1126,7 @@ class GameSimulation(
     }
 
     private fun collidesPlayer(px: Float, py: Float, pz: Float, heightOverride: Float? = null): Boolean {
-        val hw = 0.30f
+        val hw = PLAYER_HALF_WIDTH
         val h = heightOverride ?: if (input.isSneaking) CROUCH_HEIGHT else STAND_HEIGHT
         val minX = floor(px - hw).toInt()
         val maxX = floor(px + hw).toInt()
@@ -1009,7 +1144,23 @@ class GameSimulation(
     fun canStandUp(px: Float, py: Float, pz: Float): Boolean =
         !collidesPlayer(px, py, pz, heightOverride = STAND_HEIGHT)
 
-    private fun hasGroundBelow(px: Float, py: Float, pz: Float, hw: Float = 0.24f): Boolean {
+    private fun clampSneakAxis(baseX: Float, baseZ: Float, delta: Float, moveX: Boolean): Float {
+        if (delta == 0f) return 0f
+        val targetX = if (moveX) baseX + delta else baseX
+        val targetZ = if (moveX) baseZ else baseZ + delta
+        if (hasGroundBelow(targetX, playerY, targetZ, SNEAK_EDGE_OVERHANG)) return delta
+        var lo = 0f
+        var hi = 1f
+        repeat(10) {
+            val mid = (lo + hi) * 0.5f
+            val testX = if (moveX) baseX + delta * mid else baseX
+            val testZ = if (moveX) baseZ else baseZ + delta * mid
+            if (hasGroundBelow(testX, playerY, testZ, SNEAK_EDGE_OVERHANG)) lo = mid else hi = mid
+        }
+        return if (lo > 0f) delta * lo else 0f
+    }
+
+    private fun hasGroundBelow(px: Float, py: Float, pz: Float, hw: Float = PLAYER_HALF_WIDTH): Boolean {
         val checkY = floor(py - 0.05f).toInt()
         for (sx in listOf(-hw, hw)) for (sz in listOf(-hw, hw)) {
             if (BlockRegistry.isSolid(world.getBlock(floor(px + sx).toInt(), checkY, floor(pz + sz).toInt()))) return true
@@ -1153,7 +1304,7 @@ class GameSimulation(
             val heldToolTier = heldDef?.toolTier ?: ToolTier.HAND
             val sufficient = isToolSufficient(def, heldToolType, heldToolTier)
             val speed = when {
-                blockId == BlockId.OAK_LEAVES && heldToolType == ToolType.SHEARS -> 12.0f
+                BlockRegistry.isLeafBlock(blockId) && heldToolType == ToolType.SHEARS -> 12.0f
                 blockId == BlockId.BAMBOO && (heldToolType == ToolType.AXE || heldToolType == ToolType.SWORD) -> heldToolTier.speedMult
                 !sufficient -> 0.42f
                 heldDef != null && heldToolType == def.preferredTool && heldToolType != ToolType.NONE -> heldToolTier.speedMult
@@ -1308,9 +1459,12 @@ class GameSimulation(
             world.setBlock(bx, by, bz, coreBlockId)
         } else {
             world.setBlock(bx, by, bz, replaceBlock)
-            if (replaceBlock == BlockId.AIR) {
+            if (replaceBlock == BlockId.WATER) {
+                registerWaterSource(bx, by, bz)
+            } else if (replaceBlock == BlockId.AIR) {
                 applyGravityAbove(world, bx, by, bz)
             }
+            reconcileWaterFlow(allowResumeExpand = true)
         }
         saveDirty = true
     }
@@ -1338,6 +1492,78 @@ class GameSimulation(
         showToast("${def.name} enchanted: ${ToolEnchant.displayName(enchant)}!", 0xFFA78BFA)
         saveDirty = true
         pushHudSnapshot()
+    }
+
+    internal fun handleRollEnchantHeldTool() {
+        val slot = slots[selectedHotbarIndex]
+        val def = ItemRegistry.get(slot.itemId)
+        if (def == null || def.toolType == ToolType.NONE || def.toolType == ToolType.SWORD) {
+            showToast("Hold a Pickaxe, Shovel, Axe, Hoe, or Shears!", 0xFFF59E0B)
+            return
+        }
+        if (!InventoryOps.canAfford(slots, ProgressionRegistry.ENCHANT_ROLL_COST)) {
+            showToast("Need 2 Lapis & 1 Amethyst Shard!", 0xFFEF4444)
+            return
+        }
+        InventoryOps.deduct(slots, ProgressionRegistry.ENCHANT_ROLL_COST)
+        val rolled = ProgressionRegistry.rollToolEnchant(rng, forCrafting = false)
+        slots[selectedHotbarIndex] = slot.copy(enchant = rolled)
+        audio.playLevelUp()
+        showToast("${def.name} rolled ${ToolEnchant.displayName(rolled)}!", 0xFFA78BFA)
+        saveDirty = true
+        pushHudSnapshot()
+    }
+
+    internal fun handleStartSmelt(recipeId: String): Boolean {
+        if (activeFurnaceRecipeId != null) {
+            showToast("Furnace is already smelting!", 0xFFF59E0B)
+            return false
+        }
+        val recipe = ProgressionRegistry.furnaceRecipes.find { it.id == recipeId } ?: return false
+        if (InventoryOps.countOf(slots, recipe.inputItemId) < 1) {
+            showToast("Need ${ItemRegistry.nameOf(recipe.inputItemId)}!", 0xFFEF4444)
+            return false
+        }
+        if (furnaceFuelCharges <= 0) {
+            val loaded = InventoryOps.consumeOneFuelUnit(slots)
+            if (loaded <= 0) {
+                showToast("Need fuel (Coal, Log, Plank, or Stick)!", 0xFFEF4444)
+                return false
+            }
+            furnaceFuelCharges += loaded
+        }
+        InventoryOps.deduct(slots, listOf(RecipeIngredient(recipe.inputItemId, 1)))
+        furnaceFuelCharges = (furnaceFuelCharges - 1).coerceAtLeast(0)
+        activeFurnaceRecipeId = recipe.id
+        furnaceElapsed = 0f
+        audio.playPlace()
+        saveDirty = true
+        pushHudSnapshot()
+        return true
+    }
+
+    internal fun updateFurnace(dt: Float) {
+        val recipeId = activeFurnaceRecipeId ?: return
+        val recipe = ProgressionRegistry.furnaceRecipes.find { it.id == recipeId }
+        if (recipe == null) {
+            activeFurnaceRecipeId = null
+            furnaceElapsed = 0f
+            return
+        }
+        furnaceElapsed += dt
+        if (furnaceElapsed >= recipe.cookSeconds) {
+            activeFurnaceRecipeId = null
+            furnaceElapsed = 0f
+            val added = InventoryOps.addItem(slots, recipe.outputItemId, 1)
+            if (added < 1) {
+                spawnLootDrop(playerX, playerY + 1.0f, playerZ, recipe.outputItemId, 1)
+            }
+            if (recipe.xpReward > 0) addXp(recipe.xpReward)
+            audio.playPickup()
+            showToast("Smelted 1× ${ItemRegistry.nameOf(recipe.outputItemId)}!", 0xFFFB923C)
+            saveDirty = true
+            pushHudSnapshot()
+        }
     }
 
     internal fun handlePlaceOrUse(
@@ -1431,6 +1657,7 @@ class GameSimulation(
                 if (world.getBlock(ax, ay, az) != BlockId.AIR) return
                 world.setBlock(ax, ay, az, heldDef!!.placeBlockId)
                 if (BlockRegistry.get(heldDef.placeBlockId).gravity) applyGravityAt(world, ax, ay, az)
+                reconcileWaterFlow(allowResumeExpand = false)
                 val newCount = held.count - 1
                 slots[selectedHotbarIndex] = if (newCount <= 0) InventorySlot() else held.copy(count = newCount)
                 swingProgress = 1f
@@ -1462,8 +1689,12 @@ class GameSimulation(
                     handleEnterEndPortal()
                     return
                 }
-                BlockId.CRAFT_TABLE, BlockId.ANVIL -> {
+                BlockId.CRAFT_TABLE -> {
                     onRequestOpenCraft()
+                    return
+                }
+                BlockId.FURNACE -> {
+                    onRequestOpenFurnace()
                     return
                 }
                 BlockId.BONUS_CHEST -> {
@@ -1472,10 +1703,24 @@ class GameSimulation(
                 }
             }
         }
+        if (held.itemId == ItemId.FLINT_AND_STEEL) {
+            val fx = hit.x + hit.nx
+            val fy = hit.y + hit.ny
+            val fz = hit.z + hit.nz
+            if (WorldGrid.inBounds(fx, fy, fz) && world.getBlock(fx, fy, fz) == BlockId.AIR) {
+                world.setBlock(fx, fy, fz, BlockId.FIRE)
+                spawnBlockParticles(fx + 0.5f, fy + 0.5f, fz + 0.5f, TileId.FIRE, 10, 0.9f)
+                audio.playPlace()
+                swingProgress = 1f
+                saveDirty = true
+                showToast("Ignited Fire!", 0xFFFB923C)
+            }
+            return
+        }
         if (held.itemId == ItemId.BONE_MEAL) {
             val key = GrowthNode.packCoord(hit.x, hit.y, hit.z)
             val node = growthNodes[key]
-            if (node != null || hitBlock in BlockId.WHEAT_0..BlockId.WHEAT_2 || hitBlock in BlockId.SAPLING_OAK..BlockId.SAPLING_JUNGLE) {
+            if (node != null || hitBlock in BlockId.WHEAT_0..BlockId.WHEAT_2 || BlockRegistry.isSaplingBlock(hitBlock)) {
                 advanceGrowth(hit.x, hit.y, hit.z, hitBlock, instant = true)
                 val nc = held.count - 1
                 slots[selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
@@ -1493,8 +1738,13 @@ class GameSimulation(
         // Water & Lava buckets
         when (held.itemId) {
             ItemId.BUCKET_WATER -> {
-                if (world.getBlock(px, py, pz) == BlockId.AIR) {
+                val targetBlock = world.getBlock(px, py, pz)
+                val targetPacked = GrowthNode.packCoord(px, py, pz)
+                val canPour = targetBlock == BlockId.AIR || targetBlock == BlockId.FIRE ||
+                    (targetBlock == BlockId.WATER && targetPacked in flowingWater && targetPacked !in waterSources)
+                if (canPour) {
                     world.setBlock(px, py, pz, BlockId.WATER)
+                    registerWaterSource(px, py, pz)
                     val cobble = applyFluidReaction(world, px, py, pz, BlockId.WATER)
                     slots[selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_EMPTY, 1)
                     audio.playPlace()
@@ -1507,6 +1757,7 @@ class GameSimulation(
                 if (world.getBlock(px, py, pz) == BlockId.AIR) {
                     world.setBlock(px, py, pz, BlockId.LAVA)
                     val cobble = applyFluidReaction(world, px, py, pz, BlockId.LAVA)
+                    reconcileWaterFlow(allowResumeExpand = false)
                     slots[selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_EMPTY, 1)
                     audio.playPlace()
                     if (cobble > 0) showToast("Lava + Water = Cobblestone!", 0xFFFB923C)
@@ -1516,12 +1767,21 @@ class GameSimulation(
             }
             ItemId.BUCKET_EMPTY -> {
                 // Check adjacent face voxel for Water or Lava source scoop
-                if (world.getBlock(px, py, pz) == BlockId.WATER) {
+                val targetBlock = world.getBlock(px, py, pz)
+                if (targetBlock == BlockId.WATER) {
+                    val targetPacked = GrowthNode.packCoord(px, py, pz)
+                    if (targetPacked in flowingWater && targetPacked !in waterSources) {
+                        showToast("Scoop from the water source block!", 0xFF38BDF8)
+                        return
+                    }
                     world.setBlock(px, py, pz, BlockId.AIR)
+                    waterSources.remove(targetPacked)
+                    sourceWave.remove(targetPacked)
+                    reconcileWaterFlow(allowResumeExpand = false)
                     slots[selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_WATER, 1)
                     audio.playPickup()
                     saveDirty = true
-                } else if (world.getBlock(px, py, pz) == BlockId.LAVA) {
+                } else if (targetBlock == BlockId.LAVA) {
                     world.setBlock(px, py, pz, BlockId.AIR)
                     slots[selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_LAVA, 1)
                     audio.playPickup()
@@ -1542,15 +1802,12 @@ class GameSimulation(
                 }
                 return
             }
-            ItemId.SAPLING_OAK, ItemId.SAPLING_SPRUCE, ItemId.SAPLING_JUNGLE -> {
-                if ((hitBlock == BlockId.GRASS || hitBlock == BlockId.DIRT || hitBlock == BlockId.MOSS || hitBlock == BlockId.SNOW) &&
+            ItemId.SAPLING_OAK, ItemId.SAPLING_BIRCH, ItemId.SAPLING_SPRUCE, ItemId.SAPLING_JUNGLE, ItemId.SAPLING_MANGROVE -> {
+                val sapBlock = BlockRegistry.saplingBlockForItem(held.itemId)
+                if (sapBlock != null &&
+                    (hitBlock == BlockId.GRASS || hitBlock == BlockId.DIRT || hitBlock == BlockId.MOSS || hitBlock == BlockId.SNOW) &&
                     world.getBlock(hit.x, hit.y + 1, hit.z) == BlockId.AIR
                 ) {
-                    val sapBlock = when (held.itemId) {
-                        ItemId.SAPLING_SPRUCE -> BlockId.SAPLING_SPRUCE
-                        ItemId.SAPLING_JUNGLE -> BlockId.SAPLING_JUNGLE
-                        else -> BlockId.SAPLING_OAK
-                    }
                     world.setBlock(hit.x, hit.y + 1, hit.z, sapBlock)
                     growthNodes[GrowthNode.packCoord(hit.x, hit.y + 1, hit.z)] = GrowthNode(hit.x, hit.y + 1, hit.z, sapBlock)
                     val nc = held.count - 1
@@ -1564,7 +1821,8 @@ class GameSimulation(
 
         if (heldDef == null || heldDef.placeBlockId == BlockId.AIR) return
         if (px == WorldGrid.CORE_X && py == WorldGrid.CORE_Y && pz == WorldGrid.CORE_Z) return
-        if (world.getBlock(px, py, pz) != BlockId.AIR) return
+        val existingBlock = world.getBlock(px, py, pz)
+        if (existingBlock != BlockId.AIR && existingBlock != BlockId.WATER && existingBlock != BlockId.FIRE) return
 
         val hw = 0.28f
         val pH = if (input.isSneaking) CROUCH_HEIGHT else STAND_HEIGHT - 0.06f
@@ -1575,11 +1833,132 @@ class GameSimulation(
 
         world.setBlock(px, py, pz, heldDef.placeBlockId)
         if (BlockRegistry.get(heldDef.placeBlockId).gravity) applyGravityAt(world, px, py, pz)
+        reconcileWaterFlow(allowResumeExpand = false)
         val newCount = held.count - 1
         slots[selectedHotbarIndex] = if (newCount <= 0) InventorySlot() else held.copy(count = newCount)
         swingProgress = 1f
         audio.playPlace()
         saveDirty = true
+    }
+
+    internal fun registerWaterSource(x: Int, y: Int, z: Int) {
+        val packed = GrowthNode.packCoord(x, y, z)
+        flowingWater.remove(packed)
+        waterSources.add(packed)
+        sourceWave[packed] = 0
+        waterSpreadTimer = 0f
+    }
+
+    /**
+     * Reconciles flowing water after a block is placed, broken, or a source is scooped.
+     * Dries up any flowing tiles that are no longer reachable from an active source,
+     * and optionally re-arms wave expansion when a wall blocking a source is opened.
+     */
+    internal fun reconcileWaterFlow(allowResumeExpand: Boolean = false) {
+        if (waterSources.isEmpty() && flowingWater.isEmpty()) return
+
+        // Drop any sources whose voxel is no longer Water (e.g., replaced by solid block or lava)
+        val deadSources = waterSources.filter { p ->
+            world.getBlock(GrowthNode.unpackX(p), GrowthNode.unpackY(p), GrowthNode.unpackZ(p)) != BlockId.WATER
+        }
+        for (dead in deadSources) {
+            waterSources.remove(dead)
+            sourceWave.remove(dead)
+        }
+
+        // Compute the union of flowing cells currently reachable from all active sources
+        val supported = HashSet<Int>()
+        for (src in waterSources) {
+            val sx = GrowthNode.unpackX(src)
+            val sy = GrowthNode.unpackY(src)
+            val sz = GrowthNode.unpackZ(src)
+            val wave = sourceWave[src] ?: 0
+            val reachableNow = computeWaterFlowArea(world, sx, sy, sz, WATER_FLOW_RADIUS, wave)
+            supported.addAll(reachableNow)
+
+            if (allowResumeExpand && wave >= WATER_FLOW_RADIUS) {
+                // If breaking a wall opened new passable cells inside the circle, resume wave spread from the breach ring
+                val fullArea = computeWaterFlowArea(world, sx, sy, sz, WATER_FLOW_RADIUS, WATER_FLOW_RADIUS)
+                var minNewRing = Int.MAX_VALUE
+                for (p in fullArea) {
+                    val x = GrowthNode.unpackX(p)
+                    val z = GrowthNode.unpackZ(p)
+                    val b = world.getBlock(x, sy, z)
+                    if (b == BlockId.AIR || b == BlockId.FIRE) {
+                        val dx = x - sx
+                        val dz = z - sz
+                        val ring = ceil(sqrt((dx * dx + dz * dz).toDouble())).toInt()
+                        if (ring < minNewRing) minNewRing = ring
+                    }
+                }
+                if (minNewRing != Int.MAX_VALUE) {
+                    sourceWave[src] = (minNewRing - 1).coerceAtLeast(0)
+                    waterSpreadTimer = 0f
+                }
+            }
+        }
+
+        // Dry up any flowing water tile that lost connectivity to all active sources
+        val toDry = flowingWater.filter { it !in supported }
+        if (toDry.isNotEmpty()) {
+            for (p in toDry) {
+                val x = GrowthNode.unpackX(p)
+                val y = GrowthNode.unpackY(p)
+                val z = GrowthNode.unpackZ(p)
+                if (world.getBlock(x, y, z) == BlockId.WATER) {
+                    world.setBlock(x, y, z, BlockId.AIR)
+                }
+                flowingWater.remove(p)
+            }
+            saveDirty = true
+        }
+    }
+
+    internal fun updateWaterFlow(dt: Float) {
+        if (waterSources.isEmpty()) return
+        val hasPending = waterSources.any { (sourceWave[it] ?: WATER_FLOW_RADIUS) < WATER_FLOW_RADIUS }
+        if (!hasPending) return
+
+        waterSpreadTimer += dt
+        var reactions = 0
+        var changed = false
+        while (waterSpreadTimer >= WATER_SPREAD_INTERVAL) {
+            waterSpreadTimer -= WATER_SPREAD_INTERVAL
+            var anyAdvanced = false
+            for (src in waterSources.toList()) {
+                val curWave = sourceWave[src] ?: continue
+                if (curWave >= WATER_FLOW_RADIUS) continue
+                val sx = GrowthNode.unpackX(src)
+                val sy = GrowthNode.unpackY(src)
+                val sz = GrowthNode.unpackZ(src)
+                if (world.getBlock(sx, sy, sz) != BlockId.WATER) {
+                    waterSources.remove(src)
+                    sourceWave.remove(src)
+                    continue
+                }
+                val nextWave = curWave + 1
+                sourceWave[src] = nextWave
+                anyAdvanced = true
+
+                val area = computeWaterFlowArea(world, sx, sy, sz, WATER_FLOW_RADIUS, nextWave)
+                for (p in area) {
+                    if (p == src) continue
+                    val x = GrowthNode.unpackX(p)
+                    val y = GrowthNode.unpackY(p)
+                    val z = GrowthNode.unpackZ(p)
+                    val existing = world.getBlock(x, y, z)
+                    if (existing == BlockId.AIR || existing == BlockId.FIRE) {
+                        world.setBlock(x, y, z, BlockId.WATER)
+                        flowingWater.add(p)
+                        reactions += applyFluidReaction(world, x, y, z, BlockId.WATER)
+                        changed = true
+                    }
+                }
+            }
+            if (!anyAdvanced) break
+        }
+        if (reactions > 0) showToast("Water + Lava = Cobblestone!", 0xFF38BDF8)
+        if (changed) saveDirty = true
     }
 
     private fun advanceGrowth(x: Int, y: Int, z: Int, blockId: Byte, instant: Boolean) {
@@ -1599,9 +1978,10 @@ class GameSimulation(
                 world.setBlock(x, y, z, BlockId.WHEAT_3)
                 growthNodes.remove(key)
             }
-            BlockId.SAPLING_OAK -> { world.growTree(x, y, z, BlockId.OAK_LOG); growthNodes.remove(key) }
-            BlockId.SAPLING_SPRUCE -> { world.growTree(x, y, z, BlockId.SPRUCE_LOG); growthNodes.remove(key) }
-            BlockId.SAPLING_JUNGLE -> { world.growTree(x, y, z, BlockId.JUNGLE_LOG); growthNodes.remove(key) }
+            else -> if (BlockRegistry.isSaplingBlock(blockId)) {
+                world.growTree(x, y, z, BlockRegistry.logForSapling(blockId))
+                growthNodes.remove(key)
+            }
         }
         spawnBlockParticles(x + 0.5f, y + 0.5f, z + 0.5f, TileId.SWATCH_GLOW_GREEN, 6, 0.8f)
     }
@@ -1611,9 +1991,10 @@ class GameSimulation(
         val snapshotKeys = growthNodes.keys.toList()
         for (key in snapshotKeys) {
             val node = growthNodes[key] ?: continue
-            val hydrated = world.isNearWater(node.x, node.y, node.z, radius = 3)
-            node.age += dt * if (hydrated) 3.0f else 1.0f
-            val threshold = if (node.blockId in BlockId.SAPLING_OAK..BlockId.SAPLING_JUNGLE) 26f else 18f
+            val isSapling = BlockRegistry.isSaplingBlock(node.blockId)
+            val nearWater = !isSapling && world.isNearWater(node.x, node.y, node.z, radius = 3)
+            node.age += dt * growthRateMultiplier(node.blockId, nearWater)
+            val threshold = if (isSapling) 26f else 18f
             if (node.age >= threshold) {
                 advanceGrowth(node.x, node.y, node.z, node.blockId, instant = false)
                 saveDirty = true
@@ -1673,12 +2054,25 @@ class GameSimulation(
             showToast("Missing ingredients", 0xFFEF4444)
             return
         }
-        val added = InventoryOps.addItem(slots, recipe.outputItemId, recipe.outputCount)
+        val outDef = ItemRegistry.get(recipe.outputItemId)
+        val enchantableTool = recipe.outputCount == 1 && outDef != null &&
+            outDef.toolType != ToolType.NONE && outDef.toolType != ToolType.SWORD
+        val rolledEnchant = if (enchantableTool) {
+            ProgressionRegistry.rollToolEnchant(rng, forCrafting = true)
+        } else {
+            ToolEnchant.NONE
+        }
+        val added = InventoryOps.addItem(slots, recipe.outputItemId, recipe.outputCount, enchant = rolledEnchant)
         if (added < recipe.outputCount) {
             spawnLootDrop(playerX, playerY + 1.0f, playerZ, recipe.outputItemId, recipe.outputCount - added)
         }
-        audio.playCraft()
-        showToast("Crafted ${recipe.outputCount}× ${ItemRegistry.nameOf(recipe.outputItemId)}", 0xFF34D399)
+        if (rolledEnchant != ToolEnchant.NONE) {
+            audio.playLevelUp()
+            showToast("Lucky! Crafted ${ItemRegistry.nameOf(recipe.outputItemId)} (${ToolEnchant.displayName(rolledEnchant)})!", 0xFFA78BFA)
+        } else {
+            audio.playCraft()
+            showToast("Crafted ${recipe.outputCount}× ${ItemRegistry.nameOf(recipe.outputItemId)}", 0xFF34D399)
+        }
         saveDirty = true
         pushHudSnapshot()
     }
@@ -2380,6 +2774,12 @@ class GameSimulation(
                 toast = currentToast,
                 hasExistingSave = hasExistingSave,
                 coordsText = "${floor(playerX).toInt()}, ${floor(playerY).toInt()}, ${floor(playerZ).toInt()}",
+                activeFurnaceRecipeId = activeFurnaceRecipeId,
+                furnaceProgress = activeFurnaceRecipeId?.let { id ->
+                    val dur = ProgressionRegistry.furnaceRecipes.find { it.id == id }?.cookSeconds ?: 4.0f
+                    (furnaceElapsed / dur).coerceIn(0f, 1f)
+                } ?: 0f,
+                furnaceFuelCharges = furnaceFuelCharges,
             )
         )
     }

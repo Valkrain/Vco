@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Landscape
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
@@ -39,6 +40,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -301,6 +303,7 @@ fun DrawerHost(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val (icon, title, tint) = when (drawer) {
                         HudDrawer.CRAFT -> Triple(Icons.Rounded.Construction, "CRAFT & PACK", SolarGold)
+                        HudDrawer.FURNACE -> Triple(Icons.Rounded.LocalFireDepartment, "FURNACE", SolarGold)
                         HudDrawer.ISLAND -> Triple(Icons.Rounded.Landscape, "ISLAND UPGRADES", VoidEmerald)
                         HudDrawer.ALTAR -> Triple(Icons.Rounded.AutoAwesome, "ALTAR & PORTAL", ArcaneAmethyst)
                         HudDrawer.SETTINGS -> Triple(Icons.Rounded.Settings, "SETTINGS", CrispIvory)
@@ -319,6 +322,7 @@ fun DrawerHost(
 
             when (drawer) {
                 HudDrawer.CRAFT -> CraftAndPackContent(hud, slotArray, onCommand)
+                HudDrawer.FURNACE -> FurnaceContent(hud, slotArray, onCommand)
                 HudDrawer.ISLAND -> IslandUpgradesContent(hud, slotArray, onCommand)
                 HudDrawer.ALTAR -> BossAltarContent(hud, slotArray, onCommand)
                 HudDrawer.SETTINGS -> SettingsContent(
@@ -328,6 +332,134 @@ fun DrawerHost(
                     onOpenCustomizeControls = onOpenCustomizeControls,
                     onCommand = onCommand,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FurnaceContent(
+    hud: HudSnapshot,
+    slotArray: Array<com.example.game.core.InventorySlot>,
+    onCommand: (GameCommand) -> Unit,
+) {
+    val packFuel = InventoryOps.totalFuelCharges(slotArray)
+    val totalAvailableFuel = hud.furnaceFuelCharges + packFuel
+    val activeRecipe = hud.activeFurnaceRecipeId?.let { id ->
+        ProgressionRegistry.furnaceRecipes.find { it.id == id }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Fuel status + active smelting progress
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                .border(1.dp, if (activeRecipe != null) SolarGold.copy(alpha = 0.7f) else SteelBorder, RoundedCornerShape(8.dp))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "LIT CHARGES: ${hud.furnaceFuelCharges}   •   PACK FUEL: $packFuel",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (totalAvailableFuel > 0) SolarGold else CrimsonHeart,
+                )
+                if (activeRecipe != null) {
+                    Text(
+                        text = "SMELTING ${ItemRegistry.nameOf(activeRecipe.outputItemId).uppercase()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SolarGold,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            if (activeRecipe != null) {
+                LinearProgressIndicator(
+                    progress = { hud.furnaceProgress.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = SolarGold,
+                    trackColor = SteelSurface,
+                )
+            }
+            Text(
+                text = "Fuel values: Coal (8) · Logs (4) · Planks (2) · Stick (1)",
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedMist,
+            )
+        }
+
+        // Smelting & cooking list
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(ProgressionRegistry.furnaceRecipes, key = { it.id }) { recipe ->
+                val have = InventoryOps.countOf(slotArray, recipe.inputItemId)
+                val busy = activeRecipe != null
+                val canStart = !busy && have >= 1 && totalAvailableFuel > 0
+                val isCurrent = activeRecipe?.id == recipe.id
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ObsidianSlateDeep, RoundedCornerShape(6.dp))
+                        .border(
+                            1.dp,
+                            when {
+                                isCurrent -> SolarGold
+                                canStart -> VoidEmerald.copy(alpha = 0.65f)
+                                else -> SteelBorder
+                            },
+                            RoundedCornerShape(6.dp),
+                        )
+                        .padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PixelItemIcon(recipe.outputItemId, Modifier.size(34.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = ItemRegistry.nameOf(recipe.outputItemId),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = CrispIvory,
+                        )
+                        Text(
+                            text = "${ItemRegistry.nameOf(recipe.inputItemId)} $have/1   •   +${recipe.xpReward} XP",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (canStart) VoidEmerald else MutedMist,
+                        )
+                    }
+                    Button(
+                        onClick = { onCommand(GameCommand.StartSmelt(recipe.id)) },
+                        enabled = canStart,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SolarGold,
+                            contentColor = ObsidianSlateDeep,
+                            disabledContainerColor = SteelSurface,
+                            disabledContentColor = MutedMist,
+                        ),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("smelt_${recipe.id}"),
+                    ) {
+                        val actionLabel = when {
+                            isCurrent -> "BUSY..."
+                            recipe.id.startsWith("cook_") -> "COOK"
+                            else -> "SMELT"
+                        }
+                        Text(actionLabel, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
         }
     }
@@ -442,34 +574,45 @@ private fun CraftAndPackContent(
                                 color = ArcaneAmethyst,
                                 fontWeight = FontWeight.Bold,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(
-                                    com.example.game.core.ToolEnchant.SILK_TOUCH to "SILK TOUCH",
-                                    com.example.game.core.ToolEnchant.FORTUNE_3 to "FORTUNE III",
-                                ).forEach { (encId, label) ->
-                                    val costs = ProgressionRegistry.enchantCosts(encId)
-                                    val affordable = InventoryOps.canAfford(slotArray, costs)
-                                    val already = heldSlot?.enchant == encId
-                                    Button(
-                                        onClick = { onCommand(GameCommand.EnchantHeldTool(encId)) },
-                                        enabled = canHoldEnchant && affordable && !already,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = ArcaneAmethyst,
-                                            contentColor = ObsidianSlateDeep,
-                                            disabledContainerColor = SteelSurface,
-                                            disabledContentColor = MutedMist,
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .testTag("enchant_$encId"),
-                                    ) {
-                                        Text(
-                                            text = if (already) "$label ✓" else label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
+                            Text(
+                                text = "Odds: Fortune I 45% · Fortune II 27% · Silk Touch 18% · Fortune III 10%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedMist,
+                            )
+                            val rollCosts = ProgressionRegistry.ENCHANT_ROLL_COST
+                            val canRoll = InventoryOps.canAfford(slotArray, rollCosts)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = rollCosts.joinToString("  ") { ing ->
+                                        val have = InventoryOps.countFor(slotArray, ing)
+                                        "${InventoryOps.labelFor(ing)} $have/${ing.count}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (canRoll) ArcaneAmethyst else MutedMist,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Button(
+                                    onClick = { onCommand(GameCommand.RollEnchantHeldTool) },
+                                    enabled = canHoldEnchant && canRoll,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = ArcaneAmethyst,
+                                        contentColor = ObsidianSlateDeep,
+                                        disabledContainerColor = SteelSurface,
+                                        disabledContentColor = MutedMist,
+                                    ),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("btn_roll_enchant"),
+                                ) {
+                                    Text(
+                                        text = "ROLL ENCHANT",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
                                 }
                             }
                         }
@@ -495,8 +638,8 @@ private fun CraftAndPackContent(
                             )
                             Text(
                                 text = recipe.ingredients.joinToString("  ") { ing ->
-                                    val have = InventoryOps.countOf(slotArray, ing.itemId)
-                                    "${ItemRegistry.nameOf(ing.itemId)} $have/${ing.count}"
+                                    val have = InventoryOps.countFor(slotArray, ing)
+                                    "${InventoryOps.labelFor(ing)} $have/${ing.count}"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (canCraft) VoidEmerald else MutedMist,
@@ -598,7 +741,7 @@ private fun IslandUpgradesContent(
                     if (!unlocked) {
                         Text(
                             text = up.costs.joinToString("  ·  ") { c ->
-                                "${ItemRegistry.nameOf(c.itemId)} ${InventoryOps.countOf(slotArray, c.itemId)}/${c.count}"
+                                "${InventoryOps.labelFor(c)} ${InventoryOps.countFor(slotArray, c)}/${c.count}"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (canAfford) SolarGold else MutedMist,

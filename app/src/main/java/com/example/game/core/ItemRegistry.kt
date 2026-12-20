@@ -13,26 +13,26 @@ enum class ArmorSlot(val slotIndex: Int, val label: String) {
 
 enum class IconStyle {
     BLOCK_CUBE, INGOT, GEM, STICK, FOOD, PICKAXE, AXE, SHOVEL, SWORD, ARMOR, ORB, RELIC,
-    BUCKET, SAPLING, WHEAT, EYE, SHEARS, HOE,
+    BUCKET, SAPLING, WHEAT, EYE, SHEARS, HOE, ARROW, FLINT_STEEL,
 }
 
 object ItemId {
-    // Blocks 1..50 map directly to BlockId.toInt()
+    // Blocks 1..101 map directly to BlockId.toInt()
 
-    // Materials (100..129)
-    const val STICK = 100
-    const val COAL = 101
-    const val IRON_INGOT = 102
-    const val GOLD_INGOT = 103
-    const val REDSTONE = 104
-    const val LAPIS = 105
-    const val DIAMOND = 106
-    const val EMERALD = 107
-    const val QUARTZ = 108
-    const val AMETHYST_SHARD = 109
-    const val MYTHRIL_INGOT = 110
-    const val VOID_SHARD = 111
-    const val RELIC_DUST = 112
+    // Materials (110..129)
+    const val STICK = 110
+    const val COAL = 111
+    const val IRON_INGOT = 112
+    const val GOLD_INGOT = 113
+    const val REDSTONE = 114
+    const val LAPIS = 115
+    const val DIAMOND = 116
+    const val EMERALD = 117
+    const val QUARTZ = 118
+    const val AMETHYST_SHARD = 119
+    const val MYTHRIL_INGOT = 120
+    const val VOID_SHARD = 121
+    const val RELIC_DUST = 122
 
     // Food (130..139)
     const val APPLE = 130
@@ -41,8 +41,10 @@ object ItemId {
     const val BREAD = 133
     const val RAW_BEEF = 134
     const val RAW_PORK = 135
+    const val COOKED_BEEF = 136
+    const val COOKED_PORK = 137
 
-    // Classic One Block Farming, Buckets & End Portal (140..159)
+    // Classic One Block Farming, Buckets, Saplings & Drops (140..164)
     const val BUCKET_EMPTY = 140
     const val BUCKET_WATER = 141
     const val BUCKET_LAVA = 142
@@ -51,21 +53,25 @@ object ItemId {
     const val WHEAT = 145
     const val BONE_MEAL = 146
     const val SAPLING_OAK = 147
-    const val SAPLING_SPRUCE = 148
-    const val SAPLING_JUNGLE = 149
-    const val LEATHER = 150
-    const val FEATHER = 151
-    const val SLIMEBALL = 152
-    const val ENDER_EYE = 153
-    const val DRAGON_SCALE = 154
-    const val FLINT = 155
-    const val CLAY_BALL = 156
-    const val SNOWBALL = 157
-    const val RAW_COPPER = 158
-    const val RAW_IRON = 159
-    const val RAW_GOLD = 160
-    const val COPPER_INGOT = 161
-    const val MELON_SLICE = 162
+    const val SAPLING_BIRCH = 148
+    const val SAPLING_SPRUCE = 149
+    const val SAPLING_JUNGLE = 150
+    const val SAPLING_MANGROVE = 151
+    const val LEATHER = 152
+    const val FEATHER = 153
+    const val SLIMEBALL = 154
+    const val ENDER_EYE = 155
+    const val DRAGON_SCALE = 156
+    const val FLINT = 157
+    const val CLAY_BALL = 158
+    const val SNOWBALL = 159
+    const val RAW_COPPER = 160
+    const val RAW_IRON = 161
+    const val RAW_GOLD = 162
+    const val COPPER_INGOT = 163
+    const val MELON_SLICE = 164
+    const val ARROW = 165
+    const val FLINT_AND_STEEL = 166
 
     // Tools & Weapons (200..224)
     const val WOOD_PICKAXE = 200
@@ -100,7 +106,12 @@ object ItemId {
     const val DIAMOND_HOE = 224
     const val VOID_HOE = 225
 
-    // Armor (250..265)
+    // Armor (246..261)
+    const val LEATHER_HELMET = 246
+    const val LEATHER_CHEST = 247
+    const val LEATHER_LEGS = 248
+    const val LEATHER_BOOTS = 249
+
     const val IRON_HELMET = 250
     const val IRON_CHEST = 251
     const val IRON_LEGS = 252
@@ -147,11 +158,11 @@ object ItemRegistry {
     private val map = HashMap<Int, ItemDef>(128)
 
     init {
-        // Register placeable blocks 1..71 automatically (excluding non-placeable/protected blocks)
+        // Register placeable blocks 1..99 automatically (excluding non-placeable/protected blocks)
         val skipBlocks = setOf(
             BlockId.AIR, BlockId.BEDROCK, BlockId.ALTAR_PEDESTAL, BlockId.BONUS_CHEST,
             BlockId.WATER, BlockId.LAVA, BlockId.WHEAT_0, BlockId.WHEAT_1, BlockId.WHEAT_2, BlockId.WHEAT_3,
-            BlockId.SAPLING_OAK, BlockId.SAPLING_SPRUCE, BlockId.SAPLING_JUNGLE,
+            BlockId.SAPLING_OAK, BlockId.SAPLING_BIRCH, BlockId.SAPLING_SPRUCE, BlockId.SAPLING_JUNGLE, BlockId.SAPLING_MANGROVE,
             BlockId.PORTAL_FRAME, BlockId.PORTAL_VORTEX, BlockId.DRAGON_EGG,
         )
         for (id in 1..BlockId.MAX_ID) {
@@ -193,6 +204,10 @@ object ItemRegistry {
         reg(ItemDef(ItemId.BREAD, "Bread", ItemCategory.FOOD, maxStack = 32, healAmount = 5f, hungerAmount = 6f, primaryColor = 0xFFD99A4E.toInt(), secondaryColor = 0xFF8C5523.toInt(), iconStyle = IconStyle.INGOT))
         reg(ItemDef(ItemId.RAW_BEEF, "Beef", ItemCategory.FOOD, maxStack = 32, healAmount = 4f, hungerAmount = 5f, primaryColor = 0xFFDC4C4C.toInt(), secondaryColor = 0xFF7F1D1D.toInt(), iconStyle = IconStyle.FOOD))
         reg(ItemDef(ItemId.RAW_PORK, "Porkchop", ItemCategory.FOOD, maxStack = 32, healAmount = 4f, hungerAmount = 5f, primaryColor = 0xFFF48FB1.toInt(), secondaryColor = 0xFF9D174D.toInt(), iconStyle = IconStyle.FOOD))
+        reg(ItemDef(ItemId.COOKED_BEEF, "Cooked Beef", ItemCategory.FOOD, maxStack = 32, healAmount = 8f, hungerAmount = 8f, primaryColor = 0xFF8D4925.toInt(), secondaryColor = 0xFF4A2511.toInt(), iconStyle = IconStyle.FOOD))
+        reg(ItemDef(ItemId.COOKED_PORK, "Cooked Pork", ItemCategory.FOOD, maxStack = 32, healAmount = 8f, hungerAmount = 8f, primaryColor = 0xFFD99A6C.toInt(), secondaryColor = 0xFF7C4A27.toInt(), iconStyle = IconStyle.FOOD))
+        reg(ItemDef(ItemId.COOKED_BEEF, "Cooked Beef", ItemCategory.FOOD, maxStack = 32, healAmount = 8f, hungerAmount = 8f, primaryColor = 0xFF8D4925.toInt(), secondaryColor = 0xFF4A2511.toInt(), iconStyle = IconStyle.FOOD))
+        reg(ItemDef(ItemId.COOKED_PORK, "Cooked Pork", ItemCategory.FOOD, maxStack = 32, healAmount = 8f, hungerAmount = 8f, primaryColor = 0xFFD99A6C.toInt(), secondaryColor = 0xFF7C4A27.toInt(), iconStyle = IconStyle.FOOD))
 
         // Farming, Buckets, Animal Products & End Portal
         reg(ItemDef(ItemId.BUCKET_EMPTY, "Bucket", ItemCategory.MATERIAL, maxStack = 8, primaryColor = 0xFFCBD5E1.toInt(), secondaryColor = 0xFF64748B.toInt(), iconStyle = IconStyle.BUCKET))
@@ -203,8 +218,10 @@ object ItemRegistry {
         reg(ItemDef(ItemId.WHEAT, "Wheat", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFFACC15.toInt(), secondaryColor = 0xFFA16207.toInt(), iconStyle = IconStyle.WHEAT))
         reg(ItemDef(ItemId.BONE_MEAL, "Bone Meal", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFF1F5F9.toInt(), secondaryColor = 0xFFCBD5E1.toInt(), iconStyle = IconStyle.GEM))
         reg(ItemDef(ItemId.SAPLING_OAK, "Oak Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF4ADE80.toInt(), secondaryColor = 0xFF6B4728.toInt(), iconStyle = IconStyle.SAPLING))
+        reg(ItemDef(ItemId.SAPLING_BIRCH, "Birch Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF86EFAC.toInt(), secondaryColor = 0xFFDAD5C8.toInt(), iconStyle = IconStyle.SAPLING))
         reg(ItemDef(ItemId.SAPLING_SPRUCE, "Spruce Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF15803D.toInt(), secondaryColor = 0xFF4A3321.toInt(), iconStyle = IconStyle.SAPLING))
         reg(ItemDef(ItemId.SAPLING_JUNGLE, "Jungle Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF84CC16.toInt(), secondaryColor = 0xFF6B5335.toInt(), iconStyle = IconStyle.SAPLING))
+        reg(ItemDef(ItemId.SAPLING_MANGROVE, "Mangrove Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF639447.toInt(), secondaryColor = 0xFF6D2E32.toInt(), iconStyle = IconStyle.SAPLING))
         reg(ItemDef(ItemId.LEATHER, "Leather", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFB4693E.toInt(), secondaryColor = 0xFF6C391D.toInt(), iconStyle = IconStyle.ARMOR))
         reg(ItemDef(ItemId.FEATHER, "Feather", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFF8FAFC.toInt(), secondaryColor = 0xFF94A3B8.toInt(), iconStyle = IconStyle.STICK))
         reg(ItemDef(ItemId.SLIMEBALL, "Slimeball", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF4ADE80.toInt(), secondaryColor = 0xFF15803D.toInt(), iconStyle = IconStyle.ORB))
@@ -213,11 +230,13 @@ object ItemRegistry {
         reg(ItemDef(ItemId.FLINT, "Flint", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF4B5563.toInt(), secondaryColor = 0xFF1F2937.toInt(), iconStyle = IconStyle.GEM))
         reg(ItemDef(ItemId.CLAY_BALL, "Clay Ball", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF9BA5B8.toInt(), secondaryColor = 0xFF64748B.toInt(), iconStyle = IconStyle.ORB))
         reg(ItemDef(ItemId.SNOWBALL, "Snowball", ItemCategory.MATERIAL, maxStack = 16, primaryColor = 0xFFF8FAFC.toInt(), secondaryColor = 0xFFCBD5E1.toInt(), iconStyle = IconStyle.ORB))
-        reg(ItemDef(ItemId.RAW_COPPER, "Raw Copper", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFD97752.toInt(), secondaryColor = 0xFF7C3AED.toInt().let { 0xFF4ADE80.toInt() }, iconStyle = IconStyle.GEM))
+        reg(ItemDef(ItemId.RAW_COPPER, "Raw Copper", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFD97752.toInt(), secondaryColor = 0xFF4ADE80.toInt(), iconStyle = IconStyle.GEM))
         reg(ItemDef(ItemId.RAW_IRON, "Raw Iron", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFD6B49B.toInt(), secondaryColor = 0xFF8A6F5C.toInt(), iconStyle = IconStyle.GEM))
         reg(ItemDef(ItemId.RAW_GOLD, "Raw Gold", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFFACC15.toInt(), secondaryColor = 0xFFB45309.toInt(), iconStyle = IconStyle.GEM))
         reg(ItemDef(ItemId.COPPER_INGOT, "Copper Ingot", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFE07A4B.toInt(), secondaryColor = 0xFF9A4424.toInt(), iconStyle = IconStyle.INGOT))
         reg(ItemDef(ItemId.MELON_SLICE, "Melon Slice", ItemCategory.FOOD, maxStack = 64, healAmount = 2f, hungerAmount = 3f, primaryColor = 0xFFEF4444.toInt(), secondaryColor = 0xFF4ADE80.toInt(), iconStyle = IconStyle.FOOD))
+        reg(ItemDef(ItemId.ARROW, "Arrow", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF4B5563.toInt(), secondaryColor = 0xFFF8FAFC.toInt(), iconStyle = IconStyle.ARROW))
+        reg(ItemDef(ItemId.FLINT_AND_STEEL, "Flint & Steel", ItemCategory.TOOL, maxStack = 1, primaryColor = 0xFFCBD5E1.toInt(), secondaryColor = 0xFF334155.toInt(), iconStyle = IconStyle.FLINT_STEEL))
 
         // Tools & Swords
         registerToolSet(ItemId.WOOD_PICKAXE, ToolTier.WOOD, 0xFFB0844E.toInt(), 0xFF6B4728.toInt())
@@ -235,6 +254,7 @@ object ItemRegistry {
         reg(ItemDef(ItemId.VOID_HOE, "Void Hoe", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.HOE, toolTier = ToolTier.VOID, attackDamage = 4f, primaryColor = 0xFFA78BFA.toInt(), secondaryColor = 0xFF34D399.toInt(), iconStyle = IconStyle.HOE))
 
         // Armor
+        registerArmorSet(ItemId.LEATHER_HELMET, "Leather", 0.75f, 0xFFB4693E.toInt(), 0xFF6C391D.toInt())
         registerArmorSet(ItemId.IRON_HELMET, "Iron", 1.5f, 0xFFCBD5E1.toInt(), 0xFF64748B.toInt())
         registerArmorSet(ItemId.DIAMOND_HELMET, "Diamond", 2.5f, 0xFF22D3EE.toInt(), 0xFF0E7490.toInt())
         registerArmorSet(ItemId.VOID_HELMET, "Void", 3.5f, 0xFFA78BFA.toInt(), 0xFF34D399.toInt())

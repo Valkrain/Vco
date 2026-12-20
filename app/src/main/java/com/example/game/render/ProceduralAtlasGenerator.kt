@@ -230,7 +230,10 @@ object ProceduralAtlasGenerator {
         fillNoise(TileId.CHEST_SIDE, 0xFF9A6128.toInt(), 10, 711)
         drawBorder(TileId.CHEST_SIDE, 0xFF4F3114.toInt(), 0)
         for (x in 0..15) setPx(TileId.CHEST_SIDE, x, 5, 0xFF3B240E.toInt())
-        for (y in 4..8) for (x in 6..9) setPx(TileId.CHEST_SIDE, x, y, 0xFFFBBF24.toInt())
+        fillNoise(TileId.CHEST_FRONT, 0xFF9A6128.toInt(), 10, 711)
+        drawBorder(TileId.CHEST_FRONT, 0xFF4F3114.toInt(), 0)
+        for (x in 0..15) setPx(TileId.CHEST_FRONT, x, 5, 0xFF3B240E.toInt())
+        for (y in 4..8) for (x in 6..9) setPx(TileId.CHEST_FRONT, x, y, 0xFFFBBF24.toInt())
         fillNoise(TileId.BEDROCK, 0xFF2B2F3B.toInt(), 20, 712)
         fillNoise(TileId.LANTERN, 0xFFFFE58F.toInt(), 14, 713)
         drawBorder(TileId.LANTERN, 0xFF334155.toInt(), 0)
@@ -240,8 +243,6 @@ object ProceduralAtlasGenerator {
                 setPx(TileId.FARMLAND, x, y, if (y % 4 == 0) 0xFF3B2414.toInt() else jitter(0xFF5D3C22.toInt(), 9, rng))
             }
         }
-        fillNoise(TileId.FORGE_ANVIL, 0xFF4A5568.toInt(), 12, 715)
-        drawBorder(TileId.FORGE_ANVIL, 0xFF94A3B8.toInt(), 1)
 
         // Void Core overlay glowing corner rune frame (alpha-blended wireframe box)
         for (y in 0..15) for (x in 0..15) setPx(TileId.VOID_CORE_OVERLAY, x, y, 0x00000000)
@@ -251,7 +252,7 @@ object ProceduralAtlasGenerator {
             setPx(TileId.VOID_CORE_OVERLAY, 15 - i, 14, 0xFFA78BFA.toInt())
         }
 
-        // Mining crack stages 0..9 (tiles 64..73)
+        // Mining crack stages 0..9 (tiles 56..65)
         for (stage in 0..9) {
             val tid = TileId.CRACK_BASE + stage
             val r = Random(900 + stage * 13)
@@ -268,7 +269,7 @@ object ProceduralAtlasGenerator {
             }
         }
 
-        // Solid swatches (80..95)
+        // Solid swatches (66..80)
         val swatches = mapOf(
             TileId.SWATCH_WHITE to 0xFFF8FAFC.toInt(),
             TileId.SWATCH_SKIN to 0xFFF0C4A0.toInt(),
@@ -280,7 +281,6 @@ object ProceduralAtlasGenerator {
             TileId.SWATCH_IRON to 0xFFDCE4EC.toInt(),
             TileId.SWATCH_DIAMOND to 0xFF22D3EE.toInt(),
             TileId.SWATCH_VOID to 0xFFA78BFA.toInt(),
-            TileId.SWATCH_MOSS to 0xFF4ADE80.toInt(),
             TileId.SWATCH_GOLD to 0xFFFBBF24.toInt(),
             TileId.SWATCH_FIRE to 0xFFFB923C.toInt(),
             TileId.SWATCH_TIDE to 0xFF2DD4BF.toInt(),
@@ -291,7 +291,7 @@ object ProceduralAtlasGenerator {
             fillNoise(tid, col, 6, 1200 + tid)
         }
 
-        // Classic One Block expansion tiles (96..127)
+        // Classic One Block expansion tiles (81..112)
         fillNoise(TileId.SNOW, 0xFFF1F5F9.toInt(), 6, 1301)
         fillNoise(TileId.PACKED_ICE, 0xCC7DD3FC.toInt(), 12, 1302)
         drawBorder(TileId.PACKED_ICE, 0xFFE0F2FE.toInt(), 0)
@@ -418,7 +418,7 @@ object ProceduralAtlasGenerator {
         drawBorder(TileId.DRAGON_SCALE, 0xFF4C1D95.toInt(), 0)
         for (y in 4..11 step 4) for (x in 3..12 step 4) setPx(TileId.DRAGON_SCALE, x, y, 0xFFA855F7.toInt())
 
-        // Overworld natural block tiles (128..149)
+        // Overworld natural block tiles (113..134)
         fillNoise(TileId.MYCELIUM_TOP, 0xFF7D6B82.toInt(), 15, 1400)
         run {
             val r = Random(1400)
@@ -506,6 +506,93 @@ object ProceduralAtlasGenerator {
         }
         setPx(TileId.AMETHYST_CLUSTER, 7, 3, 0xFFF5D0FE.toInt())
         setPx(TileId.AMETHYST_CLUSTER, 7, 4, 0xFFE879F9.toInt())
+
+        // Full tree-set & bamboo plank tiles (135..145)
+        fun paintPlanks(tileId: Int, bodyCol: Int, seamCol: Int, seed: Int) {
+            val r = Random(seed)
+            for (y in 0..15) for (x in 0..15) {
+                val seam = (y % 4 == 0) || (x == ((y / 4) * 5 + 3) % 16)
+                setPx(tileId, x, y, if (seam) seamCol else jitter(bodyCol, 9, r))
+            }
+        }
+        fun paintLeaves(tileId: Int, darkCol: Int, midCol: Int, lightCol: Int, seed: Int) {
+            val r = Random(seed)
+            for (y in 0..15) for (x in 0..15) {
+                val v = r.nextFloat()
+                val col = when {
+                    v < 0.2f -> darkCol
+                    v < 0.65f -> midCol
+                    else -> lightCol
+                }
+                setPx(tileId, x, y, jitter(col, 10, r))
+            }
+        }
+        fun paintSapling(tileId: Int, barkLeft: Int, barkRight: Int, leafCol: Int) {
+            for (y in 0..15) for (x in 0..15) setPx(tileId, x, y, 0x00000000)
+            for (y in 8..15) {
+                setPx(tileId, 7, y, barkLeft)
+                setPx(tileId, 8, y, barkRight)
+            }
+            for (y in 2..9) for (x in 4..11) {
+                if (abs(x - 7.5f) + abs(y - 5.5f) <= 4.6f) {
+                    setPx(tileId, x, y, leafCol)
+                }
+            }
+        }
+
+        paintPlanks(TileId.BIRCH_PLANKS, 0xFFD7C9A3.toInt(), 0xFFB09E73.toInt(), 1501)
+        paintLeaves(TileId.BIRCH_LEAVES, 0xFF4F7D30.toInt(), 0xFF6B9E44.toInt(), 0xFF88BF5A.toInt(), 1502)
+        paintSapling(TileId.SAPLING_BIRCH, 0xFFDAD5C8.toInt(), 0xFFB8B0A0.toInt(), 0xFF86EFAC.toInt())
+
+        paintPlanks(TileId.SPRUCE_PLANKS, 0xFF6A4B30.toInt(), 0xFF4B331F.toInt(), 1503)
+        paintLeaves(TileId.SPRUCE_LEAVES, 0xFF1B4332.toInt(), 0xFF245940.toInt(), 0xFF2D6E4E.toInt(), 1504)
+
+        paintPlanks(TileId.JUNGLE_PLANKS, 0xFFA97852.toInt(), 0xFF7C5438.toInt(), 1505)
+        paintLeaves(TileId.JUNGLE_LEAVES, 0xFF3F6E24.toInt(), 0xFF55942E.toInt(), 0xFF6FB33A.toInt(), 1506)
+
+        paintPlanks(TileId.MANGROVE_PLANKS, 0xFF7B3438.toInt(), 0xFF542024.toInt(), 1507)
+        paintLeaves(TileId.MANGROVE_LEAVES, 0xFF3B5E2A.toInt(), 0xFF4E7A38.toInt(), 0xFF639447.toInt(), 1508)
+        paintSapling(TileId.SAPLING_MANGROVE, 0xFF6D2E32.toInt(), 0xFF4A1D20.toInt(), 0xFF639447.toInt())
+
+        paintPlanks(TileId.BAMBOO_PLANKS, 0xFFD8BE6E.toInt(), 0xFF9B883A.toInt(), 1509)
+
+        // Furnace & Fire tiles (146..149)
+        fillNoise(TileId.FURNACE_TOP, 0xFF6B7078.toInt(), 16, 1601)
+        drawBorder(TileId.FURNACE_TOP, 0xFF454950.toInt(), 2)
+        fillNoise(TileId.FURNACE_SIDE, 0xFF7D8288.toInt(), 14, 1602)
+        drawBorder(TileId.FURNACE_SIDE, 0xFF52565E.toInt(), 1)
+        fillNoise(TileId.FURNACE_FRONT, 0xFF7D8288.toInt(), 14, 1603)
+        drawBorder(TileId.FURNACE_FRONT, 0xFF454950.toInt(), 1)
+        // Upper grate / oven cavity
+        for (y in 4..6) for (x in 4..11) setPx(TileId.FURNACE_FRONT, x, y, 0xFF262A30.toInt())
+        // Glowing ember firebox
+        for (y in 9..13) for (x in 4..11) {
+            val col = when {
+                y == 9 || y == 13 || x == 4 || x == 11 -> 0xFF1F2329.toInt()
+                y == 12 && x in 6..9 -> 0xFFFACC15.toInt()
+                y >= 11 -> 0xFFFB923C.toInt()
+                else -> 0xFF9A3412.toInt()
+            }
+            setPx(TileId.FURNACE_FRONT, x, y, col)
+        }
+        // Flickering transparent Fire tile
+        for (y in 0..15) for (x in 0..15) setPx(TileId.FIRE, x, y, 0x00000000)
+        run {
+            val r = Random(1604)
+            for (x in 1..14) {
+                val dist = abs(x - 7.5f)
+                val height = (13 - dist * 1.15f + r.nextInt(4)).toInt().coerceIn(3, 15)
+                for (y in (16 - height)..15) {
+                    val col = when {
+                        y >= 13 && dist < 4.5f -> 0xFFFEF08A.toInt()
+                        y >= 10 && dist < 5.5f -> 0xFFFACC15.toInt()
+                        y >= 6 -> 0xFFFB923C.toInt()
+                        else -> 0xFFEA580C.toInt()
+                    }
+                    setPx(TileId.FIRE, x, y, col)
+                }
+            }
+        }
 
         return Bitmap.createBitmap(pixels, ATLAS_SIZE, ATLAS_SIZE, Bitmap.Config.ARGB_8888)
     }
