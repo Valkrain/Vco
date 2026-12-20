@@ -13,126 +13,132 @@ enum class ArmorSlot(val slotIndex: Int, val label: String) {
 
 enum class IconStyle {
     BLOCK_CUBE, INGOT, GEM, STICK, FOOD, PICKAXE, AXE, SHOVEL, SWORD, ARMOR, ORB, RELIC,
-    BUCKET, SAPLING, WHEAT, EYE, SHEARS, HOE, ARROW, FLINT_STEEL,
+    BUCKET, SAPLING, WHEAT, EYE, SHEARS, HOE, ARROW, FLINT_STEEL, STRING, BOW,
 }
 
 object ItemId {
-    // Blocks 1..101 map directly to BlockId.toInt()
+    // Blocks 1..136 map directly to unsigned (BlockId.toInt() and 0xFF)
 
-    // Materials (110..129)
-    const val STICK = 110
-    const val COAL = 111
-    const val IRON_INGOT = 112
-    const val GOLD_INGOT = 113
-    const val REDSTONE = 114
-    const val LAPIS = 115
-    const val DIAMOND = 116
-    const val EMERALD = 117
-    const val QUARTZ = 118
-    const val AMETHYST_SHARD = 119
-    const val MYTHRIL_INGOT = 120
-    const val VOID_SHARD = 121
-    const val RELIC_DUST = 122
+    // Materials (160..172)
+    const val STICK = 160
+    const val COAL = 161
+    const val IRON_INGOT = 162
+    const val GOLD_INGOT = 163
+    const val REDSTONE = 164
+    const val LAPIS = 165
+    const val DIAMOND = 166
+    const val EMERALD = 167
+    const val QUARTZ = 168
+    const val AMETHYST_SHARD = 169
+    const val MYTHRIL_INGOT = 170
+    const val VOID_SHARD = 171
+    const val RELIC_DUST = 172
 
-    // Food (130..139)
-    const val APPLE = 130
-    const val GOLDEN_APPLE = 131
-    const val VOID_ELIXIR = 132
-    const val BREAD = 133
-    const val RAW_BEEF = 134
-    const val RAW_PORK = 135
-    const val COOKED_BEEF = 136
-    const val COOKED_PORK = 137
+    // Food (180..187)
+    const val APPLE = 180
+    const val GOLDEN_APPLE = 181
+    const val VOID_ELIXIR = 182
+    const val BREAD = 183
+    const val RAW_BEEF = 184
+    const val RAW_PORK = 185
+    const val COOKED_BEEF = 186
+    const val COOKED_PORK = 187
 
-    // Classic One Block Farming, Buckets, Saplings & Drops (140..164)
-    const val BUCKET_EMPTY = 140
-    const val BUCKET_WATER = 141
-    const val BUCKET_LAVA = 142
-    const val MILK_BUCKET = 143
-    const val WHEAT_SEEDS = 144
-    const val WHEAT = 145
-    const val BONE_MEAL = 146
-    const val SAPLING_OAK = 147
-    const val SAPLING_BIRCH = 148
-    const val SAPLING_SPRUCE = 149
-    const val SAPLING_JUNGLE = 150
-    const val SAPLING_MANGROVE = 151
-    const val LEATHER = 152
-    const val FEATHER = 153
-    const val SLIMEBALL = 154
-    const val ENDER_EYE = 155
-    const val DRAGON_SCALE = 156
-    const val FLINT = 157
-    const val CLAY_BALL = 158
-    const val SNOWBALL = 159
-    const val RAW_COPPER = 160
-    const val RAW_IRON = 161
-    const val RAW_GOLD = 162
-    const val COPPER_INGOT = 163
-    const val MELON_SLICE = 164
-    const val ARROW = 165
-    const val FLINT_AND_STEEL = 166
+    // Classic One Block Farming, Buckets, Saplings & Drops (190..220)
+    const val BUCKET_EMPTY = 190
+    const val BUCKET_WATER = 191
+    const val BUCKET_LAVA = 192
+    const val MILK_BUCKET = 193
+    const val WHEAT_SEEDS = 194
+    const val WHEAT = 195
+    const val BONE_MEAL = 196
+    const val SAPLING_OAK = 197
+    const val SAPLING_BIRCH = 198
+    const val SAPLING_SPRUCE = 199
+    const val SAPLING_JUNGLE = 200
+    const val SAPLING_MANGROVE = 201
+    const val SAPLING_ACACIA = 202
+    const val SAPLING_DARK_OAK = 203
+    const val SAPLING_CHERRY = 204
+    const val SAPLING_PALE_OAK = 205
+    const val LEATHER = 206
+    const val FEATHER = 207
+    const val SLIMEBALL = 208
+    const val ENDER_EYE = 209
+    const val DRAGON_SCALE = 210
+    const val FLINT = 211
+    const val CLAY_BALL = 212
+    const val SNOWBALL = 213
+    const val RAW_COPPER = 214
+    const val RAW_IRON = 215
+    const val RAW_GOLD = 216
+    const val COPPER_INGOT = 217
+    const val MELON_SLICE = 218
+    const val ARROW = 219
+    const val FLINT_AND_STEEL = 220
+    const val STRING = 221
 
-    // Tools & Weapons (200..224)
-    const val WOOD_PICKAXE = 200
-    const val WOOD_AXE = 201
-    const val WOOD_SHOVEL = 202
-    const val WOOD_SWORD = 203
+    // Tools & Weapons (240..266)
+    const val WOOD_PICKAXE = 240
+    const val WOOD_AXE = 241
+    const val WOOD_SHOVEL = 242
+    const val WOOD_SWORD = 243
 
-    const val STONE_PICKAXE = 204
-    const val STONE_AXE = 205
-    const val STONE_SHOVEL = 206
-    const val STONE_SWORD = 207
+    const val STONE_PICKAXE = 244
+    const val STONE_AXE = 245
+    const val STONE_SHOVEL = 246
+    const val STONE_SWORD = 247
 
-    const val IRON_PICKAXE = 208
-    const val IRON_AXE = 209
-    const val IRON_SHOVEL = 210
-    const val IRON_SWORD = 211
+    const val IRON_PICKAXE = 248
+    const val IRON_AXE = 249
+    const val IRON_SHOVEL = 250
+    const val IRON_SWORD = 251
 
-    const val DIAMOND_PICKAXE = 212
-    const val DIAMOND_AXE = 213
-    const val DIAMOND_SHOVEL = 214
-    const val DIAMOND_SWORD = 215
+    const val DIAMOND_PICKAXE = 252
+    const val DIAMOND_AXE = 253
+    const val DIAMOND_SHOVEL = 254
+    const val DIAMOND_SWORD = 255
 
-    const val VOID_PICKAXE = 216
-    const val VOID_AXE = 217
-    const val VOID_SHOVEL = 218
-    const val VOID_SWORD = 219
+    const val VOID_PICKAXE = 256
+    const val VOID_AXE = 257
+    const val VOID_SHOVEL = 258
+    const val VOID_SWORD = 259
 
-    const val SHEARS = 220
-    const val WOOD_HOE = 221
-    const val STONE_HOE = 222
-    const val IRON_HOE = 223
-    const val DIAMOND_HOE = 224
-    const val VOID_HOE = 225
+    const val SHEARS = 260
+    const val WOOD_HOE = 261
+    const val STONE_HOE = 262
+    const val IRON_HOE = 263
+    const val DIAMOND_HOE = 264
+    const val VOID_HOE = 265
+    const val BOW = 266
 
-    // Armor (246..261)
-    const val LEATHER_HELMET = 246
-    const val LEATHER_CHEST = 247
-    const val LEATHER_LEGS = 248
-    const val LEATHER_BOOTS = 249
+    // Armor (290..305)
+    const val LEATHER_HELMET = 290
+    const val LEATHER_CHEST = 291
+    const val LEATHER_LEGS = 292
+    const val LEATHER_BOOTS = 293
 
-    const val IRON_HELMET = 250
-    const val IRON_CHEST = 251
-    const val IRON_LEGS = 252
-    const val IRON_BOOTS = 253
+    const val IRON_HELMET = 294
+    const val IRON_CHEST = 295
+    const val IRON_LEGS = 296
+    const val IRON_BOOTS = 297
 
-    const val DIAMOND_HELMET = 254
-    const val DIAMOND_CHEST = 255
-    const val DIAMOND_LEGS = 256
-    const val DIAMOND_BOOTS = 257
+    const val DIAMOND_HELMET = 298
+    const val DIAMOND_CHEST = 299
+    const val DIAMOND_LEGS = 300
+    const val DIAMOND_BOOTS = 301
 
-    const val VOID_HELMET = 258
-    const val VOID_CHEST = 259
-    const val VOID_LEGS = 260
-    const val VOID_BOOTS = 261
+    const val VOID_HELMET = 302
+    const val VOID_CHEST = 303
+    const val VOID_LEGS = 304
+    const val VOID_BOOTS = 305
 
-    // Summonable Boss Altar Orbs (300..304)
-    const val ORB_MEADOW = 300
-    const val ORB_CAVERN = 301
-    const val ORB_OASIS = 302
-    const val ORB_NETHER = 303
-    const val ORB_VOID = 304
+    // Summonable Boss Altar Orbs (340..344)
+    const val ORB_MEADOW = 340
+    const val ORB_CAVERN = 341
+    const val ORB_OASIS = 342
+    const val ORB_NETHER = 343
+    const val ORB_VOID = 344
 }
 
 data class ItemDef(
@@ -158,11 +164,12 @@ object ItemRegistry {
     private val map = HashMap<Int, ItemDef>(128)
 
     init {
-        // Register placeable blocks 1..99 automatically (excluding non-placeable/protected blocks)
+        // Register placeable blocks 1..MAX_ID automatically (excluding non-placeable/protected blocks)
         val skipBlocks = setOf(
             BlockId.AIR, BlockId.BEDROCK, BlockId.ALTAR_PEDESTAL, BlockId.BONUS_CHEST,
             BlockId.WATER, BlockId.LAVA, BlockId.WHEAT_0, BlockId.WHEAT_1, BlockId.WHEAT_2, BlockId.WHEAT_3,
             BlockId.SAPLING_OAK, BlockId.SAPLING_BIRCH, BlockId.SAPLING_SPRUCE, BlockId.SAPLING_JUNGLE, BlockId.SAPLING_MANGROVE,
+            BlockId.SAPLING_ACACIA, BlockId.SAPLING_DARK_OAK, BlockId.SAPLING_CHERRY, BlockId.SAPLING_PALE_OAK,
             BlockId.PORTAL_FRAME, BlockId.PORTAL_VORTEX, BlockId.DRAGON_EGG,
         )
         for (id in 1..BlockId.MAX_ID) {
@@ -206,8 +213,6 @@ object ItemRegistry {
         reg(ItemDef(ItemId.RAW_PORK, "Porkchop", ItemCategory.FOOD, maxStack = 32, healAmount = 4f, hungerAmount = 5f, primaryColor = 0xFFF48FB1.toInt(), secondaryColor = 0xFF9D174D.toInt(), iconStyle = IconStyle.FOOD))
         reg(ItemDef(ItemId.COOKED_BEEF, "Cooked Beef", ItemCategory.FOOD, maxStack = 32, healAmount = 8f, hungerAmount = 8f, primaryColor = 0xFF8D4925.toInt(), secondaryColor = 0xFF4A2511.toInt(), iconStyle = IconStyle.FOOD))
         reg(ItemDef(ItemId.COOKED_PORK, "Cooked Pork", ItemCategory.FOOD, maxStack = 32, healAmount = 8f, hungerAmount = 8f, primaryColor = 0xFFD99A6C.toInt(), secondaryColor = 0xFF7C4A27.toInt(), iconStyle = IconStyle.FOOD))
-        reg(ItemDef(ItemId.COOKED_BEEF, "Cooked Beef", ItemCategory.FOOD, maxStack = 32, healAmount = 8f, hungerAmount = 8f, primaryColor = 0xFF8D4925.toInt(), secondaryColor = 0xFF4A2511.toInt(), iconStyle = IconStyle.FOOD))
-        reg(ItemDef(ItemId.COOKED_PORK, "Cooked Pork", ItemCategory.FOOD, maxStack = 32, healAmount = 8f, hungerAmount = 8f, primaryColor = 0xFFD99A6C.toInt(), secondaryColor = 0xFF7C4A27.toInt(), iconStyle = IconStyle.FOOD))
 
         // Farming, Buckets, Animal Products & End Portal
         reg(ItemDef(ItemId.BUCKET_EMPTY, "Bucket", ItemCategory.MATERIAL, maxStack = 8, primaryColor = 0xFFCBD5E1.toInt(), secondaryColor = 0xFF64748B.toInt(), iconStyle = IconStyle.BUCKET))
@@ -222,6 +227,10 @@ object ItemRegistry {
         reg(ItemDef(ItemId.SAPLING_SPRUCE, "Spruce Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF15803D.toInt(), secondaryColor = 0xFF4A3321.toInt(), iconStyle = IconStyle.SAPLING))
         reg(ItemDef(ItemId.SAPLING_JUNGLE, "Jungle Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF84CC16.toInt(), secondaryColor = 0xFF6B5335.toInt(), iconStyle = IconStyle.SAPLING))
         reg(ItemDef(ItemId.SAPLING_MANGROVE, "Mangrove Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF639447.toInt(), secondaryColor = 0xFF6D2E32.toInt(), iconStyle = IconStyle.SAPLING))
+        reg(ItemDef(ItemId.SAPLING_ACACIA, "Acacia Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF84A938.toInt(), secondaryColor = 0xFF69625A.toInt(), iconStyle = IconStyle.SAPLING))
+        reg(ItemDef(ItemId.SAPLING_DARK_OAK, "Dark Oak Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF3A752C.toInt(), secondaryColor = 0xFF3C2D1C.toInt(), iconStyle = IconStyle.SAPLING))
+        reg(ItemDef(ItemId.SAPLING_CHERRY, "Cherry Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFFF9A8D4.toInt(), secondaryColor = 0xFF40252C.toInt(), iconStyle = IconStyle.SAPLING))
+        reg(ItemDef(ItemId.SAPLING_PALE_OAK, "Pale Oak Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFFA3ACA0.toInt(), secondaryColor = 0xFF5D5753.toInt(), iconStyle = IconStyle.SAPLING))
         reg(ItemDef(ItemId.LEATHER, "Leather", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFB4693E.toInt(), secondaryColor = 0xFF6C391D.toInt(), iconStyle = IconStyle.ARMOR))
         reg(ItemDef(ItemId.FEATHER, "Feather", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFF8FAFC.toInt(), secondaryColor = 0xFF94A3B8.toInt(), iconStyle = IconStyle.STICK))
         reg(ItemDef(ItemId.SLIMEBALL, "Slimeball", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF4ADE80.toInt(), secondaryColor = 0xFF15803D.toInt(), iconStyle = IconStyle.ORB))
@@ -237,6 +246,7 @@ object ItemRegistry {
         reg(ItemDef(ItemId.MELON_SLICE, "Melon Slice", ItemCategory.FOOD, maxStack = 64, healAmount = 2f, hungerAmount = 3f, primaryColor = 0xFFEF4444.toInt(), secondaryColor = 0xFF4ADE80.toInt(), iconStyle = IconStyle.FOOD))
         reg(ItemDef(ItemId.ARROW, "Arrow", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF4B5563.toInt(), secondaryColor = 0xFFF8FAFC.toInt(), iconStyle = IconStyle.ARROW))
         reg(ItemDef(ItemId.FLINT_AND_STEEL, "Flint & Steel", ItemCategory.TOOL, maxStack = 1, primaryColor = 0xFFCBD5E1.toInt(), secondaryColor = 0xFF334155.toInt(), iconStyle = IconStyle.FLINT_STEEL))
+        reg(ItemDef(ItemId.STRING, "String", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFE5E7EB.toInt(), secondaryColor = 0xFF9CA3AF.toInt(), iconStyle = IconStyle.STRING))
 
         // Tools & Swords
         registerToolSet(ItemId.WOOD_PICKAXE, ToolTier.WOOD, 0xFFB0844E.toInt(), 0xFF6B4728.toInt())
@@ -252,6 +262,7 @@ object ItemRegistry {
         reg(ItemDef(ItemId.IRON_HOE, "Iron Hoe", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.HOE, toolTier = ToolTier.IRON, attackDamage = 3f, primaryColor = 0xFFE2E8F0.toInt(), secondaryColor = 0xFF64748B.toInt(), iconStyle = IconStyle.HOE))
         reg(ItemDef(ItemId.DIAMOND_HOE, "Diamond Hoe", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.HOE, toolTier = ToolTier.DIAMOND, attackDamage = 3f, primaryColor = 0xFF22D3EE.toInt(), secondaryColor = 0xFF0E7490.toInt(), iconStyle = IconStyle.HOE))
         reg(ItemDef(ItemId.VOID_HOE, "Void Hoe", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.HOE, toolTier = ToolTier.VOID, attackDamage = 4f, primaryColor = 0xFFA78BFA.toInt(), secondaryColor = 0xFF34D399.toInt(), iconStyle = IconStyle.HOE))
+        reg(ItemDef(ItemId.BOW, "Bow", ItemCategory.WEAPON, maxStack = 1, toolTier = ToolTier.WOOD, attackDamage = 7.0f, primaryColor = 0xFF9A6A3B.toInt(), secondaryColor = 0xFFE5E7EB.toInt(), iconStyle = IconStyle.BOW))
 
         // Armor
         registerArmorSet(ItemId.LEATHER_HELMET, "Leather", 0.75f, 0xFFB4693E.toInt(), 0xFF6C391D.toInt())

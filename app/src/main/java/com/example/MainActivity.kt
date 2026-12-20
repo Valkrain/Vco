@@ -26,6 +26,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.GameViewModel
 import com.example.game.HudDrawer
@@ -48,7 +51,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        hideSystemBars()
+        window.decorView.post { hideSystemBars() }
 
         setContent {
             VoidCraftTheme {
@@ -58,19 +61,33 @@ class MainActivity : ComponentActivity() {
                 val touchSettings by gameViewModel.touchSettings.collectAsStateWithLifecycle()
                 val customizingControls by gameViewModel.customizingControls.collectAsStateWithLifecycle()
                 val context = LocalContext.current
+                val lifecycleOwner = LocalLifecycleOwner.current
 
-                val glView = remember {
+                val glView = remember(context) {
                     GLSurfaceView(context).apply {
                         setEGLContextClientVersion(3)
                         preserveEGLContextOnPause = true
                         setRenderer(gameViewModel.renderer)
                         renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
-                    }.also { glSurfaceView = it }
+                    }
                 }
 
-                DisposableEffect(Unit) {
+                DisposableEffect(lifecycleOwner, glView) {
+                    glSurfaceView = glView
+                    val observer = LifecycleEventObserver { _, event ->
+                        when (event) {
+                            Lifecycle.Event.ON_RESUME -> glView.onResume()
+                            Lifecycle.Event.ON_PAUSE -> glView.onPause()
+                            else -> Unit
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        glView.onResume()
+                    }
                     onDispose {
-                        glSurfaceView = null
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                        if (glSurfaceView === glView) glSurfaceView = null
                     }
                 }
 
@@ -78,6 +95,7 @@ class MainActivity : ComponentActivity() {
                     // Full-bleed hardware-accelerated 3D OpenGL ES 3.0 world
                     AndroidView(
                         factory = { glView },
+                        onRelease = { view -> view.onPause() },
                         modifier = Modifier.fillMaxSize(),
                     )
 
@@ -160,17 +178,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        glSurfaceView?.onResume()
+        if (hasFocus) window.decorView.post { hideSystemBars() }
     }
 
     override fun onPause() {
         gameViewModel.flushSave()
-        glSurfaceView?.onPause()
         super.onPause()
     }
 

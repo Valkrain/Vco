@@ -594,6 +594,147 @@ object ProceduralAtlasGenerator {
             }
         }
 
+        // Section 6: 4 new tree families (150..169)
+        fun paintLogSet(topId: Int, sideId: Int, ringOuter: Int, ringLight: Int, ringDark: Int, barkA: Int, barkB: Int, seed: Int) {
+            val r = Random(seed)
+            for (y in 0..15) for (x in 0..15) {
+                val ring = maxOf(abs(x - 7.5f), abs(y - 7.5f)).toInt()
+                val col = when {
+                    ring >= 7 -> ringOuter
+                    ring % 2 == 0 -> ringLight
+                    else -> ringDark
+                }
+                setPx(topId, x, y, jitter(col, 8, r))
+                val bark = if ((x + r.nextInt(2)) % 3 == 0) barkA else barkB
+                setPx(sideId, x, y, jitter(bark, 9, r))
+            }
+        }
+        paintLogSet(TileId.ACACIA_TOP, TileId.ACACIA_SIDE, 0xFF5A544E.toInt(), 0xFFBA683B.toInt(), 0xFF9C5129.toInt(), 0xFF5C5650.toInt(), 0xFF706961.toInt(), 1701)
+        paintPlanks(TileId.ACACIA_PLANKS, 0xFFBA683B.toInt(), 0xFF8C4823.toInt(), 1702)
+        paintLeaves(TileId.ACACIA_LEAVES, 0xFF526D1F.toInt(), 0xFF6E8E2A.toInt(), 0xFF88AA38.toInt(), 1703)
+        paintSapling(TileId.SAPLING_ACACIA, 0xFF69625A.toInt(), 0xFF4F4943.toInt(), 0xFF84A938.toInt())
+
+        paintLogSet(TileId.DARK_OAK_TOP, TileId.DARK_OAK_SIDE, 0xFF281E12.toInt(), 0xFF563D24.toInt(), 0xFF422E1A.toInt(), 0xFF2E2215.toInt(), 0xFF3E2F1E.toInt(), 1704)
+        paintPlanks(TileId.DARK_OAK_PLANKS, 0xFF472F1B.toInt(), 0xFF2D1D10.toInt(), 1705)
+        paintLeaves(TileId.DARK_OAK_LEAVES, 0xFF1D4015.toInt(), 0xFF2B5B20.toInt(), 0xFF3B752D.toInt(), 1706)
+        paintSapling(TileId.SAPLING_DARK_OAK, 0xFF3C2D1C.toInt(), 0xFF281E12.toInt(), 0xFF3A752C.toInt())
+
+        paintLogSet(TileId.CHERRY_TOP, TileId.CHERRY_SIDE, 0xFF321B21.toInt(), 0xFFE5B4B0.toInt(), 0xFFC79592.toInt(), 0xFF371E24.toInt(), 0xFF4E2D36.toInt(), 1707)
+        paintPlanks(TileId.CHERRY_PLANKS, 0xFFE5B4B0.toInt(), 0xFFB88885.toInt(), 1708)
+        paintLeaves(TileId.CHERRY_LEAVES, 0xFFD97DA1.toInt(), 0xFFF2A7C3.toInt(), 0xFFFBCFE0.toInt(), 1709)
+        paintSapling(TileId.SAPLING_CHERRY, 0xFF4E2D36.toInt(), 0xFF371E24.toInt(), 0xFFF9A8D4.toInt())
+
+        paintLogSet(TileId.PALE_OAK_TOP, TileId.PALE_OAK_SIDE, 0xFF494440.toInt(), 0xFFD9D2CC.toInt(), 0xFFBDB5AE.toInt(), 0xFF524D49.toInt(), 0xFF6A645F.toInt(), 1710)
+        paintPlanks(TileId.PALE_OAK_PLANKS, 0xFFD9D2CC.toInt(), 0xFFAFA79F.toInt(), 1711)
+        paintLeaves(TileId.PALE_OAK_LEAVES, 0xFF70766D.toInt(), 0xFF8C9289.toInt(), 0xFFA6ADA3.toInt(), 1712)
+        paintSapling(TileId.SAPLING_PALE_OAK, 0xFF5D5753.toInt(), 0xFF494440.toInt(), 0xFFA3ACA0.toInt())
+
+        // Section 6: 8 Deepslate Ores (170..177)
+        val slateBase = 0xFF3D414A.toInt()
+        fillOre(TileId.DEEPSLATE_COAL_ORE, slateBase, 0xFF1F2227.toInt(), 0xFF111316.toInt(), 1720)
+        fillOre(TileId.DEEPSLATE_COPPER_ORE, slateBase, 0xFFD47B52.toInt(), 0xFF4ADE80.toInt(), 1721)
+        fillOre(TileId.DEEPSLATE_IRON_ORE, slateBase, 0xFFD4AF92.toInt(), 0xFFF2D6BE.toInt(), 1722)
+        fillOre(TileId.DEEPSLATE_GOLD_ORE, slateBase, 0xFFF5C542.toInt(), 0xFFFEF08A.toInt(), 1723)
+        fillOre(TileId.DEEPSLATE_REDSTONE_ORE, slateBase, 0xFFE53935.toInt(), 0xFFFF8A80.toInt(), 1724)
+        fillOre(TileId.DEEPSLATE_LAPIS_ORE, slateBase, 0xFF2B6CB0.toInt(), 0xFF60A5FA.toInt(), 1725)
+        fillOre(TileId.DEEPSLATE_DIAMOND_ORE, slateBase, 0xFF22D3EE.toInt(), 0xFFA5F3FC.toInt(), 1726)
+        fillOre(TileId.DEEPSLATE_EMERALD_ORE, slateBase, 0xFF10B981.toInt(), 0xFF6EE7B7.toInt(), 1727)
+
+        // Section 6: Smooth Basalt (178)
+        run {
+            val r = Random(1730)
+            for (y in 0..15) for (x in 0..15) {
+                val band = if ((x + y) % 5 == 0) 0xFF3A3B43.toInt() else 0xFF484952.toInt()
+                setPx(TileId.SMOOTH_BASALT, x, y, jitter(band, 8, r))
+            }
+            drawBorder(TileId.SMOOTH_BASALT, 0xFF32333A.toInt(), 0)
+        }
+
+        // Section 6: Cactus Top & Side (179..180)
+        fillNoise(TileId.CACTUS_TOP, 0xFF4E8C3E.toInt(), 10, 1731)
+        drawBorder(TileId.CACTUS_TOP, 0xFF2D5923.toInt(), 1)
+        run {
+            val r = Random(1732)
+            for (y in 0..15) for (x in 0..15) {
+                val stripe = if (x % 4 == 0) 0xFF2F5E24.toInt() else 0xFF4B8A3A.toInt()
+                setPx(TileId.CACTUS_SIDE, x, y, jitter(stripe, 9, r))
+            }
+            for ((sx, sy) in listOf(2 to 3, 10 to 5, 6 to 10, 14 to 12, 3 to 13)) {
+                setPx(TileId.CACTUS_SIDE, sx, sy, 0xFF1F3818.toInt())
+                setPx(TileId.CACTUS_SIDE, sx + 1, sy, 0xFFE6DEC8.toInt())
+            }
+        }
+
+        // Section 6: Transparent cutout flora (181..187)
+        for (id in TileId.SUGAR_CANE..TileId.KELP) {
+            for (y in 0..15) for (x in 0..15) setPx(id, x, y, 0x00000000)
+        }
+        // Sugar Cane (181)
+        for (sx in listOf(3, 7, 12)) {
+            for (y in 0..15) {
+                val node = (y == 4 || y == 9 || y == 14)
+                val col = if (node) 0xFFAAD676.toInt() else 0xFF79B446.toInt()
+                setPx(TileId.SUGAR_CANE, sx, y, col)
+                setPx(TileId.SUGAR_CANE, sx + 1, y, if (node) 0xFF8CC45B.toInt() else 0xFF609634.toInt())
+            }
+        }
+        // Fern (182)
+        for (y in 5..15) {
+            setPx(TileId.FERN, 7, y, 0xFF3E7828.toInt())
+            setPx(TileId.FERN, 8, y, 0xFF4D8E34.toInt())
+        }
+        for ((dx, dy) in listOf(-4 to 6, 4 to 6, -5 to 9, 5 to 9, -4 to 12, 4 to 12, -2 to 4, 2 to 4)) {
+            val steps = abs(dx)
+            for (s in 1..steps) {
+                val px = 7 + if (dx > 0) s else -s
+                val py = (dy + (s / 2)).coerceIn(0, 15)
+                setPx(TileId.FERN, px, py, if (s % 2 == 0) 0xFF65A844.toInt() else 0xFF4D8E34.toInt())
+            }
+        }
+        // Poppy (183)
+        for (y in 8..15) setPx(TileId.POPPY, 8, y, 0xFF3F7E2C.toInt())
+        setPx(TileId.POPPY, 7, 12, 0xFF4F9A3F.toInt())
+        for (y in 4..7) for (x in 6..10) {
+            if (abs(x - 8) + abs(y - 5.5f) <= 2.6f) {
+                setPx(TileId.POPPY, x, y, if (x == 8 && y == 6) 0xFF1F2329.toInt() else 0xFFDC2626.toInt())
+            }
+        }
+        setPx(TileId.POPPY, 7, 4, 0xFFF87171.toInt())
+        // Dandelion (184)
+        for (y in 8..15) setPx(TileId.DANDELION, 8, y, 0xFF3F7E2C.toInt())
+        setPx(TileId.DANDELION, 9, 13, 0xFF4F9A3F.toInt())
+        for (y in 4..7) for (x in 6..10) {
+            if (abs(x - 8) + abs(y - 5.5f) <= 2.6f) {
+                setPx(TileId.DANDELION, x, y, if (y == 4) 0xFFFEF08A.toInt() else 0xFFFACC15.toInt())
+            }
+        }
+        // Red Mushroom (185)
+        for (y in 10..15) {
+            setPx(TileId.RED_MUSHROOM, 7, y, 0xFFE6DFD5.toInt())
+            setPx(TileId.RED_MUSHROOM, 8, y, 0xFFD4CBBF.toInt())
+        }
+        for (y in 5..9) for (x in 4..11) {
+            if (y >= 7 || x in 5..10) setPx(TileId.RED_MUSHROOM, x, y, 0xFFDC453E.toInt())
+        }
+        setPx(TileId.RED_MUSHROOM, 6, 6, 0xFFF8FAFC.toInt())
+        setPx(TileId.RED_MUSHROOM, 9, 7, 0xFFF8FAFC.toInt())
+        setPx(TileId.RED_MUSHROOM, 5, 8, 0xFFF8FAFC.toInt())
+        // Seagrass (186)
+        for (bx in listOf(3, 6, 9, 12)) {
+            val h = if (bx % 2 == 0) 9 else 12
+            for (y in (16 - h)..15) {
+                val sway = if ((y / 3) % 2 == 0) 0 else 1
+                setPx(TileId.SEAGRASS, (bx + sway).coerceIn(0, 15), y, if (y < 9) 0xFF45C486.toInt() else 0xFF2EA46E.toInt())
+            }
+        }
+        // Kelp (187)
+        for (y in 1..15) {
+            val sway = if ((y / 4) % 2 == 0) 0 else 1
+            setPx(TileId.KELP, 7 + sway, y, 0xFF3E8E3E.toInt())
+            if (y % 2 == 0) setPx(TileId.KELP, 6 + sway, y, 0xFF2D6E2D.toInt())
+            if (y % 3 == 0) setPx(TileId.KELP, 8 + sway, y, 0xFF55A84F.toInt())
+        }
+
         return Bitmap.createBitmap(pixels, ATLAS_SIZE, ATLAS_SIZE, Bitmap.Config.ARGB_8888)
     }
 }

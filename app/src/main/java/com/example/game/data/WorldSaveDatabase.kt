@@ -17,6 +17,7 @@ import com.example.game.core.GrowthNodeSave
 import com.example.game.core.InventorySlot
 import com.example.game.core.PassiveAnimalSave
 import com.example.game.core.SaveSnapshot
+import com.example.game.core.WaterFlowSave
 import com.example.game.core.WorldGrid
 import com.example.game.core.WorldLoadPayload
 import com.example.game.core.WorldMetaData
@@ -56,6 +57,9 @@ data class WorldMetaEntity(
     val portalActive: Boolean = false,
     val dragonDefeatedCount: Int = 0,
     val dragonBestTimeMs: Long = 0L,
+    val activeFurnaceRecipeId: String? = null,
+    val furnaceFuelCharges: Int = 0,
+    val furnaceElapsed: Float = 0f,
     val lastSavedAt: Long,
 )
 
@@ -101,6 +105,13 @@ data class GrowthNodeEntity(
     val age: Float,
 )
 
+@Entity(tableName = "water_flow")
+data class WaterFlowEntity(
+    @PrimaryKey val packedCoord: Int,
+    val isSource: Boolean,
+    val wave: Int,
+)
+
 @Dao
 interface WorldSaveDao {
     @Query("SELECT * FROM world_meta WHERE id = 0 LIMIT 1")
@@ -123,6 +134,9 @@ interface WorldSaveDao {
 
     @Query("SELECT * FROM growth_nodes")
     suspend fun getAllGrowthNodes(): List<GrowthNodeEntity>
+
+    @Query("SELECT * FROM water_flow")
+    suspend fun getAllWaterFlow(): List<WaterFlowEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMeta(meta: WorldMetaEntity)
@@ -148,6 +162,12 @@ interface WorldSaveDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertGrowthNodes(nodes: List<GrowthNodeEntity>)
 
+    @Query("DELETE FROM water_flow")
+    suspend fun clearWaterFlow()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWaterFlow(entries: List<WaterFlowEntity>)
+
     @Query("DELETE FROM world_meta")
     suspend fun clearMeta()
 
@@ -169,8 +189,9 @@ interface WorldSaveDao {
         BossProgressEntity::class,
         PassiveAnimalEntity::class,
         GrowthNodeEntity::class,
+        WaterFlowEntity::class,
     ],
-    version = 5,
+    version = 7,
     exportSchema = false,
 )
 abstract class VoidCraftDatabase : RoomDatabase() {
@@ -205,6 +226,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
                 bossProgress = List(5) { BossProgressRecord(it) },
                 animals = emptyList(),
                 growthNodes = emptyList(),
+                waterFlow = emptyList(),
                 isNewWorld = true,
             )
         }
@@ -241,6 +263,9 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             portalActive = metaEntity.portalActive,
             dragonDefeatedCount = metaEntity.dragonDefeatedCount.coerceAtLeast(0),
             dragonBestTimeMs = metaEntity.dragonBestTimeMs.coerceAtLeast(0L),
+            activeFurnaceRecipeId = metaEntity.activeFurnaceRecipeId,
+            furnaceFuelCharges = metaEntity.furnaceFuelCharges.coerceAtLeast(0),
+            furnaceElapsed = metaEntity.furnaceElapsed.coerceAtLeast(0f),
         )
         val chunks = dao.getAllChunks()
             .filter { it.chunkIndex in 0 until WorldGrid.TOTAL_CHUNKS && it.voxels.size == WorldGrid.VOXELS_PER_CHUNK }
@@ -258,6 +283,9 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
         val growthNodes = dao.getAllGrowthNodes().map {
             GrowthNodeSave(it.packedCoord, it.blockId, it.age)
         }
+        val waterFlow = dao.getAllWaterFlow().map {
+            WaterFlowSave(it.packedCoord, it.isSource, it.wave)
+        }
 
         WorldLoadPayload(
             meta = safeMeta,
@@ -266,6 +294,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             bossProgress = mergedBosses,
             animals = animals,
             growthNodes = growthNodes,
+            waterFlow = waterFlow,
             isNewWorld = chunks.isEmpty(),
         )
     }
@@ -297,12 +326,15 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
                 fov = m.fov,
                 soundEnabled = m.soundEnabled,
                 showFps = m.showFps,
-                coreBlockId = m.coreBlockId.toInt(),
+                coreBlockId = m.coreBlockId.toInt() and 0xFF,
                 portalUnlocked = m.portalUnlocked,
                 portalEyesSocketed = m.portalEyesSocketed,
                 portalActive = m.portalActive,
                 dragonDefeatedCount = m.dragonDefeatedCount,
                 dragonBestTimeMs = m.dragonBestTimeMs,
+                activeFurnaceRecipeId = m.activeFurnaceRecipeId,
+                furnaceFuelCharges = m.furnaceFuelCharges,
+                furnaceElapsed = m.furnaceElapsed,
                 lastSavedAt = System.currentTimeMillis(),
             )
         )
@@ -323,6 +355,12 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
                 snapshot.growthNodes.map { GrowthNodeEntity(it.packedCoord, it.blockId, it.age) }
             )
         }
+        dao.clearWaterFlow()
+        if (snapshot.waterFlow.isNotEmpty()) {
+            dao.upsertWaterFlow(
+                snapshot.waterFlow.map { WaterFlowEntity(it.packedCoord, it.isSource, it.wave) }
+            )
+        }
     }
 
     suspend fun clearAll() = withContext(Dispatchers.IO) {
@@ -332,5 +370,6 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
         dao.clearBossProgress()
         dao.clearAnimals()
         dao.clearGrowthNodes()
+        dao.clearWaterFlow()
     }
 }

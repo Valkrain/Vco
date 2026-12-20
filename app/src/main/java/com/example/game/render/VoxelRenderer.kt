@@ -1,5 +1,6 @@
 package com.example.game.render
 
+import android.graphics.Bitmap
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
@@ -83,6 +84,28 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     private var lastFrameNs = 0L
     private var fpsAccum = 0f
     private var fpsFrames = 0
+    private var framesSinceSurfaceCreated = 0
+
+    private val atlasLock = Any()
+    @Volatile
+    private var prewarmedAtlas: Bitmap? = null
+
+    /** Generates the procedural atlas bitmap off the GL thread to avoid blocking first-frame sync. */
+    fun prewarmAtlas() {
+        val shouldGenerate = synchronized(atlasLock) {
+            prewarmedAtlas == null || prewarmedAtlas?.isRecycled == true
+        }
+        if (!shouldGenerate) return
+        val generated = ProceduralAtlasGenerator.generate()
+        synchronized(atlasLock) {
+            val existing = prewarmedAtlas
+            if (existing == null || existing.isRecycled) {
+                prewarmedAtlas = generated
+            } else {
+                generated.recycle()
+            }
+        }
+    }
 
     // Atmosphere scratch arrays
     private val sunDir = FloatArray(3)
@@ -133,6 +156,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             cb.transVbo = 0; cb.transCount = 0
         }
         sim.world.markAllDirty()
+        framesSinceSurfaceCreated = 0
         lastFrameNs = System.nanoTime()
     }
 
@@ -145,7 +169,12 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
-        val bmp = ProceduralAtlasGenerator.generate()
+        val cached = synchronized(atlasLock) {
+            val b = prewarmedAtlas
+            prewarmedAtlas = null
+            if (b != null && !b.isRecycled) b else null
+        }
+        val bmp = cached ?: ProceduralAtlasGenerator.generate()
         GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bmp, 0)
         bmp.recycle()
     }
@@ -169,9 +198,10 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             fpsFrames = 0
         }
 
+        framesSinceSurfaceCreated++
+
         // Fixed-rate simulation step directly inside GL thread
         sim.step(dt)
-        rebuildDirtyChunks(maxPerFrame = 4)
 
         val nightFactor = computeAtmosphere()
         val camPos = updateCameraMatrices()
@@ -181,6 +211,13 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
         // 1. Dynamic Sky Dome
         drawSky(nightFactor)
+
+        // Commit the very first frame immediately so WindowManager SurfaceSyncGroup finishes well under 1000ms.
+        if (framesSinceSurfaceCreated == 1) {
+            return
+        }
+
+        rebuildDirtyChunks(maxPerFrame = if (framesSinceSurfaceCreated < 6) 2 else 4)
 
         // 2. Bind World Shader & Atlas
         GLES30.glUseProgram(worldProgram)

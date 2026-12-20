@@ -34,6 +34,7 @@ import com.example.game.core.TileId
 import com.example.game.core.ToolEnchant
 import com.example.game.core.ToolTier
 import com.example.game.core.ToolType
+import com.example.game.core.WaterFlowSave
 import com.example.game.core.WorldGrid
 import com.example.game.core.WorldLoadPayload
 import com.example.game.core.WorldMetaData
@@ -68,6 +69,8 @@ class Projectile(
     var vx: Float, var vy: Float, var vz: Float,
     var damage: Float, var life: Float,
     val tileId: Int,
+    val fromPlayer: Boolean = false,
+    val gravity: Float = 0f,
 )
 
 class ShockwaveRing(
@@ -299,7 +302,78 @@ class GameSimulation(
 
         /** Returns true if flowing water can enter and pass through this block type. */
         fun isWaterPassable(blockId: Byte): Boolean =
-            blockId == BlockId.AIR || blockId == BlockId.WATER || blockId == BlockId.FIRE
+            blockId == BlockId.AIR || blockId == BlockId.WATER || blockId == BlockId.FIRE ||
+                blockId == BlockId.SEAGRASS || blockId == BlockId.KELP
+
+        /** Returns true if Cactus can be placed at (x, y, z): requires Sand, Red Sand, or Cactus directly underneath. */
+        fun canPlaceCactus(world: WorldGrid, x: Int, y: Int, z: Int): Boolean {
+            if (!WorldGrid.inBounds(x, y, z)) return false
+            val below = world.getBlock(x, y - 1, z)
+            return below == BlockId.SAND || below == BlockId.RED_SAND || below == BlockId.CACTUS
+        }
+
+        /** Returns true if Sugar Cane can be placed at (x, y, z): stacked on Sugar Cane, or on soil/sand adjacent to Water. */
+        fun canPlaceSugarCane(world: WorldGrid, x: Int, y: Int, z: Int): Boolean {
+            if (!WorldGrid.inBounds(x, y, z)) return false
+            val below = world.getBlock(x, y - 1, z)
+            if (below == BlockId.SUGAR_CANE) return true
+            val validSoil = below == BlockId.DIRT || below == BlockId.GRASS ||
+                below == BlockId.SAND || below == BlockId.RED_SAND || below == BlockId.MUD
+            if (!validSoil) return false
+            return CARDINAL_OFFSETS.any { (dx, dz) ->
+                world.getBlock(x + dx, y - 1, z + dz) == BlockId.WATER
+            }
+        }
+
+        /**
+         * Probabilistically sprouts a non-solid surface plant on top of an eligible non-core cell.
+         * Never modifies the One Block core at (CORE_X, CORE_Y, CORE_Z) or protected water sources.
+         */
+        fun trySproutSurfaceFlora(
+            world: WorldGrid,
+            rng: Random,
+            waterSources: Set<Int> = emptySet(),
+            chance: Float = 0.22f,
+            radius: Int = 8,
+        ): Pair<Int, Byte>? {
+            if (rng.nextFloat() >= chance) return null
+            val candidates = mutableListOf<Pair<Int, Byte>>()
+            for (z in -radius..radius) {
+                for (x in -radius..radius) {
+                    if (x == WorldGrid.CORE_X && z == WorldGrid.CORE_Z) continue
+                    for (y in 0..4) {
+                        val surface = world.getBlock(x, y, z)
+                        val aboveY = y + 1
+                        if (!WorldGrid.inBounds(x, aboveY, z)) continue
+                        if (x == WorldGrid.CORE_X && aboveY == WorldGrid.CORE_Y && z == WorldGrid.CORE_Z) continue
+                        val above = world.getBlock(x, aboveY, z)
+                        val abovePacked = GrowthNode.packCoord(x, aboveY, z)
+                        when {
+                            above == BlockId.AIR && surface == BlockId.GRASS -> {
+                                val plant = when (rng.nextInt(4)) {
+                                    0 -> BlockId.SHORT_GRASS
+                                    1 -> BlockId.FERN
+                                    2 -> BlockId.POPPY
+                                    else -> BlockId.DANDELION
+                                }
+                                candidates.add(abovePacked to plant)
+                            }
+                            above == BlockId.AIR && (surface == BlockId.PODZOL || surface == BlockId.MYCELIUM || surface == BlockId.MOSS) -> {
+                                candidates.add(abovePacked to BlockId.RED_MUSHROOM)
+                            }
+                            above == BlockId.WATER && abovePacked !in waterSources && BlockRegistry.isSolid(surface) -> {
+                                val plant = if (rng.nextBoolean()) BlockId.SEAGRASS else BlockId.KELP
+                                candidates.add(abovePacked to plant)
+                            }
+                        }
+                    }
+                }
+            }
+            if (candidates.isEmpty()) return null
+            val chosen = candidates[rng.nextInt(candidates.size)]
+            world.setBlock(GrowthNode.unpackX(chosen.first), GrowthNode.unpackY(chosen.first), GrowthNode.unpackZ(chosen.first), chosen.second)
+            return chosen
+        }
 
         /**
          * 4-directional BFS on the source's horizontal plane (y = sourceY) constrained to a true
@@ -577,6 +651,7 @@ class GameSimulation(
     var swingProgress = 0f
     var miningHitSoundTimer = 0f
     var attackCooldown = 0f
+    var bowCooldown = 0f
     var invulnTimer = 0f
     var screenShake = 0f
 
@@ -748,6 +823,10 @@ class GameSimulation(
         portalActive = m.portalActive
         dragonDefeatedCount = m.dragonDefeatedCount
         dragonBestTimeMs = m.dragonBestTimeMs
+        activeFurnaceRecipeId = m.activeFurnaceRecipeId
+        furnaceFuelCharges = m.furnaceFuelCharges
+        furnaceElapsed = m.furnaceElapsed
+        bowCooldown = 0f
 
         world.clear()
         for ((idx, bytes) in payload.chunks) {
@@ -761,6 +840,18 @@ class GameSimulation(
         flowingWater.clear()
         sourceWave.clear()
         waterSpreadTimer = 0f
+        for (wf in payload.waterFlow) {
+            val wx = GrowthNode.unpackX(wf.packedCoord)
+            val wy = GrowthNode.unpackY(wf.packedCoord)
+            val wz = GrowthNode.unpackZ(wf.packedCoord)
+            if (!WorldGrid.inBounds(wx, wy, wz)) continue
+            if (wf.isSource) {
+                waterSources.add(wf.packedCoord)
+                sourceWave[wf.packedCoord] = wf.wave.coerceIn(0, WATER_FLOW_RADIUS)
+            } else {
+                flowingWater.add(wf.packedCoord)
+            }
+        }
 
         for (i in slots.indices) slots[i] = InventorySlot()
         for ((idx, slot) in payload.slots) {
@@ -831,6 +922,7 @@ class GameSimulation(
         pitch = (pitch - dy * lookSensitivity * ySign - input.stickLookY * 120f * dt * ySign).coerceIn(-MAX_PITCH_DEG, MAX_PITCH_DEG)
 
         if (attackCooldown > 0f) attackCooldown -= dt
+        if (bowCooldown > 0f) bowCooldown -= dt
         if (invulnTimer > 0f) invulnTimer -= dt
         if (screenShake > 0f) screenShake = (screenShake - dt * 4.5f).coerceAtLeast(0f)
         if (hitFlashAlpha > 0f) hitFlashAlpha = (hitFlashAlpha - dt * 2.4f).coerceAtLeast(0f)
@@ -988,10 +1080,9 @@ class GameSimulation(
         if ((feetBlock == BlockId.FIRE || bodyBlock == BlockId.FIRE) && invulnTimer <= 0f) {
             damagePlayer(1.5f, canKill = false)
             invulnTimer = 0.85f
-        }
-        if ((feetBlock == BlockId.FIRE || bodyBlock == BlockId.FIRE) && invulnTimer <= 0f) {
+        } else if (invulnTimer <= 0f && isTouchingCactus(playerX, playerY, playerZ)) {
             damagePlayer(1.5f, canKill = false)
-            invulnTimer = 0.85f
+            invulnTimer = 0.7f
         }
 
         val moveSpeed = when {
@@ -1456,6 +1547,7 @@ class GameSimulation(
             }
             coreBlockId = ProgressionRegistry.rollCoreBlock(phaseIndex, rng)
             world.setBlock(bx, by, bz, coreBlockId)
+            trySproutSurfaceFlora(world, rng, waterSources)
         } else {
             world.setBlock(bx, by, bz, replaceBlock)
             if (replaceBlock == BlockId.WATER) {
@@ -1641,6 +1733,12 @@ class GameSimulation(
             return
         }
 
+        // 4b. Bow ranged attack (fires arrow arc; consumes 1 Arrow)
+        if (held.itemId == ItemId.BOW) {
+            tryFireBow(ox, oy, oz, dx, dy, dz)
+            return
+        }
+
         // 5. Block / Fluid / Seed / Sapling / Bone Meal placement
         //    When crouched with a placeable block and aiming into empty air next to a solid block,
         //    allow placing directly into that adjacent air cell for effortless edge bridging!
@@ -1728,6 +1826,10 @@ class GameSimulation(
             }
             return
         }
+        if (heldDef?.toolType == ToolType.HOE) {
+            tryTillSoil(hit.x, hit.y, hit.z)
+            return
+        }
 
         val px = hit.x + hit.nx
         val py = hit.y + hit.ny
@@ -1801,7 +1903,8 @@ class GameSimulation(
                 }
                 return
             }
-            ItemId.SAPLING_OAK, ItemId.SAPLING_BIRCH, ItemId.SAPLING_SPRUCE, ItemId.SAPLING_JUNGLE, ItemId.SAPLING_MANGROVE -> {
+            ItemId.SAPLING_OAK, ItemId.SAPLING_BIRCH, ItemId.SAPLING_SPRUCE, ItemId.SAPLING_JUNGLE, ItemId.SAPLING_MANGROVE,
+            ItemId.SAPLING_ACACIA, ItemId.SAPLING_DARK_OAK, ItemId.SAPLING_CHERRY, ItemId.SAPLING_PALE_OAK -> {
                 val sapBlock = BlockRegistry.saplingBlockForItem(held.itemId)
                 if (sapBlock != null &&
                     (hitBlock == BlockId.GRASS || hitBlock == BlockId.DIRT || hitBlock == BlockId.MOSS || hitBlock == BlockId.SNOW) &&
@@ -1830,6 +1933,15 @@ class GameSimulation(
             playerZ + hw > pz && playerZ - hw < pz + 1f)
         if (overlaps) return
 
+        if (heldDef.placeBlockId == BlockId.CACTUS && !canPlaceCactus(world, px, py, pz)) {
+            showToast("Cactus must be placed on Sand or Cactus!", 0xFF84CC16)
+            return
+        }
+        if (heldDef.placeBlockId == BlockId.SUGAR_CANE && !canPlaceSugarCane(world, px, py, pz)) {
+            showToast("Sugar Cane needs soil/sand next to Water!", 0xFF84CC16)
+            return
+        }
+
         world.setBlock(px, py, pz, heldDef.placeBlockId)
         if (BlockRegistry.get(heldDef.placeBlockId).gravity) applyGravityAt(world, px, py, pz)
         reconcileWaterFlow(allowResumeExpand = false)
@@ -1838,6 +1950,66 @@ class GameSimulation(
         swingProgress = 1f
         audio.playPlace()
         saveDirty = true
+    }
+
+    internal fun tryFireBow(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Boolean {
+        if (slots[selectedHotbarIndex].itemId != ItemId.BOW) return false
+        if (bowCooldown > 0f) return false
+        if (InventoryOps.countOf(slots, ItemId.ARROW) <= 0) {
+            showToast("Need Arrows to fire Bow!", 0xFFF59E0B)
+            return false
+        }
+        val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.001f)
+        val ndx = dx / len
+        val ndy = dy / len
+        val ndz = dz / len
+        if (!InventoryOps.deduct(slots, listOf(RecipeIngredient(ItemId.ARROW, 1)))) return false
+        val speed = 22f
+        val bowDmg = ItemRegistry.get(ItemId.BOW)?.attackDamage ?: 7.0f
+        projectiles.add(
+            Projectile(
+                x = ox + ndx * 0.6f,
+                y = oy + ndy * 0.6f,
+                z = oz + ndz * 0.6f,
+                vx = ndx * speed,
+                vy = ndy * speed + 1.8f,
+                vz = ndz * speed,
+                damage = bowDmg,
+                life = 3.5f,
+                tileId = TileId.SWATCH_WOOD,
+                fromPlayer = true,
+                gravity = 12f,
+            )
+        )
+        bowCooldown = 0.45f
+        swingProgress = 1f
+        audio.playSword()
+        saveDirty = true
+        return true
+    }
+
+    internal fun tryTillSoil(bx: Int, by: Int, bz: Int): Boolean {
+        val held = slots[selectedHotbarIndex]
+        val heldDef = ItemRegistry.get(held.itemId) ?: return false
+        if (heldDef.toolType != ToolType.HOE) return false
+        if (!WorldGrid.inBounds(bx, by, bz) || !WorldGrid.inBounds(bx, by + 1, bz)) return false
+        val block = world.getBlock(bx, by, bz)
+        if ((block != BlockId.DIRT && block != BlockId.GRASS) || world.getBlock(bx, by + 1, bz) != BlockId.AIR) {
+            return false
+        }
+        world.setBlock(bx, by, bz, BlockId.FARMLAND)
+        if (heldDef.toolTier != ToolTier.HAND && held.durability > 0) {
+            val nd = held.durability - 1
+            slots[selectedHotbarIndex] = if (nd <= 0) {
+                showToast("${heldDef.name} broke!", 0xFFEF4444)
+                InventorySlot()
+            } else held.copy(durability = nd)
+        }
+        swingProgress = 1f
+        audio.playPlace()
+        spawnBlockParticles(bx + 0.5f, by + 1.0f, bz + 0.5f, TileId.DIRT, 6, 0f)
+        saveDirty = true
+        return true
     }
 
     internal fun registerWaterSource(x: Int, y: Int, z: Int) {
@@ -2218,6 +2390,10 @@ class GameSimulation(
         audio.playSword()
         val heldDef = ItemRegistry.get(slots[selectedHotbarIndex].itemId)
         val dmg = heldDef?.attackDamage ?: 2.5f
+        applyDamageToAnimal(a, dmg)
+    }
+
+    private fun applyDamageToAnimal(a: PassiveAnimalEntityState, dmg: Float) {
         a.hp -= dmg
         a.hitFlash = 1f
         spawnBlockParticles(a.x, a.y + 0.5f, a.z, a.kind.primaryTile, 6, 0f)
@@ -2283,6 +2459,10 @@ class GameSimulation(
         audio.playSword()
         val heldDef = ItemRegistry.get(slots[selectedHotbarIndex].itemId)
         val dmg = (heldDef?.attackDamage ?: 4f) * 1.45f
+        applyDamageToDragon(d, dmg)
+    }
+
+    private fun applyDamageToDragon(d: ActiveDragonState, dmg: Float) {
         d.hp -= dmg
         d.hitFlash = 1f
         screenShake = 0.25f
@@ -2370,13 +2550,17 @@ class GameSimulation(
         audio.playSword()
         val heldDef = ItemRegistry.get(slots[selectedHotbarIndex].itemId)
         val dmg = heldDef?.attackDamage ?: 2.5f
-        boss.hp -= dmg
-        boss.hitFlash = 1f
         val kx = boss.x - playerX
         val kz = boss.z - playerZ
         val kl = sqrt(kx * kx + kz * kz).coerceAtLeast(0.01f)
         boss.x += (kx / kl) * 0.45f
         boss.z += (kz / kl) * 0.45f
+        applyDamageToBoss(boss, dmg)
+    }
+
+    private fun applyDamageToBoss(boss: ActiveBossState, dmg: Float) {
+        boss.hp -= dmg
+        boss.hitFlash = 1f
         screenShake = 0.22f
         spawnBlockParticles(boss.x, boss.y + 1.2f * boss.def.scale, boss.z, boss.def.accentTile, 10, 1f)
         if (boss.hp <= 0f) {
@@ -2467,12 +2651,69 @@ class GameSimulation(
         }
     }
 
-    private fun updateProjectilesAndShockwaves(dt: Float) {
+    internal fun updateProjectilesAndShockwaves(dt: Float) {
         val pit = projectiles.iterator()
         while (pit.hasNext()) {
             val p = pit.next()
+            if (p.gravity != 0f) p.vy -= p.gravity * dt
             p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt
             p.life -= dt
+
+            if (p.fromPlayer) {
+                val bx = floor(p.x).toInt()
+                val by = floor(p.y).toInt()
+                val bz = floor(p.z).toInt()
+                if (WorldGrid.inBounds(bx, by, bz) && BlockRegistry.isSolid(world.getBlock(bx, by, bz))) {
+                    spawnBlockParticles(p.x, p.y, p.z, p.tileId, 4, 0f)
+                    pit.remove()
+                    continue
+                }
+                val boss = activeBoss
+                if (boss != null) {
+                    val bdx = p.x - boss.x
+                    val bdy = p.y - (boss.y + 1.0f * boss.def.scale)
+                    val bdz = p.z - boss.z
+                    val hitR = 1.25f * boss.def.scale
+                    if (bdx * bdx + bdy * bdy + bdz * bdz < hitR * hitR) {
+                        applyDamageToBoss(boss, p.damage)
+                        pit.remove()
+                        continue
+                    }
+                }
+                val dragon = activeDragon
+                if (dragon != null) {
+                    val crystal = dragon.crystals.firstOrNull { c ->
+                        if (!c.alive) return@firstOrNull false
+                        val cdx = p.x - c.x; val cdy = p.y - c.y; val cdz = p.z - c.z
+                        cdx * cdx + cdy * cdy + cdz * cdz < 1.32f
+                    }
+                    if (crystal != null) {
+                        smashDragonCrystal(crystal)
+                        pit.remove()
+                        continue
+                    }
+                    val ddx = p.x - dragon.x; val ddy = p.y - dragon.y; val ddz = p.z - dragon.z
+                    if (ddx * ddx + ddy * ddy + ddz * ddz < 4.84f) {
+                        applyDamageToDragon(dragon, p.damage)
+                        pit.remove()
+                        continue
+                    }
+                }
+                val hitAnimal = animals.firstOrNull { a ->
+                    val adx = p.x - a.x; val ady = p.y - (a.y + 0.6f); val adz = p.z - a.z
+                    adx * adx + ady * ady + adz * adz < 0.72f
+                }
+                if (hitAnimal != null) {
+                    applyDamageToAnimal(hitAnimal, p.damage)
+                    pit.remove()
+                    continue
+                }
+                if (p.life <= 0f) {
+                    pit.remove()
+                }
+                continue
+            }
+
             val d = sqrt((p.x - playerX) * (p.x - playerX) + (p.z - playerZ) * (p.z - playerZ))
             if (d < 0.78f && abs(p.y - (playerY + 1.0f)) < 1.2f) {
                 damagePlayer(p.damage)
@@ -2534,6 +2775,20 @@ class GameSimulation(
             world.setBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z, safe)
             saveDirty = true
         }
+    }
+
+    private fun isTouchingCactus(px: Float, py: Float, pz: Float): Boolean {
+        val reach = 0.34f
+        val minX = floor(px - reach).toInt()
+        val maxX = floor(px + reach).toInt()
+        val minY = floor(py + 0.1f).toInt()
+        val maxY = floor(py + 1.4f).toInt()
+        val minZ = floor(pz - reach).toInt()
+        val maxZ = floor(pz + reach).toInt()
+        for (y in minY..maxY) for (z in minZ..maxZ) for (x in minX..maxX) {
+            if (world.getBlock(x, y, z) == BlockId.CACTUS) return true
+        }
+        return false
     }
 
     private fun updateLootDrops(dt: Float) {
@@ -2670,6 +2925,15 @@ class GameSimulation(
         val bossCopies = bossProgress.toList()
         val animalCopies = animals.map { PassiveAnimalSave(it.id, it.kind.name, it.x, it.y, it.z, it.yaw, it.fedTimer, it.produceTimer) }
         val growthCopies = growthNodes.values.map { GrowthNodeSave(it.packedCoord(), it.blockId.toInt(), it.age) }
+        val waterFlowCopies = ArrayList<WaterFlowSave>(waterSources.size + flowingWater.size)
+        for (src in waterSources) {
+            waterFlowCopies.add(WaterFlowSave(src, isSource = true, wave = sourceWave[src] ?: 0))
+        }
+        for (flw in flowingWater) {
+            if (flw !in waterSources) {
+                waterFlowCopies.add(WaterFlowSave(flw, isSource = false, wave = 0))
+            }
+        }
         val meta = WorldMetaData(
             worldMode = worldMode,
             blocksMined = blocksMined,
@@ -2699,8 +2963,11 @@ class GameSimulation(
             portalActive = portalActive,
             dragonDefeatedCount = dragonDefeatedCount,
             dragonBestTimeMs = dragonBestTimeMs,
+            activeFurnaceRecipeId = activeFurnaceRecipeId,
+            furnaceFuelCharges = furnaceFuelCharges,
+            furnaceElapsed = furnaceElapsed,
         )
-        onRequestSave(SaveSnapshot(meta, chunkCopies, slotCopies, bossCopies, animalCopies, growthCopies))
+        onRequestSave(SaveSnapshot(meta, chunkCopies, slotCopies, bossCopies, animalCopies, growthCopies, waterFlowCopies))
     }
 
     fun pushHudSnapshot() {

@@ -115,6 +115,10 @@ object ProgressionRegistry {
                 LootEntry(BlockId.OAK_LEAVES, 10),
                 LootEntry(BlockId.BIRCH_LOG, 12),
                 LootEntry(BlockId.BIRCH_LEAVES, 6),
+                LootEntry(BlockId.CHERRY_LOG, 10),
+                LootEntry(BlockId.CHERRY_LEAVES, 5),
+                LootEntry(BlockId.ACACIA_LOG, 10),
+                LootEntry(BlockId.ACACIA_LEAVES, 5),
                 LootEntry(BlockId.CLAY, 8),
                 LootEntry(BlockId.PUMPKIN, 5),
                 LootEntry(BlockId.WOOL_WHITE, 7),
@@ -139,6 +143,14 @@ object ProgressionRegistry {
                 LootEntry(BlockId.REDSTONE_ORE, 7),
                 LootEntry(BlockId.LAPIS_ORE, 6),
                 LootEntry(BlockId.DEEPSLATE, 8),
+                LootEntry(BlockId.DEEPSLATE_COAL_ORE, 6),
+                LootEntry(BlockId.DEEPSLATE_COPPER_ORE, 6),
+                LootEntry(BlockId.DEEPSLATE_IRON_ORE, 6),
+                LootEntry(BlockId.DEEPSLATE_GOLD_ORE, 4),
+                LootEntry(BlockId.DEEPSLATE_REDSTONE_ORE, 4),
+                LootEntry(BlockId.DEEPSLATE_LAPIS_ORE, 4),
+                LootEntry(BlockId.DEEPSLATE_DIAMOND_ORE, 2),
+                LootEntry(BlockId.DEEPSLATE_EMERALD_ORE, 2),
                 LootEntry(BlockId.GRAVEL, 8),
                 LootEntry(BlockId.DIAMOND_ORE, 4),
                 LootEntry(BlockId.SCULK, 3),
@@ -157,6 +169,8 @@ object ProgressionRegistry {
                 LootEntry(BlockId.PODZOL, 8),
                 LootEntry(BlockId.SPRUCE_LOG, 18),
                 LootEntry(BlockId.SPRUCE_LEAVES, 8),
+                LootEntry(BlockId.PALE_OAK_LOG, 12),
+                LootEntry(BlockId.PALE_OAK_LEAVES, 6),
                 LootEntry(BlockId.GRANITE, 8),
                 LootEntry(BlockId.COAL_ORE, 8),
                 LootEntry(BlockId.IRON_ORE, 10),
@@ -209,6 +223,8 @@ object ProgressionRegistry {
                 LootEntry(BlockId.MUD, 22),
                 LootEntry(BlockId.MANGROVE_LOG, 20),
                 LootEntry(BlockId.MANGROVE_LEAVES, 8),
+                LootEntry(BlockId.DARK_OAK_LOG, 14),
+                LootEntry(BlockId.DARK_OAK_LEAVES, 7),
                 LootEntry(BlockId.SLIME_BLOCK, 14),
                 LootEntry(BlockId.CLAY, 12),
                 LootEntry(BlockId.MOSS, 12),
@@ -318,12 +334,14 @@ object ProgressionRegistry {
                 ChestLootEntry(ItemId.DIAMOND, 1, 2, 0.30f),
                 ChestLootEntry(ItemId.BUCKET_WATER, 1, 1, 0.45f),
                 ChestLootEntry(ItemId.GOLDEN_APPLE, 1, 1, 0.30f),
+                ChestLootEntry(BlockId.CACTUS.toInt() and 0xFF, 2, 4, 0.45f),
             )
             4 -> listOf( // Jungle
                 ChestLootEntry(ItemId.SAPLING_JUNGLE, 1, 2, 0.50f),
                 ChestLootEntry(BlockId.BAMBOO.toInt(), 4, 8, 0.65f),
                 ChestLootEntry(ItemId.EMERALD, 2, 4, 0.45f),
                 ChestLootEntry(ItemId.GOLDEN_APPLE, 1, 1, 0.30f),
+                ChestLootEntry(BlockId.SUGAR_CANE.toInt() and 0xFF, 2, 4, 0.45f),
             )
             5 -> listOf( // Swamp
                 ChestLootEntry(ItemId.SAPLING_MANGROVE, 1, 2, 0.50f),
@@ -331,6 +349,7 @@ object ProgressionRegistry {
                 ChestLootEntry(ItemId.VOID_ELIXIR, 1, 1, 0.25f),
                 ChestLootEntry(ItemId.BONE_MEAL, 2, 4, 0.45f),
                 ChestLootEntry(ItemId.GOLD_INGOT, 2, 4, 0.50f),
+                ChestLootEntry(BlockId.SUGAR_CANE.toInt() and 0xFF, 2, 4, 0.45f),
             )
             6 -> listOf( // Nether
                 ChestLootEntry(ItemId.BUCKET_LAVA, 1, 1, 0.45f),
@@ -495,7 +514,14 @@ object ProgressionRegistry {
         CraftRecipe("planks_spruce", CraftTab.BLOCKS, BlockId.SPRUCE_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.SPRUCE_LOG.toInt(), 1))),
         CraftRecipe("planks_jungle", CraftTab.BLOCKS, BlockId.JUNGLE_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.JUNGLE_LOG.toInt(), 1))),
         CraftRecipe("planks_mangrove", CraftTab.BLOCKS, BlockId.MANGROVE_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.MANGROVE_LOG.toInt(), 1))),
+        CraftRecipe("planks_acacia", CraftTab.BLOCKS, BlockId.ACACIA_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.ACACIA_LOG.toInt(), 1))),
+        CraftRecipe("planks_dark_oak", CraftTab.BLOCKS, BlockId.DARK_OAK_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.DARK_OAK_LOG.toInt(), 1))),
+        CraftRecipe("planks_cherry", CraftTab.BLOCKS, BlockId.CHERRY_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.CHERRY_LOG.toInt(), 1))),
+        CraftRecipe("planks_pale_oak", CraftTab.BLOCKS, BlockId.PALE_OAK_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.PALE_OAK_LOG.toInt(), 1))),
         CraftRecipe("planks_bamboo", CraftTab.BLOCKS, BlockId.BAMBOO_PLANKS.toInt(), 2, listOf(RecipeIngredient(BlockId.BAMBOO.toInt(), 4))),
+        CraftRecipe("wool_carpet", CraftTab.BLOCKS, BlockId.WOOL_CARPET.toInt() and 0xFF, 3, listOf(RecipeIngredient(BlockId.WOOL_WHITE.toInt(), 2))),
+        CraftRecipe("moss_carpet", CraftTab.BLOCKS, BlockId.MOSS_CARPET.toInt() and 0xFF, 3, listOf(RecipeIngredient(BlockId.MOSS.toInt(), 2))),
+        CraftRecipe("string_from_wool", CraftTab.BLOCKS, ItemId.STRING, 4, listOf(RecipeIngredient(BlockId.WOOL_WHITE.toInt(), 1))),
         CraftRecipe("craft_table", CraftTab.BLOCKS, BlockId.CRAFT_TABLE.toInt(), 1, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 4, anyPlanks = true))),
         CraftRecipe("furnace", CraftTab.BLOCKS, BlockId.FURNACE.toInt(), 1, listOf(RecipeIngredient(BlockId.COBBLESTONE.toInt(), 8, anyStone = true))),
         CraftRecipe("sticks", CraftTab.BLOCKS, ItemId.STICK, 4, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 2, anyPlanks = true))),
@@ -538,6 +564,7 @@ object ProgressionRegistry {
 
         // Combat & Armor
         CraftRecipe("arrow", CraftTab.COMBAT, ItemId.ARROW, 4, listOf(RecipeIngredient(ItemId.FLINT, 1), RecipeIngredient(ItemId.STICK, 1), RecipeIngredient(ItemId.FEATHER, 1))),
+        CraftRecipe("bow", CraftTab.COMBAT, ItemId.BOW, 1, listOf(RecipeIngredient(ItemId.STICK, 3), RecipeIngredient(ItemId.STRING, 3))),
         CraftRecipe("wood_sword", CraftTab.COMBAT, ItemId.WOOD_SWORD, 1, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 2, anyPlanks = true), RecipeIngredient(ItemId.STICK, 1))),
         CraftRecipe("stone_sword", CraftTab.COMBAT, ItemId.STONE_SWORD, 1, listOf(RecipeIngredient(BlockId.COBBLESTONE.toInt(), 2), RecipeIngredient(ItemId.STICK, 1))),
         CraftRecipe("iron_sword", CraftTab.COMBAT, ItemId.IRON_SWORD, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 2), RecipeIngredient(ItemId.STICK, 1))),
@@ -580,6 +607,7 @@ object ProgressionRegistry {
         FurnaceRecipe("smelt_raw_iron", ItemId.RAW_IRON, ItemId.IRON_INGOT, cookSeconds = 4.0f, xpReward = 6),
         FurnaceRecipe("smelt_raw_gold", ItemId.RAW_GOLD, ItemId.GOLD_INGOT, cookSeconds = 4.0f, xpReward = 8),
         FurnaceRecipe("smelt_raw_copper", ItemId.RAW_COPPER, ItemId.COPPER_INGOT, cookSeconds = 4.0f, xpReward = 4),
+        FurnaceRecipe("smooth_basalt", BlockId.BASALT.toInt(), BlockId.SMOOTH_BASALT.toInt(), cookSeconds = 4.0f, xpReward = 3),
     )
 
     /** Number of smelts one unit of fuel powers inside a Furnace (0 if not burnable fuel). */

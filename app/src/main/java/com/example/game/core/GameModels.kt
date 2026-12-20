@@ -74,6 +74,12 @@ data class GrowthNodeSave(
     val age: Float,
 )
 
+data class WaterFlowSave(
+    val packedCoord: Int,
+    val isSource: Boolean,
+    val wave: Int,
+)
+
 data class WorldMetaData(
     val worldMode: WorldMode = WorldMode.FORGIVING,
     val blocksMined: Int = 0,
@@ -103,6 +109,9 @@ data class WorldMetaData(
     val portalActive: Boolean = false,
     val dragonDefeatedCount: Int = 0,
     val dragonBestTimeMs: Long = 0L,
+    val activeFurnaceRecipeId: String? = null,
+    val furnaceFuelCharges: Int = 0,
+    val furnaceElapsed: Float = 0f,
 )
 
 data class WorldLoadPayload(
@@ -112,6 +121,7 @@ data class WorldLoadPayload(
     val bossProgress: List<BossProgressRecord>,
     val animals: List<PassiveAnimalSave> = emptyList(),
     val growthNodes: List<GrowthNodeSave> = emptyList(),
+    val waterFlow: List<WaterFlowSave> = emptyList(),
     val isNewWorld: Boolean,
 )
 
@@ -122,6 +132,7 @@ data class SaveSnapshot(
     val bossProgress: List<BossProgressRecord>,
     val animals: List<PassiveAnimalSave> = emptyList(),
     val growthNodes: List<GrowthNodeSave> = emptyList(),
+    val waterFlow: List<WaterFlowSave> = emptyList(),
 )
 
 /** Lock-free touch input bridge read directly by GL thread at 60 Hz with zero Compose churn. */

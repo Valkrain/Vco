@@ -1,6 +1,7 @@
 package com.example.game.render
 
 import com.example.game.core.BlockRegistry
+import com.example.game.core.RenderStyle
 import com.example.game.core.WorldGrid
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -87,6 +88,15 @@ object VoxelMesher {
                     val wx = originX + lx
                     val def = BlockRegistry.get(bid)
                     val isTrans = def.translucent
+
+                    if (def.renderStyle == RenderStyle.CROSS_QUAD) {
+                        trLen = emitCrossQuad(wx, wy, wz, bid, def.emissive, trLen)
+                        continue
+                    }
+                    if (def.renderStyle == RenderStyle.CARPET) {
+                        trLen = emitCarpet(world, wx, wy, wz, bid, def.emissive, trLen)
+                        continue
+                    }
 
                     for (face in 0..5) {
                         val n = FACE_NORMALS[face]
@@ -196,6 +206,148 @@ object VoxelMesher {
             transBuffer = trBuf,
             transVertexCount = trLen / FLOATS_PER_VERTEX,
         )
+    }
+
+    private const val CARPET_HEIGHT = 0.0625f
+    private const val CROSS_PAD = 0.12f
+
+    private fun ensureTransCapacity(trLen: Int, vertexCount: Int) {
+        if (trLen + vertexCount * FLOATS_PER_VERTEX >= transScratch.size) {
+            transScratch = transScratch.copyOf(maxOf(transScratch.size * 2, trLen + vertexCount * FLOATS_PER_VERTEX + 64))
+        }
+    }
+
+    private fun emitCrossQuad(wx: Int, wy: Int, wz: Int, bid: Byte, emissive: Float, startLen: Int): Int {
+        var trLen = startLen
+        ensureTransCapacity(trLen, 24)
+        val tile = BlockRegistry.getTileForFace(bid, 0)
+        val tx = (tile % 16) * UV_TILE
+        val ty = (tile / 16) * UV_TILE
+        val u0 = tx + UV_INSET
+        val v0 = ty + UV_INSET
+        val u1 = tx + UV_TILE - UV_INSET
+        val v1 = ty + UV_TILE - UV_INSET
+        val p0 = CROSS_PAD
+        val p1 = 1f - CROSS_PAD
+        val y0 = wy.toFloat()
+        val y1 = wy + 1f
+        val d = 0.7071f
+
+        // Two intersecting diagonal planes, emitted front and back so plants are visible from every angle
+        trLen = putTransQuad(trLen, wx + p0, y0, wz + p0, wx + p1, y0, wz + p1, wx + p1, y1, wz + p1, wx + p0, y1, wz + p0, d, 0f, -d, u0, v1, u1, v0, emissive, 0.94f)
+        trLen = putTransQuad(trLen, wx + p1, y0, wz + p1, wx + p0, y0, wz + p0, wx + p0, y1, wz + p0, wx + p1, y1, wz + p1, -d, 0f, d, u0, v1, u1, v0, emissive, 0.90f)
+        trLen = putTransQuad(trLen, wx + p1, y0, wz + p0, wx + p0, y0, wz + p1, wx + p0, y1, wz + p1, wx + p1, y1, wz + p0, d, 0f, d, u0, v1, u1, v0, emissive, 0.94f)
+        trLen = putTransQuad(trLen, wx + p0, y0, wz + p1, wx + p1, y0, wz + p0, wx + p1, y1, wz + p0, wx + p0, y1, wz + p1, -d, 0f, -d, u0, v1, u1, v0, emissive, 0.90f)
+        return trLen
+    }
+
+    private fun emitCarpet(
+        world: WorldGrid,
+        wx: Int,
+        wy: Int,
+        wz: Int,
+        bid: Byte,
+        emissive: Float,
+        startLen: Int,
+    ): Int {
+        var trLen = startLen
+        ensureTransCapacity(trLen, 36)
+        val x0 = wx.toFloat()
+        val x1 = wx + 1f
+        val y0 = wy.toFloat()
+        val y1 = wy + CARPET_HEIGHT
+        val z0 = wz.toFloat()
+        val z1 = wz + 1f
+
+        val topTile = BlockRegistry.getTileForFace(bid, 2)
+        val ttx = (topTile % 16) * UV_TILE
+        val tty = (topTile / 16) * UV_TILE
+        val tu0 = ttx + UV_INSET
+        val tv0 = tty + UV_INSET
+        val tu1 = ttx + UV_TILE - UV_INSET
+        val tv1 = tty + UV_TILE - UV_INSET
+
+        // +Y top face
+        trLen = putTransQuad(trLen, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 0f, 1f, 0f, tu0, tv1, tu1, tv0, emissive, FACE_LIGHT[2])
+        // -Y bottom face (cull when resting on opaque block)
+        if (!BlockRegistry.isOpaque(world.getBlock(wx, wy - 1, wz))) {
+            trLen = putTransQuad(trLen, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0f, -1f, 0f, tu0, tv1, tu1, tv0, emissive, FACE_LIGHT[3])
+        }
+
+        // Crop side UV vertically to the bottom 1/16 strip so pixels stay crisp instead of squashing
+        val sideTile = BlockRegistry.getTileForFace(bid, 0)
+        val stx = (sideTile % 16) * UV_TILE
+        val sty = (sideTile / 16) * UV_TILE
+        val su0 = stx + UV_INSET
+        val su1 = stx + UV_TILE - UV_INSET
+        val svBottom = sty + UV_TILE - UV_INSET
+        val svTop = svBottom - (UV_TILE - 2f * UV_INSET) * CARPET_HEIGHT
+
+        // +X
+        val nbPx = world.getBlock(wx + 1, wy, wz)
+        if (!BlockRegistry.isOpaque(nbPx) && nbPx != bid) {
+            trLen = putTransQuad(trLen, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, 1f, 0f, 0f, su0, svBottom, su1, svTop, emissive, FACE_LIGHT[0])
+        }
+        // -X
+        val nbNx = world.getBlock(wx - 1, wy, wz)
+        if (!BlockRegistry.isOpaque(nbNx) && nbNx != bid) {
+            trLen = putTransQuad(trLen, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, -1f, 0f, 0f, su0, svBottom, su1, svTop, emissive, FACE_LIGHT[1])
+        }
+        // +Z
+        val nbPz = world.getBlock(wx, wy, wz + 1)
+        if (!BlockRegistry.isOpaque(nbPz) && nbPz != bid) {
+            trLen = putTransQuad(trLen, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 0f, 0f, 1f, su0, svBottom, su1, svTop, emissive, FACE_LIGHT[4])
+        }
+        // -Z
+        val nbNz = world.getBlock(wx, wy, wz - 1)
+        if (!BlockRegistry.isOpaque(nbNz) && nbNz != bid) {
+            trLen = putTransQuad(trLen, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, 0f, 0f, -1f, su0, svBottom, su1, svTop, emissive, FACE_LIGHT[5])
+        }
+        return trLen
+    }
+
+    private fun putTransQuad(
+        startLen: Int,
+        x0: Float, y0: Float, z0: Float,
+        x1: Float, y1: Float, z1: Float,
+        x2: Float, y2: Float, z2: Float,
+        x3: Float, y3: Float, z3: Float,
+        nx: Float, ny: Float, nz: Float,
+        u0: Float, vBottom: Float, u1: Float, vTop: Float,
+        emissive: Float,
+        light: Float,
+    ): Int {
+        var len = startLen
+        len = putTransVertex(len, x0, y0, z0, nx, ny, nz, u0, vBottom, emissive, light)
+        len = putTransVertex(len, x1, y1, z1, nx, ny, nz, u1, vBottom, emissive, light)
+        len = putTransVertex(len, x2, y2, z2, nx, ny, nz, u1, vTop, emissive, light)
+        len = putTransVertex(len, x0, y0, z0, nx, ny, nz, u0, vBottom, emissive, light)
+        len = putTransVertex(len, x2, y2, z2, nx, ny, nz, u1, vTop, emissive, light)
+        len = putTransVertex(len, x3, y3, z3, nx, ny, nz, u0, vTop, emissive, light)
+        return len
+    }
+
+    private fun putTransVertex(
+        startLen: Int,
+        x: Float, y: Float, z: Float,
+        nx: Float, ny: Float, nz: Float,
+        u: Float, v: Float,
+        emissive: Float,
+        light: Float,
+    ): Int {
+        var len = startLen
+        transScratch[len++] = x
+        transScratch[len++] = y
+        transScratch[len++] = z
+        transScratch[len++] = nx
+        transScratch[len++] = ny
+        transScratch[len++] = nz
+        transScratch[len++] = u
+        transScratch[len++] = v
+        transScratch[len++] = 1.0f
+        transScratch[len++] = emissive
+        transScratch[len++] = light
+        return len
     }
 
     private fun toDirectBuffer(data: FloatArray, count: Int): FloatBuffer {

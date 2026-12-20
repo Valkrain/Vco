@@ -16,6 +16,7 @@ import com.example.game.data.VoidCraftDatabase
 import com.example.game.data.WorldSaveRepository
 import com.example.game.render.VoxelRenderer
 import com.example.game.sim.GameSimulation
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,6 +72,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         syncTouchSettingsToEngine(_touchSettings.value, emitCommand = false)
+        viewModelScope.launch(Dispatchers.Default) {
+            renderer.prewarmAtlas()
+        }
         viewModelScope.launch {
             val payload = repository.loadWorld()
             commands.post(GameCommand.LoadWorld(payload))

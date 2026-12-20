@@ -228,6 +228,41 @@ fun PixelItemIcon(
                 // Spark accent
                 drawCircle(Color(0xFFFACC15), radius = w * 0.07f, center = Offset(w * 0.62f, h * 0.30f))
             }
+            IconStyle.STRING -> {
+                // Coiled pale twine strands with crisp knot highlights
+                drawArc(
+                    color = secondary,
+                    startAngle = 200f,
+                    sweepAngle = 290f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.18f, h * 0.24f),
+                    size = Size(w * 0.54f, h * 0.54f),
+                    style = Stroke(width = w * 0.11f),
+                )
+                drawArc(
+                    color = primary,
+                    startAngle = 30f,
+                    sweepAngle = 250f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.28f, h * 0.18f),
+                    size = Size(w * 0.52f, h * 0.52f),
+                    style = Stroke(width = w * 0.10f),
+                )
+                drawLine(highlight, Offset(w * 0.30f, h * 0.78f), Offset(w * 0.78f, h * 0.66f), strokeWidth = w * 0.07f)
+            }
+            IconStyle.BOW -> {
+                // Taut pale bowstring
+                drawLine(secondary, Offset(w * 0.26f, h * 0.18f), Offset(w * 0.80f, h * 0.74f), strokeWidth = w * 0.055f)
+                // Curved wooden limb
+                val limb = Path().apply {
+                    moveTo(w * 0.24f, h * 0.18f)
+                    quadraticTo(w * 0.78f, h * 0.16f, w * 0.80f, h * 0.74f)
+                }
+                drawPath(limb, primary, style = Stroke(width = w * 0.12f))
+                drawPath(limb, highlight, style = Stroke(width = w * 0.04f))
+                // Leather grip at center of limb
+                drawLine(Color(0xFF4B2E1E), Offset(w * 0.60f, h * 0.30f), Offset(w * 0.70f, h * 0.42f), strokeWidth = w * 0.13f)
+            }
         }
     }
 }

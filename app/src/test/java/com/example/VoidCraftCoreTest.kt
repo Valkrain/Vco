@@ -548,14 +548,18 @@ class VoidCraftCoreTest {
 
     @Test
     fun blockIdsAreContiguousAndBelowItemIds() {
-        assertTrue("Expected BlockId.MAX_ID < ItemId.STICK (100), got ${BlockId.MAX_ID}", BlockId.MAX_ID < ItemId.STICK)
+        assertTrue("Expected BlockId.MAX_ID < ItemId.STICK (${ItemId.STICK}), got ${BlockId.MAX_ID}", BlockId.MAX_ID < ItemId.STICK)
         for (id in 0..BlockId.MAX_ID) {
             assertTrue("BlockId $id must be registered with no gaps", BlockRegistry.isRegistered(id.toByte()))
+            if (id > 0) {
+                val def = BlockRegistry.get(id.toByte())
+                assertTrue("BlockId $id dropItemId must be non-negative (unsigned), got ${def.dropItemId}", def.dropItemId >= 0)
+            }
         }
     }
 
     @Test
-    fun allFiveTreeFamiliesAndBambooPlanksHaveFullParity() {
+    fun allNineTreeFamiliesAndBambooPlanksHaveFullParity() {
         data class TreeSpec(
             val name: String,
             val phaseIndex: Int,
@@ -573,6 +577,10 @@ class VoidCraftCoreTest {
             TreeSpec("Spruce", 2, BlockId.SPRUCE_LOG, BlockId.SPRUCE_PLANKS, BlockId.SPRUCE_LEAVES, BlockId.SAPLING_SPRUCE, ItemId.SAPLING_SPRUCE, "planks_spruce"),
             TreeSpec("Jungle", 4, BlockId.JUNGLE_LOG, BlockId.JUNGLE_PLANKS, BlockId.JUNGLE_LEAVES, BlockId.SAPLING_JUNGLE, ItemId.SAPLING_JUNGLE, "planks_jungle"),
             TreeSpec("Mangrove", 5, BlockId.MANGROVE_LOG, BlockId.MANGROVE_PLANKS, BlockId.MANGROVE_LEAVES, BlockId.SAPLING_MANGROVE, ItemId.SAPLING_MANGROVE, "planks_mangrove"),
+            TreeSpec("Acacia", 0, BlockId.ACACIA_LOG, BlockId.ACACIA_PLANKS, BlockId.ACACIA_LEAVES, BlockId.SAPLING_ACACIA, ItemId.SAPLING_ACACIA, "planks_acacia"),
+            TreeSpec("Dark Oak", 5, BlockId.DARK_OAK_LOG, BlockId.DARK_OAK_PLANKS, BlockId.DARK_OAK_LEAVES, BlockId.SAPLING_DARK_OAK, ItemId.SAPLING_DARK_OAK, "planks_dark_oak"),
+            TreeSpec("Cherry", 0, BlockId.CHERRY_LOG, BlockId.CHERRY_PLANKS, BlockId.CHERRY_LEAVES, BlockId.SAPLING_CHERRY, ItemId.SAPLING_CHERRY, "planks_cherry"),
+            TreeSpec("Pale Oak", 2, BlockId.PALE_OAK_LOG, BlockId.PALE_OAK_PLANKS, BlockId.PALE_OAK_LEAVES, BlockId.SAPLING_PALE_OAK, ItemId.SAPLING_PALE_OAK, "planks_pale_oak"),
         )
         val allSaplingItems = trees.map { it.saplingItemId }.toSet()
         val shears = com.example.game.core.ToolType.SHEARS
@@ -646,6 +654,10 @@ class VoidCraftCoreTest {
             BlockId.SPRUCE_PLANKS.toInt(),
             BlockId.JUNGLE_PLANKS.toInt(),
             BlockId.MANGROVE_PLANKS.toInt(),
+            BlockId.ACACIA_PLANKS.toInt(),
+            BlockId.DARK_OAK_PLANKS.toInt(),
+            BlockId.CHERRY_PLANKS.toInt(),
+            BlockId.PALE_OAK_PLANKS.toInt(),
             BlockId.BAMBOO_PLANKS.toInt(),
         )
         val plainRecipeIds = listOf("sticks", "craft_table", "wood_pick", "wood_axe", "wood_shovel", "wood_hoe", "wood_sword")
@@ -689,6 +701,10 @@ class VoidCraftCoreTest {
             BlockId.SAPLING_SPRUCE,
             BlockId.SAPLING_JUNGLE,
             BlockId.SAPLING_MANGROVE,
+            BlockId.SAPLING_ACACIA,
+            BlockId.SAPLING_DARK_OAK,
+            BlockId.SAPLING_CHERRY,
+            BlockId.SAPLING_PALE_OAK,
         )
         for (s in saplings) {
             assertEquals("Sapling $s must not accelerate near water", 1.0f, GameSimulation.growthRateMultiplier(s, nearWater = true), 0.001f)
@@ -1234,5 +1250,363 @@ class VoidCraftCoreTest {
         assertTrue("Expected solid block after healing core, got $healed", BlockRegistry.isSolid(healed))
         assertEquals(BlockId.GRASS, healed)
         assertEquals(BlockId.GRASS, sim.coreBlockId)
+    }
+
+    @Test
+    fun deepslateOresHaveFullOreParityWithRegularOres() {
+        val pairs = listOf(
+            BlockId.COAL_ORE to BlockId.DEEPSLATE_COAL_ORE,
+            BlockId.COPPER_ORE to BlockId.DEEPSLATE_COPPER_ORE,
+            BlockId.IRON_ORE to BlockId.DEEPSLATE_IRON_ORE,
+            BlockId.GOLD_ORE to BlockId.DEEPSLATE_GOLD_ORE,
+            BlockId.REDSTONE_ORE to BlockId.DEEPSLATE_REDSTONE_ORE,
+            BlockId.LAPIS_ORE to BlockId.DEEPSLATE_LAPIS_ORE,
+            BlockId.DIAMOND_ORE to BlockId.DEEPSLATE_DIAMOND_ORE,
+            BlockId.EMERALD_ORE to BlockId.DEEPSLATE_EMERALD_ORE,
+        )
+        val undergroundLoot = ProgressionRegistry.phases[1].lootTable.map { it.blockId }.toSet()
+        for ((regular, slate) in pairs) {
+            assertTrue("Deepslate ore $slate missing from Phase 1 Underground", slate in undergroundLoot)
+            val rDef = BlockRegistry.get(regular)
+            val sDef = BlockRegistry.get(slate)
+            assertEquals(rDef.dropItemId, sDef.dropItemId)
+            assertEquals(rDef.dropMin, sDef.dropMin)
+            assertEquals(rDef.dropMax, sDef.dropMax)
+            assertEquals(rDef.xpDrop, sDef.xpDrop)
+            assertEquals(rDef.requiredTool, sDef.requiredTool)
+            assertEquals(rDef.minToolTier, sDef.minToolTier)
+            assertEquals(rDef.silkTouchDropsSelf, sDef.silkTouchDropsSelf)
+            assertEquals(rDef.fortuneAffected, sDef.fortuneAffected)
+
+            // Silk Touch drops the Deepslate ore block itself
+            val silkDrop = GameSimulation.resolveBlockHarvest(
+                slate, com.example.game.core.ToolType.PICKAXE, com.example.game.core.ToolTier.DIAMOND,
+                com.example.game.core.ToolEnchant.SILK_TOUCH, Random(5),
+            )
+            assertEquals(listOf((slate.toInt() and 0xFF) to 1), silkDrop.drops)
+
+            // Wrong tier drops nothing
+            val wrongDrop = GameSimulation.resolveBlockHarvest(
+                slate, com.example.game.core.ToolType.NONE, com.example.game.core.ToolTier.HAND,
+                com.example.game.core.ToolEnchant.NONE, Random(5),
+            )
+            assertTrue(wrongDrop.drops.isEmpty())
+        }
+    }
+
+    @Test
+    fun smoothBasaltSmeltsFromBasaltAndCarpetsCraftTwoToThree() {
+        val smelt = ProgressionRegistry.furnaceRecipes.firstOrNull { it.id == "smooth_basalt" }
+        assertNotNull(smelt)
+        assertEquals(BlockId.BASALT.toInt(), smelt!!.inputItemId)
+        assertEquals(BlockId.SMOOTH_BASALT.toInt(), smelt.outputItemId)
+        assertEquals(4.0f, smelt.cookSeconds, 0.001f)
+        assertEquals(3, smelt.xpReward)
+
+        val woolCarpet = ProgressionRegistry.recipes.firstOrNull { it.id == "wool_carpet" }
+        assertNotNull(woolCarpet)
+        assertEquals(BlockId.WOOL_CARPET.toInt() and 0xFF, woolCarpet!!.outputItemId)
+        assertEquals(3, woolCarpet.outputCount)
+        assertEquals(listOf(RecipeIngredient(BlockId.WOOL_WHITE.toInt(), 2)), woolCarpet.ingredients)
+
+        val mossCarpet = ProgressionRegistry.recipes.firstOrNull { it.id == "moss_carpet" }
+        assertNotNull(mossCarpet)
+        assertEquals(BlockId.MOSS_CARPET.toInt() and 0xFF, mossCarpet!!.outputItemId)
+        assertEquals(3, mossCarpet.outputCount)
+        assertEquals(listOf(RecipeIngredient(BlockId.MOSS.toInt(), 2)), mossCarpet.ingredients)
+    }
+
+    @Test
+    fun cactusAndSugarCanePlacementRulesEnforced() {
+        val grid = WorldGrid()
+        grid.setBlock(4, 0, 4, BlockId.STONE)
+        grid.setBlock(5, 0, 4, BlockId.SAND)
+        grid.setBlock(6, 0, 4, BlockId.RED_SAND)
+
+        assertFalse(GameSimulation.canPlaceCactus(grid, 4, 1, 4))
+        assertTrue(GameSimulation.canPlaceCactus(grid, 5, 1, 4))
+        assertTrue(GameSimulation.canPlaceCactus(grid, 6, 1, 4))
+        grid.setBlock(5, 1, 4, BlockId.CACTUS)
+        assertTrue(GameSimulation.canPlaceCactus(grid, 5, 2, 4))
+
+        // Sugar cane requires water adjacent to soil, or stacking on existing sugar cane
+        grid.setBlock(2, 0, 2, BlockId.DIRT)
+        assertFalse(GameSimulation.canPlaceSugarCane(grid, 2, 1, 2))
+        grid.setBlock(3, 0, 2, BlockId.WATER)
+        assertTrue(GameSimulation.canPlaceSugarCane(grid, 2, 1, 2))
+        grid.setBlock(2, 1, 2, BlockId.SUGAR_CANE)
+        assertTrue(GameSimulation.canPlaceSugarCane(grid, 2, 2, 2))
+
+        // Obtainable in biome bonus chests
+        assertTrue(ProgressionRegistry.chestLootTableForPhase(3).any { it.itemId == (BlockId.CACTUS.toInt() and 0xFF) })
+        assertTrue(ProgressionRegistry.chestLootTableForPhase(4).any { it.itemId == (BlockId.SUGAR_CANE.toInt() and 0xFF) })
+        assertTrue(ProgressionRegistry.chestLootTableForPhase(5).any { it.itemId == (BlockId.SUGAR_CANE.toInt() and 0xFF) })
+    }
+
+    @Test
+    fun surfaceFloraSproutsOnlyOnEligibleNonCoreSurfaces() {
+        val grid = WorldGrid()
+        grid.setBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z, BlockId.GRASS)
+        grid.setBlock(3, 0, 3, BlockId.GRASS)
+        grid.setBlock(4, 0, 3, BlockId.PODZOL)
+        grid.setBlock(5, 0, 3, BlockId.STONE)
+        grid.setBlock(5, 1, 3, BlockId.WATER)
+
+        val rng = Random(1234)
+        var sawLand = false
+        var sawMushroom = false
+        var sawAquatic = false
+        repeat(80) {
+            val res = GameSimulation.trySproutSurfaceFlora(grid, rng, waterSources = emptySet(), chance = 1.0f, radius = 6)
+            if (res != null) {
+                when (res.second) {
+                    BlockId.FERN, BlockId.POPPY, BlockId.DANDELION -> sawLand = true
+                    BlockId.RED_MUSHROOM -> sawMushroom = true
+                    BlockId.SEAGRASS, BlockId.KELP -> sawAquatic = true
+                }
+            }
+            // Clear planted cells so repeat rolls can exercise all 3 surface types
+            grid.setBlock(3, 1, 3, BlockId.AIR)
+            grid.setBlock(4, 1, 3, BlockId.AIR)
+            grid.setBlock(5, 1, 3, BlockId.WATER)
+        }
+        assertTrue("Expected grass flora (Fern/Poppy/Dandelion) to sprout", sawLand)
+        assertTrue("Expected Red Mushroom to sprout on podzol", sawMushroom)
+        assertTrue("Expected Seagrass/Kelp to sprout in water", sawAquatic)
+        assertEquals(BlockId.GRASS, grid.getBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z))
+        assertEquals(BlockId.AIR, grid.getBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y + 1, WorldGrid.CORE_Z))
+
+        // Seagrass and kelp are passable for flowing water
+        assertTrue(GameSimulation.isWaterPassable(BlockId.SEAGRASS))
+        assertTrue(GameSimulation.isWaterPassable(BlockId.KELP))
+    }
+
+    @Test
+    fun furnaceUsesDedicatedSideFrontAndTopTiles() {
+        assertEquals(com.example.game.core.TileId.FURNACE_SIDE, BlockRegistry.getTileForFace(BlockId.FURNACE, 0))
+        assertEquals(com.example.game.core.TileId.FURNACE_SIDE, BlockRegistry.getTileForFace(BlockId.FURNACE, 1))
+        assertEquals(com.example.game.core.TileId.FURNACE_TOP, BlockRegistry.getTileForFace(BlockId.FURNACE, 2))
+        assertEquals(com.example.game.core.TileId.FURNACE_TOP, BlockRegistry.getTileForFace(BlockId.FURNACE, 3))
+        assertEquals(com.example.game.core.TileId.FURNACE_FRONT, BlockRegistry.getTileForFace(BlockId.FURNACE, 4))
+        assertEquals(com.example.game.core.TileId.FURNACE_SIDE, BlockRegistry.getTileForFace(BlockId.FURNACE, 5))
+    }
+
+    @Test
+    fun shortGrassSproutsOnNonCoreGrassAndNeverOverwritesCore() {
+        val grid = WorldGrid()
+        grid.setBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z, BlockId.GRASS)
+        grid.setBlock(3, 0, 3, BlockId.GRASS)
+        val rng = Random(2026)
+        var sawShortGrass = false
+        repeat(100) {
+            val res = GameSimulation.trySproutSurfaceFlora(grid, rng, waterSources = emptySet(), chance = 1.0f, radius = 5)
+            if (res?.second == BlockId.SHORT_GRASS) sawShortGrass = true
+            grid.setBlock(3, 1, 3, BlockId.AIR)
+        }
+        assertTrue("Expected SHORT_GRASS to sprout on eligible grass", sawShortGrass)
+        assertEquals(BlockId.GRASS, grid.getBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z))
+        assertEquals(BlockId.AIR, grid.getBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y + 1, WorldGrid.CORE_Z))
+    }
+
+    @Test
+    fun stringAndBowAndHoeRecipesMatchSpec() {
+        val stringRecipe = ProgressionRegistry.recipes.firstOrNull { it.id == "string_from_wool" }
+        assertNotNull(stringRecipe)
+        assertEquals(ItemId.STRING, stringRecipe!!.outputItemId)
+        assertEquals(4, stringRecipe.outputCount)
+        assertEquals(listOf(RecipeIngredient(BlockId.WOOL_WHITE.toInt(), 1)), stringRecipe.ingredients)
+
+        val bowRecipe = ProgressionRegistry.recipes.firstOrNull { it.id == "bow" }
+        assertNotNull(bowRecipe)
+        assertEquals(ItemId.BOW, bowRecipe!!.outputItemId)
+        assertEquals(1, bowRecipe.outputCount)
+        assertEquals(
+            listOf(RecipeIngredient(ItemId.STICK, 3), RecipeIngredient(ItemId.STRING, 3)),
+            bowRecipe.ingredients,
+        )
+
+        val hoeRecipe = ProgressionRegistry.recipes.firstOrNull { it.id == "wood_hoe" }
+        assertNotNull(hoeRecipe)
+        assertEquals(ItemId.WOOD_HOE, hoeRecipe!!.outputItemId)
+        assertEquals(1, hoeRecipe.outputCount)
+        assertTrue(hoeRecipe.ingredients.any { it.anyPlanks && it.count == 2 })
+        assertTrue(hoeRecipe.ingredients.any { it.itemId == ItemId.STICK && it.count == 2 })
+    }
+
+    @Test
+    fun hoeTillsDirtAndGrassWithDurabilityWearAndRequiresAirAbove() {
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+        val woodHoeDur = com.example.game.core.ToolTier.WOOD.durability
+        sim.slots[0] = InventorySlot(ItemId.WOOD_HOE, 1, durability = woodHoeDur)
+        sim.selectedHotbarIndex = 0
+
+        sim.world.setBlock(3, 0, 3, BlockId.DIRT)
+        sim.world.setBlock(3, 1, 3, BlockId.AIR)
+        sim.world.setBlock(4, 0, 3, BlockId.GRASS)
+        sim.world.setBlock(4, 1, 3, BlockId.AIR)
+        sim.world.setBlock(5, 0, 3, BlockId.DIRT)
+        sim.world.setBlock(5, 1, 3, BlockId.STONE)
+
+        assertTrue(sim.tryTillSoil(3, 0, 3))
+        assertEquals(BlockId.FARMLAND, sim.world.getBlock(3, 0, 3))
+        assertEquals(woodHoeDur - 1, sim.slots[0].durability)
+
+        assertTrue(sim.tryTillSoil(4, 0, 3))
+        assertEquals(BlockId.FARMLAND, sim.world.getBlock(4, 0, 3))
+        assertEquals(woodHoeDur - 2, sim.slots[0].durability)
+
+        // Blocked when block above is not AIR
+        assertFalse(sim.tryTillSoil(5, 0, 3))
+        assertEquals(BlockId.DIRT, sim.world.getBlock(5, 0, 3))
+        assertEquals(woodHoeDur - 2, sim.slots[0].durability)
+
+        // Breaks cleanly at durability 1 -> 0
+        sim.slots[0] = InventorySlot(ItemId.WOOD_HOE, 1, durability = 1)
+        sim.world.setBlock(6, 0, 3, BlockId.DIRT)
+        sim.world.setBlock(6, 1, 3, BlockId.AIR)
+        assertTrue(sim.tryTillSoil(6, 0, 3))
+        assertTrue(sim.slots[0].isEmpty)
+    }
+
+    @Test
+    fun bowFiresArrowsWithGravityDamagesEntitiesAndNeverHurtsPlayer() {
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+        sim.slots[0] = InventorySlot(ItemId.BOW, 1, durability = com.example.game.core.ToolTier.WOOD.durability)
+        sim.selectedHotbarIndex = 0
+        sim.playerX = 0.5f; sim.playerY = 1.0f; sim.playerZ = 0.5f
+        sim.health = 20f
+
+        // Fails cleanly when no arrows are in inventory
+        assertFalse(sim.tryFireBow(0.5f, 2.0f, 0.5f, 1f, 0f, 0f))
+        assertTrue(sim.projectiles.isEmpty())
+
+        // Consumes 1 arrow and spawns gravity-affected player projectile
+        sim.slots[1] = InventorySlot(ItemId.ARROW, 3)
+        assertTrue(sim.tryFireBow(0.5f, 2.0f, 0.5f, 1f, 0f, 0f))
+        assertEquals(2, InventoryOps.countOf(sim.slots, ItemId.ARROW))
+        assertEquals(1, sim.projectiles.size)
+        val arrow = sim.projectiles.first()
+        assertTrue(arrow.fromPlayer)
+        assertTrue(arrow.gravity > 0f)
+        val startVy = arrow.vy
+
+        // Cooldown prevents instant double-fire
+        assertFalse(sim.tryFireBow(0.5f, 2.0f, 0.5f, 1f, 0f, 0f))
+
+        // Stepping pulls vy downward via gravity and never hurts the player even at player position
+        arrow.x = sim.playerX; arrow.y = sim.playerY + 1.0f; arrow.z = sim.playerZ
+        sim.updateProjectilesAndShockwaves(0.05f)
+        assertTrue(arrow.vy < startVy)
+        assertEquals(20f, sim.health, 0.001f)
+
+        // Player arrow damages active boss on contact and despawns
+        val bossDef = ProgressionRegistry.bosses.first()
+        val boss = com.example.game.sim.ActiveBossState(bossDef, x = 5.0f, y = 1.0f, z = 0.5f, yaw = 0f, hp = bossDef.maxHp)
+        sim.activeBoss = boss
+        arrow.x = 5.0f; arrow.y = 1.0f + 1.0f * bossDef.scale; arrow.z = 0.5f
+        arrow.vx = 0f; arrow.vy = 0f; arrow.vz = 0f
+        sim.updateProjectilesAndShockwaves(0.01f)
+        assertTrue(boss.hp < bossDef.maxHp)
+        assertTrue(sim.projectiles.isEmpty())
+    }
+
+    @Test
+    fun voxelMesherRendersCrossQuadPlantsAndThinSlabCarpets() {
+        val plantGrid = WorldGrid()
+        plantGrid.setBlock(2, 1, 2, BlockId.POPPY)
+        val cx = WorldGrid.worldToChunkX(2)
+        val cy = WorldGrid.worldToChunkY(1)
+        val cz = WorldGrid.worldToChunkZ(2)
+        val plantMesh = com.example.game.render.VoxelMesher.buildChunkMesh(plantGrid, cx, cy, cz)
+        assertEquals("CROSS_QUAD should emit 24 double-sided diagonal vertices", 24, plantMesh.transVertexCount)
+        assertNotNull(plantMesh.transBuffer)
+
+        val carpetGrid = WorldGrid()
+        carpetGrid.setBlock(2, 0, 2, BlockId.STONE)
+        carpetGrid.setBlock(2, 1, 2, BlockId.MOSS_CARPET)
+        val carpetMesh = com.example.game.render.VoxelMesher.buildChunkMesh(carpetGrid, cx, cy, cz)
+        assertTrue("CARPET should emit translucent thin-slab vertices", carpetMesh.transVertexCount in 6..36)
+        val buf = carpetMesh.transBuffer!!
+        var maxY = Float.MIN_VALUE
+        for (i in 0 until carpetMesh.transVertexCount) {
+            val y = buf.get(i * com.example.game.render.VoxelMesher.FLOATS_PER_VERTEX + 1)
+            if (y > maxY) maxY = y
+        }
+        assertTrue("Expected carpet maxY <= 1.0626f, got $maxY", maxY <= 1.0626f)
+    }
+
+    @Test
+    fun saveSnapshotAndLoadRoundTripWaterFlowAndFurnaceState() {
+        var captured: com.example.game.core.SaveSnapshot? = null
+        val sim1 = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = { captured = it },
+            onRequestClearSave = {},
+        )
+        sim1.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim1.activeFurnaceRecipeId = "smooth_basalt"
+        sim1.furnaceFuelCharges = 5
+        sim1.furnaceElapsed = 2.25f
+
+        val srcPacked = GrowthNode.packCoord(2, 0, 0)
+        val flowPacked = GrowthNode.packCoord(3, 0, 0)
+        sim1.world.setBlock(2, 0, 0, BlockId.WATER)
+        sim1.world.setBlock(3, 0, 0, BlockId.WATER)
+        sim1.registerWaterSource(2, 0, 0)
+        sim1.flowingWater.add(flowPacked)
+        sim1.emitSaveSnapshot()
+
+        val snap = captured
+        assertNotNull(snap)
+        assertEquals("smooth_basalt", snap!!.meta.activeFurnaceRecipeId)
+        assertEquals(5, snap.meta.furnaceFuelCharges)
+        assertEquals(2.25f, snap.meta.furnaceElapsed, 0.001f)
+        assertTrue(snap.waterFlow.any { it.packedCoord == srcPacked && it.isSource })
+        assertTrue(snap.waterFlow.any { it.packedCoord == flowPacked && !it.isSource })
+
+        val payload = com.example.game.core.WorldLoadPayload(
+            meta = snap.meta,
+            chunks = snap.chunks.mapIndexed { idx, bytes -> idx to bytes },
+            slots = snap.slots.mapIndexed { idx, slot -> idx to slot },
+            bossProgress = snap.bossProgress,
+            animals = snap.animals,
+            growthNodes = snap.growthNodes,
+            waterFlow = snap.waterFlow,
+            isNewWorld = false,
+        )
+        val sim2 = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim2.applyLoadedWorld(payload)
+        assertEquals("smooth_basalt", sim2.activeFurnaceRecipeId)
+        assertEquals(5, sim2.furnaceFuelCharges)
+        assertEquals(2.25f, sim2.furnaceElapsed, 0.001f)
+        assertTrue(srcPacked in sim2.waterSources)
+        assertTrue(flowPacked in sim2.flowingWater)
+        assertFalse(srcPacked in sim2.flowingWater)
     }
 }

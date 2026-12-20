@@ -19,45 +19,68 @@ class ProceduralAudioEngine {
 
     private val sampleRate = 22050
     private val executor = Executors.newSingleThreadExecutor()
-    private val hitBuffers = HashMap<SoundKind, ShortArray>()
-    private val breakBuffers = HashMap<SoundKind, ShortArray>()
-    private val pickupBuffer: ShortArray
-    private val placeBuffer: ShortArray
-    private val craftBuffer: ShortArray
-    private val swordBuffer: ShortArray
-    private val hurtBuffer: ShortArray
-    private val levelUpBuffer: ShortArray
-    private val bossHornBuffer: ShortArray
-    private val upgradeBuffer: ShortArray
-    private val chestBuffer: ShortArray
+
+    private class SoundBank(
+        val hitBuffers: Map<SoundKind, ShortArray>,
+        val breakBuffers: Map<SoundKind, ShortArray>,
+        val pickupBuffer: ShortArray,
+        val placeBuffer: ShortArray,
+        val craftBuffer: ShortArray,
+        val swordBuffer: ShortArray,
+        val hurtBuffer: ShortArray,
+        val levelUpBuffer: ShortArray,
+        val bossHornBuffer: ShortArray,
+        val upgradeBuffer: ShortArray,
+        val chestBuffer: ShortArray,
+    )
+
+    @Volatile
+    private var bank: SoundBank? = null
 
     init {
-        for (kind in SoundKind.entries) {
-            hitBuffers[kind] = synthBlockHit(kind, isBreak = false)
-            breakBuffers[kind] = synthBlockHit(kind, isBreak = true)
+        // Synthesize PCM buffers off the main thread so cold startup never delays the first frame.
+        executor.execute {
+            runCatching {
+                val hits = HashMap<SoundKind, ShortArray>(SoundKind.entries.size)
+                val breaks = HashMap<SoundKind, ShortArray>(SoundKind.entries.size)
+                for (kind in SoundKind.entries) {
+                    hits[kind] = synthBlockHit(kind, isBreak = false)
+                    breaks[kind] = synthBlockHit(kind, isBreak = true)
+                }
+                bank = SoundBank(
+                    hitBuffers = hits,
+                    breakBuffers = breaks,
+                    pickupBuffer = synthToneSweep(520f, 1080f, 0.09f, 0.25f),
+                    placeBuffer = synthNoisePop(210f, 0.08f, 0.34f),
+                    craftBuffer = synthChord(floatArrayOf(523.25f, 659.25f, 783.99f), 0.19f, 0.22f),
+                    swordBuffer = synthSwordSlash(),
+                    hurtBuffer = synthToneSweep(190f, 65f, 0.18f, 0.42f),
+                    levelUpBuffer = synthArpeggio(floatArrayOf(523.25f, 659.25f, 783.99f, 1046.5f), 0.085f, 0.24f),
+                    bossHornBuffer = synthBossHorn(),
+                    upgradeBuffer = synthArpeggio(floatArrayOf(392f, 523.25f, 659.25f, 987.77f), 0.11f, 0.28f),
+                    chestBuffer = synthArpeggio(floatArrayOf(587.33f, 739.99f, 880f, 1174.66f), 0.07f, 0.25f),
+                )
+            }
         }
-        pickupBuffer = synthToneSweep(520f, 1080f, 0.09f, 0.25f)
-        placeBuffer = synthNoisePop(210f, 0.08f, 0.34f)
-        craftBuffer = synthChord(floatArrayOf(523.25f, 659.25f, 783.99f), 0.19f, 0.22f)
-        swordBuffer = synthSwordSlash()
-        hurtBuffer = synthToneSweep(190f, 65f, 0.18f, 0.42f)
-        levelUpBuffer = synthArpeggio(floatArrayOf(523.25f, 659.25f, 783.99f, 1046.5f), 0.085f, 0.24f)
-        bossHornBuffer = synthBossHorn()
-        upgradeBuffer = synthArpeggio(floatArrayOf(392f, 523.25f, 659.25f, 987.77f), 0.11f, 0.28f)
-        chestBuffer = synthArpeggio(floatArrayOf(587.33f, 739.99f, 880f, 1174.66f), 0.07f, 0.25f)
     }
 
-    fun playHit(kind: SoundKind) = play(hitBuffers[kind] ?: placeBuffer)
-    fun playBreak(kind: SoundKind) = play(breakBuffers[kind] ?: placeBuffer)
-    fun playPickup() = play(pickupBuffer)
-    fun playPlace() = play(placeBuffer)
-    fun playCraft() = play(craftBuffer)
-    fun playSword() = play(swordBuffer)
-    fun playHurt() = play(hurtBuffer)
-    fun playLevelUp() = play(levelUpBuffer)
-    fun playBossHorn() = play(bossHornBuffer)
-    fun playUpgrade() = play(upgradeBuffer)
-    fun playChest() = play(chestBuffer)
+    fun playHit(kind: SoundKind) = playWith { it.hitBuffers[kind] ?: it.placeBuffer }
+    fun playBreak(kind: SoundKind) = playWith { it.breakBuffers[kind] ?: it.placeBuffer }
+    fun playPickup() = playWith { it.pickupBuffer }
+    fun playPlace() = playWith { it.placeBuffer }
+    fun playCraft() = playWith { it.craftBuffer }
+    fun playSword() = playWith { it.swordBuffer }
+    fun playHurt() = playWith { it.hurtBuffer }
+    fun playLevelUp() = playWith { it.levelUpBuffer }
+    fun playBossHorn() = playWith { it.bossHornBuffer }
+    fun playUpgrade() = playWith { it.upgradeBuffer }
+    fun playChest() = playWith { it.chestBuffer }
+
+    private fun playWith(select: (SoundBank) -> ShortArray) {
+        if (!enabled) return
+        val current = bank ?: return
+        play(select(current))
+    }
 
     private fun play(pcm: ShortArray) {
         if (!enabled) return
