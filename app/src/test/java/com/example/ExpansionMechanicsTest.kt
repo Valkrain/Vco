@@ -1,0 +1,429 @@
+package com.example
+
+import com.example.game.audio.ProceduralAudioEngine
+import com.example.game.core.ArmorSlot
+import com.example.game.core.BlockId
+import com.example.game.core.CommandBus
+import com.example.game.core.CompassTarget
+import com.example.game.core.FishingStateKind
+import com.example.game.core.InputState
+import com.example.game.core.InventoryOps
+import com.example.game.core.InventorySlot
+import com.example.game.core.ItemId
+import com.example.game.core.ItemRegistry
+import com.example.game.core.ProgressionRegistry
+import com.example.game.core.RaycastHit
+import com.example.game.core.ToolEnchant
+import com.example.game.core.ToolTier
+import com.example.game.core.WorldGrid
+import com.example.game.core.WorldMode
+import com.example.game.sim.ActiveBossState
+import com.example.game.sim.GameSimulation
+import com.example.game.sim.GrowthNode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+class ExpansionMechanicsTest {
+
+    private fun newSim(
+        onOpenChest: () -> Unit = {},
+        onOpenSign: () -> Unit = {},
+    ): GameSimulation {
+        val audio = ProceduralAudioEngine().also { it.enabled = false }
+        return GameSimulation(
+            input = InputState(),
+            commands = CommandBus(),
+            audio = audio,
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+            onRequestOpenChest = onOpenChest,
+            onRequestOpenSign = onOpenSign,
+        )
+    }
+
+    @Test
+    fun chestStoresTransfersDepositsTakesAllAndSpillsContentsOnBreak() {
+        var openCount = 0
+        val sim = newSim(onOpenChest = { openCount++ })
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+        for (i in sim.slots.indices) sim.slots[i] = InventorySlot()
+        sim.world.setBlock(2, 1, 0, BlockId.CHEST)
+
+        // Tap Chest opens modal
+        sim.worldInteractionSystem.handlePlaceOrUse(
+            0.5f, 2.5f, 0.5f, 1f, 0f, 0f,
+            RaycastHit(2, 1, 0, -1, 0, 0, 2.0f),
+        )
+        assertEquals(1, openCount)
+        val packed = GrowthNode.packCoord(2, 1, 0)
+        assertEquals(packed, sim.activeChestCoord)
+
+        // Transfer Iron from pack to chest, deposit matching, then take all
+        sim.slots[0] = InventorySlot(ItemId.IRON_INGOT, 10)
+        sim.slots[1] = InventorySlot(ItemId.IRON_INGOT, 5)
+        sim.redstoneAndUtilitySystem.handleChestTransferSlot(fromChest = false, slotIndex = 0)
+        assertTrue(sim.slots[0].isEmpty)
+        sim.redstoneAndUtilitySystem.handleChestDepositMatching()
+        assertTrue(sim.slots[1].isEmpty)
+        assertEquals(15, sim.chestInventories[packed]!!.sumOf { if (it.itemId == ItemId.IRON_INGOT) it.count else 0 })
+
+        sim.redstoneAndUtilitySystem.handleChestTakeAll()
+        assertEquals(15, InventoryOps.countOf(sim.slots, ItemId.IRON_INGOT))
+        assertTrue(sim.chestInventories[packed]!!.all { it.isEmpty })
+
+        // Put Gold back in chest and break it -> spills contents + drops Chest
+        sim.slots[2] = InventorySlot(ItemId.GOLD_INGOT, 4)
+        sim.redstoneAndUtilitySystem.handleChestTransferSlot(fromChest = false, slotIndex = 2)
+        sim.drops.clear()
+        sim.worldInteractionSystem.finishBreakBlock(2, 1, 0, BlockId.CHEST)
+        assertNull(sim.chestInventories[packed])
+        assertTrue(sim.drops.any { it.itemId == ItemId.GOLD_INGOT && it.count == 4 })
+        assertTrue(sim.drops.any { it.itemId == (BlockId.CHEST.toInt() and 0xFF) })
+    }
+
+    @Test
+    fun signPersistsNormalizedThreeLineSixtyCharTextAndClearsOnBreak() {
+        var signOpened = 0
+        val sim = newSim(onOpenSign = { signOpened++ })
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+        sim.world.setBlock(3, 1, 0, BlockId.SIGN)
+        val packed = GrowthNode.packCoord(3, 1, 0)
+
+        sim.worldInteractionSystem.handlePlaceOrUse(
+            0.5f, 2.5f, 0.5f, 1f, 0f, 0f,
+            RaycastHit(3, 1, 0, -1, 0, 0, 2.0f),
+        )
+        assertEquals(1, signOpened)
+        assertEquals(packed, sim.activeSignCoord)
+
+        sim.redstoneAndUtilitySystem.updateSignText(packed, "Line1\nLine2\nLine3\nLine4Ignored")
+        assertEquals("Line1\nLine2\nLine3", sim.redstoneAndUtilitySystem.getSignPreview(3, 1, 0))
+
+        sim.redstoneAndUtilitySystem.updateSignText(packed, "A".repeat(80))
+        assertEquals(60, sim.redstoneAndUtilitySystem.getSignPreview(3, 1, 0).length)
+
+        sim.worldInteractionSystem.finishBreakBlock(3, 1, 0, BlockId.SIGN)
+        assertEquals("", sim.redstoneAndUtilitySystem.getSignPreview(3, 1, 0))
+    }
+
+    @Test
+    fun doorsRedstoneNetworkAndTntBlastWorkAndProtectCore() {
+        val sim = newSim()
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim.world.clear()
+        for (x in -6..8) for (z in -6..6) sim.world.setBlock(x, 0, z, BlockId.STONE)
+
+        // Wood Door toggles freely
+        sim.world.setBlock(2, 1, 0, BlockId.WOOD_DOOR)
+        assertFalse(sim.redstoneAndUtilitySystem.isDoorOpen(2, 1, 0))
+        sim.worldInteractionSystem.handlePlaceOrUse(0.5f, 2.5f, 0.5f, 1f, 0f, 0f, RaycastHit(2, 1, 0, -1, 0, 0, 1.5f))
+        assertTrue(sim.redstoneAndUtilitySystem.isDoorOpen(2, 1, 0))
+
+        // Iron Door ignores hand tap and obeys Lever + Redstone Wire 8-block BFS
+        sim.world.setBlock(5, 1, 0, BlockId.IRON_DOOR)
+        sim.world.setBlock(4, 1, 0, BlockId.REDSTONE_WIRE)
+        sim.world.setBlock(3, 1, 0, BlockId.LEVER)
+        sim.worldPersistenceSystem.rebuildTrackedWorldBlocks()
+        sim.redstoneAndUtilitySystem.recomputeRedstoneNetwork()
+        assertFalse(sim.redstoneAndUtilitySystem.isDoorOpen(5, 1, 0))
+
+        sim.worldInteractionSystem.handlePlaceOrUse(0.5f, 2.5f, 0.5f, 1f, 0f, 0f, RaycastHit(3, 1, 0, -1, 0, 0, 2.0f))
+        assertTrue(sim.redstoneAndUtilitySystem.isDoorOpen(5, 1, 0))
+        assertTrue(GrowthNode.packCoord(4, 1, 0) in sim.poweredCoords)
+
+        // Toggle Lever OFF closes Iron Door again
+        sim.redstoneAndUtilitySystem.toggleLever(3, 1, 0)
+        assertFalse(sim.redstoneAndUtilitySystem.isDoorOpen(5, 1, 0))
+
+        // TNT ignited by Redstone Torch blasts crater, chain-ignites adjacent TNT, and protects (0,0,0) Core
+        sim.world.setBlock(0, 0, 0, BlockId.GRASS) // Core block
+        sim.world.setBlock(-1, 1, 0, BlockId.STONE)
+        sim.world.setBlock(0, 1, 1, BlockId.STONE)
+        sim.world.setBlock(1, 1, 0, BlockId.TNT)
+        sim.world.setBlock(2, 1, 0, BlockId.TNT)
+        sim.world.setBlock(0, 1, 0, BlockId.REDSTONE_TORCH)
+        sim.worldPersistenceSystem.rebuildTrackedWorldBlocks()
+        sim.redstoneAndUtilitySystem.recomputeRedstoneNetwork()
+        assertTrue(sim.primedTnts.isNotEmpty())
+
+        repeat(45) { sim.redstoneAndUtilitySystem.updatePrimedTnts(0.1f) }
+        // Core must survive blast
+        assertEquals(BlockId.GRASS, sim.world.getBlock(0, 0, 0))
+        // Neighbor stone/TNT destroyed & chain-detonated
+        assertEquals(BlockId.AIR, sim.world.getBlock(1, 1, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(2, 1, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(0, 1, 1))
+    }
+
+    @Test
+    fun slimeBounceLadderJukeboxBookshelfAndPaintingPoolWork() {
+        val sim = newSim()
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+        sim.world.clear()
+        for (x in -3..3) for (z in -3..3) sim.world.setBlock(x, 0, z, BlockId.STONE)
+
+        // Slime bounce cancels fall damage & rebounds; Sneak dampens
+        sim.world.setBlock(0, 0, 0, BlockId.SLIME_BLOCK)
+        sim.playerX = 0.5f; sim.playerY = 9.0f; sim.playerZ = 0.5f
+        sim.velY = -12f
+        sim.onGround = false
+        sim.input.isSneaking = false
+        sim.health = 20f
+        var rebounded = false
+        for (step in 0 until 60) {
+            sim.physicsSystem.updatePlayerPhysics(0.02f)
+            if (sim.velY > 4f) {
+                rebounded = true
+                break
+            }
+        }
+        assertTrue("Slime should rebound upward without fall damage", rebounded)
+        assertEquals(20f, sim.health, 0.01f)
+
+        // Ladder allows climbing and clears fall damage
+        sim.world.setBlock(2, 1, 0, BlockId.LADDER)
+        sim.world.setBlock(2, 2, 0, BlockId.LADDER)
+        sim.playerX = 2.5f; sim.playerY = 1.2f; sim.playerZ = 0.5f
+        sim.input.jumpHeld = true
+        sim.physicsSystem.updatePlayerPhysics(0.05f)
+        assertTrue("Should climb upward on ladder", sim.velY > 2.5f)
+        sim.input.jumpHeld = false
+
+        // Jukebox cycles tracks 1..5 -> Stop
+        sim.world.setBlock(-1, 1, 0, BlockId.JUKEBOX)
+        sim.redstoneAndUtilitySystem.cycleJukeboxTrack(-1, 1, 0)
+        assertEquals(1, sim.activeJukeboxTrack)
+        repeat(4) { sim.redstoneAndUtilitySystem.cycleJukeboxTrack(-1, 1, 0) }
+        assertEquals(5, sim.activeJukeboxTrack)
+        sim.redstoneAndUtilitySystem.cycleJukeboxTrack(-1, 1, 0)
+        assertEquals(0, sim.activeJukeboxTrack)
+
+        // Bookshelves reduce enchant roll cost and improve rare enchant odds
+        val baseCost = ProgressionRegistry.enchantRollCosts(0).first().count
+        for (i in 0 until 6) {
+            sim.world.setBlock(-3 + i, 1, 2, BlockId.BOOKSHELF)
+        }
+        sim.worldPersistenceSystem.rebuildTrackedWorldBlocks()
+        sim.playerX = 0.5f; sim.playerY = 1.0f; sim.playerZ = 0.5f
+        assertEquals(6, sim.redstoneAndUtilitySystem.countNearbyBookshelves())
+        val discountedCost = ProgressionRegistry.enchantRollCosts(6).first().count
+        assertTrue("Bookshelves should discount roll cost ($discountedCost < $baseCost)", discountedCost < baseCost)
+
+        // Painting craft yields a random variant (350..361), placing saves state, breaking drops matching variant
+        for (i in sim.slots.indices) sim.slots[i] = InventorySlot()
+        InventoryOps.addItem(sim.slots, ItemId.PAPER, 9)
+        sim.progressionAndLootSystem.handleCraft("painting", com.example.game.core.CraftStation.WORKBENCH)
+        val craftedSlot = sim.slots.first { !it.isEmpty }
+        assertTrue(craftedSlot.itemId in ItemId.PAINTING_POOL_START until (ItemId.PAINTING_POOL_START + ItemId.PAINTING_POOL_COUNT))
+        val expectedVariant = ItemRegistry.paintingVariantForItemId(craftedSlot.itemId)
+        sim.selectedHotbarIndex = 0
+        sim.slots[0] = InventorySlot(BlockId.AIR.toInt(), 0) // clear then put in 0
+        sim.slots[0] = craftedSlot
+        sim.world.setBlock(0, 1, -2, BlockId.STONE)
+        sim.worldInteractionSystem.handlePlaceOrUse(0.5f, 2.5f, 0.5f, 0f, 0f, -1f, RaycastHit(0, 1, -2, 0, 0, 1, 2.0f))
+        assertEquals(BlockId.PAINTING, sim.world.getBlock(0, 1, -1))
+        assertEquals(expectedVariant, sim.blockStates[GrowthNode.packCoord(0, 1, -1)])
+        sim.drops.clear()
+        sim.worldInteractionSystem.finishBreakBlock(0, 1, -1, BlockId.PAINTING)
+        assertTrue(sim.drops.any { it.itemId == craftedSlot.itemId })
+    }
+
+    @Test
+    fun fishingRodCompassAndSnowballMechanicsWork() {
+        val sim = newSim()
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+        sim.world.clear()
+        for (x in -4..4) for (z in -4..4) sim.world.setBlock(x, 0, z, BlockId.STONE)
+        for (x in -1..1) for (z in -3..-1) sim.world.setBlock(x, 0, z, BlockId.WATER)
+
+        // Compass visible when in hotbar and cycles Core -> Altar -> Portal
+        assertFalse(sim.redstoneAndUtilitySystem.compassHudState().visible)
+        sim.slots[1] = InventorySlot(ItemId.COMPASS, 1)
+        assertTrue(sim.redstoneAndUtilitySystem.compassHudState().visible)
+        assertEquals(CompassTarget.CORE, sim.compassTarget)
+        sim.selectedHotbarIndex = 1
+        sim.worldInteractionSystem.handlePlaceOrUse(0.5f, 2f, 0.5f, 0f, 0f, -1f, null)
+        assertEquals(CompassTarget.ALTAR, sim.compassTarget)
+        sim.redstoneAndUtilitySystem.cycleCompassTarget()
+        assertEquals(CompassTarget.PORTAL, sim.compassTarget)
+
+        // Fishing Rod cast -> splash -> bite window -> reel catch
+        sim.slots[0] = InventorySlot(ItemId.FISHING_ROD, 1, durability = 64)
+        sim.selectedHotbarIndex = 0
+        sim.redstoneAndUtilitySystem.castOrReelFishingRod(0.5f, 2.2f, 0.5f, 0f, -0.55f, -0.8f)
+        assertNotNull(sim.fishingBobber)
+        assertEquals(FishingStateKind.CAST, sim.redstoneAndUtilitySystem.fishingHudState().state)
+
+        // Step until bobber splashes into water pond, then fast-forward waitTimer to trigger bite
+        repeat(60) { sim.redstoneAndUtilitySystem.updateFishingBobber(0.02f) }
+        assertTrue(sim.fishingBobber!!.inWater)
+        sim.fishingBobber!!.waitTimer = 0.01f
+        sim.redstoneAndUtilitySystem.updateFishingBobber(0.05f)
+        assertEquals(FishingStateKind.BITE, sim.redstoneAndUtilitySystem.fishingHudState().state)
+
+        val beforeXp = sim.xp
+        sim.redstoneAndUtilitySystem.castOrReelFishingRod(0.5f, 2.2f, 0.5f, 0f, 0f, -1f)
+        assertNull(sim.fishingBobber)
+        assertTrue("Reeling bite should grant XP", sim.xp > beforeXp)
+        assertEquals(63, sim.slots[0].durability)
+
+        // Snowball deals extra bonus damage to Blaze/Cinder Warlord boss
+        val blazeBossDef = ProgressionRegistry.bosses[3] // Blaze / Cinder Warlord
+        val boss = ActiveBossState(blazeBossDef, x = 0.5f, y = 1.0f, z = -4.0f, yaw = 0f, hp = blazeBossDef.maxHp)
+        sim.activeBoss = boss
+        sim.slots[2] = InventorySlot(ItemId.SNOWBALL, 4)
+        sim.selectedHotbarIndex = 2
+        sim.worldInteractionSystem.handlePlaceOrUse(0.5f, 2.0f, 0.5f, 0f, -0.05f, -1f, null)
+        assertEquals(3, sim.slots[2].count)
+        assertTrue(sim.projectiles.single().isSnowball)
+        repeat(40) { sim.combatAndAiSystem.updateProjectilesAndShockwaves(0.02f) }
+        assertTrue("Snowball should deal heavy bonus damage vs Cinder Warlord", blazeBossDef.maxHp - boss.hp >= 4.0f)
+    }
+
+    @Test
+    fun biomePhysicsIceMagmaStairsWoolSculkCoralPumpkinAndBoneMealWork() {
+        val sim = newSim()
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+        sim.world.clear()
+        for (x in -6..10) for (z in -6..10) sim.world.setBlock(x, 0, z, BlockId.STONE)
+
+        // Ice tiers boost move speed
+        sim.world.setBlock(0, 0, 0, BlockId.BLUE_ICE)
+        sim.playerX = 0.5f; sim.playerY = 1.0f; sim.playerZ = 0.5f
+        sim.onGround = true
+        sim.input.isSneaking = false
+        sim.input.moveY = 1f
+        repeat(40) { sim.physicsSystem.updatePlayerPhysics(0.05f) }
+        val blueSpeed = kotlin.math.abs(sim.velZ)
+        assertTrue("Blue ice should boost speed above standard 4.9f, got $blueSpeed", blueSpeed > 5.2f)
+        sim.input.moveY = 0f; sim.velX = 0f; sim.velZ = 0f
+
+        // Magma damages standing player but is safe when sneaking
+        sim.world.setBlock(2, 0, 2, BlockId.MAGMA)
+        sim.playerX = 2.5f; sim.playerY = 1.0f; sim.playerZ = 2.5f
+        sim.onGround = true
+        sim.invulnTimer = 0f
+        sim.health = 20f
+        sim.input.isSneaking = false
+        sim.physicsSystem.updatePlayerPhysics(0.02f)
+        assertTrue("Magma should hurt standing player", sim.health < 20f)
+        val afterMagma = sim.health
+        sim.invulnTimer = 0f
+        sim.input.isSneaking = true
+        sim.physicsSystem.updatePlayerPhysics(0.02f)
+        assertEquals(afterMagma, sim.health, 0.001f)
+        sim.input.isSneaking = false
+
+        // Smooth step-up climbs Stone Slab (0.5f) and Wood Stairs (1.0f) without jumping or autoJump
+        sim.autoJump = false
+        sim.world.setBlock(4, 1, 0, BlockId.STONE_SLAB)
+        sim.playerX = 3.85f; sim.playerY = 1.0f; sim.playerZ = 0.5f
+        sim.velX = 5.0f; sim.velY = 0f; sim.onGround = true
+        sim.input.moveX = 0f; sim.input.moveY = 0f
+        sim.physicsSystem.updatePlayerPhysics(0.04f)
+        assertTrue("Should smoothly step onto slab/stairs (y=${sim.playerY})", sim.playerY >= 1.45f)
+
+        // Wool cushions 80% of fall damage
+        sim.world.setBlock(6, 0, 0, BlockId.WOOL_WHITE)
+        sim.playerX = 6.5f; sim.playerY = 13.0f; sim.playerZ = 0.5f
+        sim.velX = 0f; sim.velY = -12f; sim.onGround = false
+        sim.health = 20f; sim.invulnTimer = 0f
+        repeat(60) {
+            sim.physicsSystem.updatePlayerPhysics(0.02f)
+            if (sim.onGround) return@repeat
+        }
+        val woolDmg = 20f - sim.health
+        assertTrue("Wool should reduce 9.5+ fall dmg down to ~1.9 (got $woolDmg)", woolDmg in 0.5f..3.2f)
+
+        // Coral stays hydrated next to water, dries out to Dead Coral after 12s without water
+        sim.world.setBlock(0, 1, 4, BlockId.CORAL)
+        sim.world.setBlock(1, 1, 4, BlockId.WATER)
+        sim.world.setBlock(4, 1, 4, BlockId.CORAL)
+        sim.worldPersistenceSystem.rebuildTrackedWorldBlocks()
+        repeat(26) { sim.redstoneAndUtilitySystem.updateCoralDryoutAndJukebox(0.5f) }
+        assertEquals(BlockId.CORAL, sim.world.getBlock(0, 1, 4))
+        assertEquals(BlockId.DEAD_CORAL, sim.world.getBlock(4, 1, 4))
+
+        // Sculk pulses teal particles when nearby block breaks
+        sim.world.setBlock(-2, 1, 4, BlockId.SCULK)
+        sim.world.setBlock(-1, 1, 4, BlockId.STONE)
+        sim.worldPersistenceSystem.rebuildTrackedWorldBlocks()
+        sim.particles.clear()
+        sim.worldInteractionSystem.finishBreakBlock(-1, 1, 4, BlockId.STONE)
+        assertTrue("Expected Sculk pulse particles", sim.particles.size >= 6)
+
+        // Shears carve Pumpkin -> Carved Pumpkin (wearable helmet & Jack-o'-Lantern recipe)
+        sim.world.setBlock(-3, 1, 0, BlockId.PUMPKIN)
+        sim.slots[0] = InventorySlot(ItemId.SHEARS, 1, durability = 100)
+        sim.selectedHotbarIndex = 0
+        sim.worldInteractionSystem.handlePlaceOrUse(0.5f, 2.5f, 0.5f, -1f, 0f, 0f, RaycastHit(-3, 1, 0, 1, 0, 0, 2.0f))
+        assertEquals(BlockId.CARVED_PUMPKIN, sim.world.getBlock(-3, 1, 0))
+        assertEquals(ArmorSlot.HELMET, ItemRegistry.get(BlockId.CARVED_PUMPKIN.toInt() and 0xFF)!!.armorSlot)
+
+        // Bone Meal blooms Grass surface into flowers/ferns/short grass
+        sim.world.setBlock(8, 0, 8, BlockId.GRASS)
+        sim.world.setBlock(8, 1, 8, BlockId.AIR)
+        sim.slots[0] = InventorySlot(ItemId.BONE_MEAL, 3)
+        sim.selectedHotbarIndex = 0
+        assertTrue(sim.farmingAndFireSystem.tryApplyBoneMeal(8, 0, 8, roll = 0.05f))
+        val bloomed = sim.world.getBlock(8, 1, 8)
+        assertTrue(bloomed in listOf(BlockId.SHORT_GRASS, BlockId.FERN, BlockId.POPPY, BlockId.DANDELION))
+    }
+
+    @Test
+    fun copperAndDragonscaleGearAndUnobstructedDownwardWaterfallWork() {
+        val sim = newSim()
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+        for (i in sim.slots.indices) sim.slots[i] = InventorySlot()
+
+        // Copper tools & Dragonblade craft cleanly
+        InventoryOps.addItem(sim.slots, ItemId.COPPER_INGOT, 3)
+        InventoryOps.addItem(sim.slots, ItemId.STICK, 2)
+        sim.progressionAndLootSystem.handleCraft("copper_pick", com.example.game.core.CraftStation.WORKBENCH)
+        assertEquals(1, InventoryOps.countOf(sim.slots, ItemId.COPPER_PICKAXE))
+
+        InventoryOps.addItem(sim.slots, ItemId.DRAGON_SCALE, 3)
+        InventoryOps.addItem(sim.slots, ItemId.VOID_SHARD, 2)
+        InventoryOps.addItem(sim.slots, ItemId.STICK, 1)
+        sim.progressionAndLootSystem.handleCraft("dragon_sword", com.example.game.core.CraftStation.WORKBENCH)
+        assertEquals(1, InventoryOps.countOf(sim.slots, ItemId.DRAGON_SWORD))
+        assertTrue(ToolTier.DRAGON.swordDmg > ToolTier.VOID.swordDmg)
+
+        // Downward unobstructed water flow: source at (0, 6, 0) in open air falls straight down
+        // to WORLD_MIN_Y without mid-air horizontal fanning, and spreads horizontally upon hitting a basin!
+        sim.world.clear()
+        // Lower 3x3 stone catch basin at y = 2 so water falls 6 -> 5 -> 4 -> 3 and spreads on y = 3
+        for (x in -2..2) for (z in -2..2) sim.world.setBlock(x, 2, z, BlockId.STONE)
+        sim.world.setBlock(0, 6, 0, BlockId.WATER)
+        sim.waterFlowSystem.registerWaterSource(0, 6, 0)
+        repeat(45) { sim.waterFlowSystem.updateWaterFlow(GameSimulation.WATER_SPREAD_INTERVAL + 0.01f) }
+
+        // Straight vertical column 6..3 filled
+        for (y in 3..6) assertEquals(BlockId.WATER, sim.world.getBlock(0, y, 0))
+        // Zero mid-air horizontal fanning at y = 5 or y = 4
+        assertEquals(BlockId.AIR, sim.world.getBlock(1, 5, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(1, 4, 0))
+        // Horizontal spread on landing basin at y = 3, then falls off edge at x = 3 straight down!
+        assertEquals(BlockId.WATER, sim.world.getBlock(1, 3, 0))
+        assertEquals(BlockId.WATER, sim.world.getBlock(2, 3, 0))
+        assertEquals(BlockId.WATER, sim.world.getBlock(3, 3, 0))
+        assertEquals(BlockId.WATER, sim.world.getBlock(3, 0, 0))
+        assertEquals(BlockId.WATER, sim.world.getBlock(3, WorldGrid.WORLD_MIN_Y, 0))
+        // No horizontal fanning over bottom void boundary
+        assertEquals(BlockId.AIR, sim.world.getBlock(4, WorldGrid.WORLD_MIN_Y, 0))
+
+        // Removing source dries the entire 3D waterfall cleanly
+        sim.world.setBlock(0, 6, 0, BlockId.AIR)
+        sim.waterFlowSystem.reconcileWaterFlow(allowResumeExpand = false)
+        assertEquals(BlockId.AIR, sim.world.getBlock(0, 4, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(2, 3, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(3, WorldGrid.WORLD_MIN_Y, 0))
+        assertTrue(sim.flowingWater.isEmpty())
+    }
+}

@@ -27,7 +27,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 enum class HudDrawer {
-    CRAFT, FURNACE, ISLAND, ALTAR, SETTINGS
+    CRAFT, WORKBENCH, FURNACE, ISLAND, ALTAR, SETTINGS, CHEST, SIGN
 }
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
@@ -72,10 +72,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         },
         onRequestOpenCraft = {
-            viewModelScope.launch { openDrawer(HudDrawer.CRAFT) }
+            viewModelScope.launch { openDrawer(HudDrawer.WORKBENCH) }
         },
         onRequestOpenFurnace = {
             viewModelScope.launch { openDrawer(HudDrawer.FURNACE) }
+        },
+        onRequestOpenChest = {
+            viewModelScope.launch { openDrawer(HudDrawer.CHEST) }
+        },
+        onRequestOpenSign = {
+            viewModelScope.launch { openDrawer(HudDrawer.SIGN) }
         },
     )
 
@@ -145,6 +151,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openDrawer(drawer: HudDrawer?) {
+        val prev = _activeDrawer.value
+        if (drawer == null && (prev == HudDrawer.CHEST || prev == HudDrawer.SIGN)) {
+            commands.post(GameCommand.CloseInteractiveModal)
+        }
         _activeDrawer.value = drawer
         input.inFurnaceDrawer = (drawer == HudDrawer.FURNACE)
         val pauseSim = (drawer != null || _screenMode.value != GameScreenMode.PLAYING)
@@ -156,7 +166,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (_activeDrawer.value == drawer) openDrawer(null) else openDrawer(drawer)
     }
 
-    fun togglePause() {
+    fun togglePause(flushSave: Boolean = true) {
         when (_screenMode.value) {
             GameScreenMode.PLAYING -> {
                 if (_activeDrawer.value != null) {
@@ -165,7 +175,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     _screenMode.value = GameScreenMode.PAUSED
                     input.simPaused = true
                     input.clearActions()
-                    commands.post(GameCommand.RequestSaveFlush)
+                    if (flushSave) {
+                        commands.post(GameCommand.RequestSaveFlush)
+                    }
                 }
             }
             GameScreenMode.PAUSED -> {

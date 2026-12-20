@@ -5,6 +5,7 @@ import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
 import com.example.game.core.ItemDef
 import com.example.game.core.ItemId
+import com.example.game.core.RenderStyle
 import com.example.game.core.TileId
 import com.example.game.core.ToolTier
 import com.example.game.core.ToolType
@@ -19,15 +20,11 @@ object ViewmodelBuilder {
         batch.reset()
         when {
             heldDef == null -> drawEmptyHand(batch)
-            heldDef.placeBlockId != BlockId.AIR -> {
-                val bd = BlockRegistry.get(heldDef.placeBlockId)
-                batch.addBox(
-                    0f, 0f, 0f,
-                    0.42f, 0.42f, 0.42f,
-                    bd.topTile, bd.sideTile, bd.bottomTile,
-                    emissive = bd.emissive * 0.6f,
-                )
+            heldDef.id in ItemId.PAINTING_POOL_START until (ItemId.PAINTING_POOL_START + ItemId.PAINTING_POOL_COUNT) -> {
+                val tile = TileId.PAINTING_0 + (heldDef.id - ItemId.PAINTING_POOL_START)
+                batch.addBox(0f, 0f, 0f, 0.40f, 0.40f, 0.05f, tile, tile, tile, emissive = enchantGlow * 0.4f)
             }
+            heldDef.placeBlockId != BlockId.AIR -> drawHeldBlock(batch, BlockRegistry.get(heldDef.placeBlockId))
             heldDef.toolType == ToolType.PICKAXE -> drawPickaxe(batch, heldDef.toolTier, enchantGlow)
             heldDef.toolType == ToolType.AXE -> drawAxe(batch, heldDef.toolTier, enchantGlow)
             heldDef.toolType == ToolType.SHOVEL -> drawShovel(batch, heldDef.toolTier, enchantGlow)
@@ -36,8 +33,53 @@ object ViewmodelBuilder {
             heldDef.toolType == ToolType.HOE -> drawHoe(batch, heldDef.toolTier, enchantGlow)
             heldDef.id == ItemId.BOW -> drawBow(batch, enchantGlow)
             heldDef.id == ItemId.FLINT_AND_STEEL -> drawFlintAndSteel(batch, enchantGlow)
+            heldDef.id == ItemId.COMPASS -> drawCompass(batch)
+            heldDef.id == ItemId.FISHING_ROD -> drawFishingRod(batch)
             heldDef.armorSlot != null -> drawArmorPiece(batch, heldDef, enchantGlow)
             else -> drawDetailedNonBlockItem(batch, heldDef, enchantGlow)
+        }
+    }
+
+    private fun drawHeldBlock(batch: DynamicVoxelBatch, bd: com.example.game.core.BlockDef) {
+        val em = bd.emissive * 0.6f
+        when (bd.renderStyle) {
+            RenderStyle.TORCH -> {
+                box(batch, 0f, -0.06f, 0f, 0.08f, 0.36f, 0.08f, TileId.SWATCH_WOOD)
+                box(batch, 0f, 0.16f, 0f, 0.10f, 0.12f, 0.10f, TileId.SWATCH_GOLD, 0.95f)
+            }
+            RenderStyle.SLAB -> {
+                batch.addBox(0f, -0.10f, 0f, 0.42f, 0.21f, 0.42f, bd.topTile, bd.sideTile, bd.bottomTile, emissive = em)
+            }
+            RenderStyle.STAIRS -> {
+                batch.addBox(0f, -0.10f, 0f, 0.42f, 0.21f, 0.42f, bd.topTile, bd.sideTile, bd.bottomTile, emissive = em)
+                batch.addBox(0f, 0.10f, -0.105f, 0.42f, 0.21f, 0.21f, bd.topTile, bd.sideTile, bd.bottomTile, emissive = em)
+            }
+            RenderStyle.FENCE -> {
+                box(batch, -0.14f, 0f, 0f, 0.10f, 0.44f, 0.10f, bd.sideTile, em)
+                box(batch, 0.14f, 0f, 0f, 0.10f, 0.44f, 0.10f, bd.sideTile, em)
+                box(batch, 0f, 0.11f, 0f, 0.36f, 0.07f, 0.07f, bd.sideTile, em)
+                box(batch, 0f, -0.06f, 0f, 0.36f, 0.07f, 0.07f, bd.sideTile, em)
+            }
+            RenderStyle.DOOR -> {
+                batch.addBox(0f, 0f, 0f, 0.34f, 0.50f, 0.08f, bd.topTile, bd.frontTile, bd.bottomTile, emissive = em)
+            }
+            RenderStyle.SIGN -> {
+                box(batch, 0f, -0.15f, 0f, 0.07f, 0.22f, 0.07f, TileId.OAK_PLANKS)
+                batch.addBox(0f, 0.08f, 0f, 0.44f, 0.24f, 0.07f, TileId.OAK_PLANKS, bd.frontTile, TileId.OAK_PLANKS, emissive = em)
+            }
+            RenderStyle.WALL_PANEL -> {
+                batch.addBox(0f, 0f, 0f, 0.40f, 0.40f, 0.05f, bd.frontTile, bd.frontTile, bd.frontTile, emissive = em)
+            }
+            RenderStyle.WIRE -> {
+                box(batch, 0f, -0.06f, 0f, 0.28f, 0.06f, 0.28f, TileId.CORAL, 0.4f)
+            }
+            RenderStyle.LEVER -> {
+                box(batch, 0f, -0.10f, 0f, 0.22f, 0.10f, 0.22f, TileId.STONE)
+                box(batch, 0f, 0.08f, -0.04f, 0.07f, 0.28f, 0.07f, TileId.OAK_PLANKS)
+            }
+            else -> {
+                batch.addBox(0f, 0f, 0f, 0.42f, 0.42f, 0.42f, bd.topTile, bd.sideTile, bd.bottomTile, emissive = em)
+            }
         }
     }
 
@@ -54,9 +96,12 @@ object ViewmodelBuilder {
     private fun toolTierTile(tier: ToolTier): Int = when (tier) {
         ToolTier.WOOD -> TileId.SWATCH_WOOD
         ToolTier.STONE -> TileId.SWATCH_STONE
+        ToolTier.COPPER -> TileId.SWATCH_FIRE
         ToolTier.IRON -> TileId.SWATCH_IRON
+        ToolTier.GOLD -> TileId.SWATCH_GOLD
         ToolTier.DIAMOND -> TileId.SWATCH_DIAMOND
         ToolTier.VOID -> TileId.SWATCH_VOID
+        ToolTier.DRAGON -> TileId.SWATCH_VOID
         ToolTier.HAND -> TileId.SWATCH_SKIN
     }
 
@@ -229,12 +274,21 @@ object ViewmodelBuilder {
             ItemId.COOKED_BEEF -> drawMeatCut(batch, TileId.SWATCH_HAIR, TileId.DARK_OAK_PLANKS, TileId.SWATCH_WOOD)
             ItemId.RAW_PORK -> drawMeatCut(batch, TileId.FUR_PIG, TileId.CHERRY_LEAVES, TileId.SWATCH_WHITE)
             ItemId.COOKED_PORK -> drawMeatCut(batch, TileId.SWATCH_WOOD, TileId.SWATCH_SKIN, TileId.SWATCH_WHITE)
+            ItemId.MUSHROOM_STEW -> drawBowl(batch, filledWithStew = true)
+            ItemId.RAW_COD -> drawMeatCut(batch, TileId.SWATCH_IRON, TileId.SWATCH_TIDE, TileId.SWATCH_WHITE)
+            ItemId.COOKED_COD -> drawMeatCut(batch, TileId.SWATCH_WOOD, TileId.SWATCH_HAIR, TileId.SWATCH_WHITE)
+            ItemId.RAW_SALMON -> drawMeatCut(batch, TileId.FUR_PIG, TileId.CORAL, TileId.SWATCH_WHITE)
+            ItemId.COOKED_SALMON -> drawMeatCut(batch, TileId.SWATCH_FIRE, TileId.SWATCH_WOOD, TileId.SWATCH_SKIN)
             ItemId.VOID_ELIXIR -> drawVoidElixir(batch, enchantGlow)
 
             // Farming, Projectile & Organic Materials
             ItemId.ARROW -> drawArrow(batch)
             ItemId.STICK -> drawStick(batch)
             ItemId.STRING -> drawStringSpool(batch)
+            ItemId.BOWL -> drawBowl(batch, filledWithStew = false)
+            ItemId.PAPER -> drawPaper(batch)
+            ItemId.BOOK -> drawBook(batch)
+            ItemId.GUNPOWDER -> drawBoneMeal(batch)
             ItemId.WHEAT -> drawWheatSheaf(batch)
             ItemId.WHEAT_SEEDS -> drawSeedCluster(batch)
             ItemId.BONE_MEAL -> drawBoneMeal(batch)
@@ -255,11 +309,12 @@ object ViewmodelBuilder {
             ItemId.SAPLING_CHERRY -> drawSapling(batch, TileId.CHERRY_SIDE, TileId.CHERRY_LEAVES)
             ItemId.SAPLING_PALE_OAK -> drawSapling(batch, TileId.PALE_OAK_SIDE, TileId.PALE_OAK_LEAVES)
 
-            // Smelted Ingots
+            // Smelted Ingots & Bricks
             ItemId.IRON_INGOT -> drawIngot(batch, TileId.SWATCH_IRON, TileId.SWATCH_WHITE, 0.12f)
             ItemId.GOLD_INGOT -> drawIngot(batch, TileId.SWATCH_GOLD, TileId.SWATCH_FIRE, 0.20f)
             ItemId.COPPER_INGOT -> drawIngot(batch, TileId.SWATCH_FIRE, TileId.SWATCH_WOOD, 0.12f)
             ItemId.MYTHRIL_INGOT -> drawIngot(batch, TileId.SWATCH_DIAMOND, TileId.SWATCH_TUNIC, 0.35f)
+            ItemId.BRICK -> drawIngot(batch, TileId.BRICK_BLOCK, TileId.SWATCH_FIRE, 0f)
 
             // Gems, Shards, Raw Ores & Relics
             ItemId.COAL -> drawOreNugget(batch, TileId.SWATCH_SHADOW, TileId.SWATCH_PANTS, 0f)
@@ -287,6 +342,48 @@ object ViewmodelBuilder {
 
             else -> drawFacetedGem(batch, TileId.SWATCH_GOLD, TileId.SWATCH_WHITE, maxOf(enchantGlow, 0.25f))
         }
+    }
+
+    private fun drawCompass(batch: DynamicVoxelBatch) {
+        box(batch, 0f, 0f, 0f, 0.26f, 0.26f, 0.09f, TileId.SWATCH_IRON, 0.12f)
+        box(batch, 0f, 0f, -0.02f, 0.18f, 0.18f, 0.07f, TileId.SWATCH_PANTS)
+        box(batch, 0.04f, 0.04f, -0.06f, 0.05f, 0.11f, 0.025f, TileId.CORAL, 0.5f)
+        box(batch, 0f, 0f, -0.065f, 0.05f, 0.05f, 0.03f, TileId.SWATCH_GOLD, 0.2f)
+    }
+
+    private fun drawFishingRod(batch: DynamicVoxelBatch) {
+        box(batch, 0f, -0.28f, 0f, 0.08f, 0.16f, 0.08f, TileId.SWATCH_HAIR)
+        box(batch, 0f, 0.02f, -0.06f, 0.06f, 0.56f, 0.06f, TileId.SWATCH_WOOD)
+        box(batch, 0f, 0.30f, -0.12f, 0.04f, 0.22f, 0.04f, TileId.SWATCH_WOOD)
+        box(batch, 0f, 0.14f, -0.18f, 0.02f, 0.34f, 0.02f, TileId.SWATCH_WHITE)
+        box(batch, 0f, -0.04f, -0.18f, 0.05f, 0.06f, 0.05f, TileId.SWATCH_IRON)
+    }
+
+    private fun drawBowl(batch: DynamicVoxelBatch, filledWithStew: Boolean) {
+        box(batch, 0f, -0.08f, 0f, 0.24f, 0.05f, 0.24f, TileId.SWATCH_HAIR)
+        box(batch, -0.13f, -0.01f, 0f, 0.05f, 0.14f, 0.28f, TileId.SWATCH_WOOD)
+        box(batch, 0.13f, -0.01f, 0f, 0.05f, 0.14f, 0.28f, TileId.SWATCH_WOOD)
+        box(batch, 0f, -0.01f, -0.13f, 0.28f, 0.14f, 0.05f, TileId.SWATCH_WOOD)
+        box(batch, 0f, -0.01f, 0.13f, 0.28f, 0.14f, 0.05f, TileId.SWATCH_WOOD)
+        if (filledWithStew) {
+            box(batch, 0f, 0.02f, 0f, 0.22f, 0.08f, 0.22f, TileId.SWATCH_SKIN)
+            box(batch, -0.04f, 0.06f, -0.02f, 0.06f, 0.04f, 0.06f, TileId.CORAL)
+            box(batch, 0.05f, 0.06f, 0.03f, 0.06f, 0.04f, 0.06f, TileId.SWATCH_HAIR)
+        }
+    }
+
+    private fun drawPaper(batch: DynamicVoxelBatch) {
+        box(batch, 0f, 0f, 0f, 0.30f, 0.36f, 0.035f, TileId.SWATCH_WHITE, 0.06f)
+        box(batch, 0f, 0.08f, -0.02f, 0.22f, 0.03f, 0.01f, TileId.SWATCH_STONE)
+        box(batch, 0f, 0f, -0.02f, 0.22f, 0.03f, 0.01f, TileId.SWATCH_STONE)
+        box(batch, 0f, -0.08f, -0.02f, 0.18f, 0.03f, 0.01f, TileId.SWATCH_STONE)
+    }
+
+    private fun drawBook(batch: DynamicVoxelBatch) {
+        box(batch, 0f, 0f, 0f, 0.28f, 0.34f, 0.10f, TileId.SWATCH_HAIR)
+        box(batch, 0.03f, 0f, 0f, 0.23f, 0.30f, 0.075f, TileId.SWATCH_WHITE)
+        box(batch, -0.12f, 0f, 0f, 0.06f, 0.35f, 0.11f, TileId.SWATCH_WOOD)
+        box(batch, -0.08f, 0f, -0.055f, 0.025f, 0.30f, 0.015f, TileId.SWATCH_GOLD, 0.2f)
     }
 
     private fun drawBucket(batch: DynamicVoxelBatch, fillTile: Int?, fillEmissive: Float, enchantGlow: Float) {

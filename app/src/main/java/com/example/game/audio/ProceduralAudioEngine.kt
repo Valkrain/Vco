@@ -111,10 +111,20 @@ class ProceduralAudioEngine {
         val bossHornBuffer: ShortArray,
         val upgradeBuffer: ShortArray,
         val chestBuffer: ShortArray,
+        val explosionBuffer: ShortArray,
+        val fuseHissBuffer: ShortArray,
+        val doorToggleBuffer: ShortArray,
+        val leverClickBuffer: ShortArray,
+        val slimeBounceBuffer: ShortArray,
+        val splashChimeBuffer: ShortArray,
     )
 
     @Volatile
     private var bank: SoundBank? = null
+
+    @Volatile
+    private var jukeboxTrackNum = 0
+    private var jukeboxThread: Thread? = null
 
     private val voicePool = AudioVoicePool(
         maxVoices = MAX_VOICES,
@@ -147,6 +157,12 @@ class ProceduralAudioEngine {
                     bossHornBuffer = synthBossHorn(),
                     upgradeBuffer = synthArpeggio(floatArrayOf(392f, 523.25f, 659.25f, 987.77f), 0.11f, 0.28f),
                     chestBuffer = synthArpeggio(floatArrayOf(587.33f, 739.99f, 880f, 1174.66f), 0.07f, 0.25f),
+                    explosionBuffer = synthExplosion(),
+                    fuseHissBuffer = synthFuseHiss(),
+                    doorToggleBuffer = synthToneSweep(280f, 180f, 0.11f, 0.28f),
+                    leverClickBuffer = synthNoisePop(460f, 0.05f, 0.26f),
+                    slimeBounceBuffer = synthToneSweep(160f, 440f, 0.16f, 0.30f),
+                    splashChimeBuffer = synthArpeggio(floatArrayOf(783.99f, 1046.5f), 0.09f, 0.26f),
                 )
             }
         }
@@ -163,6 +179,52 @@ class ProceduralAudioEngine {
     fun playBossHorn() = playWith { it.bossHornBuffer }
     fun playUpgrade() = playWith { it.upgradeBuffer }
     fun playChest() = playWith { it.chestBuffer }
+    fun playExplosion() = playWith { it.explosionBuffer }
+    fun playFuseHiss() = playWith { it.fuseHissBuffer }
+    fun playDoorToggle() = playWith { it.doorToggleBuffer }
+    fun playLeverClick() = playWith { it.leverClickBuffer }
+    fun playSlimeBounce() = playWith { it.slimeBounceBuffer }
+    fun playSplashChime() = playWith { it.splashChimeBuffer }
+
+    fun playJukeboxTrack(track: Int) {
+        stopJukebox()
+        if (track <= 0 || released.get()) return
+        jukeboxTrackNum = track
+        val notes = jukeboxScaleForTrack(track)
+        val worker = Thread({
+            var trackAudio: AudioTrack? = null
+            try {
+                trackAudio = createStreamTrack() ?: return@Thread
+                trackAudio.play()
+                var step = 0
+                while (jukeboxTrackNum == track && !released.get()) {
+                    if (enabled) {
+                        val freq = notes[step % notes.size]
+                        val chunk = synthChiptuneNote(freq, 0.22f, 0.16f)
+                        trackAudio.write(chunk, 0, chunk.size)
+                    } else {
+                        Thread.sleep(100)
+                    }
+                    step++
+                }
+            } catch (_: Throwable) {
+            } finally {
+                runCatching {
+                    trackAudio?.pause()
+                    trackAudio?.flush()
+                    trackAudio?.stop()
+                    trackAudio?.release()
+                }
+            }
+        }, "VoidCraft-Jukebox").apply { isDaemon = true }
+        jukeboxThread = worker
+        worker.start()
+    }
+
+    fun stopJukebox() {
+        jukeboxTrackNum = 0
+        jukeboxThread = null
+    }
 
     private fun playWith(select: (SoundBank) -> ShortArray) {
         if (!enabled || released.get()) return
@@ -227,6 +289,7 @@ class ProceduralAudioEngine {
 
     fun release() {
         if (!released.compareAndSet(false, true)) return
+        stopJukebox()
         runCatching {
             executor.execute { voicePool.releaseAll() }
         }
@@ -360,5 +423,61 @@ class ProceduralAudioEngine {
             out[i] = (s.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
         }
         return out
+    }
+
+    private fun synthExplosion(): ShortArray {
+        val dur = 0.48f
+        val len = (SAMPLE_RATE * dur).toInt()
+        val out = ShortArray(len)
+        val rng = Random(4411)
+        var phase = 0.0
+        for (i in 0 until len) {
+            val p = i.toFloat() / len
+            val env = exp((-p * 4.5).toDouble()).toFloat()
+            val f = 95f - 65f * p
+            phase += 2.0 * PI * f / SAMPLE_RATE
+            val sub = sin(phase).toFloat()
+            val noise = rng.nextFloat() * 2f - 1f
+            val s = (sub * 0.45f + noise * 0.65f) * env * 0.55f
+            out[i] = (s.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun synthFuseHiss(): ShortArray {
+        val dur = 0.24f
+        val len = (SAMPLE_RATE * dur).toInt()
+        val out = ShortArray(len)
+        val rng = Random(7721)
+        for (i in 0 until len) {
+            val p = i.toFloat() / len
+            val env = sin(p * PI).toFloat()
+            val s = (rng.nextFloat() * 2f - 1f) * env * 0.24f
+            out[i] = (s.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun synthChiptuneNote(freq: Float, dur: Float, vol: Float): ShortArray {
+        val len = (SAMPLE_RATE * dur).toInt()
+        val out = ShortArray(len)
+        for (i in 0 until len) {
+            val t = i.toFloat() / SAMPLE_RATE
+            val p = i.toFloat() / len
+            val env = (p / 0.05f).coerceAtMost(1f) * ((1f - p) / 0.45f).coerceAtMost(1f)
+            val square = if (sin(2.0 * PI * freq * t) >= 0.0) 1f else -1f
+            val tri = sin(2.0 * PI * (freq * 0.5f) * t).toFloat()
+            val s = (square * 0.45f + tri * 0.55f) * env * vol
+            out[i] = (s.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun jukeboxScaleForTrack(track: Int): FloatArray = when (track) {
+        1 -> floatArrayOf(523.25f, 659.25f, 783.99f, 659.25f, 587.33f, 698.46f, 880f, 698.46f)
+        2 -> floatArrayOf(329.63f, 392.00f, 440.00f, 392.00f, 293.66f, 392.00f, 493.88f, 392.00f)
+        3 -> floatArrayOf(440.00f, 523.25f, 659.25f, 783.99f, 659.25f, 523.25f, 587.33f, 659.25f)
+        4 -> floatArrayOf(220.00f, 261.63f, 293.66f, 311.13f, 293.66f, 261.63f, 220.00f, 196.00f)
+        else -> floatArrayOf(392.00f, 493.88f, 587.33f, 739.99f, 587.33f, 493.88f, 440.00f, 587.33f)
     }
 }

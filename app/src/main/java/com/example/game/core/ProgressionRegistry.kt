@@ -60,13 +60,23 @@ data class FurnaceRecipe(
 
 data class ChestLootEntry(val itemId: Int, val minCount: Int, val maxCount: Int, val chance: Float)
 
+enum class CraftStation {
+    INVENTORY,
+    WORKBENCH,
+}
+
 data class CraftRecipe(
     val id: String,
     val tab: CraftTab,
     val outputItemId: Int,
     val outputCount: Int,
     val ingredients: List<RecipeIngredient>,
-)
+    val requiredStation: CraftStation =
+        if (ingredients.sumOf { it.count } < 4) CraftStation.INVENTORY else CraftStation.WORKBENCH,
+) {
+    /** Total item count required across all recipe ingredients. */
+    val totalIngredientCount: Int get() = ingredients.sumOf { it.count }
+}
 
 data class IslandUpgradeDef(
     val tier: Int,
@@ -316,18 +326,24 @@ object ProgressionRegistry {
                 ChestLootEntry(ItemId.WHEAT_SEEDS, 2, 4, 0.60f),
                 ChestLootEntry(ItemId.BUCKET_WATER, 1, 1, 0.35f),
                 ChestLootEntry(BlockId.OAK_PLANKS.toInt(), 4, 8, 0.65f),
+                ChestLootEntry(BlockId.RED_MUSHROOM.toInt() and 0xFF, 1, 2, 0.35f),
+                ChestLootEntry(BlockId.BROWN_MUSHROOM.toInt() and 0xFF, 1, 2, 0.35f),
             )
             1 -> listOf( // Underground
                 ChestLootEntry(ItemId.BUCKET_LAVA, 1, 1, 0.35f),
                 ChestLootEntry(ItemId.IRON_INGOT, 3, 6, 0.55f),
                 ChestLootEntry(ItemId.COAL, 4, 6, 0.65f),
                 ChestLootEntry(ItemId.WHEAT_SEEDS, 2, 4, 0.40f),
+                ChestLootEntry(ItemId.GUNPOWDER, 2, 4, 0.45f),
+                ChestLootEntry(BlockId.RED_MUSHROOM.toInt() and 0xFF, 1, 3, 0.35f),
+                ChestLootEntry(BlockId.BROWN_MUSHROOM.toInt() and 0xFF, 1, 3, 0.35f),
             )
             2 -> listOf( // Winter
                 ChestLootEntry(ItemId.SAPLING_SPRUCE, 1, 2, 0.50f),
                 ChestLootEntry(ItemId.IRON_INGOT, 3, 6, 0.50f),
                 ChestLootEntry(ItemId.BUCKET_WATER, 1, 1, 0.40f),
                 ChestLootEntry(ItemId.BREAD, 2, 3, 0.55f),
+                ChestLootEntry(ItemId.GUNPOWDER, 2, 4, 0.35f),
             )
             3 -> listOf( // Ocean
                 ChestLootEntry(ItemId.EMERALD, 2, 4, 0.50f),
@@ -350,12 +366,16 @@ object ProgressionRegistry {
                 ChestLootEntry(ItemId.BONE_MEAL, 2, 4, 0.45f),
                 ChestLootEntry(ItemId.GOLD_INGOT, 2, 4, 0.50f),
                 ChestLootEntry(BlockId.SUGAR_CANE.toInt() and 0xFF, 2, 4, 0.45f),
+                ChestLootEntry(BlockId.RED_MUSHROOM.toInt() and 0xFF, 2, 4, 0.50f),
+                ChestLootEntry(BlockId.BROWN_MUSHROOM.toInt() and 0xFF, 2, 4, 0.50f),
+                ChestLootEntry(ItemId.GUNPOWDER, 3, 5, 0.45f),
             )
             6 -> listOf( // Nether
                 ChestLootEntry(ItemId.BUCKET_LAVA, 1, 1, 0.45f),
                 ChestLootEntry(ItemId.QUARTZ, 4, 6, 0.60f),
                 ChestLootEntry(ItemId.ENDER_EYE, 1, 1, 0.25f),
                 ChestLootEntry(ItemId.GOLDEN_APPLE, 1, 2, 0.35f),
+                ChestLootEntry(ItemId.GUNPOWDER, 3, 6, 0.50f),
             )
             else -> listOf( // The End
                 ChestLootEntry(ItemId.ENDER_EYE, 1, 2, 0.35f),
@@ -446,6 +466,7 @@ object ProgressionRegistry {
             rewardItems = listOf(
                 RecipeIngredient(ItemId.RELIC_DUST, 4),
                 RecipeIngredient(ItemId.IRON_INGOT, 6),
+                RecipeIngredient(ItemId.GUNPOWDER, 4),
                 RecipeIngredient(ItemId.GOLDEN_APPLE, 1),
             ),
         ),
@@ -460,6 +481,7 @@ object ProgressionRegistry {
                 RecipeIngredient(ItemId.RELIC_DUST, 6),
                 RecipeIngredient(ItemId.DIAMOND, 4),
                 RecipeIngredient(ItemId.GOLD_INGOT, 6),
+                RecipeIngredient(ItemId.GUNPOWDER, 6),
                 RecipeIngredient(ItemId.GOLDEN_APPLE, 2),
             ),
         ),
@@ -487,6 +509,7 @@ object ProgressionRegistry {
             rewardItems = listOf(
                 RecipeIngredient(ItemId.RELIC_DUST, 12),
                 RecipeIngredient(ItemId.MYTHRIL_INGOT, 4),
+                RecipeIngredient(ItemId.GUNPOWDER, 8),
                 RecipeIngredient(ItemId.ENDER_EYE, 2),
                 RecipeIngredient(ItemId.VOID_ELIXIR, 2),
             ),
@@ -507,152 +530,23 @@ object ProgressionRegistry {
         ),
     )
 
-    val recipes: List<CraftRecipe> = listOf(
-        // Blocks & Workstations
-        CraftRecipe("planks_oak", CraftTab.BLOCKS, BlockId.OAK_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.OAK_LOG.toInt(), 1))),
-        CraftRecipe("planks_birch", CraftTab.BLOCKS, BlockId.BIRCH_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.BIRCH_LOG.toInt(), 1))),
-        CraftRecipe("planks_spruce", CraftTab.BLOCKS, BlockId.SPRUCE_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.SPRUCE_LOG.toInt(), 1))),
-        CraftRecipe("planks_jungle", CraftTab.BLOCKS, BlockId.JUNGLE_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.JUNGLE_LOG.toInt(), 1))),
-        CraftRecipe("planks_mangrove", CraftTab.BLOCKS, BlockId.MANGROVE_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.MANGROVE_LOG.toInt(), 1))),
-        CraftRecipe("planks_acacia", CraftTab.BLOCKS, BlockId.ACACIA_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.ACACIA_LOG.toInt(), 1))),
-        CraftRecipe("planks_dark_oak", CraftTab.BLOCKS, BlockId.DARK_OAK_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.DARK_OAK_LOG.toInt(), 1))),
-        CraftRecipe("planks_cherry", CraftTab.BLOCKS, BlockId.CHERRY_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.CHERRY_LOG.toInt(), 1))),
-        CraftRecipe("planks_pale_oak", CraftTab.BLOCKS, BlockId.PALE_OAK_PLANKS.toInt(), 4, listOf(RecipeIngredient(BlockId.PALE_OAK_LOG.toInt(), 1))),
-        CraftRecipe("planks_bamboo", CraftTab.BLOCKS, BlockId.BAMBOO_PLANKS.toInt(), 2, listOf(RecipeIngredient(BlockId.BAMBOO.toInt(), 4))),
-        CraftRecipe("wool_carpet", CraftTab.BLOCKS, BlockId.WOOL_CARPET.toInt() and 0xFF, 3, listOf(RecipeIngredient(BlockId.WOOL_WHITE.toInt(), 2))),
-        CraftRecipe("moss_carpet", CraftTab.BLOCKS, BlockId.MOSS_CARPET.toInt() and 0xFF, 3, listOf(RecipeIngredient(BlockId.MOSS.toInt(), 2))),
-        CraftRecipe("string_from_wool", CraftTab.BLOCKS, ItemId.STRING, 4, listOf(RecipeIngredient(BlockId.WOOL_WHITE.toInt(), 1))),
-        CraftRecipe("craft_table", CraftTab.BLOCKS, BlockId.CRAFT_TABLE.toInt(), 1, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 4, anyPlanks = true))),
-        CraftRecipe("furnace", CraftTab.BLOCKS, BlockId.FURNACE.toInt(), 1, listOf(RecipeIngredient(BlockId.COBBLESTONE.toInt(), 8, anyStone = true))),
-        CraftRecipe("sticks", CraftTab.BLOCKS, ItemId.STICK, 4, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 2, anyPlanks = true))),
-        CraftRecipe("lantern", CraftTab.BLOCKS, BlockId.LANTERN.toInt(), 4, listOf(RecipeIngredient(ItemId.COAL, 1), RecipeIngredient(ItemId.STICK, 1))),
-        CraftRecipe("farmland_soil", CraftTab.BLOCKS, BlockId.FARMLAND.toInt(), 4, listOf(RecipeIngredient(BlockId.DIRT.toInt(), 4))),
-        CraftRecipe("slime_block", CraftTab.BLOCKS, BlockId.SLIME_BLOCK.toInt(), 1, listOf(RecipeIngredient(ItemId.SLIMEBALL, 4))),
-        CraftRecipe("stone_block", CraftTab.BLOCKS, BlockId.STONE.toInt(), 4, listOf(RecipeIngredient(BlockId.COBBLESTONE.toInt(), 4))),
-        CraftRecipe("clay_block_craft", CraftTab.BLOCKS, BlockId.CLAY.toInt(), 1, listOf(RecipeIngredient(ItemId.CLAY_BALL, 4))),
-        CraftRecipe("snow_block_craft", CraftTab.BLOCKS, BlockId.SNOW.toInt(), 1, listOf(RecipeIngredient(ItemId.SNOWBALL, 4))),
-        CraftRecipe("melon_block_craft", CraftTab.BLOCKS, BlockId.MELON.toInt(), 1, listOf(RecipeIngredient(ItemId.MELON_SLICE, 7))),
-        CraftRecipe("nether_brick", CraftTab.BLOCKS, BlockId.NETHER_BRICK.toInt(), 4, listOf(RecipeIngredient(BlockId.NETHERRACK.toInt(), 4))),
-        CraftRecipe("void_glass", CraftTab.BLOCKS, BlockId.VOID_GLASS.toInt(), 4, listOf(RecipeIngredient(BlockId.SAND.toInt(), 2), RecipeIngredient(ItemId.AMETHYST_SHARD, 1))),
-        CraftRecipe("solar_glass", CraftTab.BLOCKS, BlockId.SOLAR_GLASS.toInt(), 4, listOf(RecipeIngredient(BlockId.GLOWSTONE.toInt(), 1), RecipeIngredient(ItemId.GOLD_INGOT, 1))),
-        CraftRecipe("runestone", CraftTab.BLOCKS, BlockId.RUNESTONE.toInt(), 4, listOf(RecipeIngredient(BlockId.STARSTONE.toInt(), 2), RecipeIngredient(ItemId.VOID_SHARD, 1))),
+    val recipes: List<CraftRecipe> get() = CraftingRecipeCatalog.recipes
 
-        // Tools
-        CraftRecipe("wood_pick", CraftTab.TOOLS, ItemId.WOOD_PICKAXE, 1, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 3, anyPlanks = true), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("wood_axe", CraftTab.TOOLS, ItemId.WOOD_AXE, 1, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 3, anyPlanks = true), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("wood_shovel", CraftTab.TOOLS, ItemId.WOOD_SHOVEL, 1, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 1, anyPlanks = true), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("wood_hoe", CraftTab.TOOLS, ItemId.WOOD_HOE, 1, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 2, anyPlanks = true), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("stone_pick", CraftTab.TOOLS, ItemId.STONE_PICKAXE, 1, listOf(RecipeIngredient(BlockId.COBBLESTONE.toInt(), 3), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("stone_axe", CraftTab.TOOLS, ItemId.STONE_AXE, 1, listOf(RecipeIngredient(BlockId.COBBLESTONE.toInt(), 3), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("stone_shovel", CraftTab.TOOLS, ItemId.STONE_SHOVEL, 1, listOf(RecipeIngredient(BlockId.COBBLESTONE.toInt(), 1), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("stone_hoe", CraftTab.TOOLS, ItemId.STONE_HOE, 1, listOf(RecipeIngredient(BlockId.COBBLESTONE.toInt(), 2), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("iron_pick", CraftTab.TOOLS, ItemId.IRON_PICKAXE, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 3), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("iron_axe", CraftTab.TOOLS, ItemId.IRON_AXE, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 3), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("iron_shovel", CraftTab.TOOLS, ItemId.IRON_SHOVEL, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 1), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("iron_hoe", CraftTab.TOOLS, ItemId.IRON_HOE, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 2), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("shears", CraftTab.TOOLS, ItemId.SHEARS, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 2))),
-        CraftRecipe("bucket", CraftTab.TOOLS, ItemId.BUCKET_EMPTY, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 3))),
-        CraftRecipe("diamond_pick", CraftTab.TOOLS, ItemId.DIAMOND_PICKAXE, 1, listOf(RecipeIngredient(ItemId.DIAMOND, 3), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("diamond_axe", CraftTab.TOOLS, ItemId.DIAMOND_AXE, 1, listOf(RecipeIngredient(ItemId.DIAMOND, 3), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("diamond_shovel", CraftTab.TOOLS, ItemId.DIAMOND_SHOVEL, 1, listOf(RecipeIngredient(ItemId.DIAMOND, 1), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("diamond_hoe", CraftTab.TOOLS, ItemId.DIAMOND_HOE, 1, listOf(RecipeIngredient(ItemId.DIAMOND, 2), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("void_pick", CraftTab.TOOLS, ItemId.VOID_PICKAXE, 1, listOf(RecipeIngredient(ItemId.MYTHRIL_INGOT, 3), RecipeIngredient(ItemId.VOID_SHARD, 2), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("void_axe", CraftTab.TOOLS, ItemId.VOID_AXE, 1, listOf(RecipeIngredient(ItemId.MYTHRIL_INGOT, 3), RecipeIngredient(ItemId.VOID_SHARD, 2), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("void_shovel", CraftTab.TOOLS, ItemId.VOID_SHOVEL, 1, listOf(RecipeIngredient(ItemId.MYTHRIL_INGOT, 1), RecipeIngredient(ItemId.VOID_SHARD, 1), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("void_hoe", CraftTab.TOOLS, ItemId.VOID_HOE, 1, listOf(RecipeIngredient(ItemId.MYTHRIL_INGOT, 2), RecipeIngredient(ItemId.VOID_SHARD, 1), RecipeIngredient(ItemId.STICK, 2))),
-        CraftRecipe("flint_and_steel", CraftTab.TOOLS, ItemId.FLINT_AND_STEEL, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 1), RecipeIngredient(ItemId.FLINT, 1))),
+    fun recipesForStation(station: CraftStation, tab: CraftTab? = null): List<CraftRecipe> =
+        CraftingRecipeCatalog.recipesForStation(station, tab)
 
-        // Combat & Armor
-        CraftRecipe("arrow", CraftTab.COMBAT, ItemId.ARROW, 4, listOf(RecipeIngredient(ItemId.FLINT, 1), RecipeIngredient(ItemId.STICK, 1), RecipeIngredient(ItemId.FEATHER, 1))),
-        CraftRecipe("bow", CraftTab.COMBAT, ItemId.BOW, 1, listOf(RecipeIngredient(ItemId.STICK, 3), RecipeIngredient(ItemId.STRING, 3))),
-        CraftRecipe("wood_sword", CraftTab.COMBAT, ItemId.WOOD_SWORD, 1, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 2, anyPlanks = true), RecipeIngredient(ItemId.STICK, 1))),
-        CraftRecipe("stone_sword", CraftTab.COMBAT, ItemId.STONE_SWORD, 1, listOf(RecipeIngredient(BlockId.COBBLESTONE.toInt(), 2), RecipeIngredient(ItemId.STICK, 1))),
-        CraftRecipe("iron_sword", CraftTab.COMBAT, ItemId.IRON_SWORD, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 2), RecipeIngredient(ItemId.STICK, 1))),
-        CraftRecipe("diamond_sword", CraftTab.COMBAT, ItemId.DIAMOND_SWORD, 1, listOf(RecipeIngredient(ItemId.DIAMOND, 2), RecipeIngredient(ItemId.STICK, 1))),
-        CraftRecipe("void_sword", CraftTab.COMBAT, ItemId.VOID_SWORD, 1, listOf(RecipeIngredient(ItemId.MYTHRIL_INGOT, 2), RecipeIngredient(ItemId.VOID_SHARD, 2), RecipeIngredient(ItemId.STICK, 1))),
-        CraftRecipe("leather_helm", CraftTab.COMBAT, ItemId.LEATHER_HELMET, 1, listOf(RecipeIngredient(ItemId.LEATHER, 4))),
-        CraftRecipe("leather_chest", CraftTab.COMBAT, ItemId.LEATHER_CHEST, 1, listOf(RecipeIngredient(ItemId.LEATHER, 6))),
-        CraftRecipe("leather_legs", CraftTab.COMBAT, ItemId.LEATHER_LEGS, 1, listOf(RecipeIngredient(ItemId.LEATHER, 5))),
-        CraftRecipe("leather_boots", CraftTab.COMBAT, ItemId.LEATHER_BOOTS, 1, listOf(RecipeIngredient(ItemId.LEATHER, 3))),
-        CraftRecipe("iron_helm", CraftTab.COMBAT, ItemId.IRON_HELMET, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 4))),
-        CraftRecipe("iron_chest", CraftTab.COMBAT, ItemId.IRON_CHEST, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 6))),
-        CraftRecipe("iron_legs", CraftTab.COMBAT, ItemId.IRON_LEGS, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 5))),
-        CraftRecipe("iron_boots", CraftTab.COMBAT, ItemId.IRON_BOOTS, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 3))),
-        CraftRecipe("diamond_helm", CraftTab.COMBAT, ItemId.DIAMOND_HELMET, 1, listOf(RecipeIngredient(ItemId.DIAMOND, 4))),
-        CraftRecipe("diamond_chest", CraftTab.COMBAT, ItemId.DIAMOND_CHEST, 1, listOf(RecipeIngredient(ItemId.DIAMOND, 6))),
-        CraftRecipe("diamond_legs", CraftTab.COMBAT, ItemId.DIAMOND_LEGS, 1, listOf(RecipeIngredient(ItemId.DIAMOND, 5))),
-        CraftRecipe("diamond_boots", CraftTab.COMBAT, ItemId.DIAMOND_BOOTS, 1, listOf(RecipeIngredient(ItemId.DIAMOND, 3))),
-        CraftRecipe("void_helm", CraftTab.COMBAT, ItemId.VOID_HELMET, 1, listOf(RecipeIngredient(ItemId.MYTHRIL_INGOT, 3), RecipeIngredient(ItemId.VOID_SHARD, 1))),
-        CraftRecipe("void_chest", CraftTab.COMBAT, ItemId.VOID_CHEST, 1, listOf(RecipeIngredient(ItemId.MYTHRIL_INGOT, 5), RecipeIngredient(ItemId.VOID_SHARD, 2))),
-        CraftRecipe("void_legs", CraftTab.COMBAT, ItemId.VOID_LEGS, 1, listOf(RecipeIngredient(ItemId.MYTHRIL_INGOT, 4), RecipeIngredient(ItemId.VOID_SHARD, 1))),
-        CraftRecipe("void_boots", CraftTab.COMBAT, ItemId.VOID_BOOTS, 1, listOf(RecipeIngredient(ItemId.MYTHRIL_INGOT, 2), RecipeIngredient(ItemId.VOID_SHARD, 1))),
+    val furnaceRecipes: List<FurnaceRecipe> get() = CraftingRecipeCatalog.furnaceRecipes
 
-        // Farming, Food, Ender Eyes & Altar Orbs
-        CraftRecipe("bread", CraftTab.ALTAR, ItemId.BREAD, 1, listOf(RecipeIngredient(ItemId.WHEAT, 3))),
-        CraftRecipe("bone_meal_craft", CraftTab.ALTAR, ItemId.BONE_MEAL, 3, listOf(RecipeIngredient(ItemId.QUARTZ, 1))),
-        CraftRecipe("golden_apple", CraftTab.ALTAR, ItemId.GOLDEN_APPLE, 1, listOf(RecipeIngredient(ItemId.APPLE, 1), RecipeIngredient(ItemId.GOLD_INGOT, 3))),
-        CraftRecipe("void_elixir", CraftTab.ALTAR, ItemId.VOID_ELIXIR, 1, listOf(RecipeIngredient(ItemId.GOLDEN_APPLE, 1), RecipeIngredient(ItemId.RELIC_DUST, 2))),
-        CraftRecipe("ender_eye", CraftTab.ALTAR, ItemId.ENDER_EYE, 1, listOf(RecipeIngredient(ItemId.AMETHYST_SHARD, 2), RecipeIngredient(ItemId.RELIC_DUST, 2))),
-        CraftRecipe("orb_meadow", CraftTab.ALTAR, ItemId.ORB_MEADOW, 1, listOf(RecipeIngredient(BlockId.OAK_LOG.toInt(), 4), RecipeIngredient(BlockId.COBBLESTONE.toInt(), 4))),
-        CraftRecipe("orb_cavern", CraftTab.ALTAR, ItemId.ORB_CAVERN, 1, listOf(RecipeIngredient(ItemId.IRON_INGOT, 4), RecipeIngredient(ItemId.COAL, 4), RecipeIngredient(ItemId.RELIC_DUST, 2))),
-        CraftRecipe("orb_oasis", CraftTab.ALTAR, ItemId.ORB_OASIS, 1, listOf(RecipeIngredient(ItemId.EMERALD, 2), RecipeIngredient(ItemId.DIAMOND, 2), RecipeIngredient(ItemId.RELIC_DUST, 3))),
-        CraftRecipe("orb_nether", CraftTab.ALTAR, ItemId.ORB_NETHER, 1, listOf(RecipeIngredient(ItemId.QUARTZ, 4), RecipeIngredient(ItemId.GOLD_INGOT, 4), RecipeIngredient(ItemId.RELIC_DUST, 4))),
-        CraftRecipe("orb_void", CraftTab.ALTAR, ItemId.ORB_VOID, 1, listOf(RecipeIngredient(ItemId.AMETHYST_SHARD, 4), RecipeIngredient(ItemId.VOID_SHARD, 3), RecipeIngredient(ItemId.RELIC_DUST, 6))),
-    )
+    fun fuelChargesFor(itemId: Int): Int = CraftingRecipeCatalog.fuelChargesFor(itemId)
 
-    /** Furnace-exclusive cooking and ore-smelting recipes (require a placed Furnace + fuel). */
-    val furnaceRecipes: List<FurnaceRecipe> = listOf(
-        FurnaceRecipe("cook_beef", ItemId.RAW_BEEF, ItemId.COOKED_BEEF, cookSeconds = 4.0f, xpReward = 3),
-        FurnaceRecipe("cook_pork", ItemId.RAW_PORK, ItemId.COOKED_PORK, cookSeconds = 4.0f, xpReward = 3),
-        FurnaceRecipe("smelt_raw_iron", ItemId.RAW_IRON, ItemId.IRON_INGOT, cookSeconds = 4.0f, xpReward = 6),
-        FurnaceRecipe("smelt_raw_gold", ItemId.RAW_GOLD, ItemId.GOLD_INGOT, cookSeconds = 4.0f, xpReward = 8),
-        FurnaceRecipe("smelt_raw_copper", ItemId.RAW_COPPER, ItemId.COPPER_INGOT, cookSeconds = 4.0f, xpReward = 4),
-        FurnaceRecipe("smooth_basalt", BlockId.BASALT.toInt(), BlockId.SMOOTH_BASALT.toInt(), cookSeconds = 4.0f, xpReward = 3),
-    )
+    val ENCHANT_ROLL_COST: List<RecipeIngredient> get() = CraftingRecipeCatalog.ENCHANT_ROLL_COST
 
-    /** Number of smelts one unit of fuel powers inside a Furnace (0 if not burnable fuel). */
-    fun fuelChargesFor(itemId: Int): Int = when {
-        itemId == ItemId.COAL -> 8
-        BlockRegistry.isLogItem(itemId) -> 4
-        BlockRegistry.isPlankItem(itemId) -> 2
-        itemId == ItemId.STICK -> 1
-        else -> 0
-    }
+    fun enchantRollCosts(bookshelfPower: Int = 0): List<RecipeIngredient> =
+        CraftingRecipeCatalog.enchantRollCosts(bookshelfPower)
 
-    /** Cost for a weighted probabilistic tool enchantment roll in the Enchanter. */
-    val ENCHANT_ROLL_COST: List<RecipeIngredient> = listOf(
-        RecipeIngredient(ItemId.LAPIS, 2),
-        RecipeIngredient(ItemId.AMETHYST_SHARD, 1),
-    )
+    fun rollToolEnchant(rng: Random, forCrafting: Boolean, bookshelfPower: Int = 0): Int =
+        CraftingRecipeCatalog.rollToolEnchant(rng, forCrafting, bookshelfPower)
 
-    /** Weighted probabilistic enchant roll: higher tiers are progressively rarer. */
-    fun rollToolEnchant(rng: Random, forCrafting: Boolean): Int {
-        val roll = rng.nextFloat()
-        return if (forCrafting) {
-            // 85% unenchanted; 15% total enchanted (F1 7%, F2 4%, Silk 2.5%, F3 1.5%)
-            when {
-                roll < 0.070f -> ToolEnchant.FORTUNE_1
-                roll < 0.110f -> ToolEnchant.FORTUNE_2
-                roll < 0.135f -> ToolEnchant.SILK_TOUCH
-                roll < 0.150f -> ToolEnchant.FORTUNE_3
-                else -> ToolEnchant.NONE
-            }
-        } else {
-            // Enchanter roll: F1 45%, F2 27%, Silk 18%, F3 10%
-            when {
-                roll < 0.45f -> ToolEnchant.FORTUNE_1
-                roll < 0.72f -> ToolEnchant.FORTUNE_2
-                roll < 0.90f -> ToolEnchant.SILK_TOUCH
-                else -> ToolEnchant.FORTUNE_3
-            }
-        }
-    }
-
-    fun enchantCosts(enchant: Int): List<RecipeIngredient> = when (enchant) {
-        ToolEnchant.FORTUNE_1 -> listOf(RecipeIngredient(ItemId.LAPIS, 1))
-        ToolEnchant.FORTUNE_2 -> listOf(RecipeIngredient(ItemId.LAPIS, 2), RecipeIngredient(ItemId.AMETHYST_SHARD, 1))
-        ToolEnchant.SILK_TOUCH -> listOf(RecipeIngredient(ItemId.LAPIS, 3), RecipeIngredient(ItemId.AMETHYST_SHARD, 2))
-        ToolEnchant.FORTUNE_3 -> listOf(RecipeIngredient(ItemId.LAPIS, 4), RecipeIngredient(ItemId.DIAMOND, 2))
-        else -> emptyList()
-    }
+    fun enchantCosts(enchant: Int, bookshelfPower: Int = 0): List<RecipeIngredient> =
+        CraftingRecipeCatalog.enchantCosts(enchant, bookshelfPower)
 }

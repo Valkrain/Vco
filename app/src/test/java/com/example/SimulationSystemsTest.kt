@@ -7,6 +7,8 @@ import com.example.game.core.BlockId
 import com.example.game.core.BossProgressRecord
 import com.example.game.core.CommandBus
 import com.example.game.core.ContextActionKind
+import com.example.game.core.CraftStation
+import com.example.game.core.CraftTab
 import com.example.game.core.FireTimerSave
 import com.example.game.core.HudSnapshot
 import com.example.game.core.InputState
@@ -23,6 +25,7 @@ import com.example.game.core.WorldGrid
 import com.example.game.core.WorldLoadPayload
 import com.example.game.core.WorldMetaData
 import com.example.game.core.WorldMode
+import com.example.game.render.VoxelRenderer
 import com.example.game.sim.BlockMechanics
 import com.example.game.sim.EndCrystalState
 import com.example.game.sim.GameSimulation
@@ -43,6 +46,7 @@ class SimulationSystemsTest {
     private fun newSim(
         onHud: (HudSnapshot) -> Unit = {},
         onSave: (SaveSnapshot) -> Unit = {},
+        onOpenCraft: () -> Unit = {},
     ): GameSimulation {
         val audio = ProceduralAudioEngine().also { it.enabled = false }
         return GameSimulation(
@@ -52,6 +56,7 @@ class SimulationSystemsTest {
             onHudUpdate = onHud,
             onRequestSave = onSave,
             onRequestClearSave = {},
+            onRequestOpenCraft = onOpenCraft,
         )
     }
 
@@ -493,5 +498,142 @@ class SimulationSystemsTest {
         assertEquals(30f, flushedSave!!.meta.poisonTimer, 0.001f)
         assertEquals(1, flushedSave!!.fireTimers.size)
         assertEquals(11.25f, flushedSave!!.fireTimers[0].elapsedSeconds, 0.001f)
+    }
+
+    @Test
+    fun bossAltarBeaconVisibilityTracksAltarPedestalBlock() {
+        val world = WorldGrid()
+
+        // Classic starter world has no Altar Pedestal over the void -> beacon hidden
+        world.generateStarterIsland(BlockId.GRASS, WorldMode.CLASSIC)
+        assertFalse(VoxelRenderer.shouldRenderAltarBeacon(world))
+
+        // Unlocking Tier 2 builds the Boss Altar bridge + pedestal -> beacon shown
+        world.applyIslandUpgrade(2)
+        assertTrue(VoxelRenderer.shouldRenderAltarBeacon(world))
+
+        // Removing the pedestal block hides the beacon again
+        world.setBlock(WorldGrid.ALTAR_X, WorldGrid.ALTAR_Y, WorldGrid.ALTAR_Z, BlockId.AIR)
+        assertFalse(VoxelRenderer.shouldRenderAltarBeacon(world))
+
+        // Forgiving starter world includes the pedestal at startup -> beacon shown
+        world.generateStarterIsland(BlockId.GRASS, WorldMode.FORGIVING)
+        assertTrue(VoxelRenderer.shouldRenderAltarBeacon(world))
+    }
+
+    // --- 10. Crafting Station Gating ---
+
+    @Test
+    fun craftingStationGatingFiltersRecipesEnforcesTiersAndOpensWorkbench() {
+        // 1. Exhaustive recipe tier invariant:
+        //    - Every recipe with < 4 total ingredients is craftable in INVENTORY (and WORKBENCH)
+        //    - Every recipe with >= 4 total ingredients (except craft_table itself) requires WORKBENCH
+        //    - Smelting recipes remain strictly Furnace-exclusive (never in crafting lists)
+        val inventoryRecipes = ProgressionRegistry.recipesForStation(CraftStation.INVENTORY)
+        val workbenchRecipes = ProgressionRegistry.recipesForStation(CraftStation.WORKBENCH)
+        val invIds = inventoryRecipes.map { it.id }.toSet()
+        val wbIds = workbenchRecipes.map { it.id }.toSet()
+        val furnaceIds = ProgressionRegistry.furnaceRecipes.map { it.id }.toSet()
+
+        assertTrue(invIds.intersect(furnaceIds).isEmpty())
+        assertTrue(wbIds.intersect(furnaceIds).isEmpty())
+
+        for (recipe in ProgressionRegistry.recipes) {
+            assertTrue("Expected ${recipe.id} to be craftable at WORKBENCH", recipe.id in wbIds)
+            if (recipe.totalIngredientCount < 4 || recipe.id == "craft_table") {
+                assertEquals(
+                    "Expected ${recipe.id} (${recipe.totalIngredientCount} ingredients) to be INVENTORY",
+                    CraftStation.INVENTORY,
+                    recipe.requiredStation,
+                )
+                assertTrue("Expected ${recipe.id} in INVENTORY list", recipe.id in invIds)
+            } else {
+                assertEquals(
+                    "Expected ${recipe.id} (${recipe.totalIngredientCount} ingredients) to require WORKBENCH",
+                    CraftStation.WORKBENCH,
+                    recipe.requiredStation,
+                )
+                assertFalse("Expected ${recipe.id} excluded from INVENTORY list", recipe.id in invIds)
+            }
+        }
+
+        // Spot-check representative <4 vs 4+ recipes across tabs
+        assertTrue("planks_oak" in invIds)          // 1 ingredient
+        assertTrue("sticks" in invIds)              // 2 ingredients
+        assertTrue("lantern" in invIds)             // 2 ingredients
+        assertTrue("wood_shovel" in invIds)         // 3 ingredients
+        assertTrue("wood_sword" in invIds)          // 3 ingredients
+        assertTrue("bread" in invIds)               // 3 ingredients
+        assertTrue("craft_table" in invIds)         // Workbench bootstrap exception
+        assertFalse("clay_block_craft" in invIds)   // 4 ingredients -> Workbench
+        assertFalse("furnace" in invIds)            // 8 ingredients -> Workbench
+        assertFalse("wood_pick" in invIds)          // 5 ingredients -> Workbench
+        assertFalse("golden_apple" in invIds)       // 4 ingredients -> Workbench
+        assertFalse("orb_meadow" in invIds)         // 8 ingredients -> Workbench
+
+        assertEquals(ProgressionRegistry.recipes.size, workbenchRecipes.size)
+
+        // 2. Simulation enforcement: Inventory allows <4 recipes + craft_table, blocks 4+ without deducting ingredients
+        var workbenchOpenRequested = false
+        val sim = newSim(onOpenCraft = { workbenchOpenRequested = true })
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+        for (i in sim.slots.indices) sim.slots[i] = InventorySlot()
+
+        // <4 ingredients + Workbench succeed from Inventory
+        InventoryOps.addItem(sim.slots, BlockId.OAK_LOG.toInt(), 2)
+        sim.progressionAndLootSystem.handleCraft("planks_oak", CraftStation.INVENTORY)
+        assertEquals(4, InventoryOps.countOf(sim.slots, BlockId.OAK_PLANKS.toInt()))
+        sim.progressionAndLootSystem.handleCraft("craft_table", CraftStation.INVENTORY)
+        assertEquals(1, InventoryOps.countOf(sim.slots, BlockId.CRAFT_TABLE.toInt()))
+
+        InventoryOps.addItem(sim.slots, ItemId.WHEAT, 3)
+        sim.progressionAndLootSystem.handleCraft("bread", CraftStation.INVENTORY)
+        assertEquals(1, InventoryOps.countOf(sim.slots, ItemId.BREAD))
+
+        InventoryOps.addItem(sim.slots, BlockId.OAK_PLANKS.toInt(), 2)
+        InventoryOps.addItem(sim.slots, ItemId.STICK, 1)
+        sim.progressionAndLootSystem.handleCraft("wood_sword", CraftStation.INVENTORY)
+        assertEquals(1, InventoryOps.countOf(sim.slots, ItemId.WOOD_SWORD))
+
+        // 4+ ingredients (Furnace=8, Wood Pick=5, Clay Block=4) blocked from Inventory without consuming ingredients
+        InventoryOps.addItem(sim.slots, BlockId.COBBLESTONE.toInt(), 8)
+        InventoryOps.addItem(sim.slots, BlockId.OAK_PLANKS.toInt(), 3)
+        InventoryOps.addItem(sim.slots, ItemId.STICK, 2)
+        InventoryOps.addItem(sim.slots, ItemId.CLAY_BALL, 4)
+
+        sim.progressionAndLootSystem.handleCraft("furnace", CraftStation.INVENTORY)
+        assertEquals(0, InventoryOps.countOf(sim.slots, BlockId.FURNACE.toInt()))
+        assertEquals(8, InventoryOps.countOf(sim.slots, BlockId.COBBLESTONE.toInt()))
+
+        sim.progressionAndLootSystem.handleCraft("wood_pick", CraftStation.INVENTORY)
+        assertEquals(0, InventoryOps.countOf(sim.slots, ItemId.WOOD_PICKAXE))
+        assertEquals(3, InventoryOps.countOf(sim.slots, BlockId.OAK_PLANKS.toInt()))
+        assertEquals(2, InventoryOps.countOf(sim.slots, ItemId.STICK))
+
+        sim.progressionAndLootSystem.handleCraft("clay_block_craft", CraftStation.INVENTORY)
+        assertEquals(0, InventoryOps.countOf(sim.slots, BlockId.CLAY.toInt()))
+        assertEquals(4, InventoryOps.countOf(sim.slots, ItemId.CLAY_BALL))
+
+        // Both <4 and 4+ ingredient recipes succeed from Workbench
+        sim.progressionAndLootSystem.handleCraft("planks_oak", CraftStation.WORKBENCH)
+        assertEquals(7, InventoryOps.countOf(sim.slots, BlockId.OAK_PLANKS.toInt()))
+        sim.progressionAndLootSystem.handleCraft("furnace", CraftStation.WORKBENCH)
+        assertEquals(1, InventoryOps.countOf(sim.slots, BlockId.FURNACE.toInt()))
+        sim.progressionAndLootSystem.handleCraft("wood_pick", CraftStation.WORKBENCH)
+        assertEquals(1, InventoryOps.countOf(sim.slots, ItemId.WOOD_PICKAXE))
+        sim.progressionAndLootSystem.handleCraft("clay_block_craft", CraftStation.WORKBENCH)
+        assertEquals(1, InventoryOps.countOf(sim.slots, BlockId.CLAY.toInt()))
+
+        // 3. Interacting with a placed Workbench block triggers onRequestOpenCraft
+        sim.animals.clear()
+        sim.world.setBlock(0, 1, -2, BlockId.CRAFT_TABLE)
+        sim.selectedHotbarIndex = 0
+        sim.slots[0] = InventorySlot()
+        sim.worldInteractionSystem.handlePlaceOrUse(
+            ox = 0.5f, oy = 2.5f, oz = 0.5f,
+            dx = 0f, dy = 0f, dz = -1f,
+            hitOverride = RaycastHit(0, 1, -2, 0, 0, 1, 2.0f),
+        )
+        assertTrue(workbenchOpenRequested)
     }
 }

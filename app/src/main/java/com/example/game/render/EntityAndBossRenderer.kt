@@ -1,0 +1,333 @@
+package com.example.game.render
+
+import android.opengl.GLES30
+import android.opengl.Matrix
+import com.example.game.core.BlockRegistry
+import com.example.game.core.CameraMode
+import com.example.game.core.ItemId
+import com.example.game.core.ItemRegistry
+import com.example.game.core.TileId
+import com.example.game.core.WorldGrid
+import com.example.game.sim.ActiveBossState
+import com.example.game.sim.ActiveDragonState
+import com.example.game.sim.GameSimulation
+import com.example.game.sim.PassiveAnimalEntityState
+import com.example.game.sim.Projectile
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Renders dynamic world entities, loot drops, particles, projectiles, farm animals,
+ * the third-person player avatar, summonable bosses, and the Ender Void Dragon + crystals.
+ */
+internal class EntityAndBossRenderer(
+    private val host: VoxelRenderer,
+    private val sim: GameSimulation,
+) {
+    fun drawDynamicEntities() {
+        val batch = host.entityBatch
+        batch.reset()
+
+        // Dropped 3D loot cubes spinning & bobbing
+        for (d in sim.drops) {
+            val bob = sin(sim.worldTime * 4f + d.age * 2f) * 0.08f
+            val def = ItemRegistry.get(d.itemId)
+            val tile = when {
+                def?.placeBlockId != null && def.placeBlockId != 0.toByte() -> BlockRegistry.get(def.placeBlockId).sideTile
+                d.itemId == ItemId.DIAMOND -> TileId.SWATCH_DIAMOND
+                d.itemId == ItemId.EMERALD -> TileId.SWATCH_GLOW_GREEN
+                d.itemId == ItemId.GOLD_INGOT || d.itemId == ItemId.GOLDEN_APPLE || d.itemId == ItemId.RELIC_DUST -> TileId.SWATCH_GOLD
+                d.itemId == ItemId.VOID_SHARD || d.itemId == ItemId.AMETHYST_SHARD -> TileId.SWATCH_VOID
+                d.itemId == ItemId.APPLE -> TileId.SWATCH_FIRE
+                d.itemId == ItemId.IRON_INGOT -> TileId.SWATCH_IRON
+                def?.bossTier ?: -1 >= 0 -> TileId.SWATCH_VOID
+                else -> TileId.SWATCH_WOOD
+            }
+            val em = VoxelRenderer.lootEmissiveForItem(d.itemId)
+            batch.addBox(d.x, d.y + bob, d.z, 0.26f, 0.26f, 0.26f, tile, tile, tile, emissive = em)
+        }
+
+        // Particles
+        for (p in sim.particles) {
+            val scale = (p.life / p.maxLife).coerceIn(0.2f, 1f) * p.size
+            batch.addBox(p.x, p.y, p.z, scale, scale, scale, p.tileId, p.tileId, p.tileId, emissive = p.emissive)
+        }
+
+        // Hostile energy projectiles & Snowballs (player arrows render separately as slim oriented shafts)
+        for (p in sim.projectiles) {
+            if (!p.fromPlayer || p.isSnowball) {
+                val sz = if (p.isSnowball) 0.24f else 0.36f
+                val em = if (p.isSnowball) 0.20f else 1.0f
+                batch.addBox(p.x, p.y, p.z, sz, sz, sz, p.tileId, p.tileId, p.tileId, emissive = em)
+            }
+        }
+
+        // Flashing Primed TNT entities
+        for (tnt in sim.primedTnts) {
+            val flashOn = ((tnt.fuseTimer * 7f).toInt() % 2 == 0)
+            val topTile = if (flashOn) TileId.TNT_FLASH else TileId.TNT_TOP
+            val sideTile = if (flashOn) TileId.TNT_FLASH else TileId.TNT_SIDE
+            val botTile = if (flashOn) TileId.TNT_FLASH else TileId.TNT_BOTTOM
+            val em = if (flashOn) 0.95f else 0.15f
+            batch.addBox(tnt.x, tnt.y, tnt.z, 0.94f, 0.94f, 0.94f, topTile, sideTile, botTile, emissive = em)
+        }
+
+        // Fishing Bobber & multi-segment cast line
+        val bobber = sim.fishingBobber
+        if (bobber != null) {
+            val sinkOffset = if (bobber.biteWindowTimer > 0f) -0.14f + sin(sim.worldTime * 22f) * 0.06f else sin(sim.worldTime * 3.5f) * 0.03f
+            val bx = bobber.x
+            val by = bobber.y + sinkOffset
+            val bz = bobber.z
+            batch.addBox(bx, by + 0.06f, bz, 0.16f, 0.10f, 0.16f, TileId.CORAL, TileId.CORAL, TileId.CORAL, emissive = if (bobber.biteWindowTimer > 0f) 0.8f else 0.2f)
+            batch.addBox(bx, by - 0.03f, bz, 0.16f, 0.08f, 0.16f, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, emissive = 0.2f)
+            val hx = sim.playerX + 0.25f
+            val hy = sim.playerY + 1.25f
+            val hz = sim.playerZ
+            for (step in 1..6) {
+                val t = step / 7f
+                val sag = sin(t * PI.toFloat()) * 0.18f
+                batch.addBox(
+                    hx + (bx - hx) * t,
+                    hy + (by - hy) * t - sag,
+                    hz + (bz - hz) * t,
+                    0.03f, 0.03f, 0.03f,
+                    TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE,
+                )
+            }
+        }
+
+        // Void Core glowing floating mini rune frame around (0,0,0)
+        val pulse = 1.035f + sin(sim.worldTime * 3.5f) * 0.015f
+        batch.addBox(0.5f, 0.5f, 0.5f, pulse, pulse, pulse, TileId.VOID_CORE_OVERLAY, TileId.VOID_CORE_OVERLAY, TileId.VOID_CORE_OVERLAY, emissive = 1f)
+
+        // Draw floating Trophy Crystal above the Boss Altar for each defeated boss tier
+        for (i in 0..4) {
+            if (sim.bossProgress[i].trophyUnlocked) {
+                val ang = sim.worldTime * 1.1f + i * (2f * PI.toFloat() / 5f)
+                val rx = WorldGrid.ALTAR_X + 0.5f + cos(ang) * 1.4f
+                val rz = WorldGrid.ALTAR_Z + 0.5f + sin(ang) * 1.4f
+                val ry = WorldGrid.ALTAR_Y + 1.55f + sin(sim.worldTime * 2.5f + i) * 0.14f
+                val tTile = when (i) {
+                    0 -> TileId.SWATCH_GLOW_GREEN
+                    1 -> TileId.SWATCH_DIAMOND
+                    2 -> TileId.SWATCH_TIDE
+                    3 -> TileId.SWATCH_FIRE
+                    else -> TileId.SWATCH_VOID
+                }
+                batch.addBox(rx, ry, rz, 0.22f, 0.34f, 0.22f, tTile, tTile, tTile, emissive = 1f)
+            }
+        }
+
+        host.drawBatch(batch)
+
+        // Slim velocity-aligned player Arrow projectiles
+        for (p in sim.projectiles) {
+            if (p.fromPlayer && !p.isSnowball) {
+                drawArrowProjectile(p)
+            }
+        }
+
+        // Articulated Passive Farm Animals
+        for (animal in sim.animals) {
+            drawPassiveAnimal(animal)
+        }
+
+        // Articulated Third-Person Player Rig
+        if (sim.cameraMode == CameraMode.THIRD_PERSON || sim.input.inTitleDiorama) {
+            drawPlayerAvatar()
+        }
+
+        // Articulated Active Boss Model
+        val boss = sim.activeBoss
+        if (boss != null) {
+            drawBossModel(boss)
+        }
+
+        // Articulated Ender Void Dragon + Healing Void Crystals
+        val dragon = sim.activeDragon
+        if (dragon != null) {
+            drawDragonAndCrystals(dragon)
+        }
+    }
+
+    private fun drawPassiveAnimal(a: PassiveAnimalEntityState) {
+        val batch = host.entityBatch
+        batch.reset()
+        val s = a.kind.scale
+        val p = a.kind.primaryTile
+        val acc = a.kind.accentTile
+        val leg = sin(a.animPhase) * 0.10f * s
+        // Legs
+        batch.addBox(-0.18f * s, 0.20f * s, -0.22f * s + leg, 0.14f * s, 0.40f * s, 0.14f * s, acc, acc, acc)
+        batch.addBox(0.18f * s, 0.20f * s, -0.22f * s - leg, 0.14f * s, 0.40f * s, 0.14f * s, acc, acc, acc)
+        batch.addBox(-0.18f * s, 0.20f * s, 0.22f * s - leg, 0.14f * s, 0.40f * s, 0.14f * s, acc, acc, acc)
+        batch.addBox(0.18f * s, 0.20f * s, 0.22f * s + leg, 0.14f * s, 0.40f * s, 0.14f * s, acc, acc, acc)
+        // Body
+        batch.addBox(0f, 0.52f * s, 0f, 0.52f * s, 0.44f * s, 0.72f * s, p, p, p)
+        // Head
+        batch.addBox(0f, 0.68f * s, -0.44f * s, 0.36f * s, 0.34f * s, 0.34f * s, p, p, acc)
+        // Eyes
+        batch.addBox(-0.09f * s, 0.72f * s, -0.62f * s, 0.06f * s, 0.06f * s, 0.04f * s, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW)
+        batch.addBox(0.09f * s, 0.72f * s, -0.62f * s, 0.06f * s, 0.06f * s, 0.04f * s, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW)
+
+        Matrix.setIdentityM(host.modelMatrix, 0)
+        Matrix.translateM(host.modelMatrix, 0, a.x, a.y, a.z)
+        Matrix.rotateM(host.modelMatrix, 0, -a.yaw, 0f, 1f, 0f)
+        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        val fl = a.hitFlash
+        GLES30.glUniform4f(host.uWorldTint, 1f + fl * 1.4f, 1f - fl * 0.2f, 1f - fl * 0.2f, 1f)
+        host.drawBatch(batch)
+        GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+    }
+
+    private fun drawDragonAndCrystals(d: ActiveDragonState) {
+        val batch = host.entityBatch
+        // Draw 4 glowing Void Crystals hovering above arena perimeter
+        batch.reset()
+        for (c in d.crystals) {
+            if (!c.alive) continue
+            val bob = sin(sim.worldTime * 3.5f + c.x) * 0.25f
+            batch.addBox(c.x, c.y + bob, c.z, 0.95f, 1.35f, 0.95f, TileId.VOID_CRYSTAL, TileId.VOID_CRYSTAL, TileId.VOID_CRYSTAL, emissive = 1f)
+        }
+        host.drawBatch(batch)
+
+        // Draw Articulated Flapping Ender Void Dragon
+        batch.reset()
+        val s = TileId.DRAGON_SCALE
+        val glow = TileId.SWATCH_VOID
+        val flap = sin(d.wingPhase) * 0.9f
+        val tailWave = sin(sim.worldTime * 5f) * 0.35f
+
+        // Torso
+        batch.addBox(0f, 0f, 0f, 1.6f, 1.3f, 3.6f, s, s, s, emissive = 0.22f)
+        // Spine ridges
+        batch.addBox(0f, 0.85f, -0.8f, 0.32f, 0.45f, 0.5f, glow, glow, glow, emissive = 1f)
+        batch.addBox(0f, 0.85f, 0.2f, 0.32f, 0.45f, 0.5f, glow, glow, glow, emissive = 1f)
+        batch.addBox(0f, 0.85f, 1.2f, 0.32f, 0.45f, 0.5f, glow, glow, glow, emissive = 1f)
+        // Neck & Head with glowing eyes
+        batch.addBox(0f, 0.28f, -2.5f, 0.88f, 0.82f, 1.6f, s, s, s, emissive = 0.25f)
+        batch.addBox(0f, 0.40f, -3.7f, 1.15f, 0.92f, 1.4f, s, s, s, emissive = 0.25f)
+        batch.addBox(-0.34f, 0.55f, -4.42f, 0.26f, 0.16f, 0.1f, glow, glow, glow, emissive = 1f)
+        batch.addBox(0.34f, 0.55f, -4.42f, 0.26f, 0.16f, 0.1f, glow, glow, glow, emissive = 1f)
+        // Undulating Tail
+        batch.addBox(tailWave * 0.5f, -0.1f, 2.5f, 0.72f, 0.65f, 1.8f, s, s, s)
+        batch.addBox(tailWave, -0.15f, 4.1f, 0.46f, 0.42f, 1.6f, glow, s, s, emissive = 0.5f)
+        // Huge Flapping Wings (Left + Right inner/outer segments)
+        batch.addBox(-2.2f, 0.4f + flap * 0.7f, -0.3f, 2.8f, 0.22f, 2.2f, s, glow, s, emissive = 0.2f)
+        batch.addBox(-4.4f, 0.6f + flap * 1.6f, 0.2f, 2.2f, 0.16f, 1.8f, glow, s, s, emissive = 0.4f)
+        batch.addBox(2.2f, 0.4f + flap * 0.7f, -0.3f, 2.8f, 0.22f, 2.2f, s, glow, s, emissive = 0.2f)
+        batch.addBox(4.4f, 0.6f + flap * 1.6f, 0.2f, 2.2f, 0.16f, 1.8f, glow, s, s, emissive = 0.4f)
+
+        Matrix.setIdentityM(host.modelMatrix, 0)
+        Matrix.translateM(host.modelMatrix, 0, d.x, d.y, d.z)
+        Matrix.rotateM(host.modelMatrix, 0, -d.yaw, 0f, 1f, 0f)
+        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        val fl = d.hitFlash
+        GLES30.glUniform4f(host.uWorldTint, 1f + fl * 1.5f, 1f + fl * 1.5f, 1f + fl * 1.5f, 1f)
+        host.drawBatch(batch)
+        GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+    }
+
+    private fun drawPlayerAvatar() {
+        val batch = host.entityBatch
+        batch.reset()
+        val helmTile = VoxelRenderer.armorTileForItem(sim.slots[36].itemId, TileId.SWATCH_HAIR)
+        val chestTile = VoxelRenderer.armorTileForItem(sim.slots[37].itemId, TileId.SWATCH_TUNIC)
+        val legsTile = VoxelRenderer.armorTileForItem(sim.slots[38].itemId, TileId.SWATCH_PANTS)
+        val bootsTile = VoxelRenderer.armorTileForItem(sim.slots[39].itemId, TileId.SWATCH_SHADOW)
+        val swing = sin(sim.walkBobPhase) * 0.18f * sim.walkAmount
+        val armSwing = sin(sim.swingProgress * PI.toFloat()) * 0.55f
+
+        // Legs
+        batch.addBox(-0.14f, 0.36f, swing, 0.22f, 0.72f, 0.22f, legsTile, legsTile, bootsTile)
+        batch.addBox(0.14f, 0.36f, -swing, 0.22f, 0.72f, 0.22f, legsTile, legsTile, bootsTile)
+        // Torso
+        batch.addBox(0f, 1.05f, 0f, 0.48f, 0.68f, 0.26f, chestTile, chestTile, chestTile)
+        // Arms
+        batch.addBox(-0.36f, 1.04f, -swing * 0.8f, 0.18f, 0.64f, 0.18f, chestTile, chestTile, TileId.SWATCH_SKIN)
+        batch.addBox(0.36f, 1.04f, swing * 0.8f - armSwing * 0.4f, 0.18f, 0.64f, 0.18f, chestTile, chestTile, TileId.SWATCH_SKIN)
+        // Head
+        batch.addBox(0f, 1.62f, 0f, 0.44f, 0.44f, 0.44f, helmTile, TileId.SWATCH_SKIN, TileId.SWATCH_SKIN)
+        // Held tool/block swatch in right hand
+        val heldDef = ItemRegistry.get(sim.slots[sim.selectedHotbarIndex].itemId)
+        if (heldDef != null) {
+            val hTile = if (heldDef.placeBlockId != 0.toByte()) BlockRegistry.get(heldDef.placeBlockId).sideTile else TileId.SWATCH_DIAMOND
+            batch.addBox(0.38f, 0.88f, -0.34f - armSwing * 0.35f, 0.18f, 0.46f, 0.18f, hTile, hTile, hTile, emissive = 0.25f)
+        }
+
+        Matrix.setIdentityM(host.modelMatrix, 0)
+        Matrix.translateM(host.modelMatrix, 0, sim.playerX, sim.playerY, sim.playerZ)
+        Matrix.rotateM(host.modelMatrix, 0, -sim.yaw, 0f, 1f, 0f)
+        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.drawBatch(batch)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+    }
+
+    private fun drawArrowProjectile(p: Projectile) {
+        val batch = host.entityBatch
+        batch.reset()
+        // Wooden shaft, stone tip pointing toward -Z, pale feather fletching at +Z
+        batch.addBox(0f, 0f, 0f, 0.06f, 0.06f, 0.68f, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, emissive = 0.08f)
+        batch.addBox(0f, 0f, -0.36f, 0.09f, 0.09f, 0.12f, TileId.SWATCH_STONE, TileId.SWATCH_STONE, TileId.SWATCH_STONE, emissive = 0.08f)
+        batch.addBox(0f, 0f, 0.28f, 0.16f, 0.04f, 0.14f, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, emissive = 0.08f)
+
+        val horiz = sqrt(p.vx * p.vx + p.vz * p.vz).toDouble()
+        val yawDeg = Math.toDegrees(atan2(p.vx.toDouble(), (-p.vz).toDouble())).toFloat()
+        val pitchDeg = Math.toDegrees(atan2(p.vy.toDouble(), horiz.coerceAtLeast(0.0001))).toFloat()
+        Matrix.setIdentityM(host.modelMatrix, 0)
+        Matrix.translateM(host.modelMatrix, 0, p.x, p.y, p.z)
+        Matrix.rotateM(host.modelMatrix, 0, -yawDeg, 0f, 1f, 0f)
+        Matrix.rotateM(host.modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
+        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.drawBatch(batch)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+    }
+
+    private fun drawBossModel(boss: ActiveBossState) {
+        val batch = host.entityBatch
+        batch.reset()
+        val p = boss.def.primaryTile
+        val a = boss.def.accentTile
+        val s = boss.def.scale
+        val step = sin(boss.walkAnim) * 0.22f
+        val slam = sin(boss.swingAnim * PI.toFloat()) * 0.48f
+
+        // Heavy articulated legs
+        batch.addBox(-0.28f * s, 0.42f * s, step, 0.30f * s, 0.84f * s, 0.30f * s, p, p, a)
+        batch.addBox(0.28f * s, 0.42f * s, -step, 0.30f * s, 0.84f * s, 0.30f * s, p, p, a)
+        // Armored Torso + glowing core chest
+        batch.addBox(0f, 1.18f * s, 0f, 0.92f * s, 0.86f * s, 0.56f * s, p, p, p)
+        batch.addBox(0f, 1.20f * s, -0.26f * s, 0.36f * s, 0.36f * s, 0.16f * s, a, a, a, emissive = 1.0f)
+        // Massive Shoulders & Arms
+        batch.addBox(-0.68f * s, 1.16f * s - slam * 0.4f, -slam * 0.5f, 0.34f * s, 0.98f * s, 0.34f * s, a, p, a)
+        batch.addBox(0.68f * s, 1.16f * s - slam * 0.4f, -slam * 0.5f, 0.34f * s, 0.98f * s, 0.34f * s, a, p, a)
+        // Crowned Head + Glowing Eyes
+        batch.addBox(0f, 1.88f * s, 0f, 0.58f * s, 0.56f * s, 0.56f * s, a, p, p)
+        batch.addBox(-0.14f * s, 1.92f * s, -0.29f * s, 0.12f * s, 0.08f * s, 0.06f * s, a, a, a, emissive = 1.0f)
+        batch.addBox(0.14f * s, 1.92f * s, -0.29f * s, 0.12f * s, 0.08f * s, 0.06f * s, a, a, a, emissive = 1.0f)
+        // Floating Crown Halo Spikes
+        batch.addBox(0f, 2.38f * s + sin(sim.worldTime * 4f) * 0.08f, 0f, 0.72f * s, 0.12f * s, 0.72f * s, a, a, a, emissive = 0.95f)
+
+        Matrix.setIdentityM(host.modelMatrix, 0)
+        Matrix.translateM(host.modelMatrix, 0, boss.x, boss.y, boss.z)
+        Matrix.rotateM(host.modelMatrix, 0, -boss.yaw, 0f, 1f, 0f)
+        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+
+        val flash = boss.hitFlash
+        GLES30.glUniform4f(host.uWorldTint, 1f + flash * 1.5f, 1f + flash * 1.5f, 1f + flash * 1.5f, 1f)
+        host.drawBatch(batch)
+        GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+    }
+}

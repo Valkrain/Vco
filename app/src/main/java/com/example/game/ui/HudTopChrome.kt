@@ -1,0 +1,491 @@
+package com.example.game.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Construction
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Gamepad
+import androidx.compose.material.icons.rounded.Landscape
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Water
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.game.HudDrawer
+import com.example.game.core.CameraMode
+import com.example.game.core.CompassHudState
+import com.example.game.core.FishingStateKind
+import com.example.game.core.GameCommand
+import com.example.game.core.HudSnapshot
+import com.example.game.core.WorldMode
+import com.example.game.core.asString
+import com.example.ui.theme.ArcaneAmethyst
+import com.example.ui.theme.CrispIvory
+import com.example.ui.theme.MutedMist
+import com.example.ui.theme.ObsidianSlateDeep
+import com.example.ui.theme.ObsidianSlatePanel
+import com.example.ui.theme.SolarGold
+import com.example.ui.theme.SteelBorder
+import com.example.ui.theme.VoidEmerald
+import kotlin.math.roundToInt
+
+@Composable
+internal fun BoxScope.HudTopChrome(
+    hud: HudSnapshot,
+    onCommand: (GameCommand) -> Unit,
+    onToggleDrawer: (HudDrawer) -> Unit,
+    onTogglePause: () -> Unit,
+) {
+    // Top-left Phase Progress & Stats pill
+    Column(
+        modifier = Modifier.align(Alignment.TopStart),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
+                .border(1.dp, SteelBorder, RoundedCornerShape(6.dp))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                Icons.Rounded.Explore,
+                contentDescription = stringResource(R.string.hud_cd_phase),
+                tint = VoidEmerald,
+                modifier = Modifier.size(16.dp),
+            )
+            Column {
+                Text(
+                    text = stringResource(R.string.hud_phase_short, hud.phaseIndex + 1, hud.phaseName),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = CrispIvory,
+                )
+                val span = (hud.nextPhaseBlocks - hud.phaseStartBlocks).coerceAtLeast(1)
+                val prog = ((hud.blocksMined - hud.phaseStartBlocks).toFloat() / span).coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .width(116.dp)
+                        .height(4.dp)
+                        .background(ObsidianSlateDeep, RoundedCornerShape(2.dp)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(prog)
+                            .background(VoidEmerald, RoundedCornerShape(2.dp)),
+                    )
+                }
+            }
+            Text(
+                text = if (hud.phaseIndex < 7) {
+                    stringResource(R.string.hud_fraction, hud.blocksMined, hud.nextPhaseBlocks)
+                } else {
+                    "${hud.blocksMined}"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = SolarGold,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            val isClassic = hud.worldMode == WorldMode.CLASSIC
+            val modeColor = if (isClassic) SolarGold else VoidEmerald
+            Text(
+                text = stringResource(if (isClassic) R.string.hud_mode_classic else R.string.hud_mode_sky),
+                style = MaterialTheme.typography.labelSmall,
+                color = ObsidianSlateDeep,
+                modifier = Modifier
+                    .background(modeColor, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
+            )
+            if (hud.isSprinting) {
+                Text(
+                    text = stringResource(R.string.hud_btn_sprint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ObsidianSlateDeep,
+                    modifier = Modifier
+                        .background(SolarGold, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
+            if (hud.inWater) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .background(ArcaneAmethyst.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.Water,
+                        contentDescription = stringResource(R.string.hud_cd_swimming),
+                        tint = CrispIvory,
+                        modifier = Modifier.size(11.dp),
+                    )
+                    Text(stringResource(R.string.hud_btn_swim), style = MaterialTheme.typography.labelSmall, color = CrispIvory)
+                }
+            }
+            if (hud.animalCount > 0) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier
+                        .background(ObsidianSlateDeep.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                        .border(1.dp, SteelBorder, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.Pets,
+                        contentDescription = stringResource(R.string.hud_cd_farm_animals),
+                        tint = VoidEmerald,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text("${hud.animalCount}", style = MaterialTheme.typography.labelSmall, color = CrispIvory)
+                }
+            }
+            if (hud.gamepadConnected) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier
+                        .background(ObsidianSlateDeep.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                        .border(1.dp, ArcaneAmethyst, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.Gamepad,
+                        contentDescription = stringResource(R.string.hud_cd_controller_connected),
+                        tint = ArcaneAmethyst,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text(stringResource(R.string.hud_pad_short), style = MaterialTheme.typography.labelSmall, color = ArcaneAmethyst)
+                }
+            }
+            if (hud.showFps) {
+                Text(
+                    text = stringResource(R.string.hud_fps_coords, hud.fps, hud.dayTimeLabel, hud.coordsText),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedMist,
+                    modifier = Modifier
+                        .background(ObsidianSlateDeep.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+
+    // Top-Center Boss / Dragon Health Bar & Toast
+    Column(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .widthIn(max = 320.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        hud.activeDragon?.let { dragon ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
+                    .border(1.5.dp, ArcaneAmethyst, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.hud_dragon_name), style = MaterialTheme.typography.labelLarge, color = ArcaneAmethyst)
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        for (i in 0 until 4) {
+                            Text(
+                                text = "◆",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (i < dragon.crystalsAlive) ArcaneAmethyst else SteelBorder,
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            stringResource(R.string.hud_fraction, dragon.hp.roundToInt(), dragon.maxHp.roundToInt()),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = CrispIvory,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .background(ObsidianSlateDeep, RoundedCornerShape(3.dp)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth((dragon.hp / dragon.maxHp).coerceIn(0f, 1f))
+                            .background(ArcaneAmethyst, RoundedCornerShape(3.dp)),
+                    )
+                }
+            }
+        }
+        hud.activeBoss?.let { boss ->
+            val bossColor = Color(boss.accentHex)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
+                    .border(1.5.dp, bossColor, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(boss.name.uppercase(), style = MaterialTheme.typography.labelLarge, color = bossColor)
+                    Text(
+                        stringResource(R.string.hud_fraction, boss.hp.roundToInt(), boss.maxHp.roundToInt()),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CrispIvory,
+                    )
+                }
+                Spacer(Modifier.height(3.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(7.dp)
+                        .background(ObsidianSlateDeep, RoundedCornerShape(3.dp)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth((boss.hp / boss.maxHp).coerceIn(0f, 1f))
+                            .background(bossColor, RoundedCornerShape(3.dp)),
+                    )
+                }
+            }
+        }
+
+        if (hud.compassState.visible) {
+            CompassBearingStrip(
+                compass = hud.compassState,
+                onCycleTarget = { onCommand(GameCommand.CycleCompassTarget) },
+            )
+        }
+
+        if (hud.fishingState.state != FishingStateKind.NONE) {
+            val isBite = hud.fishingState.state == FishingStateKind.BITE
+            val pillColor = if (isBite) SolarGold else ArcaneAmethyst
+            Row(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(ObsidianSlatePanel.copy(alpha = 0.94f))
+                    .border(1.5.dp, pillColor, RoundedCornerShape(24.dp))
+                    .testTag("btn_fishing_reel")
+                    .clickable { onCommand(GameCommand.TriggerContextAction) }
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = if (isBite) stringResource(R.string.hud_fishing_reel_in) else stringResource(R.string.hud_fishing_waiting),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = pillColor,
+                )
+            }
+        }
+
+        if (hud.targetSignPreview.isNotBlank()) {
+            Text(
+                text = hud.targetSignPreview,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFF2B1708),
+                modifier = Modifier
+                    .testTag("target_sign_preview")
+                    .background(Color(0xFFC2955A), RoundedCornerShape(6.dp))
+                    .border(1.5.dp, Color(0xFF5C3E22), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = hud.toast != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            hud.toast?.let { t ->
+                Text(
+                    text = t.text.asString(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color(t.accentHex),
+                    modifier = Modifier
+                        .testTag("hud_toast_banner")
+                        .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
+                        .border(1.dp, Color(t.accentHex).copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+
+    // Top-Right Quick Actions Row (48dp touch targets)
+    Row(
+        modifier = Modifier.align(Alignment.TopEnd),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        HudIconButton(
+            icon = Icons.Rounded.Construction,
+            contentDesc = stringResource(R.string.hud_cd_craft_pack),
+            tag = "btn_open_craft",
+            tint = SolarGold,
+            onClick = { onToggleDrawer(HudDrawer.CRAFT) },
+        )
+        HudIconButton(
+            icon = Icons.Rounded.Landscape,
+            contentDesc = stringResource(R.string.hud_cd_island_upgrades),
+            tag = "btn_open_island",
+            tint = VoidEmerald,
+            onClick = { onToggleDrawer(HudDrawer.ISLAND) },
+        )
+        HudIconButton(
+            icon = Icons.Rounded.AutoAwesome,
+            contentDesc = stringResource(R.string.hud_cd_altar_portal),
+            tag = "btn_open_altar",
+            tint = ArcaneAmethyst,
+            onClick = { onToggleDrawer(HudDrawer.ALTAR) },
+        )
+        HudIconButton(
+            icon = if (hud.cameraMode == CameraMode.FIRST_PERSON) Icons.Rounded.Videocam else Icons.Rounded.Person,
+            contentDesc = stringResource(R.string.hud_cd_toggle_camera),
+            tag = "btn_toggle_camera",
+            tint = CrispIvory,
+            onClick = { onCommand(GameCommand.ToggleCamera) },
+        )
+        HudIconButton(
+            icon = Icons.Rounded.Pause,
+            contentDesc = stringResource(R.string.hud_cd_pause),
+            tag = "btn_pause",
+            tint = MutedMist,
+            onClick = onTogglePause,
+        )
+    }
+
+    // Context-sensitive pop-up pill above hotbar (Feed / Milk / Portal / Altar)
+    AnimatedVisibility(
+        visible = hud.contextPrompt != null,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 96.dp),
+    ) {
+        hud.contextPrompt?.let { prompt ->
+            Row(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(ObsidianSlatePanel.copy(alpha = 0.94f))
+                    .border(1.5.dp, VoidEmerald, RoundedCornerShape(24.dp))
+                    .testTag("btn_context_action")
+                    .clickable { onCommand(GameCommand.TriggerContextAction) }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = VoidEmerald, modifier = Modifier.size(18.dp))
+                Text(prompt.text.asString(), style = MaterialTheme.typography.labelLarge, color = CrispIvory)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompassBearingStrip(
+    compass: CompassHudState,
+    onCycleTarget: () -> Unit,
+) {
+    val accent = Color(compass.targetAccentHex)
+    val rel = compass.relativeAngleDeg.coerceIn(-90f, 90f)
+    val dirArrow = when {
+        rel < -22f -> "◀"
+        rel > 22f -> "▶"
+        else -> "◆"
+    }
+    Row(
+        modifier = Modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(ObsidianSlatePanel.copy(alpha = 0.90f))
+            .border(1.5.dp, accent.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+            .testTag("compass_bearing_strip")
+            .clickable(onClick = onCycleTarget)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Rounded.Explore, contentDescription = stringResource(R.string.hud_cd_compass), tint = accent, modifier = Modifier.size(16.dp))
+        Text(
+            text = stringResource(R.string.hud_compass_bearing, compass.targetLabel.uppercase(), dirArrow, compass.distanceBlocks),
+            style = MaterialTheme.typography.labelLarge,
+            color = CrispIvory,
+        )
+    }
+}
+
+@Composable
+private fun HudIconButton(
+    icon: ImageVector,
+    contentDesc: String,
+    tag: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(ObsidianSlatePanel)
+            .border(1.dp, SteelBorder, RoundedCornerShape(8.dp))
+            .testTag(tag)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = contentDesc, tint = tint, modifier = Modifier.size(22.dp))
+    }
+}

@@ -1,5 +1,6 @@
 package com.example.game.sim
 
+import com.example.R
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
 import com.example.game.core.InventorySlot
@@ -28,6 +29,12 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
         if (held.itemId != ItemId.FLINT_AND_STEEL) return false
         if (!WorldGrid.inBounds(fx, fy, fz) || sim.world.getBlock(fx, fy, fz) != BlockId.AIR) return false
         sim.world.setBlock(fx, fy, fz, BlockId.FIRE)
+        for (off in arrayOf(intArrayOf(1,0,0), intArrayOf(-1,0,0), intArrayOf(0,1,0), intArrayOf(0,-1,0), intArrayOf(0,0,1), intArrayOf(0,0,-1))) {
+            val nx = fx + off[0]; val ny = fy + off[1]; val nz = fz + off[2]
+            if (WorldGrid.inBounds(nx, ny, nz) && sim.world.getBlock(nx, ny, nz) == BlockId.TNT) {
+                sim.redstoneAndUtilitySystem.igniteTnt(nx, ny, nz)
+            }
+        }
         sim.spawnBlockParticles(fx + 0.5f, fy + 0.5f, fz + 0.5f, TileId.FIRE, 10, 0.9f)
         sim.audio.playPlace()
         sim.swingProgress = 1f
@@ -35,14 +42,15 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
         if (held.durability > 0) {
             val nd = held.durability - 1
             sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
-                sim.showToast("${def?.name ?: "Flint & Steel"} broke!", 0xFFEF4444)
+                val toolName = def?.name ?: "Flint & Steel"
+                sim.showToast(R.string.toast_tool_broke, 0xFFEF4444, toolName, fallback = "$toolName broke!")
                 InventorySlot()
             } else {
-                sim.showToast("Ignited Fire!", 0xFFFB923C)
+                sim.showToast(R.string.toast_ignited_fire, 0xFFFB923C, fallback = "Ignited Fire!")
                 held.copy(durability = nd)
             }
         } else {
-            sim.showToast("Ignited Fire!", 0xFFFB923C)
+            sim.showToast(R.string.toast_ignited_fire, 0xFFFB923C, fallback = "Ignited Fire!")
         }
         sim.saveDirty = true
         return true
@@ -63,7 +71,7 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
         if (heldDef.toolTier != ToolTier.HAND && held.durability > 0) {
             val nd = held.durability - 1
             sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
-                sim.showToast("${heldDef.name} broke!", 0xFFEF4444)
+                sim.showToast(R.string.toast_tool_broke, 0xFFEF4444, heldDef.name, fallback = "${heldDef.name} broke!")
                 InventorySlot()
             } else held.copy(durability = nd)
         }
@@ -286,6 +294,62 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
     fun tryApplyBoneMeal(bx: Int, by: Int, bz: Int, roll: Float = sim.rng.nextFloat()): Boolean {
         val held = sim.slots[sim.selectedHotbarIndex]
         if (held.itemId != ItemId.BONE_MEAL) return false
+        if (!WorldGrid.inBounds(bx, by, bz)) return false
+        val targetBlock = sim.world.getBlock(bx, by, bz)
+
+        // Bloom Grass surface with meadow grass, ferns, and wildflowers
+        if (targetBlock == BlockId.GRASS) {
+            val bloomed = mutableListOf<Pair<Int, Byte>>()
+            for (dz in -2..2) for (dx in -2..2) {
+                val nx = bx + dx; val nz = bz + dz
+                if (!WorldGrid.inBounds(nx, by + 1, nz)) continue
+                if (nx == WorldGrid.CORE_X && by + 1 == WorldGrid.CORE_Y && nz == WorldGrid.CORE_Z) continue
+                if (sim.world.getBlock(nx, by, nz) == BlockId.GRASS && sim.world.getBlock(nx, by + 1, nz) == BlockId.AIR) {
+                    if (dx == 0 && dz == 0 || sim.rng.nextFloat() < 0.45f) {
+                        val flora = when (sim.rng.nextInt(5)) {
+                            0, 1 -> BlockId.SHORT_GRASS
+                            2 -> BlockId.FERN
+                            3 -> BlockId.POPPY
+                            else -> BlockId.DANDELION
+                        }
+                        sim.world.setBlock(nx, by + 1, nz, flora)
+                        bloomed.add(GrowthNode.packCoord(nx, by + 1, nz) to flora)
+                    }
+                }
+            }
+            if (bloomed.isEmpty()) return false
+            val nc = held.count - 1
+            sim.slots[sim.selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
+            sim.spawnBlockParticles(bx + 0.5f, by + 1.1f, bz + 0.5f, TileId.SWATCH_GLOW_GREEN, 10, 0.8f)
+            sim.audio.playUpgrade()
+            sim.saveDirty = true
+            return true
+        }
+
+        // Propagate Poppy, Dandelion, Fern, and Mushrooms nearby
+        if (targetBlock == BlockId.POPPY || targetBlock == BlockId.DANDELION || targetBlock == BlockId.FERN ||
+            targetBlock == BlockId.RED_MUSHROOM || targetBlock == BlockId.BROWN_MUSHROOM
+        ) {
+            val spots = mutableListOf<Pair<Int, Int>>()
+            for (dz in -1..1) for (dx in -1..1) {
+                if (dx == 0 && dz == 0) continue
+                val nx = bx + dx; val nz = bz + dz
+                if (!WorldGrid.inBounds(nx, by, nz) || !WorldGrid.inBounds(nx, by - 1, nz)) continue
+                if (sim.world.getBlock(nx, by, nz) == BlockId.AIR && BlockRegistry.isSolid(sim.world.getBlock(nx, by - 1, nz))) {
+                    spots.add(nx to nz)
+                }
+            }
+            if (spots.isEmpty()) return false
+            val picked = spots[sim.rng.nextInt(spots.size)]
+            sim.world.setBlock(picked.first, by, picked.second, targetBlock)
+            val nc = held.count - 1
+            sim.slots[sim.selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
+            sim.spawnBlockParticles(picked.first + 0.5f, by + 0.5f, picked.second + 0.5f, TileId.SWATCH_GLOW_GREEN, 8, 0.8f)
+            sim.audio.playUpgrade()
+            sim.saveDirty = true
+            return true
+        }
+
         if (!canGrowPlantAt(bx, by, bz)) return false
         val nc = held.count - 1
         sim.slots[sim.selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)

@@ -1,415 +1,5 @@
 package com.example.game.core
 
-enum class ToolType {
-    NONE, PICKAXE, AXE, SHOVEL, SWORD, SHEARS, HOE
-}
-
-enum class ToolTier(val level: Int, val label: String, val speedMult: Float, val durability: Int, val swordDmg: Float) {
-    HAND(0, "Hand", 1.0f, 0, 2.0f),
-    WOOD(1, "Wood", 2.2f, 64, 4.5f),
-    STONE(2, "Stone", 3.6f, 132, 6.0f),
-    IRON(3, "Iron", 5.2f, 250, 8.0f),
-    DIAMOND(4, "Diamond", 7.6f, 520, 11.0f),
-    VOID(5, "Void", 10.5f, 999, 15.0f),
-}
-
-enum class SoundKind {
-    GRASS, WOOD, STONE, SAND, GLASS, ORE, CHEST, ALTAR
-}
-
-enum class RenderStyle {
-    CUBE, CROSS_QUAD, CARPET
-}
-
-/** Fixed 16x16 grid indices inside the 256x256 procedural RGBA texture atlas (0..255). */
-object TileId {
-    const val GRASS_TOP = 0
-    const val GRASS_SIDE = 1
-    const val DIRT = 2
-    const val OAK_LOG_TOP = 3
-    const val OAK_LOG_SIDE = 4
-    const val OAK_PLANKS = 5
-    const val OAK_LEAVES = 6
-    const val COBBLE = 7
-    const val STONE = 8
-    const val BIRCH_SIDE = 9
-    const val BIRCH_TOP = 10
-    const val GRANITE = 11
-    const val GRAVEL = 12
-    const val CLAY = 13
-    const val WOOL_WHITE = 14
-    const val COAL_ORE = 15
-
-    const val IRON_ORE = 16
-    const val GOLD_ORE = 17
-    const val REDSTONE_ORE = 18
-    const val LAPIS_ORE = 19
-    const val DIAMOND_ORE = 20
-    const val EMERALD_ORE = 21
-    const val DEEPSLATE = 22
-    const val GLOWSTONE = 23
-    const val SAND = 24
-    const val SANDSTONE = 25
-    const val PRISMARINE = 26
-    const val CORAL = 27
-    const val MOSS = 28
-    const val NETHERRACK = 29
-    const val SOUL_SAND = 30
-    const val NETHER_BRICK = 31
-
-    const val QUARTZ_ORE = 32
-    const val MAGMA = 33
-    const val BASALT = 34
-    const val OBSIDIAN = 35
-    const val END_STONE = 36
-    const val PURPUR = 37
-    const val AMETHYST = 38
-    const val VOID_GLASS = 39
-    const val CHORUS_WOOD = 40
-    const val ANCIENT_DEBRIS = 41
-    const val STARSTONE = 42
-    const val MYTHRIL_ORE = 43
-    const val SOLAR_GLASS = 44
-    const val RUNESTONE = 45
-    const val VOID_CRYSTAL = 46
-    const val ALTAR_TOP = 47
-
-    const val ALTAR_SIDE = 48
-    const val CHEST_TOP = 49
-    const val CHEST_SIDE = 50
-    const val CHEST_FRONT = 51
-    const val BEDROCK = 52
-    const val FARMLAND = 53
-    const val LANTERN = 54
-    const val VOID_CORE_OVERLAY = 55
-
-    // Crack stages 0..9 occupy slots 56..65
-    const val CRACK_BASE = 56
-
-    // Solid swatches for articulated player/boss/item geometry (66..80)
-    const val SWATCH_WHITE = 66
-    const val SWATCH_SKIN = 67
-    const val SWATCH_TUNIC = 68
-    const val SWATCH_PANTS = 69
-    const val SWATCH_HAIR = 70
-    const val SWATCH_WOOD = 71
-    const val SWATCH_STONE = 72
-    const val SWATCH_IRON = 73
-    const val SWATCH_DIAMOND = 74
-    const val SWATCH_VOID = 75
-    const val SWATCH_GOLD = 76
-    const val SWATCH_FIRE = 77
-    const val SWATCH_TIDE = 78
-    const val SWATCH_SHADOW = 79
-    const val SWATCH_GLOW_GREEN = 80
-
-    // Classic One Block expansion tiles (81..112)
-    const val SNOW = 81
-    const val PACKED_ICE = 82
-    const val SPRUCE_SIDE = 83
-    const val SPRUCE_TOP = 84
-    const val JUNGLE_SIDE = 85
-    const val JUNGLE_TOP = 86
-    const val BAMBOO = 87
-    const val MUD = 88
-    const val MANGROVE_SIDE = 89
-    const val MANGROVE_TOP = 90
-    const val SLIME_BLOCK = 91
-    const val WATER_TILE = 92
-
-    const val LAVA_TILE = 93
-    const val WHEAT_0 = 94
-    const val WHEAT_1 = 95
-    const val WHEAT_2 = 96
-    const val WHEAT_3 = 97
-    const val SAPLING_OAK = 98
-    const val SAPLING_SPRUCE = 99
-    const val SAPLING_JUNGLE = 100
-    const val PORTAL_FRAME = 101
-    const val PORTAL_VORTEX = 102
-    const val DRAGON_EGG = 103
-    const val CRAFT_TABLE = 104
-
-    const val FUR_COW = 105
-    const val FUR_SHEEP = 106
-    const val FUR_PIG = 107
-    const val FUR_CHICKEN = 108
-    const val FUR_PANDA = 109
-    const val FUR_FROG = 110
-    const val FUR_POLAR = 111
-    const val DRAGON_SCALE = 112
-
-    // Overworld natural block tiles (113..134)
-    const val MYCELIUM_TOP = 113
-    const val MYCELIUM_SIDE = 114
-    const val PODZOL_TOP = 115
-    const val PODZOL_SIDE = 116
-    const val COARSE_DIRT = 117
-    const val RED_SAND = 118
-    const val COBBLED_DEEPSLATE = 119
-    const val DIORITE = 120
-    const val ANDESITE = 121
-    const val TUFF = 122
-    const val CALCITE = 123
-    const val COPPER_ORE = 124
-    const val ICE = 125
-    const val BLUE_ICE = 126
-    const val SHORT_GRASS = 127
-    const val MELON_SIDE = 128
-    const val PUMPKIN_SIDE = 129
-    const val SCULK = 130
-    const val DEAD_CORAL = 131
-    const val AMETHYST_CLUSTER = 132
-    const val MELON_TOP = 133
-    const val PUMPKIN_TOP = 134
-
-    // Full tree-set & bamboo plank tiles (135..145)
-    const val BIRCH_PLANKS = 135
-    const val BIRCH_LEAVES = 136
-    const val SAPLING_BIRCH = 137
-    const val SPRUCE_PLANKS = 138
-    const val SPRUCE_LEAVES = 139
-    const val JUNGLE_PLANKS = 140
-    const val JUNGLE_LEAVES = 141
-    const val MANGROVE_PLANKS = 142
-    const val MANGROVE_LEAVES = 143
-    const val SAPLING_MANGROVE = 144
-    const val BAMBOO_PLANKS = 145
-
-    // Furnace & Fire tiles (146..149)
-    const val FURNACE_TOP = 146
-    const val FURNACE_SIDE = 147
-    const val FURNACE_FRONT = 148
-    const val FIRE = 149
-
-    // Section 6: 4 new tree families (150..169)
-    const val ACACIA_TOP = 150
-    const val ACACIA_SIDE = 151
-    const val ACACIA_PLANKS = 152
-    const val ACACIA_LEAVES = 153
-    const val SAPLING_ACACIA = 154
-
-    const val DARK_OAK_TOP = 155
-    const val DARK_OAK_SIDE = 156
-    const val DARK_OAK_PLANKS = 157
-    const val DARK_OAK_LEAVES = 158
-    const val SAPLING_DARK_OAK = 159
-
-    const val CHERRY_TOP = 160
-    const val CHERRY_SIDE = 161
-    const val CHERRY_PLANKS = 162
-    const val CHERRY_LEAVES = 163
-    const val SAPLING_CHERRY = 164
-
-    const val PALE_OAK_TOP = 165
-    const val PALE_OAK_SIDE = 166
-    const val PALE_OAK_PLANKS = 167
-    const val PALE_OAK_LEAVES = 168
-    const val SAPLING_PALE_OAK = 169
-
-    // Section 6: Deepslate Ores (170..177)
-    const val DEEPSLATE_COAL_ORE = 170
-    const val DEEPSLATE_COPPER_ORE = 171
-    const val DEEPSLATE_IRON_ORE = 172
-    const val DEEPSLATE_GOLD_ORE = 173
-    const val DEEPSLATE_REDSTONE_ORE = 174
-    const val DEEPSLATE_LAPIS_ORE = 175
-    const val DEEPSLATE_DIAMOND_ORE = 176
-    const val DEEPSLATE_EMERALD_ORE = 177
-
-    // Section 6: Smooth Basalt, Cactus, Sugar Cane & Flora (178..187)
-    const val SMOOTH_BASALT = 178
-    const val CACTUS_TOP = 179
-    const val CACTUS_SIDE = 180
-    const val SUGAR_CANE = 181
-    const val FERN = 182
-    const val POPPY = 183
-    const val DANDELION = 184
-    const val RED_MUSHROOM = 185
-    const val SEAGRASS = 186
-    const val KELP = 187
-    const val FARMLAND_WET = 188
-
-    const val COUNT = 189
-}
-
-/** Persistent numeric block IDs stored inside chunk ByteArrays (0..136, unsigned byte 0..255). */
-object BlockId {
-    const val AIR: Byte = 0
-
-    // Terrain & core overworld (1..12)
-    const val GRASS: Byte = 1
-    const val DIRT: Byte = 2
-    const val COARSE_DIRT: Byte = 3
-    const val PODZOL: Byte = 4
-    const val MYCELIUM: Byte = 5
-    const val COBBLESTONE: Byte = 6
-    const val STONE: Byte = 7
-    const val GRANITE: Byte = 8
-    const val DIORITE: Byte = 9
-    const val ANDESITE: Byte = 10
-    const val TUFF: Byte = 11
-    const val CALCITE: Byte = 12
-
-    // Tree families grouped by species: Log, Planks, Leaves, Sapling (13..32)
-    const val OAK_LOG: Byte = 13
-    const val OAK_PLANKS: Byte = 14
-    const val OAK_LEAVES: Byte = 15
-    const val SAPLING_OAK: Byte = 16
-
-    const val BIRCH_LOG: Byte = 17
-    const val BIRCH_PLANKS: Byte = 18
-    const val BIRCH_LEAVES: Byte = 19
-    const val SAPLING_BIRCH: Byte = 20
-
-    const val SPRUCE_LOG: Byte = 21
-    const val SPRUCE_PLANKS: Byte = 22
-    const val SPRUCE_LEAVES: Byte = 23
-    const val SAPLING_SPRUCE: Byte = 24
-
-    const val JUNGLE_LOG: Byte = 25
-    const val JUNGLE_PLANKS: Byte = 26
-    const val JUNGLE_LEAVES: Byte = 27
-    const val SAPLING_JUNGLE: Byte = 28
-
-    const val MANGROVE_LOG: Byte = 29
-    const val MANGROVE_PLANKS: Byte = 30
-    const val MANGROVE_LEAVES: Byte = 31
-    const val SAPLING_MANGROVE: Byte = 32
-
-    // Soil, sediments, plants & crops (33..46)
-    const val GRAVEL: Byte = 33
-    const val CLAY: Byte = 34
-    const val MUD: Byte = 35
-    const val SAND: Byte = 36
-    const val RED_SAND: Byte = 37
-    const val SANDSTONE: Byte = 38
-    const val MOSS: Byte = 39
-    const val BAMBOO: Byte = 40
-    const val BAMBOO_PLANKS: Byte = 41
-    const val SHORT_GRASS: Byte = 42
-    const val WHEAT_0: Byte = 43
-    const val WHEAT_1: Byte = 44
-    const val WHEAT_2: Byte = 45
-    const val WHEAT_3: Byte = 46
-
-    // Farm, utility & wool (47..54)
-    const val WOOL_WHITE: Byte = 47
-    const val MELON: Byte = 48
-    const val PUMPKIN: Byte = 49
-    const val SLIME_BLOCK: Byte = 50
-    const val FARMLAND: Byte = 51
-    const val CRAFT_TABLE: Byte = 52
-    const val LANTERN: Byte = 53
-    const val BONUS_CHEST: Byte = 54
-
-    // Winter, ocean & fluids (55..64)
-    const val SNOW: Byte = 55
-    const val ICE: Byte = 56
-    const val PACKED_ICE: Byte = 57
-    const val BLUE_ICE: Byte = 58
-    const val PRISMARINE: Byte = 59
-    const val CORAL: Byte = 60
-    const val DEAD_CORAL: Byte = 61
-    const val WATER: Byte = 62
-    const val LAVA: Byte = 63
-    const val GLOWSTONE: Byte = 64
-
-    // Ores & underground (65..75)
-    const val COAL_ORE: Byte = 65
-    const val COPPER_ORE: Byte = 66
-    const val IRON_ORE: Byte = 67
-    const val GOLD_ORE: Byte = 68
-    const val REDSTONE_ORE: Byte = 69
-    const val LAPIS_ORE: Byte = 70
-    const val DIAMOND_ORE: Byte = 71
-    const val EMERALD_ORE: Byte = 72
-    const val DEEPSLATE: Byte = 73
-    const val COBBLED_DEEPSLATE: Byte = 74
-    const val SCULK: Byte = 75
-
-    // Nether (76..82)
-    const val NETHERRACK: Byte = 76
-    const val SOUL_SAND: Byte = 77
-    const val NETHER_BRICK: Byte = 78
-    const val QUARTZ_ORE: Byte = 79
-    const val MAGMA: Byte = 80
-    const val BASALT: Byte = 81
-    const val OBSIDIAN: Byte = 82
-
-    // The End & Void (83..95)
-    const val END_STONE: Byte = 83
-    const val PURPUR: Byte = 84
-    const val AMETHYST: Byte = 85
-    const val AMETHYST_CLUSTER: Byte = 86
-    const val VOID_GLASS: Byte = 87
-    const val CHORUS_WOOD: Byte = 88
-    const val ANCIENT_DEBRIS: Byte = 89
-    const val STARSTONE: Byte = 90
-    const val MYTHRIL_ORE: Byte = 91
-    const val SOLAR_GLASS: Byte = 92
-    const val RUNESTONE: Byte = 93
-    const val VOID_CRYSTAL: Byte = 94
-    const val DRAGON_EGG: Byte = 95
-
-    // Protected structures (96..99)
-    const val ALTAR_PEDESTAL: Byte = 96
-    const val PORTAL_FRAME: Byte = 97
-    const val PORTAL_VORTEX: Byte = 98
-    const val BEDROCK: Byte = 99
-
-    // Stations & environmental blocks (100..101)
-    const val FURNACE: Byte = 100
-    const val FIRE: Byte = 101
-
-    // Section 6: 4 new tree families (102..117)
-    const val ACACIA_LOG: Byte = 102
-    const val ACACIA_PLANKS: Byte = 103
-    const val ACACIA_LEAVES: Byte = 104
-    const val SAPLING_ACACIA: Byte = 105
-
-    const val DARK_OAK_LOG: Byte = 106
-    const val DARK_OAK_PLANKS: Byte = 107
-    const val DARK_OAK_LEAVES: Byte = 108
-    const val SAPLING_DARK_OAK: Byte = 109
-
-    const val CHERRY_LOG: Byte = 110
-    const val CHERRY_PLANKS: Byte = 111
-    const val CHERRY_LEAVES: Byte = 112
-    const val SAPLING_CHERRY: Byte = 113
-
-    const val PALE_OAK_LOG: Byte = 114
-    const val PALE_OAK_PLANKS: Byte = 115
-    const val PALE_OAK_LEAVES: Byte = 116
-    const val SAPLING_PALE_OAK: Byte = 117
-
-    // Section 6: Deepslate Ores (118..125)
-    const val DEEPSLATE_COAL_ORE: Byte = 118
-    const val DEEPSLATE_COPPER_ORE: Byte = 119
-    const val DEEPSLATE_IRON_ORE: Byte = 120
-    const val DEEPSLATE_GOLD_ORE: Byte = 121
-    const val DEEPSLATE_REDSTONE_ORE: Byte = 122
-    const val DEEPSLATE_LAPIS_ORE: Byte = 123
-    const val DEEPSLATE_DIAMOND_ORE: Byte = 124
-    const val DEEPSLATE_EMERALD_ORE: Byte = 125
-
-    // Section 6: Smooth Basalt, Cactus, Sugar Cane, Carpets & Flora (126..136)
-    const val SMOOTH_BASALT: Byte = 126
-    const val CACTUS: Byte = 127
-    const val SUGAR_CANE: Byte = (128).toByte()
-    const val MOSS_CARPET: Byte = (129).toByte()
-    const val WOOL_CARPET: Byte = (130).toByte()
-    const val FERN: Byte = (131).toByte()
-    const val POPPY: Byte = (132).toByte()
-    const val DANDELION: Byte = (133).toByte()
-    const val RED_MUSHROOM: Byte = (134).toByte()
-    const val SEAGRASS: Byte = (135).toByte()
-    const val KELP: Byte = (136).toByte()
-    const val FARMLAND_WET: Byte = (137).toByte()
-
-    const val MAX_ID: Int = 137
-}
-
 data class BlockDef(
     val id: Byte,
     val name: String,
@@ -608,6 +198,33 @@ object BlockRegistry {
         register(BlockDef(BlockId.RED_MUSHROOM, "Red Mushroom", TileId.RED_MUSHROOM, TileId.RED_MUSHROOM, TileId.RED_MUSHROOM, 0.1f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFFDC453E.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD))
         register(BlockDef(BlockId.SEAGRASS, "Seagrass", TileId.SEAGRASS, TileId.SEAGRASS, TileId.SEAGRASS, 0.1f, ToolType.SHEARS, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFF2EA46E.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD))
         register(BlockDef(BlockId.KELP, "Kelp", TileId.KELP, TileId.KELP, TileId.KELP, 0.1f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFF3E8E3E.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD))
+
+        // Classic building, utility & decorative blocks (138..156)
+        register(BlockDef(BlockId.CHEST, "Chest", TileId.CHEST_TOP, TileId.CHEST_SIDE, TileId.CHEST_TOP, 0.85f, ToolType.AXE, xpDrop = 2, colorRgb = 0xFF9A6633.toInt(), sound = SoundKind.CHEST, frontTile = TileId.CHEST_FRONT))
+        register(BlockDef(BlockId.LADDER, "Ladder", TileId.LADDER, TileId.LADDER, TileId.LADDER, 0.35f, ToolType.AXE, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFF9C6E42.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.WALL_PANEL))
+        register(BlockDef(BlockId.SIGN, "Sign", TileId.SIGN, TileId.SIGN, TileId.OAK_PLANKS, 0.45f, ToolType.AXE, solid = false, xpDrop = 0, colorRgb = 0xFFB0844E.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.SIGN))
+        register(BlockDef(BlockId.FENCE, "Fence", TileId.OAK_PLANKS, TileId.OAK_PLANKS, TileId.OAK_PLANKS, 0.75f, ToolType.AXE, xpDrop = 1, colorRgb = 0xFFA47844.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.FENCE))
+        register(BlockDef(BlockId.WOOD_DOOR, "Wood Door", TileId.OAK_PLANKS, TileId.WOOD_DOOR, TileId.OAK_PLANKS, 0.85f, ToolType.AXE, xpDrop = 1, colorRgb = 0xFF9C6E3B.toInt(), sound = SoundKind.WOOD, frontTile = TileId.WOOD_DOOR, renderStyle = RenderStyle.DOOR))
+        register(BlockDef(BlockId.IRON_DOOR, "Iron Door", TileId.IRON_BLOCK, TileId.IRON_DOOR, TileId.IRON_BLOCK, 1.8f, ToolType.PICKAXE, xpDrop = 2, colorRgb = 0xFFDCE4EC.toInt(), sound = SoundKind.STONE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.WOOD, frontTile = TileId.IRON_DOOR, renderStyle = RenderStyle.DOOR))
+        register(BlockDef(BlockId.WOOD_STAIRS, "Wood Stairs", TileId.OAK_PLANKS, TileId.OAK_PLANKS, TileId.OAK_PLANKS, 0.75f, ToolType.AXE, xpDrop = 1, colorRgb = 0xFFB0844E.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.STAIRS))
+        register(BlockDef(BlockId.COBBLE_STAIRS, "Cobble Stairs", TileId.COBBLE, TileId.COBBLE, TileId.COBBLE, 1.15f, ToolType.PICKAXE, xpDrop = 2, colorRgb = 0xFF7D8288.toInt(), sound = SoundKind.STONE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.WOOD, renderStyle = RenderStyle.STAIRS))
+        register(BlockDef(BlockId.STONE_SLAB, "Stone Slab", TileId.STONE_SLAB_TOP, TileId.STONE_SLAB_SIDE, TileId.STONE_SLAB_TOP, 1.1f, ToolType.PICKAXE, xpDrop = 1, colorRgb = 0xFF9EA4AA.toInt(), sound = SoundKind.STONE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.WOOD, renderStyle = RenderStyle.SLAB))
+        register(BlockDef(BlockId.IRON_BLOCK, "Block of Iron", TileId.IRON_BLOCK, TileId.IRON_BLOCK, TileId.IRON_BLOCK, 2.0f, ToolType.PICKAXE, xpDrop = 5, colorRgb = 0xFFDCE4EC.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.STONE))
+        register(BlockDef(BlockId.GOLD_BLOCK, "Block of Gold", TileId.GOLD_BLOCK, TileId.GOLD_BLOCK, TileId.GOLD_BLOCK, 1.8f, ToolType.PICKAXE, emissive = 0.25f, xpDrop = 6, colorRgb = 0xFFFCD34D.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.IRON))
+        register(BlockDef(BlockId.DIAMOND_BLOCK, "Block of Diamond", TileId.DIAMOND_BLOCK, TileId.DIAMOND_BLOCK, TileId.DIAMOND_BLOCK, 2.4f, ToolType.PICKAXE, emissive = 0.45f, xpDrop = 10, colorRgb = 0xFF22D3EE.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.IRON))
+        register(BlockDef(BlockId.BOOKSHELF, "Bookshelf", TileId.OAK_PLANKS, TileId.BOOKSHELF_SIDE, TileId.OAK_PLANKS, 0.8f, ToolType.AXE, xpDrop = 2, colorRgb = 0xFF8B5E34.toInt(), sound = SoundKind.WOOD, frontTile = TileId.BOOKSHELF_SIDE))
+        register(BlockDef(BlockId.TNT, "TNT", TileId.TNT_TOP, TileId.TNT_SIDE, TileId.TNT_BOTTOM, 0.3f, xpDrop = 1, colorRgb = 0xFFDC2626.toInt(), sound = SoundKind.GRASS, frontTile = TileId.TNT_SIDE))
+        register(BlockDef(BlockId.BRICK_BLOCK, "Brick Block", TileId.BRICK_BLOCK, TileId.BRICK_BLOCK, TileId.BRICK_BLOCK, 1.35f, ToolType.PICKAXE, xpDrop = 3, colorRgb = 0xFFA44A3F.toInt(), sound = SoundKind.STONE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.WOOD))
+        register(BlockDef(BlockId.PAINTING, "Painting", TileId.PAINTING, TileId.PAINTING, TileId.OAK_PLANKS, 0.25f, ToolType.AXE, solid = false, xpDrop = 0, colorRgb = 0xFFC08A4E.toInt(), sound = SoundKind.WOOD, frontTile = TileId.PAINTING, renderStyle = RenderStyle.WALL_PANEL))
+        register(BlockDef(BlockId.JUKEBOX, "Jukebox", TileId.JUKEBOX_TOP, TileId.JUKEBOX_SIDE, TileId.JUKEBOX_SIDE, 1.1f, ToolType.AXE, xpDrop = 4, colorRgb = 0xFF6B3E26.toInt(), sound = SoundKind.WOOD, frontTile = TileId.JUKEBOX_SIDE))
+        register(BlockDef(BlockId.TORCH, "Torch", TileId.TORCH, TileId.TORCH, TileId.TORCH, 0.1f, emissive = 1.0f, solid = false, xpDrop = 0, colorRgb = 0xFFFFB703.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.TORCH))
+        register(BlockDef(BlockId.BROWN_MUSHROOM, "Brown Mushroom", TileId.BROWN_MUSHROOM, TileId.BROWN_MUSHROOM, TileId.BROWN_MUSHROOM, 0.1f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFF9C724E.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD))
+        register(BlockDef(BlockId.CARVED_PUMPKIN, "Carved Pumpkin", TileId.PUMPKIN_TOP, TileId.PUMPKIN_SIDE, TileId.PUMPKIN_TOP, 0.75f, ToolType.AXE, xpDrop = 2, colorRgb = 0xFFEA7B1E.toInt(), sound = SoundKind.WOOD, frontTile = TileId.CARVED_PUMPKIN_FRONT))
+        register(BlockDef(BlockId.JACK_O_LANTERN, "Jack-o'-Lantern", TileId.PUMPKIN_TOP, TileId.PUMPKIN_SIDE, TileId.PUMPKIN_TOP, 0.75f, ToolType.AXE, emissive = 1.0f, xpDrop = 3, colorRgb = 0xFFFFB703.toInt(), sound = SoundKind.WOOD, frontTile = TileId.JACK_O_LANTERN_FRONT))
+        register(BlockDef(BlockId.REDSTONE_WIRE, "Redstone Wire", TileId.REDSTONE_WIRE_OFF, TileId.REDSTONE_WIRE_OFF, TileId.REDSTONE_WIRE_OFF, 0.05f, translucent = true, solid = false, dropItemId = ItemId.REDSTONE, xpDrop = 0, colorRgb = 0xFFDC2626.toInt(), sound = SoundKind.SAND, renderStyle = RenderStyle.WIRE))
+        register(BlockDef(BlockId.REDSTONE_TORCH, "Redstone Torch", TileId.REDSTONE_TORCH, TileId.REDSTONE_TORCH, TileId.REDSTONE_TORCH, 0.05f, emissive = 0.65f, solid = false, xpDrop = 0, colorRgb = 0xFFEF4444.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.TORCH))
+        register(BlockDef(BlockId.LEVER, "Lever", TileId.LEVER_OFF, TileId.LEVER_OFF, TileId.LEVER_OFF, 0.25f, solid = false, xpDrop = 0, colorRgb = 0xFF94A3B8.toInt(), sound = SoundKind.STONE, renderStyle = RenderStyle.LEVER))
+        register(BlockDef(BlockId.COPPER_BLOCK, "Copper Block", TileId.COPPER_BLOCK, TileId.COPPER_BLOCK, TileId.COPPER_BLOCK, 1.9f, ToolType.PICKAXE, xpDrop = 4, colorRgb = 0xFFE07A4B.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.STONE))
     }
 
     private fun register(def: BlockDef) {
@@ -618,7 +235,19 @@ object BlockRegistry {
 
     fun isSolid(id: Byte): Boolean = id != BlockId.AIR && get(id).solid
 
-    fun isOpaque(id: Byte): Boolean = id != BlockId.AIR && !get(id).translucent
+    /** Only full non-translucent cubes occlude adjacent faces during chunk meshing. */
+    fun isOpaque(id: Byte): Boolean {
+        if (id == BlockId.AIR) return false
+        val d = get(id)
+        return !d.translucent && d.renderStyle == RenderStyle.CUBE
+    }
+
+    /** True for full solid cubes that fences automatically connect horizontal rails into. */
+    fun isFullCubeSolid(id: Byte): Boolean {
+        if (id == BlockId.AIR) return false
+        val d = get(id)
+        return d.solid && d.renderStyle == RenderStyle.CUBE
+    }
 
     fun getTileForFace(id: Byte, face: Int): Int {
         val d = get(id)

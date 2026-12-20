@@ -4,7 +4,10 @@ import com.example.game.core.ActiveBossHud
 import com.example.game.core.AnimalKind
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
+import com.example.game.core.BlockStateSave
 import com.example.game.core.BossProgressRecord
+import com.example.game.core.ChestSessionHud
+import com.example.game.core.ChestSlotSave
 import com.example.game.core.DragonHud
 import com.example.game.core.FarmlandDryTimerSave
 import com.example.game.core.FireTimerSave
@@ -13,9 +16,12 @@ import com.example.game.core.HudSnapshot
 import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemId
+import com.example.game.core.ItemRegistry
 import com.example.game.core.PassiveAnimalSave
 import com.example.game.core.ProgressionRegistry
 import com.example.game.core.SaveSnapshot
+import com.example.game.core.SignEditorHud
+import com.example.game.core.SignTextSave
 import com.example.game.core.WaterFlowSave
 import com.example.game.core.WorldGrid
 import com.example.game.core.WorldLoadPayload
@@ -69,6 +75,18 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.sourceWave.clear()
         sim.waterFlowSystem.resetTimer()
         sim.dryFarmlandTimers.clear()
+        sim.chestInventories.clear()
+        sim.signTexts.clear()
+        sim.blockStates.clear()
+        sim.poweredCoords.clear()
+        sim.primedTnts.clear()
+        sim.fishingBobber = null
+        sim.coralDryTimers.clear()
+        sim.activeChestCoord = null
+        sim.activeSignCoord = null
+        sim.activeJukeboxTrack = 0
+        sim.activeJukeboxCoord = null
+        sim.audio.stopJukebox()
         sim.farmingAndFireSystem.resetTimers()
         sim.worldInteractionSystem.resetTimers()
         sim.physicsSystem.clearStatusEffects()
@@ -168,7 +186,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             if (!WorldGrid.inBounds(wx, wy, wz)) continue
             if (wf.isSource) {
                 sim.waterSources.add(wf.packedCoord)
-                sim.sourceWave[wf.packedCoord] = wf.wave.coerceIn(0, BlockMechanics.WATER_FLOW_RADIUS)
+                sim.sourceWave[wf.packedCoord] = wf.wave.coerceIn(0, BlockMechanics.MAX_WATER_WAVE)
             } else {
                 sim.flowingWater.add(wf.packedCoord)
             }
@@ -210,6 +228,35 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.burnTimer = finiteFloat(m.burnTimer, 0f, 0f, 30f)
         sim.poisonTimer = finiteFloat(m.poisonTimer, 0f, 0f, 30f)
         sim.slowTimer = finiteFloat(m.slowTimer, 0f, 0f, 30f)
+        sim.chestInventories.clear()
+        for (cs in payload.chestSlots) {
+            if (cs.slotIndex in 0 until RedstoneAndUtilitySystem.CHEST_SLOTS && cs.itemId != 0 && cs.count > 0) {
+                val arr = sim.chestInventories.getOrPut(cs.packedCoord) { Array(RedstoneAndUtilitySystem.CHEST_SLOTS) { InventorySlot() } }
+                arr[cs.slotIndex] = InventorySlot(cs.itemId, cs.count, cs.durability, cs.enchant)
+            }
+        }
+        sim.signTexts.clear()
+        for (st in payload.signTexts) {
+            val sx = GrowthNode.unpackX(st.packedCoord); val sy = GrowthNode.unpackY(st.packedCoord); val sz = GrowthNode.unpackZ(st.packedCoord)
+            if (WorldGrid.inBounds(sx, sy, sz) && sim.world.getBlock(sx, sy, sz) == BlockId.SIGN && st.text.isNotBlank()) {
+                sim.signTexts[st.packedCoord] = RedstoneAndUtilitySystem.normalizeSignText(st.text)
+            }
+        }
+        sim.blockStates.clear()
+        for (bs in payload.blockStates) {
+            val bx = GrowthNode.unpackX(bs.packedCoord); val by = GrowthNode.unpackY(bs.packedCoord); val bz = GrowthNode.unpackZ(bs.packedCoord)
+            if (WorldGrid.inBounds(bx, by, bz) && sim.world.getBlock(bx, by, bz) != BlockId.AIR) {
+                sim.blockStates[bs.packedCoord] = bs.state
+            }
+        }
+        sim.primedTnts.clear()
+        sim.fishingBobber = null
+        sim.coralDryTimers.clear()
+        sim.activeChestCoord = null
+        sim.activeSignCoord = null
+        sim.activeJukeboxTrack = 0
+        sim.activeJukeboxCoord = null
+        sim.audio.stopJukebox()
         rebuildTrackedWorldBlocks()
         for (timer in payload.farmlandDryTimers) {
             val tx = GrowthNode.unpackX(timer.packedCoord)
@@ -228,6 +275,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                     finiteFloat(timer.elapsedSeconds, 0f, 0f, GameSimulation.FIRE_BURNOUT_SECONDS)
             }
         }
+        sim.redstoneAndUtilitySystem.recomputeRedstoneNetwork()
         sim.loaded = true
         pushHudSnapshot()
     }
@@ -235,6 +283,10 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
     fun rebuildTrackedWorldBlocks() {
         sim.farmlandTiles.clear()
         sim.activeFireTimers.clear()
+        sim.trackedCorals.clear()
+        sim.trackedSculks.clear()
+        sim.trackedBookshelves.clear()
+        sim.trackedRedstoneBlocks.clear()
         for (cx in 0 until WorldGrid.CHUNKS_X) {
             val baseX = WorldGrid.chunkOriginX(cx)
             for (cy in 0 until WorldGrid.CHUNKS_Y) {
@@ -248,10 +300,16 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                             val wz = baseZ + lz
                             for (lx in 0 until WorldGrid.CHUNK_SIZE) {
                                 val block = chunk[WorldGrid.voxelIndex(lx, ly, lz)]
-                                if (block == BlockId.FARMLAND || block == BlockId.FARMLAND_WET) {
-                                    sim.farmlandTiles.add(GrowthNode.packCoord(baseX + lx, wy, wz))
-                                } else if (block == BlockId.FIRE) {
-                                    sim.activeFireTimers[GrowthNode.packCoord(baseX + lx, wy, wz)] = 0f
+                                val wx = baseX + lx
+                                val packed = GrowthNode.packCoord(wx, wy, wz)
+                                when (block) {
+                                    BlockId.FARMLAND, BlockId.FARMLAND_WET -> sim.farmlandTiles.add(packed)
+                                    BlockId.FIRE -> sim.activeFireTimers[packed] = 0f
+                                    BlockId.CORAL -> sim.trackedCorals.add(packed)
+                                    BlockId.SCULK -> sim.trackedSculks.add(packed)
+                                    BlockId.BOOKSHELF -> sim.trackedBookshelves.add(packed)
+                                    BlockId.REDSTONE_WIRE, BlockId.REDSTONE_TORCH, BlockId.LEVER,
+                                    BlockId.IRON_DOOR, BlockId.TNT -> sim.trackedRedstoneBlocks.add(packed)
                                 }
                             }
                         }
@@ -293,6 +351,16 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         val fireTimerCopies = sim.activeFireTimers.map { (packed, elapsed) ->
             FireTimerSave(packed, elapsed)
         }
+        val chestSlotCopies = ArrayList<ChestSlotSave>()
+        for ((packed, arr) in sim.chestInventories) {
+            arr.forEachIndexed { idx, s ->
+                if (!s.isEmpty) {
+                    chestSlotCopies.add(ChestSlotSave(packed, idx, s.itemId, s.count, s.durability, s.enchant))
+                }
+            }
+        }
+        val signTextCopies = sim.signTexts.map { (packed, txt) -> SignTextSave(packed, txt) }
+        val blockStateCopies = sim.blockStates.map { (packed, state) -> BlockStateSave(packed, state) }
         val meta = WorldMetaData(
             worldMode = sim.worldMode,
             blocksMined = sim.blocksMined,
@@ -341,6 +409,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 waterFlow = waterFlowCopies,
                 farmlandDryTimers = farmlandDryTimerCopies,
                 fireTimers = fireTimerCopies,
+                chestSlots = chestSlotCopies,
+                signTexts = signTextCopies,
+                blockStates = blockStateCopies,
             ),
         )
     }
@@ -351,7 +422,17 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         val hit = sim.targetHit
         val targetName = if (hit != null) {
             val bid = sim.world.getBlock(hit.x, hit.y, hit.z)
-            if (hit.x == 0 && hit.y == 0 && hit.z == 0) "Core: ${BlockRegistry.get(bid).name}" else BlockRegistry.get(bid).name
+            if (hit.x == 0 && hit.y == 0 && hit.z == 0) {
+                "Core: ${BlockRegistry.get(bid).name}"
+            } else if (bid == BlockId.PAINTING) {
+                val variant = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)] ?: 0
+                ItemRegistry.paintingTitleForVariant(variant)
+            } else {
+                BlockRegistry.get(bid).name
+            }
+        } else ""
+        val signPreview = if (hit != null && sim.world.getBlock(hit.x, hit.y, hit.z) == BlockId.SIGN) {
+            sim.redstoneAndUtilitySystem.getSignPreview(hit.x, hit.y, hit.z)
         } else ""
         val altarDist = sqrt(
             (sim.playerX - 0.5f) * (sim.playerX - 0.5f) + (sim.playerZ - (WorldGrid.ALTAR_Z + 0.5f)) * (sim.playerZ - (WorldGrid.ALTAR_Z + 0.5f)),
@@ -436,6 +517,18 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                     (sim.furnaceElapsed / dur).coerceIn(0f, 1f)
                 } ?: 0f,
                 furnaceFuelCharges = sim.furnaceFuelCharges,
+                bookshelfCount = sim.redstoneAndUtilitySystem.countNearbyBookshelves(),
+                compassState = sim.redstoneAndUtilitySystem.compassHudState(),
+                fishingState = sim.redstoneAndUtilitySystem.fishingHudState(),
+                activeChest = sim.activeChestCoord?.let { cp ->
+                    val arr = sim.chestInventories[cp]
+                    if (arr != null) ChestSessionHud(cp, arr.toList()) else null
+                },
+                activeSign = sim.activeSignCoord?.let { sp ->
+                    SignEditorHud(sp, sim.signTexts[sp] ?: "")
+                },
+                targetSignPreview = signPreview,
+                activeJukeboxTrack = sim.activeJukeboxTrack,
             ),
         )
     }

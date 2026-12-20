@@ -21,6 +21,7 @@ import kotlin.random.Random
 object BlockMechanics {
     const val WATER_FLOW_RADIUS = 8
     const val WATER_SPREAD_INTERVAL = 0.14f
+    const val MAX_WATER_WAVE = 48
 
     private val CARDINAL_OFFSETS = arrayOf(
         intArrayOf(1, 0),
@@ -36,7 +37,13 @@ object BlockMechanics {
             blockId == BlockId.PORTAL_VORTEX ||
             blockId == BlockId.CRAFT_TABLE ||
             blockId == BlockId.FURNACE ||
-            blockId == BlockId.BONUS_CHEST
+            blockId == BlockId.BONUS_CHEST ||
+            blockId == BlockId.CHEST ||
+            blockId == BlockId.SIGN ||
+            blockId == BlockId.WOOD_DOOR ||
+            blockId == BlockId.IRON_DOOR ||
+            blockId == BlockId.LEVER ||
+            blockId == BlockId.JUKEBOX
 
     /** Calculates one growth tick step: water accelerates crops (3.0x) but never accelerates saplings (1.0x). */
     fun growthRateMultiplier(blockId: Byte, nearWater: Boolean): Float =
@@ -205,7 +212,8 @@ object BlockMechanics {
                             candidates.add(abovePacked to plant)
                         }
                         above == BlockId.AIR && (surface == BlockId.PODZOL || surface == BlockId.MYCELIUM || surface == BlockId.MOSS) -> {
-                            candidates.add(abovePacked to BlockId.RED_MUSHROOM)
+                            val mushroom = if (rng.nextBoolean()) BlockId.RED_MUSHROOM else BlockId.BROWN_MUSHROOM
+                            candidates.add(abovePacked to mushroom)
                         }
                         above == BlockId.WATER && abovePacked !in waterSources && BlockRegistry.isSolid(surface) -> {
                             val plant = if (rng.nextBoolean()) BlockId.SEAGRASS else BlockId.KELP
@@ -226,52 +234,88 @@ object BlockMechanics {
         return chosen
     }
 
+    private data class WaterFloodNode(
+        val packed: Int,
+        val ox: Int,
+        val oz: Int,
+        val step: Int,
+    )
+
     /**
-     * 4-directional BFS on the source's horizontal plane (y = sourceY) constrained to a true
-     * circular radius (dx^2 + dz^2 <= maxRadius^2). Cardinal streams reach up to maxRadius tiles
-     * and spread outward to fill the circle, stopping cleanly at any solid block or wall.
+     * Gravity-first 3D water flow BFS:
+     * - Whenever `(x, y - 1, z)` is passable within bounds, water cascades straight downward
+     *   without spreading mid-air horizontally, resetting its horizontal origin upon landing.
+     * - Whenever supported directly below by a non-passable block (above `WORLD_MIN_Y`),
+     *   water spreads 4-directionally up to a circular radius of [maxRadius] tiles.
+     * Returns a map of reachable packed coordinates to their BFS wave step distance.
      */
+    fun computeWaterFlowSteps(
+        world: WorldGrid,
+        sourceX: Int,
+        sourceY: Int,
+        sourceZ: Int,
+        maxRadius: Int = WATER_FLOW_RADIUS,
+        maxSteps: Int = Int.MAX_VALUE,
+    ): Map<Int, Int> {
+        val result = LinkedHashMap<Int, Int>()
+        if (!WorldGrid.inBounds(sourceX, sourceY, sourceZ)) return result
+        val maxDistSq = maxRadius * maxRadius
+        val queue = ArrayDeque<WaterFloodNode>()
+        val startPacked = GrowthNode.packCoord(sourceX, sourceY, sourceZ)
+        result[startPacked] = 0
+        queue.add(WaterFloodNode(startPacked, sourceX, sourceZ, 0))
+
+        while (queue.isNotEmpty()) {
+            val cur = queue.removeFirst()
+            if (cur.step >= maxSteps) continue
+            val cx = GrowthNode.unpackX(cur.packed)
+            val cy = GrowthNode.unpackY(cur.packed)
+            val cz = GrowthNode.unpackZ(cur.packed)
+
+            val belowY = cy - 1
+            val canFlowDown = belowY >= WorldGrid.WORLD_MIN_Y && isWaterPassable(world.getBlock(cx, belowY, cz))
+            if (canFlowDown) {
+                val dp = GrowthNode.packCoord(cx, belowY, cz)
+                val nextStep = cur.step + 1
+                if (dp !in result) {
+                    result[dp] = nextStep
+                    queue.add(WaterFloodNode(dp, cx, cz, nextStep))
+                }
+                continue
+            }
+
+            // Do not fan out horizontally over the bottom void boundary
+            if (belowY < WorldGrid.WORLD_MIN_Y) continue
+
+            // Supported below by a solid / non-passable block -> spread horizontally within circular radius
+            for (off in CARDINAL_OFFSETS) {
+                val nx = cx + off[0]
+                val nz = cz + off[1]
+                if (!WorldGrid.inBounds(nx, cy, nz)) continue
+                val dx = nx - cur.ox
+                val dz = nz - cur.oz
+                if (dx * dx + dz * dz > maxDistSq) continue
+                val np = GrowthNode.packCoord(nx, cy, nz)
+                if (np in result) continue
+                if (!isWaterPassable(world.getBlock(nx, cy, nz))) continue
+                val nextStep = cur.step + 1
+                result[np] = nextStep
+                queue.add(WaterFloodNode(np, cur.ox, cur.oz, nextStep))
+            }
+        }
+        return result
+    }
+
     fun computeWaterFlowArea(
         world: WorldGrid,
         sourceX: Int,
         sourceY: Int,
         sourceZ: Int,
         maxRadius: Int = WATER_FLOW_RADIUS,
-        maxRing: Int = maxRadius,
-    ): Set<Int> {
-        val result = LinkedHashSet<Int>()
-        if (!WorldGrid.inBounds(sourceX, sourceY, sourceZ)) return result
-        val maxDistSq = maxRadius * maxRadius
-        val queue = ArrayDeque<Int>()
-        val startPacked = GrowthNode.packCoord(sourceX, sourceY, sourceZ)
-        result.add(startPacked)
-        queue.add(startPacked)
+        maxRing: Int = Int.MAX_VALUE,
+    ): Set<Int> = computeWaterFlowSteps(world, sourceX, sourceY, sourceZ, maxRadius, maxRing).keys
 
-        while (queue.isNotEmpty()) {
-            val cur = queue.removeFirst()
-            val cx = GrowthNode.unpackX(cur)
-            val cz = GrowthNode.unpackZ(cur)
-            for (off in CARDINAL_OFFSETS) {
-                val nx = cx + off[0]
-                val nz = cz + off[1]
-                if (!WorldGrid.inBounds(nx, sourceY, nz)) continue
-                val dx = nx - sourceX
-                val dz = nz - sourceZ
-                val distSq = dx * dx + dz * dz
-                if (distSq > maxDistSq) continue
-                val ring = ceil(sqrt(distSq.toDouble())).toInt()
-                if (ring > maxRing) continue
-                val np = GrowthNode.packCoord(nx, sourceY, nz)
-                if (np in result) continue
-                if (!isWaterPassable(world.getBlock(nx, sourceY, nz))) continue
-                result.add(np)
-                queue.add(np)
-            }
-        }
-        return result
-    }
-
-    /** Immediately floods all reachable tiles within the circular radius from (sourceX, sourceY, sourceZ). */
+    /** Immediately floods all reachable tiles (including downward waterfalls and supported platforms). */
     fun applyWaterFlow(
         world: WorldGrid,
         sourceX: Int,
@@ -279,7 +323,7 @@ object BlockMechanics {
         sourceZ: Int,
         maxRadius: Int = WATER_FLOW_RADIUS,
     ): Int {
-        val area = computeWaterFlowArea(world, sourceX, sourceY, sourceZ, maxRadius, maxRadius)
+        val area = computeWaterFlowArea(world, sourceX, sourceY, sourceZ, maxRadius, Int.MAX_VALUE)
         val sourcePacked = GrowthNode.packCoord(sourceX, sourceY, sourceZ)
         var placed = 0
         for (packed in area) {
@@ -334,7 +378,7 @@ object BlockMechanics {
                 } else {
                     "${def.minToolTier.label} ${def.requiredTool.name.lowercase().replaceFirstChar { it.uppercase() }}"
                 }
-                HarvestOutcome(emptyList(), 0, missingToolHint = "Requires $reqName!")
+                HarvestOutcome(emptyList(), 0, missingToolHint = "Requires $reqName!", missingToolName = reqName)
             }
         }
 

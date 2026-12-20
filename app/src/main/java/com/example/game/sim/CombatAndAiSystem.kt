@@ -1,5 +1,6 @@
 package com.example.game.sim
 
+import com.example.R
 import com.example.game.core.AnimalKind
 import com.example.game.core.BlockRegistry
 import com.example.game.core.BossAttackKind
@@ -27,12 +28,13 @@ import kotlin.math.sqrt
 internal class CombatAndAiSystem(private val sim: GameSimulation) {
     fun handleSummonBoss(bossId: Int) {
         if (sim.activeBoss != null || sim.activeDragon != null) {
-            sim.showToast("Finish the active boss battle first!", 0xFFF59E0B)
+            sim.showToast(R.string.toast_finish_boss_first, 0xFFF59E0B, fallback = "Finish the active boss battle first!")
             return
         }
         val bossDef = ProgressionRegistry.bosses.find { it.id == bossId } ?: return
         if (!InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(bossDef.orbItemId, 1)))) {
-            sim.showToast("Craft a ${ItemRegistry.nameOf(bossDef.orbItemId)} first!", 0xFFA78BFA)
+            val orbName = ItemRegistry.nameOf(bossDef.orbItemId)
+            sim.showToast(R.string.toast_craft_boss_orb, 0xFFA78BFA, orbName, fallback = "Craft a $orbName first!")
             return
         }
         val sx = if (sim.islandTier >= 2) WorldGrid.ALTAR_X + 0.5f else 0.5f
@@ -42,7 +44,12 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         sim.audio.playBossHorn()
         sim.screenShake = 0.6f
         sim.spawnBlockParticles(sx, sy + 1f, sz, bossDef.accentTile, 32, 1f)
-        sim.showToast("BOSS SUMMONED: ${bossDef.name}!", bossDef.accentColor.toLong() and 0xFFFFFFFFL)
+        sim.showToast(
+            R.string.toast_boss_summoned,
+            bossDef.accentColor.toLong() and 0xFFFFFFFFL,
+            bossDef.name,
+            fallback = "BOSS SUMMONED: ${bossDef.name}!",
+        )
         sim.saveDirty = true
         sim.pushHudSnapshot()
     }
@@ -52,7 +59,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         if (held.itemId != ItemId.BOW) return false
         if (sim.bowCooldown > 0f) return false
         if (InventoryOps.countOf(sim.slots, ItemId.ARROW) <= 0) {
-            sim.showToast("Need Arrows to fire Bow!", 0xFFF59E0B)
+            sim.showToast(R.string.toast_need_arrows, 0xFFF59E0B, fallback = "Need Arrows to fire Bow!")
             return false
         }
         val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.001f)
@@ -81,7 +88,8 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         if (held.durability > 0) {
             val nd = held.durability - 1
             sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
-                sim.showToast("${bowDef?.name ?: "Bow"} broke!", 0xFFEF4444)
+                val bowName = bowDef?.name ?: "Bow"
+                sim.showToast(R.string.toast_tool_broke, 0xFFEF4444, bowName, fallback = "$bowName broke!")
                 InventorySlot()
             } else {
                 held.copy(durability = nd)
@@ -170,6 +178,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         if (a.hp <= 0f) {
             sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, a.kind.dropItemId, 1 + sim.rng.nextInt(2))
             if (a.kind == AnimalKind.COW) sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, ItemId.LEATHER, 1)
+            sim.redstoneAndUtilitySystem.pulseNearbySculk(a.x, a.y, a.z)
             sim.animals.remove(a)
             sim.saveDirty = true
         }
@@ -219,7 +228,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             it.hp = (it.hp - 40f).coerceAtLeast(10f)
             it.hitFlash = 1f
         }
-        sim.showToast("Void Crystal shattered! (-40 Dragon HP)", 0xFFC084FC)
+        sim.showToast(R.string.toast_crystal_shattered, 0xFFC084FC, fallback = "Void Crystal shattered! (-40 Dragon HP)")
     }
 
     fun strikeDragon(d: ActiveDragonState) {
@@ -256,7 +265,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         sim.spawnLootDrop(sim.playerX, sim.playerY + 1.2f, sim.playerZ, ItemId.MYTHRIL_INGOT, 10)
         sim.spawnLootDrop(sim.playerX, sim.playerY + 1.2f, sim.playerZ, ItemId.VOID_ELIXIR, 3)
         sim.showVictoryBanner = true
-        sim.showToast("ENDER VOID DRAGON SLAIN! Egg monument raised!", 0xFFFBBF24)
+        sim.showToast(R.string.toast_dragon_slain, 0xFFFBBF24, fallback = "ENDER VOID DRAGON SLAIN! Egg monument raised!")
         sim.saveDirty = true
         sim.emitSaveSnapshot()
         sim.pushHudSnapshot()
@@ -353,7 +362,8 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             bestKillTimeMs = if (prev.bestKillTimeMs == 0L) elapsed else minOf(prev.bestKillTimeMs, elapsed),
             trophyUnlocked = true,
         )
-        sim.showToast("${boss.def.name} DEFEATED! Trophy earned!", 0xFFFBBF24)
+        sim.redstoneAndUtilitySystem.pulseNearbySculk(boss.x, boss.y, boss.z)
+        sim.showToast(R.string.toast_boss_defeated, 0xFFFBBF24, boss.def.name, fallback = "${boss.def.name} DEFEATED! Trophy earned!")
         sim.saveDirty = true
         sim.emitSaveSnapshot()
         sim.pushHudSnapshot()
@@ -444,7 +454,14 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                     val bdz = p.z - boss.z
                     val hitR = 1.25f * boss.def.scale
                     if (bdx * bdx + bdy * bdy + bdz * bdz < hitR * hitR) {
-                        applyDamageToBoss(boss, p.damage)
+                        val dmg = if (p.isSnowball) {
+                            val kl = sqrt(p.vx * p.vx + p.vz * p.vz).coerceAtLeast(0.01f)
+                            boss.x += (p.vx / kl) * 0.7f
+                            boss.z += (p.vz / kl) * 0.7f
+                            sim.spawnBlockParticles(p.x, p.y, p.z, TileId.SNOW, 8, 0.2f)
+                            if (boss.def.id == 3) 6.0f else 1.5f
+                        } else p.damage
+                        applyDamageToBoss(boss, dmg)
                         pit.remove()
                         continue
                     }
@@ -463,7 +480,11 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                     }
                     val ddx = p.x - dragon.x; val ddy = p.y - dragon.y; val ddz = p.z - dragon.z
                     if (ddx * ddx + ddy * ddy + ddz * ddz < 4.84f) {
-                        applyDamageToDragon(dragon, p.damage)
+                        val dmg = if (p.isSnowball) {
+                            sim.spawnBlockParticles(p.x, p.y, p.z, TileId.ICE, 10, 0.4f)
+                            4.5f
+                        } else p.damage
+                        applyDamageToDragon(dragon, dmg)
                         pit.remove()
                         continue
                     }
@@ -473,7 +494,12 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                     adx * adx + ady * ady + adz * adz < 0.72f
                 }
                 if (hitAnimal != null) {
-                    applyDamageToAnimal(hitAnimal, p.damage)
+                    if (p.isSnowball) {
+                        sim.spawnBlockParticles(p.x, p.y, p.z, TileId.SNOW, 6, 0f)
+                        applyDamageToAnimal(hitAnimal, 1.0f)
+                    } else {
+                        applyDamageToAnimal(hitAnimal, p.damage)
+                    }
                     pit.remove()
                     continue
                 }

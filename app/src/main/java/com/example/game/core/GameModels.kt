@@ -90,6 +90,57 @@ data class FireTimerSave(
     val elapsedSeconds: Float,
 )
 
+data class ChestSlotSave(
+    val packedCoord: Int,
+    val slotIndex: Int,
+    val itemId: Int,
+    val count: Int,
+    val durability: Int,
+    val enchant: Int,
+)
+
+data class SignTextSave(
+    val packedCoord: Int,
+    val text: String,
+)
+
+data class BlockStateSave(
+    val packedCoord: Int,
+    val state: Int,
+)
+
+enum class CompassTarget(val label: String, val accentHex: Long) {
+    CORE("Core", 0xFF34D399),
+    ALTAR("Altar", 0xFFA78BFA),
+    PORTAL("Portal", 0xFFFACC15),
+}
+
+enum class FishingStateKind { NONE, CAST, BITE }
+
+data class CompassHudState(
+    val visible: Boolean = false,
+    val playerYawDeg: Float = 0f,
+    val targetLabel: String = "Core",
+    val targetAccentHex: Long = 0xFF34D399,
+    val relativeAngleDeg: Float = 0f,
+    val distanceBlocks: Int = 0,
+)
+
+data class FishingHudState(
+    val state: FishingStateKind = FishingStateKind.NONE,
+    val biteRemainingSec: Float = 0f,
+)
+
+data class ChestSessionHud(
+    val packedCoord: Int,
+    val slots: List<InventorySlot> = List(18) { InventorySlot() },
+)
+
+data class SignEditorHud(
+    val packedCoord: Int,
+    val text: String = "",
+)
+
 data class WorldMetaData(
     val worldMode: WorldMode = WorldMode.FORGIVING,
     val blocksMined: Int = 0,
@@ -138,6 +189,9 @@ data class WorldLoadPayload(
     val waterFlow: List<WaterFlowSave> = emptyList(),
     val farmlandDryTimers: List<FarmlandDryTimerSave> = emptyList(),
     val fireTimers: List<FireTimerSave> = emptyList(),
+    val chestSlots: List<ChestSlotSave> = emptyList(),
+    val signTexts: List<SignTextSave> = emptyList(),
+    val blockStates: List<BlockStateSave> = emptyList(),
     val isNewWorld: Boolean,
 )
 
@@ -151,6 +205,9 @@ data class SaveSnapshot(
     val waterFlow: List<WaterFlowSave> = emptyList(),
     val farmlandDryTimers: List<FarmlandDryTimerSave> = emptyList(),
     val fireTimers: List<FireTimerSave> = emptyList(),
+    val chestSlots: List<ChestSlotSave> = emptyList(),
+    val signTexts: List<SignTextSave> = emptyList(),
+    val blockStates: List<BlockStateSave> = emptyList(),
 )
 
 /** Lock-free touch input bridge read directly by GL thread at 60 Hz with zero Compose churn. */
@@ -233,7 +290,7 @@ sealed interface GameCommand {
     data class SetSneak(val sneaking: Boolean) : GameCommand
     data class SetSprint(val sprinting: Boolean) : GameCommand
     data object TriggerContextAction : GameCommand
-    data class Craft(val recipeId: String) : GameCommand
+    data class Craft(val recipeId: String, val station: CraftStation = CraftStation.WORKBENCH) : GameCommand
     data class EnchantHeldTool(val enchant: Int) : GameCommand
     data object RollEnchantHeldTool : GameCommand
     data class StartSmelt(val recipeId: String) : GameCommand
@@ -253,13 +310,22 @@ sealed interface GameCommand {
     ) : GameCommand
     data object RequestSaveFlush : GameCommand
     data class LoadWorld(val payload: WorldLoadPayload) : GameCommand
+    data class ChestTransferSlot(val fromChest: Boolean, val slotIndex: Int) : GameCommand
+    data object ChestDepositMatching : GameCommand
+    data object ChestTakeAll : GameCommand
+    data class UpdateSignText(val packedCoord: Int, val text: String) : GameCommand
+    data object CloseInteractiveModal : GameCommand
+    data object CycleCompassTarget : GameCommand
 }
 
 data class HudToast(
     val id: Long,
-    val message: String,
+    val text: UiText,
     val accentHex: Long,
-)
+) {
+    constructor(id: Long, message: String, accentHex: Long) : this(id, UiText.Literal(message), accentHex)
+    val message: String get() = text.fallbackText()
+}
 
 data class ActiveBossHud(
     val bossId: Int,
@@ -333,6 +399,13 @@ data class HudSnapshot(
     val activeFurnaceRecipeId: String? = null,
     val furnaceProgress: Float = 0f,
     val furnaceFuelCharges: Int = 0,
+    val bookshelfCount: Int = 0,
+    val compassState: CompassHudState = CompassHudState(),
+    val fishingState: FishingHudState = FishingHudState(),
+    val activeChest: ChestSessionHud? = null,
+    val activeSign: SignEditorHud? = null,
+    val targetSignPreview: String = "",
+    val activeJukeboxTrack: Int = 0,
 )
 
 /** Helper operations shared by both simulation and unit tests. */

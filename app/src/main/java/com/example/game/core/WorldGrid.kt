@@ -88,6 +88,9 @@ class WorldGrid {
     val dirty: BooleanArray = BooleanArray(TOTAL_CHUNKS) { true }
     var onBlockChanged: ((wx: Int, wy: Int, wz: Int, oldId: Byte, newId: Byte) -> Unit)? = null
     var onCleared: (() -> Unit)? = null
+    var blockStateLookup: ((wx: Int, wy: Int, wz: Int) -> Int)? = null
+
+    fun getBlockState(wx: Int, wy: Int, wz: Int): Int = blockStateLookup?.invoke(wx, wy, wz) ?: 0
 
     fun clear() {
         for (i in 0 until TOTAL_CHUNKS) {
@@ -99,6 +102,23 @@ class WorldGrid {
 
     fun markAllDirty() {
         dirty.fill(true)
+    }
+
+    fun markCoordDirty(wx: Int, wy: Int, wz: Int) {
+        if (!inBounds(wx, wy, wz)) return
+        val cx = worldToChunkX(wx)
+        val cy = worldToChunkY(wy)
+        val cz = worldToChunkZ(wz)
+        val lx = worldToLocalX(wx)
+        val ly = worldToLocalY(wy)
+        val lz = worldToLocalZ(wz)
+        dirty[chunkIndexFor(cx, cy, cz)] = true
+        if (lx == 0 && cx > 0) dirty[chunkIndexFor(cx - 1, cy, cz)] = true
+        if (lx == CHUNK_SIZE - 1 && cx < CHUNKS_X - 1) dirty[chunkIndexFor(cx + 1, cy, cz)] = true
+        if (ly == 0 && cy > 0) dirty[chunkIndexFor(cx, cy - 1, cz)] = true
+        if (ly == CHUNK_SIZE - 1 && cy < CHUNKS_Y - 1) dirty[chunkIndexFor(cx, cy + 1, cz)] = true
+        if (lz == 0 && cz > 0) dirty[chunkIndexFor(cx, cy, cz - 1)] = true
+        if (lz == CHUNK_SIZE - 1 && cz < CHUNKS_Z - 1) dirty[chunkIndexFor(cx, cy, cz + 1)] = true
     }
 
     fun getBlock(wx: Int, wy: Int, wz: Int): Byte {

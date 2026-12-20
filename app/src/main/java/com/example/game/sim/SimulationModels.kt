@@ -26,6 +26,31 @@ class Projectile(
     val tileId: Int,
     val fromPlayer: Boolean = false,
     val gravity: Float = 0f,
+    val isSnowball: Boolean = false,
+)
+
+class PrimedTntState(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var vy: Float = 0.12f,
+    var fuseTimer: Float = 3.5f,
+    val blockX: Int,
+    val blockY: Int,
+    val blockZ: Int,
+)
+
+class FishingBobberState(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var vx: Float,
+    var vy: Float,
+    var vz: Float,
+    var inWater: Boolean = false,
+    var waitTimer: Float = 4.5f,
+    var biteWindowTimer: Float = 0f,
+    var life: Float = 45f,
 )
 
 class ShockwaveRing(
@@ -108,4 +133,5 @@ data class HarvestOutcome(
     val xp: Int,
     val replaceWithBlock: Byte = BlockId.AIR,
     val missingToolHint: String? = null,
+    val missingToolName: String? = null,
 )

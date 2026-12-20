@@ -1,12 +1,10 @@
 package com.example.game.sim
 
 import com.example.game.core.BlockId
-import kotlin.math.ceil
-import kotlin.math.sqrt
 
 /**
- * Manages player-placed water sources, expanding horizontal flood waves, obstacle reconciliation,
- * and automatic dry-out when a source is scooped or blocked.
+ * Manages player-placed water sources, 3D gravity-first waterfalls and horizontal flood waves,
+ * obstacle/floor breach reconciliation, and automatic dry-out when a source is scooped or dammed.
  */
 internal class WaterFlowSystem(private val sim: GameSimulation) {
     private var waterSpreadTimer = 0f
@@ -26,7 +24,7 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
     /**
      * Reconciles flowing water after a block is placed, broken, or a source is scooped.
      * Dries up any flowing tiles that are no longer reachable from an active source,
-     * and optionally re-arms wave expansion when a wall blocking a source is opened.
+     * and optionally re-arms wave expansion when a wall or floor under water is opened.
      */
     fun reconcileWaterFlow(allowResumeExpand: Boolean = false) {
         if (sim.waterSources.isEmpty() && sim.flowingWater.isEmpty()) return
@@ -51,23 +49,21 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
             supported.addAll(reachableNow)
 
             if (allowResumeExpand && wave >= BlockMechanics.WATER_FLOW_RADIUS) {
-                val fullArea = BlockMechanics.computeWaterFlowArea(
-                    sim.world, sx, sy, sz, BlockMechanics.WATER_FLOW_RADIUS, BlockMechanics.WATER_FLOW_RADIUS,
+                val fullSteps = BlockMechanics.computeWaterFlowSteps(
+                    sim.world, sx, sy, sz, BlockMechanics.WATER_FLOW_RADIUS, BlockMechanics.MAX_WATER_WAVE,
                 )
-                var minNewRing = Int.MAX_VALUE
-                for (p in fullArea) {
+                var minNewStep = Int.MAX_VALUE
+                for ((p, step) in fullSteps) {
                     val x = GrowthNode.unpackX(p)
+                    val y = GrowthNode.unpackY(p)
                     val z = GrowthNode.unpackZ(p)
-                    val b = sim.world.getBlock(x, sy, z)
+                    val b = sim.world.getBlock(x, y, z)
                     if (b == BlockId.AIR || b == BlockId.FIRE) {
-                        val dx = x - sx
-                        val dz = z - sz
-                        val ring = ceil(sqrt((dx * dx + dz * dz).toDouble())).toInt()
-                        if (ring < minNewRing) minNewRing = ring
+                        if (step < minNewStep) minNewStep = step
                     }
                 }
-                if (minNewRing != Int.MAX_VALUE) {
-                    sim.sourceWave[src] = (minNewRing - 1).coerceAtLeast(0)
+                if (minNewStep != Int.MAX_VALUE) {
+                    sim.sourceWave[src] = (minNewStep - 1).coerceAtLeast(0)
                     waterSpreadTimer = 0f
                 }
             }
@@ -90,7 +86,7 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
 
     fun updateWaterFlow(dt: Float) {
         if (sim.waterSources.isEmpty()) return
-        val hasPending = sim.waterSources.any { (sim.sourceWave[it] ?: BlockMechanics.WATER_FLOW_RADIUS) < BlockMechanics.WATER_FLOW_RADIUS }
+        val hasPending = sim.waterSources.any { (sim.sourceWave[it] ?: BlockMechanics.MAX_WATER_WAVE) < BlockMechanics.MAX_WATER_WAVE }
         if (!hasPending) return
 
         waterSpreadTimer += dt
@@ -101,7 +97,7 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
             var anyAdvanced = false
             for (src in sim.waterSources.toList()) {
                 val curWave = sim.sourceWave[src] ?: continue
-                if (curWave >= BlockMechanics.WATER_FLOW_RADIUS) continue
+                if (curWave >= BlockMechanics.MAX_WATER_WAVE) continue
                 val sx = GrowthNode.unpackX(src)
                 val sy = GrowthNode.unpackY(src)
                 val sz = GrowthNode.unpackZ(src)
@@ -111,13 +107,11 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
                     continue
                 }
                 val nextWave = curWave + 1
-                sim.sourceWave[src] = nextWave
-                anyAdvanced = true
-
-                val area = BlockMechanics.computeWaterFlowArea(
+                val area = BlockMechanics.computeWaterFlowSteps(
                     sim.world, sx, sy, sz, BlockMechanics.WATER_FLOW_RADIUS, nextWave,
                 )
-                for (p in area) {
+                var hasNextRingCandidate = false
+                for ((p, step) in area) {
                     if (p == src) continue
                     val x = GrowthNode.unpackX(p)
                     val y = GrowthNode.unpackY(p)
@@ -129,7 +123,10 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
                         reactions += BlockMechanics.applyFluidReaction(sim.world, x, y, z, BlockId.WATER)
                         changed = true
                     }
+                    if (step == nextWave) hasNextRingCandidate = true
                 }
+                sim.sourceWave[src] = if (hasNextRingCandidate) nextWave else BlockMechanics.MAX_WATER_WAVE
+                if (hasNextRingCandidate) anyAdvanced = true
             }
             if (!anyAdvanced) break
         }

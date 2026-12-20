@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -55,9 +56,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.game.core.ControlMode
 import com.example.game.core.HudElementId
 import com.example.game.core.HudElementPlacement
@@ -137,7 +140,7 @@ fun TouchCustomizeOverlay(
                 ) {
                     Icon(
                         if (settings.controlMode == ControlMode.DPAD_TAP) Icons.Rounded.GridOn else Icons.Rounded.Gamepad,
-                        contentDescription = "Move Pad",
+                        contentDescription = stringResource(R.string.customize_cd_move_pad),
                         tint = VoidEmerald,
                         modifier = Modifier.size((32f * scale).dp),
                     )
@@ -157,13 +160,16 @@ fun TouchCustomizeOverlay(
             ) { scale, alpha ->
                 Box(
                     modifier = Modifier
-                        .size(width = (88f * scale).dp, height = (48f * scale).dp)
+                        .size(
+                            width = (88f * scale).coerceAtLeast(48f).dp,
+                            height = (48f * scale).coerceAtLeast(48f).dp,
+                        )
                         .alpha(alpha)
                         .clip(RoundedCornerShape(8.dp))
                         .background(ObsidianSlatePanel)
                         .border(2.dp, if (selected == HudElementId.SNEAK) VoidEmerald else SteelBorder, RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center,
-                ) { Text("SNEAK", style = MaterialTheme.typography.labelSmall, color = CrispIvory) }
+                ) { Text(stringResource(R.string.hud_btn_sneak), style = MaterialTheme.typography.labelSmall, color = CrispIvory) }
             }
 
             // Sprint
@@ -177,7 +183,7 @@ fun TouchCustomizeOverlay(
                 onSelect = { selected = HudElementId.SPRINT },
                 onDragDp = { dx, dy -> updatePlacement(HudElementId.SPRINT) { it.copy(offsetX = it.offsetX + dx, offsetY = it.offsetY + dy) } },
             ) { scale, alpha ->
-                PreviewCircle("SPRINT", SolarGold, 50f * scale, alpha, selected == HudElementId.SPRINT) {
+                PreviewCircle(stringResource(R.string.hud_btn_sprint), SolarGold, 50f * scale, alpha, selected == HudElementId.SPRINT) {
                     Icon(Icons.Rounded.DirectionsRun, contentDescription = null, tint = SolarGold, modifier = Modifier.size((20f * scale).dp))
                 }
             }
@@ -193,7 +199,7 @@ fun TouchCustomizeOverlay(
                 onSelect = { selected = HudElementId.JUMP },
                 onDragDp = { dx, dy -> updatePlacement(HudElementId.JUMP) { it.copy(offsetX = it.offsetX + dx, offsetY = it.offsetY + dy) } },
             ) { scale, alpha ->
-                PreviewCircle("JUMP", ArcaneAmethyst, 58f * scale, alpha, selected == HudElementId.JUMP) {
+                PreviewCircle(stringResource(R.string.hud_btn_jump), ArcaneAmethyst, 58f * scale, alpha, selected == HudElementId.JUMP) {
                     Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = ArcaneAmethyst, modifier = Modifier.size((22f * scale).dp))
                 }
             }
@@ -209,7 +215,7 @@ fun TouchCustomizeOverlay(
                 onSelect = { selected = HudElementId.MINE },
                 onDragDp = { dx, dy -> updatePlacement(HudElementId.MINE) { it.copy(offsetX = it.offsetX + dx, offsetY = it.offsetY + dy) } },
             ) { scale, alpha ->
-                PreviewCircle("MINE", VoidEmerald, 74f * scale, alpha, selected == HudElementId.MINE) {
+                PreviewCircle(stringResource(R.string.hud_btn_mine), VoidEmerald, 74f * scale, alpha, selected == HudElementId.MINE) {
                     Icon(Icons.Rounded.Construction, contentDescription = null, tint = VoidEmerald, modifier = Modifier.size((26f * scale).dp))
                 }
             }
@@ -225,7 +231,7 @@ fun TouchCustomizeOverlay(
                 onSelect = { selected = HudElementId.PLACE },
                 onDragDp = { dx, dy -> updatePlacement(HudElementId.PLACE) { it.copy(offsetX = it.offsetX + dx, offsetY = it.offsetY + dy) } },
             ) { scale, alpha ->
-                PreviewCircle("PLACE", SolarGold, 56f * scale, alpha, selected == HudElementId.PLACE) {
+                PreviewCircle(stringResource(R.string.hud_btn_place), SolarGold, 56f * scale, alpha, selected == HudElementId.PLACE) {
                     Icon(Icons.Rounded.AddBox, contentDescription = null, tint = SolarGold, modifier = Modifier.size((22f * scale).dp))
                 }
             }
@@ -241,7 +247,7 @@ fun TouchCustomizeOverlay(
                 onSelect = { selected = HudElementId.ATTACK },
                 onDragDp = { dx, dy -> updatePlacement(HudElementId.ATTACK) { it.copy(offsetX = it.offsetX + dx, offsetY = it.offsetY + dy) } },
             ) { scale, alpha ->
-                PreviewCircle("HIT", CrimsonHeart, 56f * scale, alpha, selected == HudElementId.ATTACK) {
+                PreviewCircle(stringResource(R.string.hud_btn_hit), CrimsonHeart, 56f * scale, alpha, selected == HudElementId.ATTACK) {
                     Icon(Icons.Rounded.SportsMartialArts, contentDescription = null, tint = CrimsonHeart, modifier = Modifier.size((22f * scale).dp))
                 }
             }
@@ -259,15 +265,17 @@ fun TouchCustomizeOverlay(
             ) { scale, alpha ->
                 Row(
                     modifier = Modifier
+                        .widthIn(min = 48.dp)
+                        .heightIn(min = 48.dp)
                         .alpha(alpha)
                         .background(ObsidianSlatePanel, RoundedCornerShape(8.dp))
                         .border(2.dp, if (selected == HudElementId.HOTBAR) VoidEmerald else SteelBorder, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Rounded.DragIndicator, contentDescription = null, tint = VoidEmerald, modifier = Modifier.size(16.dp))
-                    Text("HOTBAR (${(scale * 100).roundToInt()}%)", style = MaterialTheme.typography.labelSmall, color = CrispIvory)
+                    Text(stringResource(R.string.customize_hotbar_label, (scale * 100).roundToInt()), style = MaterialTheme.typography.labelSmall, color = CrispIvory)
                 }
             }
         }
@@ -290,8 +298,8 @@ fun TouchCustomizeOverlay(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text("CUSTOMIZE CONTROLS — ${selected.label.uppercase()}", style = MaterialTheme.typography.titleMedium, color = CrispIvory)
-                    Text("Drag any button anywhere. Tap a control to tune its size and opacity.", style = MaterialTheme.typography.labelSmall, color = MutedMist)
+                    Text(stringResource(R.string.customize_header, selected.label.uppercase()), style = MaterialTheme.typography.titleMedium, color = CrispIvory)
+                    Text(stringResource(R.string.customize_subtitle), style = MaterialTheme.typography.labelSmall, color = MutedMist)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
@@ -300,13 +308,13 @@ fun TouchCustomizeOverlay(
                     ) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = SolarGold, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("RESET ONE", style = MaterialTheme.typography.labelSmall, color = CrispIvory)
+                        Text(stringResource(R.string.customize_reset_one), style = MaterialTheme.typography.labelSmall, color = CrispIvory)
                     }
                     OutlinedButton(
                         onClick = { onUpdate(settings.copy(placements = emptyMap())) },
                         modifier = Modifier.height(48.dp).testTag("btn_reset_all_controls"),
                     ) {
-                        Text("RESET ALL", style = MaterialTheme.typography.labelSmall, color = CrimsonHeart)
+                        Text(stringResource(R.string.customize_reset_all), style = MaterialTheme.typography.labelSmall, color = CrimsonHeart)
                     }
                     Button(
                         onClick = onDone,
@@ -315,7 +323,7 @@ fun TouchCustomizeOverlay(
                     ) {
                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("DONE", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.customize_done), style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -326,20 +334,22 @@ fun TouchCustomizeOverlay(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Scale: ${(cur.scale * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = VoidEmerald)
+                    Text(stringResource(R.string.customize_scale_label, (cur.scale * 100).roundToInt()), style = MaterialTheme.typography.labelSmall, color = VoidEmerald)
                     Slider(
                         value = cur.scale,
                         onValueChange = { v -> updatePlacement(selected) { it.copy(scale = v) } },
                         valueRange = 0.65f..1.65f,
+                        modifier = Modifier.testTag("slider_customize_scale"),
                         colors = SliderDefaults.colors(thumbColor = VoidEmerald, activeTrackColor = VoidEmerald),
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Opacity: ${(cur.opacity * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = SolarGold)
+                    Text(stringResource(R.string.customize_opacity_label, (cur.opacity * 100).roundToInt()), style = MaterialTheme.typography.labelSmall, color = SolarGold)
                     Slider(
                         value = cur.opacity,
                         onValueChange = { v -> updatePlacement(selected) { it.copy(opacity = v) } },
                         valueRange = 0.25f..1.0f,
+                        modifier = Modifier.testTag("slider_customize_opacity"),
                         colors = SliderDefaults.colors(thumbColor = SolarGold, activeTrackColor = SolarGold),
                     )
                 }
@@ -393,7 +403,7 @@ private fun PreviewCircle(
 ) {
     Box(
         modifier = Modifier
-            .size(sizeDp.dp)
+            .size(sizeDp.coerceAtLeast(48f).dp)
             .alpha(alpha)
             .clip(CircleShape)
             .background(ObsidianSlatePanel)

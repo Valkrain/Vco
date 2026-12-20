@@ -263,6 +263,154 @@ fun PixelItemIcon(
                 // Leather grip at center of limb
                 drawLine(Color(0xFF4B2E1E), Offset(w * 0.60f, h * 0.30f), Offset(w * 0.70f, h * 0.42f), strokeWidth = w * 0.13f)
             }
+            IconStyle.COMPASS -> {
+                drawCircle(Color(0xFF475569), radius = w * 0.36f, center = Offset(cx, cy))
+                drawCircle(primary, radius = w * 0.31f, center = Offset(cx, cy), style = Stroke(w * 0.08f))
+                drawCircle(Color(0xFF1E293B), radius = w * 0.24f, center = Offset(cx, cy))
+                drawLine(secondary, Offset(cx, cy), Offset(w * 0.68f, h * 0.30f), strokeWidth = w * 0.09f)
+                drawLine(Color(0xFFF8FAFC), Offset(cx, cy), Offset(w * 0.32f, h * 0.70f), strokeWidth = w * 0.08f)
+                drawCircle(Color(0xFFFCD34D), radius = w * 0.06f, center = Offset(cx, cy))
+            }
+            IconStyle.FISHING_ROD -> {
+                drawLine(primary, Offset(w * 0.20f, h * 0.82f), Offset(w * 0.74f, h * 0.20f), strokeWidth = w * 0.10f)
+                drawLine(highlight, Offset(w * 0.24f, h * 0.78f), Offset(w * 0.72f, h * 0.22f), strokeWidth = w * 0.035f)
+                drawLine(secondary, Offset(w * 0.74f, h * 0.20f), Offset(w * 0.78f, h * 0.66f), strokeWidth = w * 0.045f)
+                drawArc(
+                    color = Color(0xFFCBD5E1),
+                    startAngle = 0f,
+                    sweepAngle = 200f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.64f, h * 0.60f),
+                    size = Size(w * 0.18f, h * 0.20f),
+                    style = Stroke(w * 0.055f),
+                )
+            }
+            IconStyle.BOWL -> {
+                val bowl = Path().apply {
+                    moveTo(w * 0.14f, h * 0.44f)
+                    lineTo(w * 0.86f, h * 0.44f)
+                    lineTo(w * 0.72f, h * 0.78f)
+                    lineTo(w * 0.28f, h * 0.78f)
+                    close()
+                }
+                drawPath(bowl, primary)
+                drawRect(secondary, Offset(w * 0.22f, h * 0.44f), Size(w * 0.56f, h * 0.12f))
+                drawPath(bowl, secondary, style = Stroke(w * 0.04f))
+            }
+            IconStyle.STEW -> {
+                val bowl = Path().apply {
+                    moveTo(w * 0.14f, h * 0.46f)
+                    lineTo(w * 0.86f, h * 0.46f)
+                    lineTo(w * 0.72f, h * 0.80f)
+                    lineTo(w * 0.28f, h * 0.80f)
+                    close()
+                }
+                drawPath(bowl, secondary)
+                drawRect(primary, Offset(w * 0.20f, h * 0.40f), Size(w * 0.60f, h * 0.14f))
+                drawCircle(Color(0xFFDC453E), radius = w * 0.08f, center = Offset(w * 0.38f, h * 0.42f))
+                drawCircle(Color(0xFF9C724E), radius = w * 0.08f, center = Offset(w * 0.60f, h * 0.44f))
+            }
+            IconStyle.PAPER -> {
+                drawRect(secondary, Offset(w * 0.22f, h * 0.16f), Size(w * 0.58f, h * 0.70f))
+                drawRect(primary, Offset(w * 0.20f, h * 0.14f), Size(w * 0.56f, h * 0.68f))
+                for (ry in listOf(0.30f, 0.46f, 0.62f)) {
+                    drawLine(Color(0xFF94A3B8), Offset(w * 0.28f, h * ry), Offset(w * 0.66f, h * ry), strokeWidth = w * 0.045f)
+                }
+            }
+            IconStyle.BOOK -> {
+                drawRect(primary, Offset(w * 0.20f, h * 0.16f), Size(w * 0.60f, h * 0.68f))
+                drawRect(secondary, Offset(w * 0.28f, h * 0.22f), Size(w * 0.48f, h * 0.56f))
+                drawRect(primary, Offset(w * 0.20f, h * 0.16f), Size(w * 0.14f, h * 0.68f))
+                drawLine(Color(0xFFFCD34D), Offset(w * 0.34f, h * 0.24f), Offset(w * 0.34f, h * 0.76f), strokeWidth = w * 0.045f)
+            }
+            IconStyle.TORCH -> {
+                drawRect(Color(0xFF8C5E34), Offset(cx - w * 0.08f, h * 0.38f), Size(w * 0.16f, h * 0.48f))
+                drawRect(Color(0xFF5C3A1B), Offset(cx, h * 0.38f), Size(w * 0.08f, h * 0.48f))
+                drawRect(Color(0xFFFB923C), Offset(cx - w * 0.12f, h * 0.22f), Size(w * 0.24f, h * 0.20f))
+                drawRect(Color(0xFFFDE047), Offset(cx - w * 0.08f, h * 0.14f), Size(w * 0.16f, h * 0.18f))
+            }
+            IconStyle.DOOR -> {
+                drawRect(secondary, Offset(w * 0.24f, h * 0.12f), Size(w * 0.52f, h * 0.76f))
+                drawRect(primary, Offset(w * 0.28f, h * 0.16f), Size(w * 0.44f, h * 0.68f))
+                drawRect(Color(0xFF334155), Offset(w * 0.34f, h * 0.22f), Size(w * 0.32f, h * 0.20f))
+                drawCircle(highlight, radius = w * 0.055f, center = Offset(w * 0.64f, h * 0.54f))
+            }
+            IconStyle.STAIRS -> {
+                drawRect(secondary, Offset(w * 0.16f, h * 0.52f), Size(w * 0.68f, h * 0.32f))
+                drawRect(primary, Offset(w * 0.16f, h * 0.52f), Size(w * 0.34f, h * 0.32f))
+                drawRect(highlight, Offset(w * 0.48f, h * 0.20f), Size(w * 0.36f, h * 0.34f))
+                drawRect(Color.Black.copy(alpha = 0.25f), Offset(w * 0.16f, h * 0.52f), Size(w * 0.68f, h * 0.32f), style = Stroke(w * 0.035f))
+            }
+            IconStyle.SLAB -> {
+                val top = Path().apply {
+                    moveTo(cx, h * 0.36f)
+                    lineTo(w * 0.84f, h * 0.52f)
+                    lineTo(cx, h * 0.68f)
+                    lineTo(w * 0.16f, h * 0.52f)
+                    close()
+                }
+                val left = Path().apply {
+                    moveTo(w * 0.16f, h * 0.52f)
+                    lineTo(cx, h * 0.68f)
+                    lineTo(cx, h * 0.84f)
+                    lineTo(w * 0.16f, h * 0.68f)
+                    close()
+                }
+                val right = Path().apply {
+                    moveTo(cx, h * 0.68f)
+                    lineTo(w * 0.84f, h * 0.52f)
+                    lineTo(w * 0.84f, h * 0.68f)
+                    lineTo(cx, h * 0.84f)
+                    close()
+                }
+                drawPath(top, highlight)
+                drawPath(left, primary)
+                drawPath(right, secondary)
+            }
+            IconStyle.FENCE -> {
+                drawRect(primary, Offset(w * 0.20f, h * 0.18f), Size(w * 0.16f, h * 0.66f))
+                drawRect(primary, Offset(w * 0.64f, h * 0.18f), Size(w * 0.16f, h * 0.66f))
+                drawRect(highlight, Offset(w * 0.14f, h * 0.32f), Size(w * 0.72f, h * 0.12f))
+                drawRect(secondary, Offset(w * 0.14f, h * 0.56f), Size(w * 0.72f, h * 0.12f))
+            }
+            IconStyle.LADDER -> {
+                drawRect(primary, Offset(w * 0.24f, h * 0.14f), Size(w * 0.12f, h * 0.72f))
+                drawRect(primary, Offset(w * 0.64f, h * 0.14f), Size(w * 0.12f, h * 0.72f))
+                for (ry in listOf(0.24f, 0.44f, 0.64f)) {
+                    drawRect(highlight, Offset(w * 0.26f, h * ry), Size(w * 0.48f, h * 0.09f))
+                }
+            }
+            IconStyle.SIGN -> {
+                drawRect(secondary, Offset(cx - w * 0.07f, h * 0.52f), Size(w * 0.14f, h * 0.34f))
+                drawRect(primary, Offset(w * 0.14f, h * 0.20f), Size(w * 0.72f, h * 0.38f))
+                drawLine(secondary, Offset(w * 0.24f, h * 0.32f), Offset(w * 0.76f, h * 0.32f), strokeWidth = w * 0.05f)
+                drawLine(secondary, Offset(w * 0.24f, h * 0.46f), Offset(w * 0.64f, h * 0.46f), strokeWidth = w * 0.05f)
+            }
+            IconStyle.PAINTING -> {
+                drawRect(secondary, Offset(w * 0.14f, h * 0.18f), Size(w * 0.72f, h * 0.64f))
+                drawRect(Color(0xFF38BDF8), Offset(w * 0.22f, h * 0.26f), Size(w * 0.56f, h * 0.26f))
+                drawRect(Color(0xFF4CAF50), Offset(w * 0.22f, h * 0.52f), Size(w * 0.56f, h * 0.22f))
+                drawCircle(Color(0xFFFDE047), radius = w * 0.08f, center = Offset(w * 0.64f, h * 0.36f))
+            }
+            IconStyle.FISH -> {
+                val tail = Path().apply {
+                    moveTo(w * 0.14f, h * 0.28f)
+                    lineTo(w * 0.34f, cy)
+                    lineTo(w * 0.14f, h * 0.72f)
+                    close()
+                }
+                val body = Path().apply {
+                    moveTo(w * 0.28f, cy)
+                    lineTo(w * 0.56f, h * 0.26f)
+                    lineTo(w * 0.86f, cy)
+                    lineTo(w * 0.56f, h * 0.74f)
+                    close()
+                }
+                drawPath(tail, secondary)
+                drawPath(body, primary)
+                drawCircle(highlight, radius = w * 0.08f, center = Offset(w * 0.58f, h * 0.42f))
+                drawCircle(Color(0xFF0F172A), radius = w * 0.055f, center = Offset(w * 0.72f, h * 0.46f))
+            }
         }
     }
 }

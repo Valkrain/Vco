@@ -1,5 +1,7 @@
 package com.example.game.sim
 
+import androidx.annotation.StringRes
+import com.example.R
 import com.example.game.audio.ProceduralAudioEngine
 import com.example.game.core.BlockDef
 import com.example.game.core.BlockId
@@ -7,6 +9,7 @@ import com.example.game.core.BlockRegistry
 import com.example.game.core.BossProgressRecord
 import com.example.game.core.CameraMode
 import com.example.game.core.CommandBus
+import com.example.game.core.CompassTarget
 import com.example.game.core.GameCommand
 import com.example.game.core.HudSnapshot
 import com.example.game.core.HudToast
@@ -17,6 +20,7 @@ import com.example.game.core.RaycastHit
 import com.example.game.core.SaveSnapshot
 import com.example.game.core.ToolTier
 import com.example.game.core.ToolType
+import com.example.game.core.UiText
 import com.example.game.core.WorldGrid
 import com.example.game.core.WorldLoadPayload
 import com.example.game.core.WorldMode
@@ -43,6 +47,8 @@ class GameSimulation(
     internal val onRequestClearSave: () -> Unit,
     internal val onRequestOpenCraft: () -> Unit = {},
     internal val onRequestOpenFurnace: () -> Unit = {},
+    internal val onRequestOpenChest: () -> Unit = {},
+    internal val onRequestOpenSign: () -> Unit = {},
 ) {
     companion object {
         const val MAX_ANIMALS = 16
@@ -109,7 +115,7 @@ class GameSimulation(
             world: WorldGrid,
             sourceX: Int, sourceY: Int, sourceZ: Int,
             maxRadius: Int = WATER_FLOW_RADIUS,
-            maxRing: Int = maxRadius,
+            maxRing: Int = Int.MAX_VALUE,
         ): Set<Int> = BlockMechanics.computeWaterFlowArea(world, sourceX, sourceY, sourceZ, maxRadius, maxRing)
 
         fun applyWaterFlow(
@@ -158,6 +164,23 @@ class GameSimulation(
     internal val farmlandTiles = LinkedHashSet<Int>()
     internal val dryFarmlandTimers = HashMap<Int, Float>()
     internal val activeFireTimers = HashMap<Int, Float>()
+
+    val chestInventories = HashMap<Int, Array<InventorySlot>>()
+    val signTexts = HashMap<Int, String>()
+    val blockStates = HashMap<Int, Int>()
+    val poweredCoords = HashSet<Int>()
+    val primedTnts = mutableListOf<PrimedTntState>()
+    var fishingBobber: FishingBobberState? = null
+    val coralDryTimers = HashMap<Int, Float>()
+    internal val trackedCorals = LinkedHashSet<Int>()
+    internal val trackedSculks = LinkedHashSet<Int>()
+    internal val trackedBookshelves = LinkedHashSet<Int>()
+    internal val trackedRedstoneBlocks = LinkedHashSet<Int>()
+    var compassTarget: CompassTarget = CompassTarget.CORE
+    var activeChestCoord: Int? = null
+    var activeSignCoord: Int? = null
+    var activeJukeboxTrack: Int = 0
+    var activeJukeboxCoord: Int? = null
 
     var burnTimer = 0f
     var poisonTimer = 0f
@@ -255,8 +278,17 @@ class GameSimulation(
     internal val progressionAndLootSystem = ProgressionAndLootSystem(this)
     internal val combatAndAiSystem = CombatAndAiSystem(this)
     internal val worldPersistenceSystem = WorldPersistenceSystem(this)
+    internal val redstoneAndUtilitySystem = RedstoneAndUtilitySystem(this)
 
     init {
+        world.blockStateLookup = { wx, wy, wz ->
+            val packed = GrowthNode.packCoord(wx, wy, wz)
+            if (world.getBlock(wx, wy, wz) == BlockId.REDSTONE_WIRE) {
+                if (packed in poweredCoords) 1 else 0
+            } else {
+                blockStates[packed] ?: 0
+            }
+        }
         world.onBlockChanged = { wx, wy, wz, oldId, newId ->
             val packed = GrowthNode.packCoord(wx, wy, wz)
             if (BlockRegistry.isFarmlandBlock(newId)) {
@@ -270,11 +302,28 @@ class GameSimulation(
             } else if (oldId == BlockId.FIRE) {
                 activeFireTimers.remove(packed)
             }
+            if (newId == BlockId.CORAL) trackedCorals.add(packed) else if (oldId == BlockId.CORAL) {
+                trackedCorals.remove(packed)
+                coralDryTimers.remove(packed)
+            }
+            if (newId == BlockId.SCULK) trackedSculks.add(packed) else if (oldId == BlockId.SCULK) trackedSculks.remove(packed)
+            if (newId == BlockId.BOOKSHELF) trackedBookshelves.add(packed) else if (oldId == BlockId.BOOKSHELF) trackedBookshelves.remove(packed)
+            val isRedstoneNew = newId == BlockId.REDSTONE_WIRE || newId == BlockId.REDSTONE_TORCH ||
+                newId == BlockId.LEVER || newId == BlockId.IRON_DOOR || newId == BlockId.TNT
+            val isRedstoneOld = oldId == BlockId.REDSTONE_WIRE || oldId == BlockId.REDSTONE_TORCH ||
+                oldId == BlockId.LEVER || oldId == BlockId.IRON_DOOR || oldId == BlockId.TNT
+            if (isRedstoneNew) trackedRedstoneBlocks.add(packed) else if (isRedstoneOld) trackedRedstoneBlocks.remove(packed)
         }
         world.onCleared = {
             farmlandTiles.clear()
             dryFarmlandTimers.clear()
             activeFireTimers.clear()
+            trackedCorals.clear()
+            coralDryTimers.clear()
+            trackedSculks.clear()
+            trackedBookshelves.clear()
+            trackedRedstoneBlocks.clear()
+            poweredCoords.clear()
         }
         initNewWorld(mode = WorldMode.FORGIVING, saveNow = false)
     }
@@ -339,6 +388,9 @@ class GameSimulation(
         combatAndAiSystem.updateBoss(dt)
         combatAndAiSystem.updateDragon(dt)
         combatAndAiSystem.updateProjectilesAndShockwaves(dt)
+        redstoneAndUtilitySystem.updatePrimedTnts(dt)
+        redstoneAndUtilitySystem.updateFishingBobber(dt)
+        redstoneAndUtilitySystem.updateCoralDryoutAndJukebox(dt)
         progressionAndLootSystem.updateParticles(dt)
         physicsSystem.updateHungerRegen(dt)
 
@@ -379,10 +431,19 @@ class GameSimulation(
                 is GameCommand.NewWorld -> {
                     onRequestClearSave()
                     initNewWorld(mode = cmd.mode, saveNow = true)
-                    showToast(
-                        if (cmd.mode == WorldMode.CLASSIC) "CLASSIC One Block: Sneak & expand!" else "Forgiving Skyblock ready!",
-                        0xFF34D399,
-                    )
+                    if (cmd.mode == WorldMode.CLASSIC) {
+                        showToast(
+                            R.string.toast_new_world_classic,
+                            0xFF34D399,
+                            fallback = "CLASSIC One Block: Sneak & expand!",
+                        )
+                    } else {
+                        showToast(
+                            R.string.toast_new_world_forgiving,
+                            0xFF34D399,
+                            fallback = "Forgiving Skyblock ready!",
+                        )
+                    }
                 }
                 is GameCommand.SelectHotbar -> {
                     selectedHotbarIndex = cmd.index.coerceIn(0, 8)
@@ -399,7 +460,11 @@ class GameSimulation(
                         if (canStandUp(playerX, playerY, playerZ)) {
                             input.isSneaking = false
                         } else {
-                            showToast("Low ceiling — stay crouched", 0xFFFBBF24)
+                            showToast(
+                                R.string.toast_low_ceiling,
+                                0xFFFBBF24,
+                                fallback = "Low ceiling — stay crouched",
+                            )
                         }
                     } else {
                         input.isSneaking = true
@@ -421,7 +486,7 @@ class GameSimulation(
                     pushHudSnapshot()
                 }
                 GameCommand.TriggerContextAction -> worldInteractionSystem.handleContextAction()
-                is GameCommand.Craft -> progressionAndLootSystem.handleCraft(cmd.recipeId)
+                is GameCommand.Craft -> progressionAndLootSystem.handleCraft(cmd.recipeId, cmd.station)
                 is GameCommand.EnchantHeldTool -> handleEnchantHeldTool(cmd.enchant)
                 GameCommand.RollEnchantHeldTool -> handleRollEnchantHeldTool()
                 is GameCommand.StartSmelt -> handleStartSmelt(cmd.recipeId)
@@ -457,13 +522,31 @@ class GameSimulation(
                     saveDirty = false
                     emitSaveSnapshot()
                 }
+                is GameCommand.ChestTransferSlot -> redstoneAndUtilitySystem.handleChestTransferSlot(cmd.fromChest, cmd.slotIndex)
+                GameCommand.ChestDepositMatching -> redstoneAndUtilitySystem.handleChestDepositMatching()
+                GameCommand.ChestTakeAll -> redstoneAndUtilitySystem.handleChestTakeAll()
+                is GameCommand.UpdateSignText -> redstoneAndUtilitySystem.updateSignText(cmd.packedCoord, cmd.text)
+                GameCommand.CloseInteractiveModal -> {
+                    activeChestCoord = null
+                    activeSignCoord = null
+                    pushHudSnapshot()
+                }
+                GameCommand.CycleCompassTarget -> redstoneAndUtilitySystem.cycleCompassTarget()
             }
         }
     }
 
-    internal fun showToast(message: String, accentHex: Long) {
-        currentToast = HudToast(toastIdCounter++, message, accentHex)
+    internal fun showToast(text: UiText, accentHex: Long) {
+        currentToast = HudToast(toastIdCounter++, text, accentHex)
         toastTimer = 2.6f
+    }
+
+    internal fun showToast(@StringRes resId: Int, accentHex: Long, vararg args: Any, fallback: String = "") {
+        showToast(UiText.Resource(resId, args.toList(), fallback), accentHex)
+    }
+
+    internal fun showToast(message: String, accentHex: Long) {
+        showToast(UiText.Literal(message), accentHex)
     }
 
     // --- Thin facade forwarders preserving exact external, renderer, and test APIs ---
@@ -482,6 +565,14 @@ class GameSimulation(
     fun canStandUp(px: Float, py: Float, pz: Float): Boolean = physicsSystem.canStandUp(px, py, pz)
     fun getEyePosition(): Triple<Float, Float, Float> = physicsSystem.getEyePosition()
     fun getLookDirection(): Triple<Float, Float, Float> = physicsSystem.getLookDirection()
+    internal fun isBlockSolidForMovement(x: Int, y: Int, z: Int): Boolean {
+        val b = world.getBlock(x, y, z)
+        if (!BlockRegistry.isSolid(b)) return false
+        if ((b == BlockId.WOOD_DOOR || b == BlockId.IRON_DOOR) && redstoneAndUtilitySystem.isDoorOpen(x, y, z)) {
+            return false
+        }
+        return true
+    }
     internal fun clearStatusEffects() = physicsSystem.clearStatusEffects()
     internal fun updateStatusEffects(dt: Float) = physicsSystem.updateStatusEffects(dt)
 

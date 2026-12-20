@@ -5,8 +5,10 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.game.core.AnimalKind
 import com.example.game.core.BlockId
+import com.example.game.core.BlockStateSave
 import com.example.game.core.BossProgressRecord
 import com.example.game.core.CameraMode
+import com.example.game.core.ChestSlotSave
 import com.example.game.core.FarmlandDryTimerSave
 import com.example.game.core.FireTimerSave
 import com.example.game.core.GrowthNodeSave
@@ -15,6 +17,7 @@ import com.example.game.core.InventorySlot
 import com.example.game.core.ItemId
 import com.example.game.core.PassiveAnimalSave
 import com.example.game.core.SaveSnapshot
+import com.example.game.core.SignTextSave
 import com.example.game.core.ToolEnchant
 import com.example.game.core.WaterFlowSave
 import com.example.game.core.WorldGrid
@@ -62,6 +65,9 @@ class WorldSaveDatabaseRobolectricTest {
         world.generateStarterIsland(BlockId.GRASS, WorldMode.FORGIVING)
         world.setBlock(2, 0, 2, BlockId.FARMLAND)
         world.setBlock(3, 1, 3, BlockId.FIRE)
+        world.setBlock(1, 1, 0, BlockId.CHEST)
+        world.setBlock(-1, 1, 0, BlockId.SIGN)
+        world.setBlock(0, 1, 1, BlockId.PAINTING)
 
         val slots = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
         slots[0] = InventorySlot(ItemId.DIAMOND_PICKAXE, 1, durability = 200, enchant = ToolEnchant.SILK_TOUCH)
@@ -71,6 +77,9 @@ class WorldSaveDatabaseRobolectricTest {
         val farmlandCoord = GrowthNode.packCoord(2, 0, 2)
         val growthCoord = GrowthNode.packCoord(1, 1, 1)
         val waterCoord = GrowthNode.packCoord(-1, 1, 0)
+        val chestCoord = GrowthNode.packCoord(1, 1, 0)
+        val signCoord = GrowthNode.packCoord(-1, 1, 0)
+        val paintingCoord = GrowthNode.packCoord(0, 1, 1)
 
         return SaveSnapshot(
             meta = WorldMetaData(
@@ -104,6 +113,9 @@ class WorldSaveDatabaseRobolectricTest {
             waterFlow = listOf(WaterFlowSave(waterCoord, isSource = true, wave = 2)),
             farmlandDryTimers = listOf(FarmlandDryTimerSave(farmlandCoord, 14.0f)),
             fireTimers = listOf(FireTimerSave(fireCoord, 8.75f)),
+            chestSlots = listOf(ChestSlotSave(chestCoord, 2, ItemId.COPPER_INGOT, 12, 0, 0)),
+            signTexts = listOf(SignTextSave(signCoord, "Sky Base\nNorth Farm")),
+            blockStates = listOf(BlockStateSave(paintingCoord, 7)),
         )
     }
 
@@ -131,10 +143,14 @@ class WorldSaveDatabaseRobolectricTest {
         assertEquals(1, loaded.waterFlow.size)
         assertEquals(14.0f, loaded.farmlandDryTimers.single().elapsedSeconds, 0.001f)
         assertEquals(8.75f, loaded.fireTimers.single().elapsedSeconds, 0.001f)
+        assertEquals(ItemId.COPPER_INGOT, loaded.chestSlots.single().itemId)
+        assertEquals(12, loaded.chestSlots.single().count)
+        assertEquals("Sky Base\nNorth Farm", loaded.signTexts.single().text)
+        assertEquals(7, loaded.blockStates.single().state)
     }
 
     @Test
-    fun clearAllWipesAllNineTablesAtomically() = runTest {
+    fun clearAllWipesAllTwelveTablesAtomically() = runTest {
         repository.saveWorld(buildSampleSnapshot())
         repository.clearAll()
 
@@ -148,6 +164,9 @@ class WorldSaveDatabaseRobolectricTest {
         assertTrue(dao.getAllWaterFlow().isEmpty())
         assertTrue(dao.getAllFarmlandDryTimers().isEmpty())
         assertTrue(dao.getAllFireTimers().isEmpty())
+        assertTrue(dao.getAllChestSlots().isEmpty())
+        assertTrue(dao.getAllSignTexts().isEmpty())
+        assertTrue(dao.getAllBlockStates().isEmpty())
         assertTrue(repository.loadWorld().isNewWorld)
     }
 

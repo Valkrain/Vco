@@ -1,5 +1,6 @@
 package com.example.game.sim
 
+import com.example.R
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
 import com.example.game.core.InventoryOps
@@ -21,6 +22,7 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
     private var burnTickAccum = 0f
     private var poisonTickAccum = 0f
     private var hungerTimer = 0f
+    private var fallStartY: Float? = null
 
     fun clearStatusEffects() {
         sim.burnTimer = 0f
@@ -34,6 +36,7 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         burnTickAccum = 0f
         poisonTickAccum = 0f
         hungerTimer = 0f
+        fallStartY = null
     }
 
     fun updatePlayerPhysics(dt: Float) {
@@ -53,6 +56,7 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         val feetBlock = sim.world.getBlock(floor(sim.playerX).toInt(), floor(sim.playerY + 0.15f).toInt(), floor(sim.playerZ).toInt())
         val bodyBlock = sim.world.getBlock(floor(sim.playerX).toInt(), floor(sim.playerY + 0.9f).toInt(), floor(sim.playerZ).toInt())
         val belowFeetBlock = sim.world.getBlock(floor(sim.playerX).toInt(), floor(sim.playerY - 0.12f).toInt(), floor(sim.playerZ).toInt())
+        val onLadder = (feetBlock == BlockId.LADDER || bodyBlock == BlockId.LADDER)
         sim.inWaterNow = (feetBlock == BlockId.WATER || bodyBlock == BlockId.WATER)
         if (sim.inWaterNow && sim.burnTimer > 0f) {
             sim.burnTimer = 0f
@@ -70,6 +74,12 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                 damagePlayer(1.5f, canKill = false)
                 sim.invulnTimer = 0.85f
             }
+        } else if (sim.onGround && belowFeetBlock == BlockId.MAGMA && !sim.input.isSneaking) {
+            sim.burnTimer = maxOf(sim.burnTimer, 1.8f)
+            if (sim.invulnTimer <= 0f) {
+                damagePlayer(1.0f, canKill = true)
+                sim.invulnTimer = 0.9f
+            }
         } else if (isTouchingCactus(sim.playerX, sim.playerY, sim.playerZ)) {
             sim.poisonTimer = maxOf(sim.poisonTimer, 5.0f)
             if (sim.invulnTimer <= 0f) {
@@ -81,16 +91,30 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             sim.slowTimer = maxOf(sim.slowTimer, 1.2f)
         }
 
+        val iceBoost = when (belowFeetBlock) {
+            BlockId.BLUE_ICE -> 1.25f
+            BlockId.PACKED_ICE -> 1.15f
+            BlockId.ICE -> 1.08f
+            else -> 1.0f
+        }
         val slowMult = if (sim.slowTimer > 0f) 0.65f else 1.0f
         val moveSpeed = when {
             sim.input.isSneaking -> 2.55f
             sim.inWaterNow -> if (sprintingNow) 4.4f else 3.4f
-            sprintingNow -> 6.85f
-            else -> 4.9f
+            sprintingNow -> 6.85f * iceBoost
+            else -> 4.9f * iceBoost
         } * slowMult
         val targetVx = (fwdX * my + rightX * mx) * moveSpeed
         val targetVz = (fwdZ * my + rightZ * mx) * moveSpeed
-        val accel = if (sim.inWaterNow) 10f else if (sim.onGround) 16f else 7.5f
+        val accel = when {
+            sim.inWaterNow -> 10f
+            onLadder -> 14f
+            sim.onGround && belowFeetBlock == BlockId.BLUE_ICE -> 2.4f
+            sim.onGround && belowFeetBlock == BlockId.PACKED_ICE -> 3.6f
+            sim.onGround && belowFeetBlock == BlockId.ICE -> 5.0f
+            sim.onGround -> 16f
+            else -> 7.5f
+        }
         sim.velX += (targetVx - sim.velX) * (dt * accel).coerceAtMost(1f)
         sim.velZ += (targetVz - sim.velZ) * (dt * accel).coerceAtMost(1f)
 
@@ -99,7 +123,16 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             sim.input.jumpQueued = false
         }
 
-        if (sim.inWaterNow) {
+        if (onLadder) {
+            fallStartY = null
+            sim.velY = when {
+                sim.input.jumpHeld || sim.input.moveY > 0.25f -> 3.6f
+                sim.input.isSneaking || sim.input.moveY < -0.25f -> -3.4f
+                else -> 0f
+            }
+            sim.onGround = false
+        } else if (sim.inWaterNow) {
+            fallStartY = null
             // Underwater swimming physics: hold Jump to ascend, hold Sneak to descend
             val targetVy = when {
                 sim.input.jumpHeld -> 3.8f
@@ -109,7 +142,13 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             sim.velY += (targetVy - sim.velY) * (dt * 7f).coerceAtMost(1f)
             sim.onGround = false
         } else {
-            if (sim.onGround) sim.coyoteTimer = 0.12f else sim.coyoteTimer = (sim.coyoteTimer - dt).coerceAtLeast(0f)
+            if (sim.onGround) {
+                sim.coyoteTimer = 0.12f
+                fallStartY = null
+            } else {
+                sim.coyoteTimer = (sim.coyoteTimer - dt).coerceAtLeast(0f)
+                fallStartY = maxOf(fallStartY ?: sim.playerY, sim.playerY)
+            }
             if (sim.jumpBuffer > 0f) sim.jumpBuffer -= dt
 
             if (sim.jumpBuffer > 0f && sim.coyoteTimer > 0f) {
@@ -122,7 +161,7 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             sim.velY = (sim.velY - 22.5f * dt).coerceAtLeast(-28f)
         }
 
-        val sneakGuardActive = sim.input.isSneaking && !sim.inWaterNow && sim.onGround
+        val sneakGuardActive = sim.input.isSneaking && !sim.inWaterNow && !onLadder && sim.onGround
 
         val prevX = sim.playerX
         val rawDx = sim.velX * dt
@@ -130,12 +169,14 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         if (sneakGuardActive && dx != rawDx) sim.velX = 0f
         sim.playerX += dx
         if (collidesPlayer(sim.playerX, sim.playerY, sim.playerZ)) {
-            if (sim.autoJump && sim.onGround && !collidesPlayer(sim.playerX, sim.playerY + 1.05f, sim.playerZ)) {
-                sim.velY = 6.2f
-                sim.onGround = false
+            if (!trySmoothStepUp(sim.playerX, sim.playerZ)) {
+                if (sim.autoJump && sim.onGround && !collidesPlayer(sim.playerX, sim.playerY + 1.05f, sim.playerZ)) {
+                    sim.velY = 6.2f
+                    sim.onGround = false
+                }
+                sim.playerX = prevX
+                sim.velX = 0f
             }
-            sim.playerX = prevX
-            sim.velX = 0f
         }
 
         val prevZ = sim.playerZ
@@ -144,12 +185,14 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         if (sneakGuardActive && dz != rawDz) sim.velZ = 0f
         sim.playerZ += dz
         if (collidesPlayer(sim.playerX, sim.playerY, sim.playerZ)) {
-            if (sim.autoJump && sim.onGround && !collidesPlayer(sim.playerX, sim.playerY + 1.05f, sim.playerZ)) {
-                sim.velY = 6.2f
-                sim.onGround = false
+            if (!trySmoothStepUp(sim.playerX, sim.playerZ)) {
+                if (sim.autoJump && sim.onGround && !collidesPlayer(sim.playerX, sim.playerY + 1.05f, sim.playerZ)) {
+                    sim.velY = 6.2f
+                    sim.onGround = false
+                }
+                sim.playerZ = prevZ
+                sim.velZ = 0f
             }
-            sim.playerZ = prevZ
-            sim.velZ = 0f
         }
 
         val prevY = sim.playerY
@@ -157,20 +200,42 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         if (collidesPlayer(sim.playerX, sim.playerY, sim.playerZ)) {
             if (sim.velY < 0f) {
                 val impactVelY = sim.velY
-                sim.playerY = floor(prevY).toFloat()
-                if (collidesPlayer(sim.playerX, sim.playerY, sim.playerZ)) sim.playerY = prevY
-                sim.onGround = true
-                if (impactVelY < -4.2f) {
-                    sim.trampleFarmland(
-                        floor(sim.playerX).toInt(),
-                        floor(sim.playerY - 0.05f).toInt(),
-                        floor(sim.playerZ).toInt(),
-                    )
+                sim.playerY = resolveLandingY(sim.playerX, prevY, sim.playerZ)
+                val bx = floor(sim.playerX).toInt()
+                val by = floor(sim.playerY - 0.08f).toInt()
+                val bz = floor(sim.playerZ).toInt()
+                val landBlock = sim.world.getBlock(bx, by, bz)
+                val landFeetBlock = sim.world.getBlock(bx, floor(sim.playerY + 0.05f).toInt(), bz)
+
+                if (landBlock == BlockId.SLIME_BLOCK && !sim.input.isSneaking && impactVelY < -2.4f) {
+                    sim.velY = (-impactVelY * 0.85f).coerceIn(6.8f, 18f)
+                    sim.onGround = false
+                    fallStartY = null
+                    sim.audio.playSlimeBounce()
+                    sim.spawnBlockParticles(sim.playerX, sim.playerY, sim.playerZ, com.example.game.core.TileId.SLIME_BLOCK, 6, 0f)
+                } else {
+                    sim.onGround = true
+                    sim.velY = 0f
+                    val dropDist = (fallStartY ?: sim.playerY) - sim.playerY
+                    fallStartY = null
+                    if (dropDist > 3.5f && landBlock != BlockId.SLIME_BLOCK) {
+                        var fallDmg = dropDist - 3.5f
+                        val cushioned = landBlock == BlockId.WOOL_WHITE ||
+                            landBlock == BlockId.WOOL_CARPET ||
+                            landBlock == BlockId.MOSS_CARPET ||
+                            landFeetBlock == BlockId.WOOL_CARPET ||
+                            landFeetBlock == BlockId.MOSS_CARPET
+                        if (cushioned) fallDmg *= 0.2f
+                        if (fallDmg >= 0.5f) damagePlayer(fallDmg, canKill = true)
+                    }
+                    if (impactVelY < -4.2f) {
+                        sim.trampleFarmland(bx, by, bz)
+                    }
                 }
             } else {
                 sim.playerY = prevY
+                sim.velY = 0f
             }
-            sim.velY = 0f
         } else {
             sim.onGround = hasGroundBelow(sim.playerX, sim.playerY - 0.04f, sim.playerZ) && sim.velY <= 0f
         }
@@ -212,11 +277,15 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                 sim.health = sim.maxHealth * 0.5f
                 sim.hitFlashAlpha = 0.9f
                 sim.audio.playHurt()
-                sim.showToast(if (lostCount > 0) "Fell in Void! Lost $lostCount items." else "Fell into the Void!", 0xFFEF4444)
+                if (lostCount > 0) {
+                    sim.showToast(R.string.toast_fell_void_lost, 0xFFEF4444, lostCount, fallback = "Fell in Void! Lost $lostCount items.")
+                } else {
+                    sim.showToast(R.string.toast_fell_void, 0xFFEF4444, fallback = "Fell into the Void!")
+                }
                 sim.saveDirty = true
             } else {
                 damagePlayer(3f, canKill = false)
-                sim.showToast("Rescued from the Void!", 0xFFA78BFA)
+                sim.showToast(R.string.toast_void_rescue, 0xFFA78BFA, fallback = "Rescued from the Void!")
             }
         }
     }
@@ -231,9 +300,53 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         val minZ = floor(pz - hw).toInt()
         val maxZ = floor(pz + hw).toInt()
         for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) {
-            if (BlockRegistry.isSolid(sim.world.getBlock(x, y, z))) return true
+            if (!sim.isBlockSolidForMovement(x, y, z)) continue
+            val b = sim.world.getBlock(x, y, z)
+            val topY = if (b == BlockId.STONE_SLAB) y + 0.5f else y + 1.0f
+            if (py + 0.02f < topY && py + h > y) return true
         }
         return false
+    }
+
+    private fun trySmoothStepUp(px: Float, pz: Float): Boolean {
+        if (!sim.onGround) return false
+        val hw = GameSimulation.PLAYER_HALF_WIDTH
+        val minX = floor(px - hw).toInt(); val maxX = floor(px + hw).toInt()
+        val minZ = floor(pz - hw).toInt(); val maxZ = floor(pz + hw).toInt()
+        val footY = floor(sim.playerY + 0.05f).toInt()
+        var stepBlockFound = false
+        var targetStepY = sim.playerY
+        for (x in minX..maxX) for (z in minZ..maxZ) {
+            val b = sim.world.getBlock(x, footY, z)
+            if (b == BlockId.STONE_SLAB) {
+                stepBlockFound = true
+                targetStepY = maxOf(targetStepY, footY + 0.5f)
+            } else if (b == BlockId.WOOD_STAIRS || b == BlockId.COBBLE_STAIRS) {
+                stepBlockFound = true
+                targetStepY = maxOf(targetStepY, footY + 1.0f)
+            }
+        }
+        if (stepBlockFound && targetStepY - sim.playerY <= 1.02f && !collidesPlayer(px, targetStepY, pz)) {
+            sim.playerY = targetStepY
+            return true
+        }
+        return false
+    }
+
+    private fun resolveLandingY(px: Float, prevY: Float, pz: Float): Float {
+        val hw = GameSimulation.PLAYER_HALF_WIDTH
+        val minX = floor(px - hw).toInt(); val maxX = floor(px + hw).toInt()
+        val minZ = floor(pz - hw).toInt(); val maxZ = floor(pz + hw).toInt()
+        val checkY = floor(sim.playerY + 0.02f).toInt()
+        var bestTop = Float.NEGATIVE_INFINITY
+        for (x in minX..maxX) for (z in minZ..maxZ) {
+            if (!sim.isBlockSolidForMovement(x, checkY, z)) continue
+            val b = sim.world.getBlock(x, checkY, z)
+            val top = if (b == BlockId.STONE_SLAB) checkY + 0.5f else checkY + 1.0f
+            if (top > bestTop) bestTop = top
+        }
+        val candidate = if (bestTop.isFinite() && !collidesPlayer(px, bestTop, pz)) bestTop else floor(prevY).toFloat()
+        return if (!collidesPlayer(px, candidate, pz)) candidate else prevY
     }
 
     /** True if the player has sufficient headroom to stand up out of a 1.5-block-high space. */
@@ -259,7 +372,11 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
     private fun hasGroundBelow(px: Float, py: Float, pz: Float, hw: Float = GameSimulation.PLAYER_HALF_WIDTH): Boolean {
         val checkY = floor(py - 0.05f).toInt()
         for (sx in listOf(-hw, hw)) for (sz in listOf(-hw, hw)) {
-            if (BlockRegistry.isSolid(sim.world.getBlock(floor(px + sx).toInt(), checkY, floor(pz + sz).toInt()))) return true
+            val bx = floor(px + sx).toInt(); val bz = floor(pz + sz).toInt()
+            if (!sim.isBlockSolidForMovement(bx, checkY, bz)) continue
+            val b = sim.world.getBlock(bx, checkY, bz)
+            val top = if (b == BlockId.STONE_SLAB) checkY + 0.5f else checkY + 1.0f
+            if (py <= top + 0.06f && py >= checkY - 0.1f) return true
         }
         return false
     }
@@ -340,7 +457,7 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         sim.projectiles.clear()
         sim.shockwaves.clear()
         sim.voidRescueAlpha = 1f
-        sim.showToast("Defeated! Respawned at One Block.", 0xFFEF4444)
+        sim.showToast(R.string.toast_player_defeated, 0xFFEF4444, fallback = "Defeated! Respawned at One Block.")
     }
 
     fun damagePlayer(rawAmount: Float, canKill: Boolean = true) {

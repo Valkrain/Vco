@@ -1,3 +1,268 @@
 <resources>
     <string name="app_name">VoidCraft One</string>
+
+    <!-- Loading & Title Overlay -->
+    <string name="loading_brand">VOIDCRAFT ONE</string>
+    <string name="title_brand">VOIDCRAFT ONE</string>
+    <string name="title_subtitle_fresh">Offline 3D Classic One Block Survival</string>
+    <string name="title_save_summary">%1$s  ·  P%2$d %3$s  ·  %4$d Breaks  ·  T%5$d</string>
+    <string name="title_continue_world">CONTINUE WORLD</string>
+    <string name="title_play">PLAY</string>
+    <string name="title_new_world">NEW WORLD</string>
+    <string name="title_settings">SETTINGS</string>
+    <string name="title_mode_dialog_title">Choose World Mode</string>
+    <string name="title_mode_replace_warning">Starting a new world replaces your existing offline save.</string>
+    <string name="title_mode_classic_name">CLASSIC ONE BLOCK</string>
+    <string name="title_mode_classic_badge">STRICT</string>
+    <string name="title_mode_classic_desc">True single regenerating block over empty void. Sneak starts ON. Fallen items are lost forever and void falls lose 25% of loose stacks.</string>
+    <string name="title_mode_forgiving_name">FORGIVING SKY</string>
+    <string name="title_mode_forgiving_badge">SAFE RIM</string>
+    <string name="title_mode_forgiving_desc">Starts on a 3×3 safety rim around the core. Void falls rescue you for -3 HP and automatically return dropped loot.</string>
+    <string name="action_cancel">CANCEL</string>
+
+    <!-- Pause Overlay -->
+    <string name="pause_title">PAUSED</string>
+    <string name="pause_resume">RESUME</string>
+    <string name="pause_save_now">SAVE NOW</string>
+    <string name="pause_settings">SETTINGS</string>
+    <string name="pause_save_and_title">SAVE &amp; TITLE</string>
+
+    <!-- HUD Chrome & Controls -->
+    <string name="hud_phase_short">P%1$d · %2$s</string>
+    <string name="hud_fraction">%1$d/%2$d</string>
+    <string name="hud_mode_classic">CLASSIC</string>
+    <string name="hud_mode_forgiving">FORGIVING</string>
+    <string name="hud_mode_sky">SKY</string>
+    <string name="hud_pad_short">PAD</string>
+    <string name="hud_fps_coords">%1$d FPS · %2$s · %3$s</string>
+    <string name="hud_dragon_name">ENDER VOID DRAGON</string>
+    <string name="hud_cd_phase">Phase</string>
+    <string name="hud_cd_swimming">Swimming</string>
+    <string name="hud_cd_farm_animals">Farm Animals</string>
+    <string name="hud_cd_controller_connected">Controller Connected</string>
+    <string name="hud_cd_health">Health</string>
+    <string name="hud_cd_hunger">Hunger</string>
+    <string name="hud_cd_armor">Armor</string>
+    <string name="hud_cd_victory">Victory</string>
+    <string name="hud_cd_craft_pack">Craft &amp; Pack</string>
+    <string name="hud_cd_island_upgrades">Island Upgrades</string>
+    <string name="hud_cd_altar_portal">Altar &amp; Portal</string>
+    <string name="hud_cd_toggle_camera">Toggle Camera</string>
+    <string name="hud_cd_pause">Pause</string>
+    <string name="hud_cd_backpack">Backpack</string>
+    <string name="hud_cd_sneak">Sneak</string>
+    <string name="hud_cd_sprint">Sprint</string>
+    <string name="hud_cd_jump">Jump</string>
+    <string name="hud_cd_mine">Mine</string>
+    <string name="hud_cd_place_or_use">Place or Use</string>
+    <string name="hud_cd_attack">Attack</string>
+    <string name="hud_btn_sneak">SNEAK</string>
+    <string name="hud_btn_sneak_on">SNEAK ON</string>
+    <string name="hud_btn_sprint">SPRINT</string>
+    <string name="hud_btn_run">RUN</string>
+    <string name="hud_btn_jump">JUMP</string>
+    <string name="hud_btn_swim">SWIM</string>
+    <string name="hud_btn_mine">MINE</string>
+    <string name="hud_btn_place">PLACE</string>
+    <string name="hud_btn_hit">HIT</string>
+    <string name="hud_debuff_burn">BURN</string>
+    <string name="hud_debuff_poison">POISON</string>
+    <string name="hud_debuff_slow">SLOW</string>
+    <string name="hud_debuff_timer">%1$s %2$ds</string>
+    <string name="hud_debuff_cd">%1$s %2$d seconds</string>
+    <string name="hud_level_compact">LV%1$d</string>
+    <string name="hud_victory_title">DRAGON SLAIN!</string>
+    <string name="hud_victory_body_count">The Dragon Egg monument now rises above your island. Total victories: %1$d.</string>
+    <string name="hud_victory_keep_building">KEEP BUILDING</string>
+    <string name="hud_victory_fight_again">FIGHT AGAIN</string>
+
+    <!-- Drawers Common -->
+    <string name="drawer_cd_close">Close</string>
+    <string name="drawer_title_craft">CRAFT &amp; PACK</string>
+    <string name="drawer_title_workbench">WORKBENCH</string>
+    <string name="drawer_title_furnace">FURNACE</string>
+    <string name="drawer_title_island">ISLAND UPGRADES</string>
+    <string name="drawer_title_altar">ALTAR &amp; PORTAL</string>
+    <string name="drawer_title_settings">SETTINGS</string>
+    <string name="drawer_title_chest">CHEST STORAGE</string>
+    <string name="drawer_title_sign">EDIT SIGN</string>
+    <string name="drawer_badge_inventory">TIER 1 · INVENTORY</string>
+    <string name="drawer_badge_workbench">TIER 1 &amp; 2 · WORKBENCH</string>
+
+    <!-- Chest & Sign Drawers -->
+    <string name="chest_storage_hint">CHEST (tap slot to take)</string>
+    <string name="chest_pack_hint">BACKPACK &amp; HOTBAR (tap slot to store)</string>
+    <string name="chest_action_deposit_matching">DEPOSIT MATCH</string>
+    <string name="chest_action_take_all">TAKE ALL</string>
+    <string name="sign_placeholder">Tap to write up to 3 lines...</string>
+    <string name="sign_field_label">Sign Text (max 3 lines, 60 chars)</string>
+    <string name="sign_char_count">%1$d / 60 chars</string>
+    <string name="sign_action_save">SAVE SIGN</string>
+
+    <!-- Compass & Fishing HUD -->
+    <string name="hud_cd_compass">Compass Bearing</string>
+    <string name="hud_compass_bearing">%1$s  %2$s  %3$dm</string>
+    <string name="hud_fishing_reel_in">REEL IN!</string>
+    <string name="hud_fishing_waiting">LINE CAST (TAP REEL)</string>
+    <string name="craft_bookshelf_power">BOOKS %1$d/6</string>
+
+    <!-- Craft & Pack Drawer -->
+    <string name="craft_armor_pack_hint">ARMOR &amp; PACK (tap to equip / move to hotbar)</string>
+    <string name="craft_hotbar_header">HOTBAR</string>
+    <string name="craft_slot_empty">Empty slot</string>
+    <string name="craft_slot_item_cd">%1$s x%2$d</string>
+    <string name="craft_output_qty">%1$s ×%2$d</string>
+    <string name="craft_enchant_held">ENCHANT HELD: %1$s</string>
+    <string name="craft_enchant_held_with_tag">ENCHANT HELD: %1$s (%2$s)</string>
+    <string name="craft_enchant_select_tool">ENCHANT (Select a Pickaxe/Shovel/Axe/Hoe/Shears)</string>
+    <string name="craft_enchant_odds" formatted="false">Odds: Fortune I 45% · Fortune II 27% · Silk Touch 18% · Fortune III 10%</string>
+    <string name="craft_roll_enchant">ROLL ENCHANT</string>
+    <string name="craft_workbench_required_title">WORKBENCH REQUIRED</string>
+    <string name="craft_workbench_required_body">Craft a Workbench in the Blocks tab, place it in your world, and interact with it to unlock recipes requiring 4 or more ingredients.</string>
+    <string name="craft_go_to_blocks">GO TO BLOCKS</string>
+    <string name="craft_action">CRAFT</string>
+    <string name="craft_more_at_workbench">%1$d MORE RECIPES AT A WORKBENCH</string>
+    <string name="craft_more_at_workbench_body">Place and interact with a Workbench to craft recipes requiring 4+ ingredients.</string>
+
+    <!-- Furnace Drawer -->
+    <string name="furnace_fuel_status">LIT CHARGES: %1$d   •   PACK FUEL: %2$d</string>
+    <string name="furnace_smelting_label">SMELTING %1$s</string>
+    <string name="furnace_fuel_legend">Fuel values: Coal (8) · Logs (4) · Planks (2) · Stick (1)</string>
+    <string name="furnace_recipe_cost">%1$s %2$d/1   •   +%3$d XP</string>
+    <string name="furnace_action_busy">BUSY...</string>
+    <string name="furnace_action_cook">COOK</string>
+    <string name="furnace_action_smelt">SMELT</string>
+
+    <!-- Island Upgrades Drawer -->
+    <string name="island_cd_unlocked">Unlocked</string>
+    <string name="island_tier_badge">T%1$d</string>
+    <string name="island_status_built">BUILT</string>
+    <string name="island_action_upgrade">UPGRADE</string>
+    <string name="island_action_locked">LOCKED</string>
+
+    <!-- Boss Altar & End Portal Drawer -->
+    <string name="altar_tab_boss">BOSS ALTAR</string>
+    <string name="altar_tab_portal">END PORTAL</string>
+    <string name="altar_boss_intro">Craft an Altar Orb (Craft → Farm &amp; Orbs) and activate it anytime to summon that tier\'s boss for trophies, relics, and Ender Eyes.</string>
+    <string name="altar_cd_defeated">Defeated</string>
+    <string name="altar_defeat_count">×%1$d</string>
+    <string name="altar_boss_stats">%1$s  ·  %2$d HP</string>
+    <string name="altar_boss_orb_owned">%1$s owned: %2$d</string>
+    <string name="altar_action_active">ACTIVE</string>
+    <string name="altar_action_summon">SUMMON</string>
+    <string name="portal_arch_title">END PORTAL ARCH</string>
+    <string name="portal_cd_dragon_slain">Dragon Slain</string>
+    <string name="portal_desc_active">Portal ignited — Ender Void Dragon awaits!</string>
+    <string name="portal_desc_unlocked">Unlocked! Socket %1$d Ender Eyes to ignite.</string>
+    <string name="portal_desc_locked">Unlocks at Phase 8 · The End (1,850 core breaks)</string>
+    <string name="portal_eyes_status">Ender Eyes owned: %1$d  ·  Socketed: %2$d/%3$d</string>
+    <string name="portal_break_progress">Break progress: %1$d/1850</string>
+    <string name="portal_action_all_socketed">ALL SOCKETED</string>
+    <string name="portal_action_socket_eye">SOCKET EYE</string>
+    <string name="portal_action_dragon_active">DRAGON ACTIVE</string>
+    <string name="portal_action_fight_again">FIGHT AGAIN</string>
+    <string name="portal_action_enter">ENTER PORTAL</string>
+    <string name="portal_dragon_tip">Tip: Smash all 4 hovering Void Crystals first so the Ender Void Dragon stops regenerating health. Defeating it raises the Dragon Egg trophy monument on your island.</string>
+
+    <!-- Settings Drawer -->
+    <string name="settings_tab_touch">TOUCH CONTROLS</string>
+    <string name="settings_tab_video">VIDEO &amp; AUDIO</string>
+    <string name="settings_control_mode_header">CONTROL MODE</string>
+    <string name="settings_cd_selected">Selected</string>
+    <string name="settings_customize_controls">CUSTOMIZE CONTROLS (DRAG, SCALE, OPACITY)</string>
+    <string name="settings_sensitivity_label">Sensitivity (%1$d / 100)</string>
+    <string name="settings_global_scale_label">Global Button Scale (%1$d%%)</string>
+    <string name="settings_global_opacity_label">Global HUD Opacity (%1$d%%)</string>
+    <string name="settings_toggle_split">Split Controls (Crosshair in D-Pad)</string>
+    <string name="settings_toggle_auto_jump">Auto-Jump 1-Block Ledges</string>
+    <string name="settings_toggle_sprint_joystick">Sprint Using Joystick</string>
+    <string name="settings_toggle_static_joystick">Static Joystick (Lock Anchor)</string>
+    <string name="settings_toggle_crouch">Toggle Crouch (Off = Hold)</string>
+    <string name="settings_toggle_invert_y">Invert Y-Axis</string>
+    <string name="settings_toggle_lefty">Lefty Mode (Swap Zones)</string>
+    <string name="settings_fov_label">Field of View (%1$d°)</string>
+    <string name="settings_toggle_sound">Sound Effects (Offline PCM)</string>
+    <string name="settings_toggle_fps">Show FPS &amp; Coordinates</string>
+
+    <!-- Touch Customize Overlay -->
+    <string name="customize_cd_move_pad">Move Pad</string>
+    <string name="customize_hotbar_label">HOTBAR (%1$d%%)</string>
+    <string name="customize_header">CUSTOMIZE CONTROLS — %1$s</string>
+    <string name="customize_subtitle">Drag any button anywhere. Tap a control to tune its size and opacity.</string>
+    <string name="customize_reset_one">RESET ONE</string>
+    <string name="customize_reset_all">RESET ALL</string>
+    <string name="customize_done">DONE</string>
+    <string name="customize_scale_label">Scale: %1$d%%</string>
+    <string name="customize_opacity_label">Opacity: %1$d%%</string>
+
+    <!-- Simulation Context Prompts -->
+    <string name="prompt_place_on_face">PLACE ON FACE</string>
+    <string name="prompt_milk_cow">MILK COW</string>
+    <string name="prompt_feed_animal">FEED %1$s</string>
+    <string name="prompt_enter_portal">ENTER PORTAL</string>
+    <string name="prompt_socket_eye">SOCKET EYE</string>
+    <string name="prompt_summon_boss">SUMMON BOSS</string>
+
+    <!-- Simulation Gameplay Toasts -->
+    <string name="toast_new_world_classic">CLASSIC One Block: Sneak &amp; expand!</string>
+    <string name="toast_new_world_forgiving">Forgiving Skyblock ready!</string>
+    <string name="toast_low_ceiling">Low ceiling — stay crouched</string>
+    <string name="toast_tool_broke">%1$s broke!</string>
+    <string name="toast_ignited_fire">Ignited Fire!</string>
+    <string name="toast_fell_void_lost">Fell in Void! Lost %1$d items.</string>
+    <string name="toast_fell_void">Fell into the Void!</string>
+    <string name="toast_void_rescue">Rescued from the Void!</string>
+    <string name="toast_player_defeated">Defeated! Respawned at One Block.</string>
+    <string name="toast_requires_tool">Requires %1$s!</string>
+    <string name="toast_milestone_chest">Milestone Chest opened!</string>
+    <string name="toast_phase_advance">Phase %1$d: %2$s!</string>
+    <string name="toast_portal_unlocked">End Portal Unlocked! Socket 6 Ender Eyes!</string>
+    <string name="toast_animal_spawned">%1$s spawned!</string>
+    <string name="toast_drank_milk_cleared">Drank Milk — Effects Cleared!</string>
+    <string name="toast_drank_item">Drank %1$s</string>
+    <string name="toast_milked_cow">Milked Cow!</string>
+    <string name="toast_baby_animal_born">Baby %1$s born!</string>
+    <string name="toast_fed_animal">Fed %1$s!</string>
+    <string name="toast_ate_food">Ate %1$s</string>
+    <string name="toast_need_altar_orb">Craft an Altar Orb to summon a boss!</string>
+    <string name="toast_loot_chest_hint">Hold Mine to break open Loot Chest!</string>
+    <string name="toast_water_lava_cobble">Water + Lava = Cobblestone!</string>
+    <string name="toast_lava_water_cobble">Lava + Water = Cobblestone!</string>
+    <string name="toast_scoop_water_source">Scoop from the water source block!</string>
+    <string name="toast_cactus_placement">Cactus must be placed on Sand or Cactus!</string>
+    <string name="toast_sugarcane_placement">Sugar Cane needs soil/sand next to Water!</string>
+    <string name="toast_portal_locked">Reach Phase 8 (The End) to unlock the End Portal!</string>
+    <string name="toast_need_ender_eye">Craft an Ender Eye first!</string>
+    <string name="toast_portal_ignited">END PORTAL IGNITED! Enter to face the Dragon!</string>
+    <string name="toast_eye_socketed">Ender Eye socketed (%1$d/6)!</string>
+    <string name="toast_socket_all_eyes">Socket all 6 Ender Eyes first (%1$d/6).</string>
+    <string name="toast_dragon_already_active">The Ender Void Dragon is already soaring above!</string>
+    <string name="toast_dragon_awakens">ENDER VOID DRAGON AWAKENS! Smash the 4 Crystals!</string>
+    <string name="toast_hold_enchantable_tool">Hold a Pickaxe, Shovel, Axe, Hoe, or Shears!</string>
+    <string name="toast_need_enchant_materials">Need more Lapis &amp; gems to enchant!</string>
+    <string name="toast_already_has_enchant">Already has %1$s!</string>
+    <string name="toast_tool_enchanted">%1$s enchanted: %2$s!</string>
+    <string name="toast_need_roll_materials">Need 2 Lapis &amp; 1 Amethyst Shard!</string>
+    <string name="toast_tool_rolled_enchant">%1$s rolled %2$s!</string>
+    <string name="toast_furnace_busy">Furnace is already smelting!</string>
+    <string name="toast_need_item">Need %1$s!</string>
+    <string name="toast_need_fuel">Need fuel (Coal, Log, Plank, or Stick)!</string>
+    <string name="toast_smelted_item">Smelted 1× %1$s!</string>
+    <string name="toast_need_workbench">Use a placed Workbench to craft %1$s!</string>
+    <string name="toast_missing_ingredients">Missing ingredients</string>
+    <string name="toast_lucky_craft">Lucky! Crafted %1$s (%2$s)!</string>
+    <string name="toast_crafted_item">Crafted %1$d× %2$s</string>
+    <string name="toast_gather_materials">Gather required materials first</string>
+    <string name="toast_unlocked_upgrade">Unlocked: %1$s!</string>
+    <string name="toast_equipped_armor">Equipped %1$s</string>
+    <string name="toast_healed_with">Healed with %1$s</string>
+    <string name="toast_lost_to_void">%1$s lost to the Void!</string>
+    <string name="toast_level_up">LEVEL %1$d! +Max Heart</string>
+    <string name="toast_finish_boss_first">Finish the active boss battle first!</string>
+    <string name="toast_craft_boss_orb">Craft a %1$s first!</string>
+    <string name="toast_boss_summoned">BOSS SUMMONED: %1$s!</string>
+    <string name="toast_need_arrows">Need Arrows to fire Bow!</string>
+    <string name="toast_crystal_shattered">Void Crystal shattered! (-40 Dragon HP)</string>
+    <string name="toast_dragon_slain">ENDER VOID DRAGON SLAIN! Egg monument raised!</string>
+    <string name="toast_boss_defeated">%1$s DEFEATED! Trophy earned!</string>
 </resources>

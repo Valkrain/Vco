@@ -78,6 +78,37 @@ object VoxelMesher {
 
         val aoVals = FloatArray(4)
 
+        val opaqueSink = object : QuadSink {
+            override fun putQuad(
+                x0: Float, y0: Float, z0: Float,
+                x1: Float, y1: Float, z1: Float,
+                x2: Float, y2: Float, z2: Float,
+                x3: Float, y3: Float, z3: Float,
+                nx: Float, ny: Float, nz: Float,
+                u0: Float, vBottom: Float, u1: Float, vTop: Float,
+                emissive: Float,
+                light: Float,
+            ) {
+                ensureOpaqueCapacity(opLen, 6)
+                opLen = putOpaqueQuad(opLen, x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, nx, ny, nz, u0, vBottom, u1, vTop, emissive, light)
+            }
+        }
+        val transSink = object : QuadSink {
+            override fun putQuad(
+                x0: Float, y0: Float, z0: Float,
+                x1: Float, y1: Float, z1: Float,
+                x2: Float, y2: Float, z2: Float,
+                x3: Float, y3: Float, z3: Float,
+                nx: Float, ny: Float, nz: Float,
+                u0: Float, vBottom: Float, u1: Float, vTop: Float,
+                emissive: Float,
+                light: Float,
+            ) {
+                ensureTransCapacity(trLen, 6)
+                trLen = putTransQuad(trLen, x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, nx, ny, nz, u0, vBottom, u1, vTop, emissive, light)
+            }
+        }
+
         for (ly in 0 until WorldGrid.CHUNK_SIZE) {
             val wy = originY + ly
             for (lz in 0 until WorldGrid.CHUNK_SIZE) {
@@ -95,6 +126,11 @@ object VoxelMesher {
                     }
                     if (def.renderStyle == RenderStyle.CARPET) {
                         trLen = emitCarpet(world, wx, wy, wz, bid, def.emissive, trLen)
+                        continue
+                    }
+                    if (def.renderStyle != RenderStyle.CUBE) {
+                        val useTransSink = isTrans || def.renderStyle == RenderStyle.WIRE
+                        VoxelShapeMeshers.emitShape(world, wx, wy, wz, def, if (useTransSink) transSink else opaqueSink)
                         continue
                     }
 
@@ -211,6 +247,25 @@ object VoxelMesher {
     private const val CARPET_HEIGHT = 0.0625f
     private const val CROSS_PAD = 0.12f
 
+    internal interface QuadSink {
+        fun putQuad(
+            x0: Float, y0: Float, z0: Float,
+            x1: Float, y1: Float, z1: Float,
+            x2: Float, y2: Float, z2: Float,
+            x3: Float, y3: Float, z3: Float,
+            nx: Float, ny: Float, nz: Float,
+            u0: Float, vBottom: Float, u1: Float, vTop: Float,
+            emissive: Float,
+            light: Float,
+        )
+    }
+
+    private fun ensureOpaqueCapacity(opLen: Int, vertexCount: Int) {
+        if (opLen + vertexCount * FLOATS_PER_VERTEX >= opaqueScratch.size) {
+            opaqueScratch = opaqueScratch.copyOf(maxOf(opaqueScratch.size * 2, opLen + vertexCount * FLOATS_PER_VERTEX + 64))
+        }
+    }
+
     private fun ensureTransCapacity(trLen: Int, vertexCount: Int) {
         if (trLen + vertexCount * FLOATS_PER_VERTEX >= transScratch.size) {
             transScratch = transScratch.copyOf(maxOf(transScratch.size * 2, trLen + vertexCount * FLOATS_PER_VERTEX + 64))
@@ -324,6 +379,50 @@ object VoxelMesher {
         len = putTransVertex(len, x0, y0, z0, nx, ny, nz, u0, vBottom, emissive, light)
         len = putTransVertex(len, x2, y2, z2, nx, ny, nz, u1, vTop, emissive, light)
         len = putTransVertex(len, x3, y3, z3, nx, ny, nz, u0, vTop, emissive, light)
+        return len
+    }
+
+    private fun putOpaqueQuad(
+        startLen: Int,
+        x0: Float, y0: Float, z0: Float,
+        x1: Float, y1: Float, z1: Float,
+        x2: Float, y2: Float, z2: Float,
+        x3: Float, y3: Float, z3: Float,
+        nx: Float, ny: Float, nz: Float,
+        u0: Float, vBottom: Float, u1: Float, vTop: Float,
+        emissive: Float,
+        light: Float,
+    ): Int {
+        var len = startLen
+        len = putOpaqueVertex(len, x0, y0, z0, nx, ny, nz, u0, vBottom, emissive, light)
+        len = putOpaqueVertex(len, x1, y1, z1, nx, ny, nz, u1, vBottom, emissive, light)
+        len = putOpaqueVertex(len, x2, y2, z2, nx, ny, nz, u1, vTop, emissive, light)
+        len = putOpaqueVertex(len, x0, y0, z0, nx, ny, nz, u0, vBottom, emissive, light)
+        len = putOpaqueVertex(len, x2, y2, z2, nx, ny, nz, u1, vTop, emissive, light)
+        len = putOpaqueVertex(len, x3, y3, z3, nx, ny, nz, u0, vTop, emissive, light)
+        return len
+    }
+
+    private fun putOpaqueVertex(
+        startLen: Int,
+        x: Float, y: Float, z: Float,
+        nx: Float, ny: Float, nz: Float,
+        u: Float, v: Float,
+        emissive: Float,
+        light: Float,
+    ): Int {
+        var len = startLen
+        opaqueScratch[len++] = x
+        opaqueScratch[len++] = y
+        opaqueScratch[len++] = z
+        opaqueScratch[len++] = nx
+        opaqueScratch[len++] = ny
+        opaqueScratch[len++] = nz
+        opaqueScratch[len++] = u
+        opaqueScratch[len++] = v
+        opaqueScratch[len++] = 1.0f
+        opaqueScratch[len++] = emissive
+        opaqueScratch[len++] = light
         return len
     }
 

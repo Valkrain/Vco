@@ -1,6 +1,8 @@
 package com.example.game.sim
 
+import com.example.R
 import com.example.game.core.BlockRegistry
+import com.example.game.core.CraftStation
 import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemCategory
@@ -27,23 +29,26 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         val slot = sim.slots[sim.selectedHotbarIndex]
         val def = ItemRegistry.get(slot.itemId)
         if (def == null || def.toolType == ToolType.NONE || def.toolType == ToolType.SWORD) {
-            sim.showToast("Hold a Pickaxe, Shovel, Axe, Hoe, or Shears!", 0xFFF59E0B)
+            sim.showToast(R.string.toast_hold_enchantable_tool, 0xFFF59E0B, fallback = "Hold a Pickaxe, Shovel, Axe, Hoe, or Shears!")
             return
         }
-        val costs = ProgressionRegistry.enchantCosts(enchant)
+        val bookshelfPower = sim.redstoneAndUtilitySystem.countNearbyBookshelves()
+        val costs = ProgressionRegistry.enchantCosts(enchant, bookshelfPower)
         if (costs.isEmpty()) return
         if (!InventoryOps.canAfford(sim.slots, costs)) {
-            sim.showToast("Need more Lapis & gems to enchant!", 0xFFEF4444)
+            sim.showToast(R.string.toast_need_enchant_materials, 0xFFEF4444, fallback = "Need more Lapis & gems to enchant!")
             return
         }
         if (slot.enchant == enchant) {
-            sim.showToast("Already has ${ToolEnchant.displayName(enchant)}!", 0xFF94A3B8)
+            val enchName = ToolEnchant.displayName(enchant)
+            sim.showToast(R.string.toast_already_has_enchant, 0xFF94A3B8, enchName, fallback = "Already has $enchName!")
             return
         }
         InventoryOps.deduct(sim.slots, costs)
         sim.slots[sim.selectedHotbarIndex] = slot.copy(enchant = enchant)
         sim.audio.playLevelUp()
-        sim.showToast("${def.name} enchanted: ${ToolEnchant.displayName(enchant)}!", 0xFFA78BFA)
+        val enchName = ToolEnchant.displayName(enchant)
+        sim.showToast(R.string.toast_tool_enchanted, 0xFFA78BFA, def.name, enchName, fallback = "${def.name} enchanted: $enchName!")
         sim.saveDirty = true
         sim.pushHudSnapshot()
     }
@@ -52,36 +57,40 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         val slot = sim.slots[sim.selectedHotbarIndex]
         val def = ItemRegistry.get(slot.itemId)
         if (def == null || def.toolType == ToolType.NONE || def.toolType == ToolType.SWORD) {
-            sim.showToast("Hold a Pickaxe, Shovel, Axe, Hoe, or Shears!", 0xFFF59E0B)
+            sim.showToast(R.string.toast_hold_enchantable_tool, 0xFFF59E0B, fallback = "Hold a Pickaxe, Shovel, Axe, Hoe, or Shears!")
             return
         }
-        if (!InventoryOps.canAfford(sim.slots, ProgressionRegistry.ENCHANT_ROLL_COST)) {
-            sim.showToast("Need 2 Lapis & 1 Amethyst Shard!", 0xFFEF4444)
+        val bookshelfPower = sim.redstoneAndUtilitySystem.countNearbyBookshelves()
+        val rollCosts = ProgressionRegistry.enchantRollCosts(bookshelfPower)
+        if (!InventoryOps.canAfford(sim.slots, rollCosts)) {
+            sim.showToast(R.string.toast_need_roll_materials, 0xFFEF4444, fallback = "Need more Lapis & Amethyst Shard!")
             return
         }
-        InventoryOps.deduct(sim.slots, ProgressionRegistry.ENCHANT_ROLL_COST)
-        val rolled = ProgressionRegistry.rollToolEnchant(sim.rng, forCrafting = false)
+        InventoryOps.deduct(sim.slots, rollCosts)
+        val rolled = ProgressionRegistry.rollToolEnchant(sim.rng, forCrafting = false, bookshelfPower = bookshelfPower)
         sim.slots[sim.selectedHotbarIndex] = slot.copy(enchant = rolled)
         sim.audio.playLevelUp()
-        sim.showToast("${def.name} rolled ${ToolEnchant.displayName(rolled)}!", 0xFFA78BFA)
+        val rolledName = ToolEnchant.displayName(rolled)
+        sim.showToast(R.string.toast_tool_rolled_enchant, 0xFFA78BFA, def.name, rolledName, fallback = "${def.name} rolled $rolledName!")
         sim.saveDirty = true
         sim.pushHudSnapshot()
     }
 
     fun handleStartSmelt(recipeId: String): Boolean {
         if (sim.activeFurnaceRecipeId != null) {
-            sim.showToast("Furnace is already smelting!", 0xFFF59E0B)
+            sim.showToast(R.string.toast_furnace_busy, 0xFFF59E0B, fallback = "Furnace is already smelting!")
             return false
         }
         val recipe = ProgressionRegistry.furnaceRecipes.find { it.id == recipeId } ?: return false
         if (InventoryOps.countOf(sim.slots, recipe.inputItemId) < 1) {
-            sim.showToast("Need ${ItemRegistry.nameOf(recipe.inputItemId)}!", 0xFFEF4444)
+            val inputName = ItemRegistry.nameOf(recipe.inputItemId)
+            sim.showToast(R.string.toast_need_item, 0xFFEF4444, inputName, fallback = "Need $inputName!")
             return false
         }
         if (sim.furnaceFuelCharges <= 0) {
             val loaded = InventoryOps.consumeOneFuelUnit(sim.slots)
             if (loaded <= 0) {
-                sim.showToast("Need fuel (Coal, Log, Plank, or Stick)!", 0xFFEF4444)
+                sim.showToast(R.string.toast_need_fuel, 0xFFEF4444, fallback = "Need fuel (Coal, Log, Plank, or Stick)!")
                 return false
             }
             sim.furnaceFuelCharges += loaded
@@ -114,36 +123,50 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             }
             if (recipe.xpReward > 0) addXp(recipe.xpReward)
             sim.audio.playPickup()
-            sim.showToast("Smelted 1× ${ItemRegistry.nameOf(recipe.outputItemId)}!", 0xFFFB923C)
+            val outName = ItemRegistry.nameOf(recipe.outputItemId)
+            sim.showToast(R.string.toast_smelted_item, 0xFFFB923C, outName, fallback = "Smelted 1× $outName!")
             sim.saveDirty = true
             sim.pushHudSnapshot()
         }
     }
 
-    fun handleCraft(recipeId: String) {
+    fun handleCraft(recipeId: String, station: CraftStation = CraftStation.WORKBENCH) {
         val recipe = ProgressionRegistry.recipes.find { it.id == recipeId } ?: return
-        if (!InventoryOps.deduct(sim.slots, recipe.ingredients)) {
-            sim.showToast("Missing ingredients", 0xFFEF4444)
+        val baseOutName = ItemRegistry.nameOf(recipe.outputItemId)
+        if (station == CraftStation.INVENTORY && recipe.requiredStation == CraftStation.WORKBENCH) {
+            sim.showToast(R.string.toast_need_workbench, 0xFFF59E0B, baseOutName, fallback = "Use a placed Workbench to craft $baseOutName!")
             return
         }
-        val outDef = ItemRegistry.get(recipe.outputItemId)
+        if (!InventoryOps.deduct(sim.slots, recipe.ingredients)) {
+            sim.showToast(R.string.toast_missing_ingredients, 0xFFEF4444, fallback = "Missing ingredients")
+            return
+        }
+        val actualOutputId = if (recipe.id == "painting") {
+            ItemId.PAINTING_POOL_START + sim.rng.nextInt(ItemId.PAINTING_POOL_COUNT)
+        } else {
+            recipe.outputItemId
+        }
+        val outName = ItemRegistry.nameOf(actualOutputId)
+        val outDef = ItemRegistry.get(actualOutputId)
         val enchantableTool = recipe.outputCount == 1 && outDef != null &&
             outDef.toolType != ToolType.NONE && outDef.toolType != ToolType.SWORD
         val rolledEnchant = if (enchantableTool) {
-            ProgressionRegistry.rollToolEnchant(sim.rng, forCrafting = true)
+            val bookshelfPower = sim.redstoneAndUtilitySystem.countNearbyBookshelves()
+            ProgressionRegistry.rollToolEnchant(sim.rng, forCrafting = true, bookshelfPower = bookshelfPower)
         } else {
             ToolEnchant.NONE
         }
-        val added = InventoryOps.addItem(sim.slots, recipe.outputItemId, recipe.outputCount, enchant = rolledEnchant)
+        val added = InventoryOps.addItem(sim.slots, actualOutputId, recipe.outputCount, enchant = rolledEnchant)
         if (added < recipe.outputCount) {
-            spawnLootDrop(sim.playerX, sim.playerY + 1.0f, sim.playerZ, recipe.outputItemId, recipe.outputCount - added)
+            spawnLootDrop(sim.playerX, sim.playerY + 1.0f, sim.playerZ, actualOutputId, recipe.outputCount - added)
         }
         if (rolledEnchant != ToolEnchant.NONE) {
             sim.audio.playLevelUp()
-            sim.showToast("Lucky! Crafted ${ItemRegistry.nameOf(recipe.outputItemId)} (${ToolEnchant.displayName(rolledEnchant)})!", 0xFFA78BFA)
+            val enchName = ToolEnchant.displayName(rolledEnchant)
+            sim.showToast(R.string.toast_lucky_craft, 0xFFA78BFA, outName, enchName, fallback = "Lucky! Crafted $outName ($enchName)!")
         } else {
             sim.audio.playCraft()
-            sim.showToast("Crafted ${recipe.outputCount}× ${ItemRegistry.nameOf(recipe.outputItemId)}", 0xFF34D399)
+            sim.showToast(R.string.toast_crafted_item, 0xFF34D399, recipe.outputCount, outName, fallback = "Crafted ${recipe.outputCount}× $outName")
         }
         sim.saveDirty = true
         sim.pushHudSnapshot()
@@ -153,14 +176,14 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         if (tier != sim.islandTier + 1) return
         val def = ProgressionRegistry.islandUpgrades.find { it.tier == tier } ?: return
         if (!InventoryOps.deduct(sim.slots, def.costs)) {
-            sim.showToast("Gather required materials first", 0xFFEF4444)
+            sim.showToast(R.string.toast_gather_materials, 0xFFEF4444, fallback = "Gather required materials first")
             return
         }
         sim.islandTier = tier
         sim.world.applyIslandUpgrade(tier)
         sim.audio.playUpgrade()
         spawnBlockParticles(0.5f, 1.2f, 0.5f, TileId.SWATCH_GLOW_GREEN, 24, 1f)
-        sim.showToast("Unlocked: ${def.name}!", 0xFF34D399)
+        sim.showToast(R.string.toast_unlocked_upgrade, 0xFF34D399, def.name, fallback = "Unlocked: ${def.name}!")
         sim.saveDirty = true
         sim.emitSaveSnapshot()
         sim.pushHudSnapshot()
@@ -177,7 +200,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.slots[targetIdx] = s
             sim.slots[slotIndex] = old
             sim.audio.playPlace()
-            sim.showToast("Equipped ${def.name}", 0xFF38BDF8)
+            sim.showToast(R.string.toast_equipped_armor, 0xFF38BDF8, def.name, fallback = "Equipped ${def.name}")
             sim.saveDirty = true
             sim.pushHudSnapshot()
         } else if (def.category == ItemCategory.FOOD) {
@@ -186,7 +209,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             val nc = s.count - 1
             sim.slots[slotIndex] = if (nc <= 0) InventorySlot() else s.copy(count = nc)
             sim.audio.playPickup()
-            sim.showToast("Healed with ${def.name}", 0xFF34D399)
+            sim.showToast(R.string.toast_healed_with, 0xFF34D399, def.name, fallback = "Healed with ${def.name}")
             sim.saveDirty = true
             sim.pushHudSnapshot()
         } else if (def.id == ItemId.ENDER_EYE) {
@@ -244,7 +267,8 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             }
             if (d.y < -12f) {
                 if (sim.worldMode == WorldMode.CLASSIC) {
-                    sim.showToast("${ItemRegistry.nameOf(d.itemId)} lost to the Void!", 0xFFEF4444)
+                    val lostName = ItemRegistry.nameOf(d.itemId)
+                    sim.showToast(R.string.toast_lost_to_void, 0xFFEF4444, lostName, fallback = "$lostName lost to the Void!")
                 } else {
                     InventoryOps.addItem(sim.slots, d.itemId, d.count)
                 }
@@ -265,7 +289,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.maxHealth = (20f + (sim.level - 1) * 1.0f).coerceAtMost(36f)
             sim.health = sim.maxHealth
             sim.audio.playLevelUp()
-            sim.showToast("LEVEL ${sim.level}! +Max Heart", 0xFFFBBF24)
+            sim.showToast(R.string.toast_level_up, 0xFFFBBF24, sim.level, fallback = "LEVEL ${sim.level}! +Max Heart")
         }
     }
 

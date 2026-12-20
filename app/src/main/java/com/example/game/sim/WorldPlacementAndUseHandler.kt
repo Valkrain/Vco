@@ -1,0 +1,452 @@
+package com.example.game.sim
+
+import com.example.R
+import com.example.game.core.AnimalKind
+import com.example.game.core.BlockId
+import com.example.game.core.BlockRegistry
+import com.example.game.core.InventoryOps
+import com.example.game.core.InventorySlot
+import com.example.game.core.ItemCategory
+import com.example.game.core.ItemId
+import com.example.game.core.ItemRegistry
+import com.example.game.core.ProgressionRegistry
+import com.example.game.core.RaycastHit
+import com.example.game.core.RecipeIngredient
+import com.example.game.core.TileId
+import com.example.game.core.ToolType
+import com.example.game.core.WorldGrid
+import kotlin.math.sqrt
+
+/**
+ * Handles right-click/use/place interactions: passive animal feeding & milking, consumables,
+ * buckets & fluid reactions, block/seed/sapling/air-bridge placement, and End Portal activation.
+ */
+internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
+
+    fun tryDrinkMilkBucket(): Boolean {
+        val held = sim.slots[sim.selectedHotbarIndex]
+        if (held.itemId != ItemId.MILK_BUCKET) return false
+        val def = ItemRegistry.get(ItemId.MILK_BUCKET) ?: return false
+        val hadDebuffs = sim.burnTimer > 0f || sim.poisonTimer > 0f || sim.slowTimer > 0f
+        sim.clearStatusEffects()
+        sim.health = (sim.health + def.healAmount).coerceAtMost(sim.maxHealth)
+        sim.hunger = (sim.hunger + def.hungerAmount).coerceAtMost(20f)
+        sim.slots[sim.selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_EMPTY, 1)
+        sim.audio.playPickup()
+        if (hadDebuffs) {
+            sim.showToast(R.string.toast_drank_milk_cleared, 0xFF34D399, fallback = "Drank Milk — Effects Cleared!")
+        } else {
+            sim.showToast(R.string.toast_drank_item, 0xFF34D399, def.name, fallback = "Drank ${def.name}")
+        }
+        sim.saveDirty = true
+        return true
+    }
+
+    fun handlePlaceOrUse(
+        ox: Float, oy: Float, oz: Float,
+        dx: Float, dy: Float, dz: Float,
+        hitOverride: RaycastHit?,
+    ) {
+        val held = sim.slots[sim.selectedHotbarIndex]
+        val heldDef = ItemRegistry.get(held.itemId)
+        val holdingPlaceableBlock = heldDef != null && heldDef.placeBlockId != BlockId.AIR
+
+        // 1. Interact with nearby passive animal (feed/milk) — bypassed when crouched with a block
+        val nearAnimal = sim.combatAndAiSystem.findAnimalInCone(ox, oy, oz, dx, dy, dz)
+        if (nearAnimal != null && heldDef != null && !(sim.input.isSneaking && holdingPlaceableBlock)) {
+            when {
+                held.itemId == ItemId.BUCKET_EMPTY && nearAnimal.kind == AnimalKind.COW -> {
+                    sim.slots[sim.selectedHotbarIndex] = InventorySlot(ItemId.MILK_BUCKET, 1)
+                    sim.audio.playPickup()
+                    sim.showToast(R.string.toast_milked_cow, 0xFFF8FAFC, fallback = "Milked Cow!")
+                    sim.saveDirty = true
+                    return
+                }
+                held.itemId in listOf(ItemId.WHEAT, ItemId.WHEAT_SEEDS, ItemId.APPLE) -> {
+                    val nc = held.count - 1
+                    sim.slots[sim.selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
+                    nearAnimal.fedTimer = 20f
+                    sim.audio.playPickup()
+                    sim.spawnBlockParticles(nearAnimal.x, nearAnimal.y + 0.9f, nearAnimal.z, TileId.SWATCH_FIRE, 6, 0.9f)
+                    val mate = sim.animals.firstOrNull {
+                        it.id != nearAnimal.id && it.kind == nearAnimal.kind && it.fedTimer > 0f &&
+                            sqrt((it.x - nearAnimal.x) * (it.x - nearAnimal.x) + (it.z - nearAnimal.z) * (it.z - nearAnimal.z)) < 4.5f
+                    }
+                    if (mate != null && sim.animals.size < GameSimulation.MAX_ANIMALS) {
+                        mate.fedTimer = 0f
+                        nearAnimal.fedTimer = 0f
+                        sim.combatAndAiSystem.spawnAnimal(nearAnimal.kind, (nearAnimal.x + mate.x) * 0.5f, nearAnimal.y + 0.3f, (nearAnimal.z + mate.z) * 0.5f)
+                        sim.showToast(
+                            R.string.toast_baby_animal_born,
+                            0xFF4ADE80,
+                            nearAnimal.kind.displayName,
+                            fallback = "Baby ${nearAnimal.kind.displayName} born!",
+                        )
+                    } else {
+                        sim.spawnLootDrop(nearAnimal.x, nearAnimal.y + 0.9f, nearAnimal.z, nearAnimal.kind.interactBonusItemId, 1)
+                        sim.showToast(
+                            R.string.toast_fed_animal,
+                            0xFF4ADE80,
+                            nearAnimal.kind.displayName,
+                            fallback = "Fed ${nearAnimal.kind.displayName}!",
+                        )
+                    }
+                    sim.saveDirty = true
+                    return
+                }
+            }
+        }
+
+        // 2. Ender Eye & Boss Altar Orb activation
+        if (held.itemId == ItemId.ENDER_EYE) {
+            handleSocketEnderEye()
+            return
+        }
+        if (heldDef != null && heldDef.category == ItemCategory.ORB && heldDef.bossTier >= 0) {
+            sim.combatAndAiSystem.handleSummonBoss(heldDef.bossTier)
+            return
+        }
+
+        // 3. Food & Milk Bucket consumption
+        if (held.itemId == ItemId.MILK_BUCKET) {
+            tryDrinkMilkBucket()
+            return
+        }
+        if (heldDef != null && heldDef.category == ItemCategory.FOOD) {
+            if (sim.health < sim.maxHealth || sim.hunger < 20f) {
+                sim.health = (sim.health + heldDef.healAmount).coerceAtMost(sim.maxHealth)
+                sim.hunger = (sim.hunger + heldDef.hungerAmount).coerceAtMost(20f)
+                val newCount = held.count - 1
+                sim.slots[sim.selectedHotbarIndex] = if (newCount <= 0) InventorySlot() else held.copy(count = newCount)
+                sim.audio.playPickup()
+                sim.showToast(R.string.toast_ate_food, 0xFF34D399, heldDef.name, fallback = "Ate ${heldDef.name}")
+                sim.saveDirty = true
+            }
+            return
+        }
+
+        // 4. Bow, Fishing Rod, Compass & Snowball actions
+        if (held.itemId == ItemId.BOW) {
+            sim.tryFireBow(ox, oy, oz, dx, dy, dz)
+            return
+        }
+        if (held.itemId == ItemId.FISHING_ROD) {
+            sim.redstoneAndUtilitySystem.castOrReelFishingRod(ox, oy, oz, dx, dy, dz)
+            return
+        }
+        if (held.itemId == ItemId.COMPASS) {
+            sim.redstoneAndUtilitySystem.cycleCompassTarget()
+            return
+        }
+        if (held.itemId == ItemId.SNOWBALL) {
+            val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.001f)
+            val ndx = dx / len; val ndy = dy / len; val ndz = dz / len
+            val speed = 15f
+            sim.projectiles.add(
+                Projectile(
+                    x = ox + ndx * 0.6f,
+                    y = oy + ndy * 0.6f,
+                    z = oz + ndz * 0.6f,
+                    vx = ndx * speed,
+                    vy = ndy * speed + 1.5f,
+                    vz = ndz * speed,
+                    damage = 1.5f,
+                    life = 3.0f,
+                    tileId = TileId.SNOW,
+                    fromPlayer = true,
+                    gravity = 14f,
+                    isSnowball = true,
+                ),
+            )
+            val nc = held.count - 1
+            sim.slots[sim.selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
+            sim.swingProgress = 1f
+            sim.audio.playSword()
+            sim.saveDirty = true
+            return
+        }
+
+        // 5. Block / Fluid / Seed / Sapling / Bone Meal placement & air-bridging
+        val hit = hitOverride
+        if (hit == null) {
+            if (sim.input.isSneaking && holdingPlaceableBlock) {
+                val airTarget = BlockMechanics.findAdjacentAirBridgeTarget(
+                    sim.world, ox, oy, oz, dx, dy, dz,
+                    sim.playerX, sim.playerY, sim.playerZ, GameSimulation.CROUCH_HEIGHT,
+                ) ?: return
+                val (ax, ay, az) = airTarget
+                if (!WorldGrid.inBounds(ax, ay, az) || sim.world.getBlock(ax, ay, az) != BlockId.AIR) return
+                sim.world.setBlock(ax, ay, az, heldDef!!.placeBlockId)
+                sim.revertFarmlandBelowIfSolid(ax, ay, az, heldDef.placeBlockId)
+                if (BlockRegistry.get(heldDef.placeBlockId).gravity) BlockMechanics.applyGravityAt(sim.world, ax, ay, az)
+                sim.reconcileWaterFlow(allowResumeExpand = false)
+                val newCount = held.count - 1
+                sim.slots[sim.selectedHotbarIndex] = if (newCount <= 0) InventorySlot() else held.copy(count = newCount)
+                sim.swingProgress = 1f
+                sim.audio.playPlace()
+                sim.saveDirty = true
+            }
+            return
+        }
+
+        val hitBlock = sim.world.getBlock(hit.x, hit.y, hit.z)
+        val bypassInteractive = BlockMechanics.shouldBypassInteract(sim.input.isSneaking, hitBlock, heldDef?.placeBlockId ?: BlockId.AIR)
+
+        if (!bypassInteractive) {
+            when (hitBlock) {
+                BlockId.ALTAR_PEDESTAL -> {
+                    val orbSlot = sim.slots.firstOrNull { ItemRegistry.get(it.itemId)?.bossTier ?: -1 >= 0 }
+                    if (orbSlot != null) {
+                        sim.combatAndAiSystem.handleSummonBoss(ItemRegistry.get(orbSlot.itemId)!!.bossTier)
+                    } else {
+                        sim.showToast(R.string.toast_need_altar_orb, 0xFFA78BFA, fallback = "Craft an Altar Orb to summon a boss!")
+                    }
+                    return
+                }
+                BlockId.PORTAL_FRAME -> { handleSocketEnderEye(); return }
+                BlockId.PORTAL_VORTEX -> { handleEnterEndPortal(); return }
+                BlockId.CRAFT_TABLE -> { sim.onRequestOpenCraft(); return }
+                BlockId.FURNACE -> { sim.onRequestOpenFurnace(); return }
+                BlockId.BONUS_CHEST -> {
+                    sim.showToast(R.string.toast_loot_chest_hint, 0xFFFBBF24, fallback = "Hold Mine to break open Loot Chest!")
+                    return
+                }
+                BlockId.CHEST -> { sim.redstoneAndUtilitySystem.openChest(hit.x, hit.y, hit.z); return }
+                BlockId.SIGN -> { sim.redstoneAndUtilitySystem.openSign(hit.x, hit.y, hit.z); return }
+                BlockId.WOOD_DOOR -> { sim.redstoneAndUtilitySystem.toggleWoodDoor(hit.x, hit.y, hit.z); return }
+                BlockId.IRON_DOOR -> {
+                    sim.showToast("Iron Door requires Redstone power!", 0xFF94A3B8)
+                    return
+                }
+                BlockId.LEVER -> { sim.redstoneAndUtilitySystem.toggleLever(hit.x, hit.y, hit.z); return }
+                BlockId.JUKEBOX -> { sim.redstoneAndUtilitySystem.cycleJukeboxTrack(hit.x, hit.y, hit.z); return }
+            }
+        }
+        if (held.itemId == ItemId.SHEARS && hitBlock == BlockId.PUMPKIN) {
+            sim.world.setBlock(hit.x, hit.y, hit.z, BlockId.CARVED_PUMPKIN)
+            sim.spawnBlockParticles(hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f, TileId.CARVED_PUMPKIN_FRONT, 8, 0f)
+            sim.spawnLootDrop(hit.x + 0.5f, hit.y + 0.9f, hit.z + 0.5f, ItemId.WHEAT_SEEDS, 2)
+            sim.audio.playPlace()
+            sim.swingProgress = 1f
+            sim.showToast("Carved Pumpkin!", 0xFFF97316)
+            sim.saveDirty = true
+            return
+        }
+        if (held.itemId == ItemId.FLINT_AND_STEEL) {
+            if (hitBlock == BlockId.TNT) {
+                if (sim.redstoneAndUtilitySystem.igniteTnt(hit.x, hit.y, hit.z) && held.durability > 0) {
+                    val nd = held.durability - 1
+                    sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) InventorySlot() else held.copy(durability = nd)
+                }
+                return
+            }
+            sim.tryIgniteFire(hit.x + hit.nx, hit.y + hit.ny, hit.z + hit.nz)
+            return
+        }
+        if (held.itemId == ItemId.BONE_MEAL) {
+            sim.tryApplyBoneMeal(hit.x, hit.y, hit.z)
+            return
+        }
+        if (heldDef?.toolType == ToolType.HOE) {
+            sim.tryTillSoil(hit.x, hit.y, hit.z)
+            return
+        }
+
+        val px = hit.x + hit.nx
+        val py = hit.y + hit.ny
+        val pz = hit.z + hit.nz
+        if (!WorldGrid.inBounds(px, py, pz)) return
+
+        when (held.itemId) {
+            ItemId.BUCKET_WATER -> {
+                val targetBlock = sim.world.getBlock(px, py, pz)
+                val targetPacked = GrowthNode.packCoord(px, py, pz)
+                val canPour = targetBlock == BlockId.AIR || targetBlock == BlockId.FIRE ||
+                    (targetBlock == BlockId.WATER && targetPacked in sim.flowingWater && targetPacked !in sim.waterSources)
+                if (canPour) {
+                    sim.world.setBlock(px, py, pz, BlockId.WATER)
+                    sim.registerWaterSource(px, py, pz)
+                    val cobble = BlockMechanics.applyFluidReaction(sim.world, px, py, pz, BlockId.WATER)
+                    sim.slots[sim.selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_EMPTY, 1)
+                    sim.audio.playPlace()
+                    if (cobble > 0) {
+                        sim.showToast(R.string.toast_water_lava_cobble, 0xFF38BDF8, fallback = "Water + Lava = Cobblestone!")
+                    }
+                    sim.saveDirty = true
+                }
+                return
+            }
+            ItemId.BUCKET_LAVA -> {
+                if (sim.world.getBlock(px, py, pz) == BlockId.AIR) {
+                    sim.world.setBlock(px, py, pz, BlockId.LAVA)
+                    val cobble = BlockMechanics.applyFluidReaction(sim.world, px, py, pz, BlockId.LAVA)
+                    sim.reconcileWaterFlow(allowResumeExpand = false)
+                    sim.slots[sim.selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_EMPTY, 1)
+                    sim.audio.playPlace()
+                    if (cobble > 0) {
+                        sim.showToast(R.string.toast_lava_water_cobble, 0xFFFB923C, fallback = "Lava + Water = Cobblestone!")
+                    }
+                    sim.saveDirty = true
+                }
+                return
+            }
+            ItemId.BUCKET_EMPTY -> {
+                val targetBlock = sim.world.getBlock(px, py, pz)
+                if (targetBlock == BlockId.WATER) {
+                    val targetPacked = GrowthNode.packCoord(px, py, pz)
+                    if (targetPacked in sim.flowingWater && targetPacked !in sim.waterSources) {
+                        sim.showToast(R.string.toast_scoop_water_source, 0xFF38BDF8, fallback = "Scoop from the water source block!")
+                        return
+                    }
+                    sim.world.setBlock(px, py, pz, BlockId.AIR)
+                    sim.waterSources.remove(targetPacked)
+                    sim.sourceWave.remove(targetPacked)
+                    sim.reconcileWaterFlow(allowResumeExpand = false)
+                    sim.slots[sim.selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_WATER, 1)
+                    sim.audio.playPickup()
+                    sim.saveDirty = true
+                } else if (targetBlock == BlockId.LAVA) {
+                    sim.world.setBlock(px, py, pz, BlockId.AIR)
+                    sim.slots[sim.selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_LAVA, 1)
+                    sim.audio.playPickup()
+                    sim.saveDirty = true
+                }
+                return
+            }
+            ItemId.WHEAT_SEEDS -> {
+                if ((BlockRegistry.isFarmlandBlock(hitBlock) || hitBlock == BlockId.DIRT || hitBlock == BlockId.GRASS) &&
+                    sim.world.getBlock(hit.x, hit.y + 1, hit.z) == BlockId.AIR
+                ) {
+                    sim.world.setBlock(hit.x, hit.y + 1, hit.z, BlockId.WHEAT_0)
+                    sim.growthNodes[GrowthNode.packCoord(hit.x, hit.y + 1, hit.z)] = GrowthNode(hit.x, hit.y + 1, hit.z, BlockId.WHEAT_0)
+                    sim.dryFarmlandTimers.remove(GrowthNode.packCoord(hit.x, hit.y, hit.z))
+                    val nc = held.count - 1
+                    sim.slots[sim.selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
+                    sim.audio.playPlace()
+                    sim.saveDirty = true
+                }
+                return
+            }
+            ItemId.SAPLING_OAK, ItemId.SAPLING_BIRCH, ItemId.SAPLING_SPRUCE, ItemId.SAPLING_JUNGLE, ItemId.SAPLING_MANGROVE,
+            ItemId.SAPLING_ACACIA, ItemId.SAPLING_DARK_OAK, ItemId.SAPLING_CHERRY, ItemId.SAPLING_PALE_OAK -> {
+                val sapBlock = BlockRegistry.saplingBlockForItem(held.itemId)
+                if (sapBlock != null &&
+                    (hitBlock == BlockId.GRASS || hitBlock == BlockId.DIRT || hitBlock == BlockId.MOSS || hitBlock == BlockId.SNOW) &&
+                    sim.world.getBlock(hit.x, hit.y + 1, hit.z) == BlockId.AIR
+                ) {
+                    sim.world.setBlock(hit.x, hit.y + 1, hit.z, sapBlock)
+                    sim.growthNodes[GrowthNode.packCoord(hit.x, hit.y + 1, hit.z)] = GrowthNode(hit.x, hit.y + 1, hit.z, sapBlock)
+                    val nc = held.count - 1
+                    sim.slots[sim.selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
+                    sim.audio.playPlace()
+                    sim.saveDirty = true
+                }
+                return
+            }
+        }
+
+        if (heldDef == null || heldDef.placeBlockId == BlockId.AIR) return
+        if (px == WorldGrid.CORE_X && py == WorldGrid.CORE_Y && pz == WorldGrid.CORE_Z) return
+        val existingBlock = sim.world.getBlock(px, py, pz)
+        if (existingBlock != BlockId.AIR && existingBlock != BlockId.WATER && existingBlock != BlockId.FIRE) return
+
+        val hw = 0.28f
+        val pH = if (sim.input.isSneaking) GameSimulation.CROUCH_HEIGHT else GameSimulation.STAND_HEIGHT - 0.06f
+        val overlaps = (sim.playerX + hw > px && sim.playerX - hw < px + 1f &&
+            sim.playerY + pH > py && sim.playerY + 0.04f < py + 1f &&
+            sim.playerZ + hw > pz && sim.playerZ - hw < pz + 1f)
+        if (overlaps) return
+
+        if (heldDef.placeBlockId == BlockId.CACTUS && !BlockMechanics.canPlaceCactus(sim.world, px, py, pz)) {
+            sim.showToast(R.string.toast_cactus_placement, 0xFF84CC16, fallback = "Cactus must be placed on Sand or Cactus!")
+            return
+        }
+        if (heldDef.placeBlockId == BlockId.SUGAR_CANE && !BlockMechanics.canPlaceSugarCane(sim.world, px, py, pz)) {
+            sim.showToast(R.string.toast_sugarcane_placement, 0xFF84CC16, fallback = "Sugar Cane needs soil/sand next to Water!")
+            return
+        }
+
+        if (heldDef.placeBlockId == BlockId.PAINTING) {
+            sim.blockStates[GrowthNode.packCoord(px, py, pz)] = ItemRegistry.paintingVariantForItemId(held.itemId)
+        }
+        sim.world.setBlock(px, py, pz, heldDef.placeBlockId)
+        sim.revertFarmlandBelowIfSolid(px, py, pz, heldDef.placeBlockId)
+        if (heldDef.placeBlockId == BlockId.CACTUS ||
+            heldDef.placeBlockId == BlockId.SUGAR_CANE ||
+            heldDef.placeBlockId == BlockId.BAMBOO ||
+            heldDef.placeBlockId == BlockId.KELP
+        ) {
+            if (sim.canGrowPlantAt(px, py, pz)) {
+                sim.growthNodes[GrowthNode.packCoord(px, py, pz)] = GrowthNode(px, py, pz, heldDef.placeBlockId, 0f)
+            }
+        }
+        if (BlockRegistry.get(heldDef.placeBlockId).gravity) BlockMechanics.applyGravityAt(sim.world, px, py, pz)
+        sim.reconcileWaterFlow(allowResumeExpand = false)
+        sim.redstoneAndUtilitySystem.recomputeRedstoneNetwork()
+        val newCount = held.count - 1
+        sim.slots[sim.selectedHotbarIndex] = if (newCount <= 0) InventorySlot() else held.copy(count = newCount)
+        sim.swingProgress = 1f
+        sim.audio.playPlace()
+        sim.saveDirty = true
+    }
+
+    fun handleSocketEnderEye() {
+        if (!sim.portalUnlocked) {
+            sim.showToast(R.string.toast_portal_locked, 0xFFA78BFA, fallback = "Reach Phase 8 (The End) to unlock the End Portal!")
+            return
+        }
+        if (sim.portalActive) {
+            handleEnterEndPortal()
+            return
+        }
+        if (!InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(ItemId.ENDER_EYE, 1)))) {
+            sim.showToast(R.string.toast_need_ender_eye, 0xFFA78BFA, fallback = "Craft an Ender Eye first!")
+            return
+        }
+        sim.portalEyesSocketed = (sim.portalEyesSocketed + 1).coerceAtMost(ProgressionRegistry.END_PORTAL_REQUIRED_EYES)
+        sim.audio.playUpgrade()
+        sim.spawnBlockParticles(WorldGrid.PORTAL_X + 0.5f, WorldGrid.PORTAL_Y + 1.0f, WorldGrid.PORTAL_Z + 0.5f, TileId.SWATCH_VOID, 20, 1f)
+        if (sim.portalEyesSocketed >= ProgressionRegistry.END_PORTAL_REQUIRED_EYES) {
+            sim.portalActive = true
+            sim.world.buildEndPortalArch(active = true)
+            sim.audio.playBossHorn()
+            sim.showToast(R.string.toast_portal_ignited, 0xFFC084FC, fallback = "END PORTAL IGNITED! Enter to face the Dragon!")
+        } else {
+            sim.showToast(
+                R.string.toast_eye_socketed,
+                0xFF14B8A6,
+                sim.portalEyesSocketed,
+                fallback = "Ender Eye socketed (${sim.portalEyesSocketed}/6)!",
+            )
+        }
+        sim.saveDirty = true
+        sim.emitSaveSnapshot()
+        sim.pushHudSnapshot()
+    }
+
+    fun handleEnterEndPortal() {
+        if (!sim.portalActive) {
+            sim.showToast(
+                R.string.toast_socket_all_eyes,
+                0xFFA78BFA,
+                sim.portalEyesSocketed,
+                fallback = "Socket all 6 Ender Eyes first (${sim.portalEyesSocketed}/6).",
+            )
+            return
+        }
+        if (sim.activeDragon != null) {
+            sim.showToast(R.string.toast_dragon_already_active, 0xFFC084FC, fallback = "The Ender Void Dragon is already soaring above!")
+            return
+        }
+        sim.activeBoss = null
+        sim.activeDragon = ActiveDragonState(0.5f, 7.5f, -6f)
+        sim.audio.playBossHorn()
+        sim.screenShake = 0.7f
+        sim.showToast(
+            R.string.toast_dragon_awakens,
+            0xFFC084FC,
+            fallback = "ENDER VOID DRAGON AWAKENS! Smash the 4 Crystals!",
+        )
+        sim.pushHudSnapshot()
+    }
+}

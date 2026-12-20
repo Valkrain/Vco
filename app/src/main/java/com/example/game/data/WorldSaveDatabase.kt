@@ -12,14 +12,17 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import com.example.game.core.BlockId
+import com.example.game.core.BlockStateSave
 import com.example.game.core.BossProgressRecord
 import com.example.game.core.CameraMode
+import com.example.game.core.ChestSlotSave
 import com.example.game.core.FarmlandDryTimerSave
 import com.example.game.core.FireTimerSave
 import com.example.game.core.GrowthNodeSave
 import com.example.game.core.InventorySlot
 import com.example.game.core.PassiveAnimalSave
 import com.example.game.core.SaveSnapshot
+import com.example.game.core.SignTextSave
 import com.example.game.core.WaterFlowSave
 import com.example.game.core.WorldGrid
 import com.example.game.core.WorldLoadPayload
@@ -132,6 +135,28 @@ data class FireTimerEntity(
     val elapsedSeconds: Float,
 )
 
+@Entity(tableName = "chest_slots", primaryKeys = ["packedCoord", "slotIndex"])
+data class ChestSlotEntity(
+    val packedCoord: Int,
+    val slotIndex: Int,
+    val itemId: Int,
+    val count: Int,
+    val durability: Int,
+    val enchant: Int = 0,
+)
+
+@Entity(tableName = "sign_texts")
+data class SignTextEntity(
+    @PrimaryKey val packedCoord: Int,
+    val text: String,
+)
+
+@Entity(tableName = "block_states")
+data class BlockStateEntity(
+    @PrimaryKey val packedCoord: Int,
+    val state: Int,
+)
+
 @Dao
 interface WorldSaveDao {
     @Query("SELECT * FROM world_meta WHERE id = 0 LIMIT 1")
@@ -163,6 +188,15 @@ interface WorldSaveDao {
 
     @Query("SELECT * FROM fire_timers")
     suspend fun getAllFireTimers(): List<FireTimerEntity>
+
+    @Query("SELECT * FROM chest_slots")
+    suspend fun getAllChestSlots(): List<ChestSlotEntity>
+
+    @Query("SELECT * FROM sign_texts")
+    suspend fun getAllSignTexts(): List<SignTextEntity>
+
+    @Query("SELECT * FROM block_states")
+    suspend fun getAllBlockStates(): List<BlockStateEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMeta(meta: WorldMetaEntity)
@@ -206,6 +240,24 @@ interface WorldSaveDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFireTimers(entries: List<FireTimerEntity>)
 
+    @Query("DELETE FROM chest_slots")
+    suspend fun clearChestSlots()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertChestSlots(entries: List<ChestSlotEntity>)
+
+    @Query("DELETE FROM sign_texts")
+    suspend fun clearSignTexts()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSignTexts(entries: List<SignTextEntity>)
+
+    @Query("DELETE FROM block_states")
+    suspend fun clearBlockStates()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertBlockStates(entries: List<BlockStateEntity>)
+
     @Query("DELETE FROM world_meta")
     suspend fun clearMeta()
 
@@ -229,6 +281,9 @@ interface WorldSaveDao {
         waterFlow: List<WaterFlowEntity>,
         farmlandDryTimers: List<FarmlandDryTimerEntity>,
         fireTimers: List<FireTimerEntity>,
+        chestSlots: List<ChestSlotEntity>,
+        signTexts: List<SignTextEntity>,
+        blockStates: List<BlockStateEntity>,
     ) {
         upsertMeta(meta)
         upsertChunks(chunks)
@@ -244,6 +299,12 @@ interface WorldSaveDao {
         if (farmlandDryTimers.isNotEmpty()) upsertFarmlandDryTimers(farmlandDryTimers)
         clearFireTimers()
         if (fireTimers.isNotEmpty()) upsertFireTimers(fireTimers)
+        clearChestSlots()
+        if (chestSlots.isNotEmpty()) upsertChestSlots(chestSlots)
+        clearSignTexts()
+        if (signTexts.isNotEmpty()) upsertSignTexts(signTexts)
+        clearBlockStates()
+        if (blockStates.isNotEmpty()) upsertBlockStates(blockStates)
     }
 
     @Transaction
@@ -257,6 +318,9 @@ interface WorldSaveDao {
         clearWaterFlow()
         clearFarmlandDryTimers()
         clearFireTimers()
+        clearChestSlots()
+        clearSignTexts()
+        clearBlockStates()
     }
 }
 
@@ -271,8 +335,11 @@ interface WorldSaveDao {
         WaterFlowEntity::class,
         FarmlandDryTimerEntity::class,
         FireTimerEntity::class,
+        ChestSlotEntity::class,
+        SignTextEntity::class,
+        BlockStateEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 abstract class VoidCraftDatabase : RoomDatabase() {
@@ -383,6 +450,15 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
         val fireTimers = dao.getAllFireTimers().map {
             FireTimerSave(it.packedCoord, safeFloat(it.elapsedSeconds, 0f, 0f, 18f))
         }
+        val chestSlots = dao.getAllChestSlots()
+            .filter { it.slotIndex in 0 until 18 && it.itemId > 0 && it.count > 0 }
+            .map { ChestSlotSave(it.packedCoord, it.slotIndex, it.itemId, it.count, it.durability, it.enchant) }
+        val signTexts = dao.getAllSignTexts().map {
+            SignTextSave(it.packedCoord, it.text.take(60))
+        }
+        val blockStates = dao.getAllBlockStates().map {
+            BlockStateSave(it.packedCoord, it.state)
+        }
 
         WorldLoadPayload(
             meta = safeMeta,
@@ -394,6 +470,9 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             waterFlow = waterFlow,
             farmlandDryTimers = farmlandDryTimers,
             fireTimers = fireTimers,
+            chestSlots = chestSlots,
+            signTexts = signTexts,
+            blockStates = blockStates,
             isNewWorld = chunks.isEmpty(),
         )
     }
@@ -462,6 +541,15 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
         val fireTimerEntities = snapshot.fireTimers.map {
             FireTimerEntity(it.packedCoord, safeFloat(it.elapsedSeconds, 0f, 0f, 18f))
         }
+        val chestSlotEntities = snapshot.chestSlots
+            .filter { it.slotIndex in 0 until 18 && it.itemId > 0 && it.count > 0 }
+            .map { ChestSlotEntity(it.packedCoord, it.slotIndex, it.itemId, it.count, it.durability, it.enchant) }
+        val signTextEntities = snapshot.signTexts.map {
+            SignTextEntity(it.packedCoord, it.text.take(60))
+        }
+        val blockStateEntities = snapshot.blockStates.map {
+            BlockStateEntity(it.packedCoord, it.state)
+        }
         dao.saveWorldTransaction(
             meta = metaEntity,
             chunks = chunkEntities,
@@ -472,6 +560,9 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             waterFlow = waterFlowEntities,
             farmlandDryTimers = farmlandDryTimerEntities,
             fireTimers = fireTimerEntities,
+            chestSlots = chestSlotEntities,
+            signTexts = signTextEntities,
+            blockStates = blockStateEntities,
         )
     }
 

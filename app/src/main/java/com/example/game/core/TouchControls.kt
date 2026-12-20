@@ -76,12 +76,29 @@ data class TouchSettings(
     }
 }
 
-enum class ContextActionKind { NONE, FEED_ANIMAL, MILK_COW, SUMMON_ALTAR, SOCKET_EYE, ENTER_PORTAL, PLACE_ON_FACE }
+enum class ContextActionKind {
+    NONE,
+    FEED_ANIMAL,
+    MILK_COW,
+    SUMMON_ALTAR,
+    SOCKET_EYE,
+    ENTER_PORTAL,
+    PLACE_ON_FACE,
+    REEL_FISHING,
+    OPEN_CHEST,
+    EDIT_SIGN,
+    TOGGLE_DOOR,
+    TOGGLE_LEVER,
+    CYCLE_JUKEBOX,
+}
 
 data class ContextActionPrompt(
     val kind: ContextActionKind,
-    val label: String,
-)
+    val text: UiText,
+) {
+    constructor(kind: ContextActionKind, label: String) : this(kind, UiText.Literal(label))
+    val label: String get() = text.fallbackText()
+}
 
 /**
  * Pure JVM-safe string codec for storing TouchSettings & per-element layouts inside

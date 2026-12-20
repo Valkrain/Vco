@@ -1033,14 +1033,14 @@ class VoidCraftCoreTest {
 
     @Test
     fun reservedFutureItemsRemainRegisteredWithoutPlaceholderRecipes() {
-        val reserved = listOf(ItemId.COPPER_INGOT, ItemId.REDSTONE, ItemId.DRAGON_SCALE, ItemId.MILK_BUCKET)
-        for (id in reserved) {
-            assertNotNull("Reserved item $id must remain registered", com.example.game.core.ItemRegistry.get(id))
-            assertTrue(
-                "Reserved item $id should not be consumed by placeholder craft recipes",
-                ProgressionRegistry.recipes.none { r -> r.ingredients.any { it.itemId == id } },
-            )
-        }
+        assertNotNull(com.example.game.core.ItemRegistry.get(ItemId.MILK_BUCKET))
+        assertTrue(
+            "MILK_BUCKET should stay standalone without placeholder craft recipes",
+            ProgressionRegistry.recipes.none { r -> r.ingredients.any { it.itemId == ItemId.MILK_BUCKET } },
+        )
+        // Copper Ingot & Dragon Scale now power dedicated equipment/block recipes
+        assertTrue(ProgressionRegistry.recipes.any { r -> r.ingredients.any { it.itemId == ItemId.COPPER_INGOT } })
+        assertTrue(ProgressionRegistry.recipes.any { r -> r.ingredients.any { it.itemId == ItemId.DRAGON_SCALE } })
     }
 
     @Test
@@ -1103,6 +1103,9 @@ class VoidCraftCoreTest {
     @Test
     fun waterFlowsEightTilesInFourDirectionsFillingCircleRadiusEight() {
         val grid = WorldGrid()
+        for (x in -9..9) for (z in -9..9) {
+            grid.setBlock(x, 0, z, BlockId.STONE)
+        }
         grid.setBlock(0, 1, 0, BlockId.WATER)
         val placed = GameSimulation.applyWaterFlow(grid, 0, 1, 0)
         assertEquals(196, placed) // 197 lattice cells in dx^2 + dz^2 <= 64, minus 1 source
@@ -1124,8 +1127,8 @@ class VoidCraftCoreTest {
         assertEquals(BlockId.AIR, grid.getBlock(6, 1, 6))     // 36 + 36 = 72 > 64
         assertEquals(BlockId.AIR, grid.getBlock(8, 1, 1))     // 64 + 1 = 65 > 64
 
-        // Enclosed vertically to the source's plane (no void flooding below or above)
-        assertEquals(BlockId.AIR, grid.getBlock(0, 0, 0))
+        // Enclosed vertically above supported floor (no upward flooding)
+        assertEquals(BlockId.STONE, grid.getBlock(0, 0, 0))
         assertEquals(BlockId.AIR, grid.getBlock(0, 2, 0))
     }
 
@@ -1141,8 +1144,10 @@ class VoidCraftCoreTest {
             onRequestClearSave = {},
         )
         sim.world.clear()
-        // Floor under source and 4-sided stone enclosure around (0, 1, 0)
-        sim.world.setBlock(0, 0, 0, BlockId.STONE)
+        // Supported stone floor and 4-sided stone enclosure around (0, 1, 0)
+        for (x in -2..9) for (z in -9..9) {
+            sim.world.setBlock(x, 0, z, BlockId.STONE)
+        }
         sim.world.setBlock(1, 1, 0, BlockId.STONE)
         sim.world.setBlock(-1, 1, 0, BlockId.STONE)
         sim.world.setBlock(0, 1, 1, BlockId.STONE)
@@ -1202,14 +1207,14 @@ class VoidCraftCoreTest {
     @Test
     fun flowingWaterTurnsAdjacentLavaIntoCobblestoneAndStops() {
         val grid = WorldGrid()
-        grid.setBlock(0, 1, 0, BlockId.WATER)
-        grid.setBlock(3, 1, 0, BlockId.LAVA)
-        // Build side bumpers so water hits lava straight down a narrow channel
         for (x in 0..5) {
+            grid.setBlock(x, 0, 0, BlockId.STONE)
             grid.setBlock(x, 1, 1, BlockId.STONE)
             grid.setBlock(x, 1, -1, BlockId.STONE)
         }
         grid.setBlock(-1, 1, 0, BlockId.STONE)
+        grid.setBlock(0, 1, 0, BlockId.WATER)
+        grid.setBlock(3, 1, 0, BlockId.LAVA)
         GameSimulation.applyWaterFlow(grid, 0, 1, 0)
         assertEquals(BlockId.WATER, grid.getBlock(1, 1, 0))
         assertEquals(BlockId.WATER, grid.getBlock(2, 1, 0))

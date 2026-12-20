@@ -9,6 +9,7 @@ import android.view.WindowManager
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -122,7 +124,7 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 CircularProgressIndicator(color = VoidEmerald)
                                 Text(
-                                    text = "VOIDCRAFT ONE",
+                                    text = stringResource(R.string.loading_brand),
                                     style = MaterialTheme.typography.titleLarge,
                                     color = VoidEmerald,
                                     modifier = Modifier.align(Alignment.BottomCenter),
@@ -139,6 +141,7 @@ class MainActivity : ComponentActivity() {
                         }
                         GameScreenMode.PLAYING -> {
                             if (activeDrawer == null && !customizingControls) {
+                                BackHandler { gameViewModel.togglePause(flushSave = false) }
                                 GameHudOverlay(
                                     hud = hud,
                                     input = gameViewModel.input,
