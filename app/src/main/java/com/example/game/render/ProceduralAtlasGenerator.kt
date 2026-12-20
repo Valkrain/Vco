@@ -241,6 +241,7 @@ object ProceduralAtlasGenerator {
         for (y in 0..15) {
             for (x in 0..15) {
                 setPx(TileId.FARMLAND, x, y, if (y % 4 == 0) 0xFF3B2414.toInt() else jitter(0xFF5D3C22.toInt(), 9, rng))
+                setPx(TileId.FARMLAND_WET, x, y, if (y % 4 == 0) 0xFF1F120A.toInt() else jitter(0xFF3A2314.toInt(), 7, rng))
             }
         }
 

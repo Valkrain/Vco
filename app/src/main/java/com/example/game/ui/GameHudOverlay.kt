@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AddBox
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SportsMartialArts
 import androidx.compose.material.icons.rounded.TouchApp
@@ -102,6 +104,9 @@ import com.example.ui.theme.MutedMist
 import com.example.ui.theme.ObsidianSlateDeep
 import com.example.ui.theme.ObsidianSlatePanel
 import com.example.ui.theme.SolarGold
+import com.example.ui.theme.StatusBurnOrange
+import com.example.ui.theme.StatusPoisonGreen
+import com.example.ui.theme.StatusSlowFrost
 import com.example.ui.theme.SteelBorder
 import com.example.ui.theme.SteelHighlight
 import com.example.ui.theme.VoidEmerald
@@ -109,6 +114,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -691,6 +697,45 @@ fun GameHudOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                val hasDebuffs = hud.burnSeconds > 0.05f || hud.poisonSeconds > 0.05f || hud.slowSeconds > 0.05f
+                AnimatedVisibility(
+                    visible = hasDebuffs,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (hud.burnSeconds > 0.05f) {
+                            StatusEffectBadge(
+                                icon = Icons.Rounded.LocalFireDepartment,
+                                label = "BURN",
+                                seconds = ceil(hud.burnSeconds).toInt().coerceAtLeast(1),
+                                accent = StatusBurnOrange,
+                                tag = "debuff_burn_badge",
+                            )
+                        }
+                        if (hud.poisonSeconds > 0.05f) {
+                            StatusEffectBadge(
+                                icon = Icons.Rounded.Science,
+                                label = "POISON",
+                                seconds = ceil(hud.poisonSeconds).toInt().coerceAtLeast(1),
+                                accent = StatusPoisonGreen,
+                                tag = "debuff_poison_badge",
+                            )
+                        }
+                        if (hud.slowSeconds > 0.05f) {
+                            StatusEffectBadge(
+                                icon = Icons.Rounded.AcUnit,
+                                label = "SLOW",
+                                seconds = ceil(hud.slowSeconds).toInt().coerceAtLeast(1),
+                                accent = StatusSlowFrost,
+                                tag = "debuff_slow_badge",
+                            )
+                        }
+                    }
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1249,5 +1294,36 @@ private fun DPadButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = if (active) VoidEmerald else CrispIvory, modifier = Modifier.size(26.dp))
+    }
+}
+
+@Composable
+private fun StatusEffectBadge(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    seconds: Int,
+    accent: Color,
+    tag: String,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .testTag(tag)
+            .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
+            .border(1.2.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = "$label $seconds seconds",
+            tint = accent,
+            modifier = Modifier.size(13.dp),
+        )
+        Text(
+            text = "$label ${seconds}s",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = accent,
+        )
     }
 }

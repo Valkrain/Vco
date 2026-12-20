@@ -45,7 +45,6 @@ import com.example.ui.theme.VoidEmerald
 
 class MainActivity : ComponentActivity() {
     private val gameViewModel: GameViewModel by viewModels()
-    private var glSurfaceView: GLSurfaceView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,7 +72,6 @@ class MainActivity : ComponentActivity() {
                 }
 
                 DisposableEffect(lifecycleOwner, glView) {
-                    glSurfaceView = glView
                     val observer = LifecycleEventObserver { _, event ->
                         when (event) {
                             Lifecycle.Event.ON_RESUME -> glView.onResume()
@@ -87,7 +85,6 @@ class MainActivity : ComponentActivity() {
                     }
                     onDispose {
                         lifecycleOwner.lifecycle.removeObserver(observer)
-                        if (glSurfaceView === glView) glSurfaceView = null
                     }
                 }
 

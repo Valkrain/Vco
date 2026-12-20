@@ -1,0 +1,111 @@
+package com.example.game.sim
+
+import com.example.game.core.AnimalKind
+import com.example.game.core.BlockId
+import com.example.game.core.BossDef
+
+class LootDrop(
+    var x: Float, var y: Float, var z: Float,
+    var vx: Float, var vy: Float, var vz: Float,
+    val itemId: Int, val count: Int,
+    var age: Float = 0f,
+    var active: Boolean = true,
+)
+
+class Particle(
+    var x: Float, var y: Float, var z: Float,
+    var vx: Float, var vy: Float, var vz: Float,
+    var size: Float, var life: Float, var maxLife: Float,
+    val tileId: Int, val emissive: Float = 0f,
+)
+
+class Projectile(
+    var x: Float, var y: Float, var z: Float,
+    var vx: Float, var vy: Float, var vz: Float,
+    var damage: Float, var life: Float,
+    val tileId: Int,
+    val fromPlayer: Boolean = false,
+    val gravity: Float = 0f,
+)
+
+class ShockwaveRing(
+    var x: Float, var y: Float, var z: Float,
+    var radius: Float, var maxRadius: Float,
+    var damage: Float, var hitPlayer: Boolean = false,
+    val colorR: Float, val colorG: Float, val colorB: Float,
+)
+
+class ActiveBossState(
+    val def: BossDef,
+    var x: Float, var y: Float, var z: Float,
+    var yaw: Float,
+    var hp: Float,
+    var attackTimer: Float = 2.6f,
+    var hitFlash: Float = 0f,
+    var walkAnim: Float = 0f,
+    var swingAnim: Float = 0f,
+    var spawnTimeMs: Long = System.currentTimeMillis(),
+)
+
+class PassiveAnimalEntityState(
+    val id: Int,
+    val kind: AnimalKind,
+    var x: Float, var y: Float, var z: Float,
+    var yaw: Float,
+    var hp: Float = 8f,
+    var walkTimer: Float = 1.5f,
+    var walkDirX: Float = 0f,
+    var walkDirZ: Float = 0f,
+    var animPhase: Float = 0f,
+    var fedTimer: Float = 0f,
+    var produceTimer: Float = 22f,
+    var hitFlash: Float = 0f,
+)
+
+class GrowthNode(
+    val x: Int, val y: Int, val z: Int,
+    var blockId: Byte,
+    var age: Float = 0f,
+) {
+    fun packedCoord(): Int = packCoord(x, y, z)
+    companion object {
+        fun packCoord(x: Int, y: Int, z: Int): Int =
+            ((x + 64) and 0xFF) or (((y + 64) and 0xFF) shl 8) or (((z + 64) and 0xFF) shl 16)
+        fun unpackX(p: Int): Int = (p and 0xFF) - 64
+        fun unpackY(p: Int): Int = ((p shr 8) and 0xFF) - 64
+        fun unpackZ(p: Int): Int = ((p shr 16) and 0xFF) - 64
+    }
+}
+
+class EndCrystalState(
+    val x: Float, val y: Float, val z: Float,
+    var alive: Boolean = true,
+    var hitFlash: Float = 0f,
+)
+
+class ActiveDragonState(
+    var x: Float, var y: Float, var z: Float,
+    var yaw: Float = 0f,
+    var hp: Float = 760f,
+    val maxHp: Float = 760f,
+    var orbitAngle: Float = 0f,
+    var wingPhase: Float = 0f,
+    var attackTimer: Float = 3.2f,
+    var diving: Boolean = false,
+    var diveTimer: Float = 0f,
+    var hitFlash: Float = 0f,
+    var spawnTimeMs: Long = System.currentTimeMillis(),
+    val crystals: List<EndCrystalState> = listOf(
+        EndCrystalState(-9f, 5.2f, -9f),
+        EndCrystalState(9f, 5.2f, -9f),
+        EndCrystalState(-9f, 5.2f, 9f),
+        EndCrystalState(9f, 5.2f, 9f),
+    ),
+)
+
+data class HarvestOutcome(
+    val drops: List<Pair<Int, Int>>,
+    val xp: Int,
+    val replaceWithBlock: Byte = BlockId.AIR,
+    val missingToolHint: String? = null,
+)

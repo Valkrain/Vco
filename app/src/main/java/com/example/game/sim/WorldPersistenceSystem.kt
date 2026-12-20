@@ -1,0 +1,413 @@
+package com.example.game.sim
+
+import com.example.game.core.ActiveBossHud
+import com.example.game.core.AnimalKind
+import com.example.game.core.BlockId
+import com.example.game.core.BlockRegistry
+import com.example.game.core.BossProgressRecord
+import com.example.game.core.DragonHud
+import com.example.game.core.FarmlandDryTimerSave
+import com.example.game.core.GrowthNodeSave
+import com.example.game.core.HudSnapshot
+import com.example.game.core.InventoryOps
+import com.example.game.core.InventorySlot
+import com.example.game.core.ItemId
+import com.example.game.core.PassiveAnimalSave
+import com.example.game.core.ProgressionRegistry
+import com.example.game.core.SaveSnapshot
+import com.example.game.core.WaterFlowSave
+import com.example.game.core.WorldGrid
+import com.example.game.core.WorldLoadPayload
+import com.example.game.core.WorldMetaData
+import com.example.game.core.WorldMode
+import kotlin.math.floor
+import kotlin.math.sqrt
+
+/**
+ * Owns new-world initialization, saved-world hydration, tracked-block index rebuilding,
+ * core-block safety checks, atomic SaveSnapshot emission, and HudSnapshot publishing.
+ */
+internal class WorldPersistenceSystem(private val sim: GameSimulation) {
+    fun initNewWorld(mode: WorldMode, saveNow: Boolean) {
+        sim.worldMode = mode
+        sim.blocksMined = 0
+        sim.phaseIndex = 0
+        sim.islandTier = 0
+        sim.dayTime = 0.22f
+        sim.coreBlockId = BlockId.GRASS
+        sim.portalUnlocked = false
+        sim.portalEyesSocketed = 0
+        sim.portalActive = false
+        sim.dragonDefeatedCount = 0
+        sim.dragonBestTimeMs = 0L
+        sim.showVictoryBanner = false
+        sim.world.generateStarterIsland(sim.coreBlockId, mode)
+
+        for (i in sim.slots.indices) sim.slots[i] = InventorySlot()
+        InventoryOps.addItem(sim.slots, ItemId.WOOD_PICKAXE, 1)
+        InventoryOps.addItem(sim.slots, ItemId.WOOD_SWORD, 1)
+        InventoryOps.addItem(sim.slots, ItemId.APPLE, 4)
+        if (mode == WorldMode.FORGIVING) {
+            InventoryOps.addItem(sim.slots, BlockId.OAK_PLANKS.toInt(), 8)
+            InventoryOps.addItem(sim.slots, ItemId.WHEAT_SEEDS, 2)
+        } else {
+            InventoryOps.addItem(sim.slots, BlockId.OAK_PLANKS.toInt(), 2)
+        }
+
+        for (i in sim.bossProgress.indices) sim.bossProgress[i] = BossProgressRecord(i)
+        sim.activeBoss = null
+        sim.activeDragon = null
+        sim.drops.clear()
+        sim.particles.clear()
+        sim.projectiles.clear()
+        sim.shockwaves.clear()
+        sim.animals.clear()
+        sim.growthNodes.clear()
+        sim.waterSources.clear()
+        sim.flowingWater.clear()
+        sim.sourceWave.clear()
+        sim.waterFlowSystem.resetTimer()
+        sim.dryFarmlandTimers.clear()
+        sim.farmingAndFireSystem.resetTimers()
+        sim.worldInteractionSystem.resetTimers()
+        sim.physicsSystem.clearStatusEffects()
+        sim.physicsSystem.resetTimers()
+        sim.worldTime = 0f
+        sim.nextAnimalId = 1
+        sim.activeFurnaceRecipeId = null
+        sim.furnaceElapsed = 0f
+        sim.furnaceFuelCharges = 0
+
+        sim.playerX = 0.5f
+        sim.playerY = 1.05f
+        sim.playerZ = if (mode == WorldMode.CLASSIC) 0.5f else 1.35f
+        sim.velX = 0f; sim.velY = 0f; sim.velZ = 0f
+        sim.yaw = 0f
+        sim.pitch = if (mode == WorldMode.CLASSIC) -65f else -20f
+        sim.input.isSneaking = (mode == WorldMode.CLASSIC)
+        sim.health = 20f; sim.maxHealth = 20f; sim.hunger = 20f
+        sim.xp = 0; sim.level = 1
+        sim.selectedHotbarIndex = 0
+        sim.breakProgress = 0f
+        sim.hitFlashAlpha = 0f
+        sim.voidRescueAlpha = 0f
+
+        if (saveNow) {
+            sim.hasExistingSave = true
+            sim.saveDirty = true
+            emitSaveSnapshot()
+        }
+        pushHudSnapshot()
+    }
+
+    fun applyLoadedWorld(payload: WorldLoadPayload) {
+        val m = payload.meta
+        if (payload.isNewWorld) {
+            sim.hasExistingSave = false
+            initNewWorld(mode = WorldMode.FORGIVING, saveNow = false)
+            sim.loaded = true
+            pushHudSnapshot()
+            return
+        }
+        sim.hasExistingSave = true
+        sim.worldMode = m.worldMode
+        sim.blocksMined = m.blocksMined
+        sim.phaseIndex = m.phaseIndex.coerceIn(0, ProgressionRegistry.phases.lastIndex)
+        sim.islandTier = m.islandTier
+        sim.dayTime = m.dayTime
+        sim.worldTime = m.worldTime.coerceAtLeast(0f)
+        sim.playerX = m.playerX; sim.playerY = m.playerY; sim.playerZ = m.playerZ
+        sim.yaw = m.yaw; sim.pitch = m.pitch
+        sim.health = m.health; sim.maxHealth = m.maxHealth; sim.hunger = m.hunger
+        sim.xp = m.xp; sim.level = m.level
+        sim.selectedHotbarIndex = m.selectedHotbarIndex
+        sim.cameraMode = m.cameraMode
+        sim.autoJump = m.autoJump
+        sim.lookSensitivity = m.lookSensitivity
+        sim.fov = m.fov
+        sim.soundEnabled = m.soundEnabled
+        sim.audio.enabled = m.soundEnabled
+        sim.showFps = m.showFps
+        sim.coreBlockId = m.coreBlockId
+        sim.portalUnlocked = m.portalUnlocked
+        sim.portalEyesSocketed = m.portalEyesSocketed
+        sim.portalActive = m.portalActive
+        sim.dragonDefeatedCount = m.dragonDefeatedCount
+        sim.dragonBestTimeMs = m.dragonBestTimeMs
+        sim.activeFurnaceRecipeId = m.activeFurnaceRecipeId
+        sim.furnaceFuelCharges = m.furnaceFuelCharges
+        sim.furnaceElapsed = m.furnaceElapsed
+        sim.bowCooldown = 0f
+
+        sim.world.clear()
+        for ((idx, bytes) in payload.chunks) {
+            if (idx in 0 until WorldGrid.TOTAL_CHUNKS && bytes.size == WorldGrid.VOXELS_PER_CHUNK) {
+                bytes.copyInto(sim.world.chunks[idx])
+            }
+        }
+        ensureSolidCoreBlock()
+        sim.world.markAllDirty()
+        sim.waterSources.clear()
+        sim.flowingWater.clear()
+        sim.sourceWave.clear()
+        sim.waterFlowSystem.resetTimer()
+        for (wf in payload.waterFlow) {
+            val wx = GrowthNode.unpackX(wf.packedCoord)
+            val wy = GrowthNode.unpackY(wf.packedCoord)
+            val wz = GrowthNode.unpackZ(wf.packedCoord)
+            if (!WorldGrid.inBounds(wx, wy, wz)) continue
+            if (wf.isSource) {
+                sim.waterSources.add(wf.packedCoord)
+                sim.sourceWave[wf.packedCoord] = wf.wave.coerceIn(0, BlockMechanics.WATER_FLOW_RADIUS)
+            } else {
+                sim.flowingWater.add(wf.packedCoord)
+            }
+        }
+
+        for (i in sim.slots.indices) sim.slots[i] = InventorySlot()
+        for ((idx, slot) in payload.slots) {
+            if (idx in sim.slots.indices) sim.slots[idx] = slot
+        }
+        for (rec in payload.bossProgress) {
+            if (rec.bossId in sim.bossProgress.indices) sim.bossProgress[rec.bossId] = rec
+        }
+        sim.animals.clear()
+        for (a in payload.animals) {
+            if (sim.animals.size >= GameSimulation.MAX_ANIMALS) break
+            val kind = runCatching { AnimalKind.valueOf(a.kindName) }.getOrNull() ?: continue
+            sim.animals.add(PassiveAnimalEntityState(a.id, kind, a.x, a.y, a.z, a.yaw, fedTimer = a.fedTimer, produceTimer = a.produceTimer))
+            if (a.id >= sim.nextAnimalId) sim.nextAnimalId = a.id + 1
+        }
+        sim.growthNodes.clear()
+        for (g in payload.growthNodes) {
+            val gx = GrowthNode.unpackX(g.packedCoord)
+            val gy = GrowthNode.unpackY(g.packedCoord)
+            val gz = GrowthNode.unpackZ(g.packedCoord)
+            if (WorldGrid.inBounds(gx, gy, gz)) {
+                sim.growthNodes[g.packedCoord] = GrowthNode(gx, gy, gz, g.blockId.toByte(), g.age)
+            }
+        }
+        sim.activeBoss = null
+        sim.activeDragon = null
+        sim.drops.clear()
+        sim.projectiles.clear()
+        sim.shockwaves.clear()
+        sim.dryFarmlandTimers.clear()
+        sim.farmingAndFireSystem.resetTimers()
+        sim.worldInteractionSystem.resetTimers()
+        sim.physicsSystem.clearStatusEffects()
+        sim.physicsSystem.resetTimers()
+        rebuildTrackedWorldBlocks()
+        for (timer in payload.farmlandDryTimers) {
+            val tx = GrowthNode.unpackX(timer.packedCoord)
+            val ty = GrowthNode.unpackY(timer.packedCoord)
+            val tz = GrowthNode.unpackZ(timer.packedCoord)
+            if (WorldGrid.inBounds(tx, ty, tz) && sim.world.getBlock(tx, ty, tz) == BlockId.FARMLAND) {
+                sim.dryFarmlandTimers[timer.packedCoord] = timer.elapsedSeconds.coerceIn(0f, 28f)
+            }
+        }
+        sim.loaded = true
+        pushHudSnapshot()
+    }
+
+    fun rebuildTrackedWorldBlocks() {
+        sim.farmlandTiles.clear()
+        sim.activeFireTimers.clear()
+        for (cx in 0 until WorldGrid.CHUNKS_X) {
+            val baseX = WorldGrid.chunkOriginX(cx)
+            for (cy in 0 until WorldGrid.CHUNKS_Y) {
+                val baseY = WorldGrid.chunkOriginY(cy)
+                for (cz in 0 until WorldGrid.CHUNKS_Z) {
+                    val baseZ = WorldGrid.chunkOriginZ(cz)
+                    val chunk = sim.world.chunks[WorldGrid.chunkIndexFor(cx, cy, cz)]
+                    for (ly in 0 until WorldGrid.CHUNK_SIZE) {
+                        val wy = baseY + ly
+                        for (lz in 0 until WorldGrid.CHUNK_SIZE) {
+                            val wz = baseZ + lz
+                            for (lx in 0 until WorldGrid.CHUNK_SIZE) {
+                                val block = chunk[WorldGrid.voxelIndex(lx, ly, lz)]
+                                if (block == BlockId.FARMLAND || block == BlockId.FARMLAND_WET) {
+                                    sim.farmlandTiles.add(GrowthNode.packCoord(baseX + lx, wy, wz))
+                                } else if (block == BlockId.FIRE) {
+                                    sim.activeFireTimers[GrowthNode.packCoord(baseX + lx, wy, wz)] = 0f
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Guarantees the repeatable One Block core at (0,0,0) is always solid so saves cannot trap players in a void loop. */
+    fun ensureSolidCoreBlock() {
+        val cur = sim.world.getBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z)
+        if (!BlockRegistry.isSolid(cur)) {
+            val safe = if (BlockRegistry.isSolid(sim.coreBlockId)) sim.coreBlockId else BlockId.GRASS
+            sim.coreBlockId = safe
+            sim.world.setBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z, safe)
+            sim.saveDirty = true
+        }
+    }
+
+    fun emitSaveSnapshot() {
+        val chunkCopies = Array(WorldGrid.TOTAL_CHUNKS) { i -> sim.world.chunks[i].copyOf() }
+        val slotCopies = Array(InventoryOps.TOTAL_SLOTS) { i -> sim.slots[i].copy() }
+        val bossCopies = sim.bossProgress.toList()
+        val animalCopies = sim.animals.map { PassiveAnimalSave(it.id, it.kind.name, it.x, it.y, it.z, it.yaw, it.fedTimer, it.produceTimer) }
+        val growthCopies = sim.growthNodes.values.map { GrowthNodeSave(it.packedCoord(), it.blockId.toInt(), it.age) }
+        val waterFlowCopies = ArrayList<WaterFlowSave>(sim.waterSources.size + sim.flowingWater.size)
+        for (src in sim.waterSources) {
+            waterFlowCopies.add(WaterFlowSave(src, isSource = true, wave = sim.sourceWave[src] ?: 0))
+        }
+        for (flw in sim.flowingWater) {
+            if (flw !in sim.waterSources) {
+                waterFlowCopies.add(WaterFlowSave(flw, isSource = false, wave = 0))
+            }
+        }
+        val farmlandDryTimerCopies = sim.dryFarmlandTimers.map { (packed, elapsed) ->
+            FarmlandDryTimerSave(packed, elapsed)
+        }
+        val meta = WorldMetaData(
+            worldMode = sim.worldMode,
+            blocksMined = sim.blocksMined,
+            phaseIndex = sim.phaseIndex,
+            islandTier = sim.islandTier,
+            dayTime = sim.dayTime,
+            worldTime = sim.worldTime,
+            playerX = sim.playerX,
+            playerY = sim.playerY,
+            playerZ = sim.playerZ,
+            yaw = sim.yaw,
+            pitch = sim.pitch,
+            health = sim.health,
+            maxHealth = sim.maxHealth,
+            hunger = sim.hunger,
+            xp = sim.xp,
+            level = sim.level,
+            selectedHotbarIndex = sim.selectedHotbarIndex,
+            cameraMode = sim.cameraMode,
+            autoJump = sim.autoJump,
+            lookSensitivity = sim.lookSensitivity,
+            fov = sim.fov,
+            soundEnabled = sim.soundEnabled,
+            showFps = sim.showFps,
+            coreBlockId = sim.coreBlockId,
+            portalUnlocked = sim.portalUnlocked,
+            portalEyesSocketed = sim.portalEyesSocketed,
+            portalActive = sim.portalActive,
+            dragonDefeatedCount = sim.dragonDefeatedCount,
+            dragonBestTimeMs = sim.dragonBestTimeMs,
+            activeFurnaceRecipeId = sim.activeFurnaceRecipeId,
+            furnaceFuelCharges = sim.furnaceFuelCharges,
+            furnaceElapsed = sim.furnaceElapsed,
+        )
+        sim.onRequestSave(
+            SaveSnapshot(
+                meta = meta,
+                chunks = chunkCopies,
+                slots = slotCopies,
+                bossProgress = bossCopies,
+                animals = animalCopies,
+                growthNodes = growthCopies,
+                waterFlow = waterFlowCopies,
+                farmlandDryTimers = farmlandDryTimerCopies,
+            ),
+        )
+    }
+
+    fun pushHudSnapshot() {
+        val curPhase = ProgressionRegistry.phases[sim.phaseIndex.coerceIn(0, ProgressionRegistry.phases.lastIndex)]
+        val nextPhase = ProgressionRegistry.nextPhase(sim.phaseIndex)
+        val hit = sim.targetHit
+        val targetName = if (hit != null) {
+            val bid = sim.world.getBlock(hit.x, hit.y, hit.z)
+            if (hit.x == 0 && hit.y == 0 && hit.z == 0) "Core: ${BlockRegistry.get(bid).name}" else BlockRegistry.get(bid).name
+        } else ""
+        val altarDist = sqrt(
+            (sim.playerX - 0.5f) * (sim.playerX - 0.5f) + (sim.playerZ - (WorldGrid.ALTAR_Z + 0.5f)) * (sim.playerZ - (WorldGrid.ALTAR_Z + 0.5f)),
+        )
+        val portalDist = sqrt(
+            (sim.playerX - 0.5f) * (sim.playerX - 0.5f) + (sim.playerZ - (WorldGrid.PORTAL_Z + 0.5f)) * (sim.playerZ - (WorldGrid.PORTAL_Z + 0.5f)),
+        )
+        val timeLabel = when {
+            sim.activeDragon != null -> "The End"
+            sim.activeBoss != null -> "Boss Wave"
+            sim.dayTime in 0.12f..0.48f -> "Day"
+            sim.dayTime in 0.48f..0.60f -> "Sunset"
+            sim.dayTime in 0.0f..0.12f -> "Dawn"
+            else -> "Night"
+        }
+        val b = sim.activeBoss
+        val bossHud = if (b != null) {
+            ActiveBossHud(b.def.id, b.def.name, b.def.title, b.hp.coerceAtLeast(0f), b.def.maxHp, b.def.accentColor.toLong() and 0xFFFFFFFFL)
+        } else null
+        val dr = sim.activeDragon
+        val dragonHud = if (dr != null) {
+            DragonHud(dr.hp.coerceAtLeast(0f), dr.maxHp, dr.crystals.count { it.alive })
+        } else null
+
+        sim.onHudUpdate(
+            HudSnapshot(
+                loaded = sim.loaded,
+                worldMode = sim.worldMode,
+                blocksMined = sim.blocksMined,
+                phaseIndex = sim.phaseIndex,
+                phaseName = curPhase.name,
+                nextPhaseBlocks = nextPhase?.minBlocks ?: (sim.blocksMined + 100),
+                phaseStartBlocks = curPhase.minBlocks,
+                islandTier = sim.islandTier,
+                animalCount = sim.animals.size,
+                coreBlockName = BlockRegistry.get(sim.coreBlockId).name,
+                targetBlockName = targetName,
+                targetDistance = hit?.distance ?: 0f,
+                nearAltar = altarDist < 4.5f,
+                nearPortal = portalDist < 4.5f,
+                portalUnlocked = sim.portalUnlocked,
+                portalEyesSocketed = sim.portalEyesSocketed,
+                portalActive = sim.portalActive,
+                dragonDefeatedCount = sim.dragonDefeatedCount,
+                showVictoryBanner = sim.showVictoryBanner,
+                breakProgress = sim.breakProgress.coerceIn(0f, 1f),
+                health = sim.health,
+                maxHealth = sim.maxHealth,
+                hunger = sim.hunger,
+                armorDefense = InventoryOps.totalArmorDefense(sim.slots),
+                level = sim.level,
+                xpProgress = (sim.xp.toFloat() / (sim.level * 35).coerceAtLeast(1)).coerceIn(0f, 1f),
+                selectedHotbarIndex = sim.selectedHotbarIndex,
+                cameraMode = sim.cameraMode,
+                isSneaking = sim.input.isSneaking,
+                isSprinting = sim.input.isSprinting || (sim.input.sprintUsingJoystick && !sim.input.isSneaking && sim.input.moveY > 0.35f && sqrt(sim.input.moveX * sim.input.moveX + sim.input.moveY * sim.input.moveY) >= 0.88f),
+                inWater = sim.inWaterNow,
+                burnSeconds = sim.burnTimer,
+                poisonSeconds = sim.poisonTimer,
+                slowSeconds = sim.slowTimer,
+                gamepadConnected = sim.input.gamepadConnected,
+                contextPrompt = sim.worldInteractionSystem.computeContextPrompt(),
+                hitFlashAlpha = sim.hitFlashAlpha,
+                voidRescueAlpha = sim.voidRescueAlpha,
+                dayTimeLabel = timeLabel,
+                fps = sim.fpsCurrent,
+                showFps = sim.showFps,
+                soundEnabled = sim.soundEnabled,
+                autoJump = sim.autoJump,
+                lookSensitivity = sim.lookSensitivity,
+                fov = sim.fov,
+                slots = sim.slots.toList(),
+                bossProgress = sim.bossProgress.toList(),
+                activeBoss = bossHud,
+                activeDragon = dragonHud,
+                toast = sim.currentToast,
+                hasExistingSave = sim.hasExistingSave,
+                coordsText = "${floor(sim.playerX).toInt()}, ${floor(sim.playerY).toInt()}, ${floor(sim.playerZ).toInt()}",
+                activeFurnaceRecipeId = sim.activeFurnaceRecipeId,
+                furnaceProgress = sim.activeFurnaceRecipeId?.let { id ->
+                    val dur = ProgressionRegistry.furnaceRecipes.find { it.id == id }?.cookSeconds ?: 4.0f
+                    (sim.furnaceElapsed / dur).coerceIn(0f, 1f)
+                } ?: 0f,
+                furnaceFuelCharges = sim.furnaceFuelCharges,
+            ),
+        )
+    }
+}

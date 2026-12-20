@@ -228,8 +228,9 @@ object TileId {
     const val RED_MUSHROOM = 185
     const val SEAGRASS = 186
     const val KELP = 187
+    const val FARMLAND_WET = 188
 
-    const val COUNT = 188
+    const val COUNT = 189
 }
 
 /** Persistent numeric block IDs stored inside chunk ByteArrays (0..136, unsigned byte 0..255). */
@@ -404,8 +405,9 @@ object BlockId {
     const val RED_MUSHROOM: Byte = (134).toByte()
     const val SEAGRASS: Byte = (135).toByte()
     const val KELP: Byte = (136).toByte()
+    const val FARMLAND_WET: Byte = (137).toByte()
 
-    const val MAX_ID: Int = 136
+    const val MAX_ID: Int = 137
 }
 
 data class BlockDef(
@@ -518,6 +520,7 @@ object BlockRegistry {
         register(BlockDef(BlockId.BEDROCK, "Void Anchor", TileId.BEDROCK, TileId.BEDROCK, TileId.BEDROCK, 999f, dropItemId = 0, xpDrop = 0, colorRgb = 0xFF2B2F3A.toInt(), sound = SoundKind.STONE))
         register(BlockDef(BlockId.LANTERN, "Sky Lantern", TileId.LANTERN, TileId.LANTERN, TileId.LANTERN, 0.5f, ToolType.PICKAXE, emissive = 1.0f, xpDrop = 3, colorRgb = 0xFFFFD166.toInt(), sound = SoundKind.GLASS))
         register(BlockDef(BlockId.FARMLAND, "Rich Soil", TileId.FARMLAND, TileId.DIRT, TileId.DIRT, 0.55f, ToolType.SHOVEL, xpDrop = 2, colorRgb = 0xFF593A22.toInt(), sound = SoundKind.GRASS))
+        register(BlockDef(BlockId.FARMLAND_WET, "Wet Soil", TileId.FARMLAND_WET, TileId.DIRT, TileId.DIRT, 0.55f, ToolType.SHOVEL, dropItemId = BlockId.FARMLAND.toInt(), xpDrop = 2, colorRgb = 0xFF3A2314.toInt(), sound = SoundKind.GRASS))
 
         // Winter, plants, crops & structures
         register(BlockDef(BlockId.SNOW, "Snow Block", TileId.SNOW, TileId.SNOW, TileId.SNOW, 0.35f, ToolType.SHOVEL, dropItemId = ItemId.SNOWBALL, dropMin = 4, dropMax = 4, xpDrop = 2, colorRgb = 0xFFF1F5F9.toInt(), sound = SoundKind.SAND, requiredTool = ToolType.SHOVEL, minToolTier = ToolTier.WOOD, silkTouchDropsSelf = true))
@@ -631,6 +634,38 @@ object BlockRegistry {
         val idx = id.toInt() and 0xFF
         return idx in 0..BlockId.MAX_ID && defs[idx] != null
     }
+
+    fun isFarmlandBlock(id: Byte): Boolean = id == BlockId.FARMLAND || id == BlockId.FARMLAND_WET
+
+    fun isLeavesBlock(id: Byte): Boolean = when (id) {
+        BlockId.OAK_LEAVES,
+        BlockId.BIRCH_LEAVES,
+        BlockId.SPRUCE_LEAVES,
+        BlockId.JUNGLE_LEAVES,
+        BlockId.MANGROVE_LEAVES,
+        BlockId.ACACIA_LEAVES,
+        BlockId.DARK_OAK_LEAVES,
+        BlockId.CHERRY_LEAVES,
+        BlockId.PALE_OAK_LEAVES -> true
+        else -> false
+    }
+
+    fun isFlammableBlock(id: Byte): Boolean =
+        isLogBlock(id) ||
+            isPlankBlock(id) ||
+            isLeavesBlock(id) ||
+            id == BlockId.WOOL_WHITE ||
+            id == BlockId.WOOL_CARPET ||
+            id == BlockId.MOSS_CARPET ||
+            id == BlockId.BAMBOO ||
+            id == BlockId.SHORT_GRASS ||
+            id == BlockId.FERN ||
+            id == BlockId.POPPY ||
+            id == BlockId.DANDELION ||
+            id == BlockId.WHEAT_0 ||
+            id == BlockId.WHEAT_1 ||
+            id == BlockId.WHEAT_2 ||
+            id == BlockId.WHEAT_3
 
     fun isSaplingBlock(id: Byte): Boolean = when (id) {
         BlockId.SAPLING_OAK,

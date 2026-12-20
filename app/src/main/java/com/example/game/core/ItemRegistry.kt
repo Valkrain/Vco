@@ -170,7 +170,7 @@ object ItemRegistry {
             BlockId.WATER, BlockId.LAVA, BlockId.WHEAT_0, BlockId.WHEAT_1, BlockId.WHEAT_2, BlockId.WHEAT_3,
             BlockId.SAPLING_OAK, BlockId.SAPLING_BIRCH, BlockId.SAPLING_SPRUCE, BlockId.SAPLING_JUNGLE, BlockId.SAPLING_MANGROVE,
             BlockId.SAPLING_ACACIA, BlockId.SAPLING_DARK_OAK, BlockId.SAPLING_CHERRY, BlockId.SAPLING_PALE_OAK,
-            BlockId.PORTAL_FRAME, BlockId.PORTAL_VORTEX, BlockId.DRAGON_EGG,
+            BlockId.PORTAL_FRAME, BlockId.PORTAL_VORTEX, BlockId.DRAGON_EGG, BlockId.FARMLAND_WET,
         )
         for (id in 1..BlockId.MAX_ID) {
             val b = BlockRegistry.get(id.toByte())
@@ -245,7 +245,7 @@ object ItemRegistry {
         reg(ItemDef(ItemId.COPPER_INGOT, "Copper Ingot", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFE07A4B.toInt(), secondaryColor = 0xFF9A4424.toInt(), iconStyle = IconStyle.INGOT))
         reg(ItemDef(ItemId.MELON_SLICE, "Melon Slice", ItemCategory.FOOD, maxStack = 64, healAmount = 2f, hungerAmount = 3f, primaryColor = 0xFFEF4444.toInt(), secondaryColor = 0xFF4ADE80.toInt(), iconStyle = IconStyle.FOOD))
         reg(ItemDef(ItemId.ARROW, "Arrow", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF4B5563.toInt(), secondaryColor = 0xFFF8FAFC.toInt(), iconStyle = IconStyle.ARROW))
-        reg(ItemDef(ItemId.FLINT_AND_STEEL, "Flint & Steel", ItemCategory.TOOL, maxStack = 1, primaryColor = 0xFFCBD5E1.toInt(), secondaryColor = 0xFF334155.toInt(), iconStyle = IconStyle.FLINT_STEEL))
+        reg(ItemDef(ItemId.FLINT_AND_STEEL, "Flint & Steel", ItemCategory.TOOL, maxStack = 1, toolTier = ToolTier.STONE, primaryColor = 0xFFCBD5E1.toInt(), secondaryColor = 0xFF334155.toInt(), iconStyle = IconStyle.FLINT_STEEL))
         reg(ItemDef(ItemId.STRING, "String", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFE5E7EB.toInt(), secondaryColor = 0xFF9CA3AF.toInt(), iconStyle = IconStyle.STRING))
 
         // Tools & Swords

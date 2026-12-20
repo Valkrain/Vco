@@ -7,8 +7,10 @@ import com.example.game.core.InventorySlot
 import com.example.game.core.ItemId
 import com.example.game.core.ProgressionRegistry
 import com.example.game.core.RecipeIngredient
+import com.example.game.core.TileId
 import com.example.game.core.WorldGrid
 import com.example.game.core.WorldMode
+import com.example.game.render.VoxelRenderer
 import com.example.game.sim.GameSimulation
 import com.example.game.sim.GrowthNode
 import org.junit.Assert.assertEquals
@@ -1608,5 +1610,531 @@ class VoidCraftCoreTest {
         assertTrue(srcPacked in sim2.waterSources)
         assertTrue(flowPacked in sim2.flowingWater)
         assertFalse(srcPacked in sim2.flowingWater)
+    }
+
+    @Test
+    fun armorTileForItemMapsAllFourTiersAndFallsBackForTools() {
+        val fallback = TileId.OAK_PLANKS
+        val leather = listOf(ItemId.LEATHER_HELMET, ItemId.LEATHER_CHEST, ItemId.LEATHER_LEGS, ItemId.LEATHER_BOOTS)
+        val iron = listOf(ItemId.IRON_HELMET, ItemId.IRON_CHEST, ItemId.IRON_LEGS, ItemId.IRON_BOOTS)
+        val diamond = listOf(ItemId.DIAMOND_HELMET, ItemId.DIAMOND_CHEST, ItemId.DIAMOND_LEGS, ItemId.DIAMOND_BOOTS)
+        val voidArmor = listOf(ItemId.VOID_HELMET, ItemId.VOID_CHEST, ItemId.VOID_LEGS, ItemId.VOID_BOOTS)
+
+        leather.forEach { assertEquals(TileId.SWATCH_WOOD, VoxelRenderer.armorTileForItem(it, fallback)) }
+        iron.forEach { assertEquals(TileId.SWATCH_IRON, VoxelRenderer.armorTileForItem(it, fallback)) }
+        diamond.forEach { assertEquals(TileId.SWATCH_DIAMOND, VoxelRenderer.armorTileForItem(it, fallback)) }
+        voidArmor.forEach { assertEquals(TileId.SWATCH_VOID, VoxelRenderer.armorTileForItem(it, fallback)) }
+
+        // Stale tool IDs that previously collided with 250..261 must fall back
+        listOf(ItemId.IRON_SHOVEL, ItemId.DIAMOND_SWORD, ItemId.VOID_SWORD, ItemId.BOW, 0).forEach {
+            assertEquals(fallback, VoxelRenderer.armorTileForItem(it, fallback))
+        }
+    }
+
+    @Test
+    fun lootEmissiveForItemGlowsOnlyForOrbsRelicsAndEmissiveBlocks() {
+        val glowingItems = listOf(
+            ItemId.ORB_MEADOW,
+            ItemId.ORB_VOID,
+            ItemId.DIAMOND,
+            ItemId.EMERALD,
+            ItemId.AMETHYST_SHARD,
+            ItemId.VOID_SHARD,
+            ItemId.RELIC_DUST,
+            ItemId.ENDER_EYE,
+            ItemId.DRAGON_SCALE,
+            ItemId.VOID_ELIXIR,
+            BlockId.GLOWSTONE.toInt() and 0xFF,
+        )
+        glowingItems.forEach { id ->
+            assertEquals("Expected emissive loot glow for itemId=$id", 0.55f, VoxelRenderer.lootEmissiveForItem(id), 0.0001f)
+        }
+
+        val matteItems = listOf(
+            BlockId.DARK_OAK_LOG.toInt() and 0xFF,
+            BlockId.DEEPSLATE.toInt() and 0xFF,
+            BlockId.POPPY.toInt() and 0xFF,
+            BlockId.MOSS_CARPET.toInt() and 0xFF,
+            BlockId.SMOOTH_BASALT.toInt() and 0xFF,
+            BlockId.OAK_PLANKS.toInt() and 0xFF,
+            ItemId.STICK,
+            ItemId.APPLE,
+            ItemId.STRING,
+            ItemId.ARROW,
+            ItemId.BOW,
+            ItemId.IRON_SHOVEL,
+        )
+        matteItems.forEach { id ->
+            assertEquals("Expected non-glowing loot for itemId=$id", 0.1f, VoxelRenderer.lootEmissiveForItem(id), 0.0001f)
+        }
+    }
+
+    @Test
+    fun bowFiringDeductsWoodDurabilityAndBreaksOnFinalShot() {
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim.selectedHotbarIndex = 0
+        sim.slots[0] = InventorySlot(ItemId.BOW, 1, durability = 2)
+        sim.slots[1] = InventorySlot(ItemId.ARROW, 5)
+
+        assertTrue(sim.tryFireBow(0f, 2f, 0f, 0f, 0f, 1f))
+        assertEquals(1, sim.slots[0].durability)
+        assertEquals(4, sim.slots[1].count)
+
+        sim.bowCooldown = 0f
+        assertTrue(sim.tryFireBow(0f, 2f, 0f, 0f, 0f, 1f))
+        assertEquals(0, sim.slots[0].itemId)
+        assertEquals(3, sim.slots[1].count)
+
+        // Legacy saved bow with durability == 0 stays unbroken
+        sim.slots[0] = InventorySlot(ItemId.BOW, 1, durability = 0)
+        sim.bowCooldown = 0f
+        assertTrue(sim.tryFireBow(0f, 2f, 0f, 0f, 0f, 1f))
+        assertEquals(ItemId.BOW, sim.slots[0].itemId)
+        assertEquals(2, sim.slots[1].count)
+    }
+
+    @Test
+    fun farmlandHydratesNearWaterDriesWhenRemovedAndRevertsOnlyWhenUnplanted() {
+        assertNull(com.example.game.core.ItemRegistry.get(BlockId.FARMLAND_WET.toInt() and 0xFF))
+        assertEquals(BlockId.FARMLAND.toInt(), BlockRegistry.get(BlockId.FARMLAND_WET).dropItemId)
+
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim.world.clear()
+
+        // Planted farmland near water
+        sim.world.setBlock(0, 0, 0, BlockId.FARMLAND)
+        sim.world.setBlock(0, 1, 0, BlockId.WHEAT_0)
+        sim.world.setBlock(2, 0, 0, BlockId.WATER)
+        // Unplanted dry farmland far from water
+        sim.world.setBlock(10, 0, 10, BlockId.FARMLAND)
+
+        sim.updateFarmland(1.0f)
+        assertEquals(BlockId.FARMLAND_WET, sim.world.getBlock(0, 0, 0))
+        assertEquals(BlockId.FARMLAND, sim.world.getBlock(10, 0, 10))
+
+        // Remove water -> wet soil dries back to FARMLAND, planted soil never reverts to DIRT
+        sim.world.setBlock(2, 0, 0, BlockId.AIR)
+        sim.updateFarmland(1.0f)
+        assertEquals(BlockId.FARMLAND, sim.world.getBlock(0, 0, 0))
+
+        // Advance dry timer past 28s: empty farmland reverts to DIRT, planted stays FARMLAND
+        repeat(28) { sim.updateFarmland(1.0f) }
+        assertEquals(BlockId.FARMLAND, sim.world.getBlock(0, 0, 0))
+        assertEquals(BlockId.DIRT, sim.world.getBlock(10, 0, 10))
+    }
+
+    @Test
+    fun wheatGrowsFasterOnWetFarmlandThanDryFarmland() {
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim.world.clear()
+
+        sim.world.setBlock(0, 0, 0, BlockId.FARMLAND_WET)
+        sim.world.setBlock(0, 1, 0, BlockId.WHEAT_0)
+        val wetKey = GrowthNode.packCoord(0, 1, 0)
+        sim.growthNodes[wetKey] = GrowthNode(0, 1, 0, BlockId.WHEAT_0, 0f)
+
+        sim.world.setBlock(10, 0, 10, BlockId.FARMLAND)
+        sim.world.setBlock(10, 1, 10, BlockId.WHEAT_0)
+        val dryKey = GrowthNode.packCoord(10, 1, 10)
+        sim.growthNodes[dryKey] = GrowthNode(10, 1, 10, BlockId.WHEAT_0, 0f)
+
+        sim.updateGrowthNodes(2.0f)
+        assertEquals(6.0f, sim.growthNodes[wetKey]!!.age, 0.001f)
+        assertEquals(2.0f, sim.growthNodes[dryKey]!!.age, 0.001f)
+    }
+
+    @Test
+    fun trampleFarmlandRevertsSoilAndPopsUnripeAndRipeWheat() {
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim.world.clear()
+
+        // Unripe wheat on wet farmland
+        sim.world.setBlock(0, 0, 0, BlockId.FARMLAND_WET)
+        sim.world.setBlock(0, 1, 0, BlockId.WHEAT_1)
+        val unripeKey = GrowthNode.packCoord(0, 1, 0)
+        sim.growthNodes[unripeKey] = GrowthNode(0, 1, 0, BlockId.WHEAT_1, 0f)
+
+        // Ripe wheat on dry farmland
+        sim.world.setBlock(4, 0, 4, BlockId.FARMLAND)
+        sim.world.setBlock(4, 1, 4, BlockId.WHEAT_3)
+
+        assertTrue(sim.trampleFarmland(0, 0, 0))
+        assertEquals(BlockId.DIRT, sim.world.getBlock(0, 0, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(0, 1, 0))
+        assertNull(sim.growthNodes[unripeKey])
+        assertTrue(sim.drops.any { it.itemId == ItemId.WHEAT_SEEDS && it.count == 1 })
+
+        assertTrue(sim.trampleFarmland(4, 0, 4))
+        assertEquals(BlockId.DIRT, sim.world.getBlock(4, 0, 4))
+        assertEquals(BlockId.AIR, sim.world.getBlock(4, 1, 4))
+        assertTrue(sim.drops.any { it.itemId == ItemId.WHEAT && it.count in 1..2 })
+
+        // Regular dirt is not trampled
+        assertFalse(sim.trampleFarmland(4, 0, 4))
+    }
+
+    @Test
+    fun milkBucketReturnsEmptyBucketHealsAndWorksWhenFull() {
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim.selectedHotbarIndex = 0
+        sim.health = sim.maxHealth - 10f
+        sim.hunger = 10f
+        sim.slots[0] = InventorySlot(ItemId.MILK_BUCKET, 1)
+
+        assertTrue(sim.tryDrinkMilkBucket())
+        assertEquals(sim.maxHealth - 4f, sim.health, 0.001f)
+        assertEquals(14f, sim.hunger, 0.001f)
+        assertEquals(ItemId.BUCKET_EMPTY, sim.slots[0].itemId)
+        assertEquals(1, sim.slots[0].count)
+
+        // Works even when health and hunger are already full
+        sim.health = sim.maxHealth
+        sim.hunger = 20f
+        sim.slots[0] = InventorySlot(ItemId.MILK_BUCKET, 1)
+        assertTrue(sim.tryDrinkMilkBucket())
+        assertEquals(sim.maxHealth, sim.health, 0.001f)
+        assertEquals(20f, sim.hunger, 0.001f)
+        assertEquals(ItemId.BUCKET_EMPTY, sim.slots[0].itemId)
+    }
+
+    @Test
+    fun flintAndSteelUsesStoneDurabilityDeductsOnFireAndBreaks() {
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim.world.clear()
+        sim.slots[0] = InventorySlot()
+        sim.selectedHotbarIndex = 0
+
+        // Granting via InventoryOps initializes Stone tier durability (132)
+        val added = InventoryOps.addItem(sim.slots, ItemId.FLINT_AND_STEEL, 1)
+        assertEquals(1, added)
+        assertEquals(com.example.game.core.ToolTier.STONE.durability, sim.slots[0].durability)
+        assertEquals(132, sim.slots[0].durability)
+
+        // Igniting Air places fire and deducts 1 durability
+        assertTrue(sim.tryIgniteFire(0, 0, 0))
+        assertEquals(BlockId.FIRE, sim.world.getBlock(0, 0, 0))
+        assertEquals(131, sim.slots[0].durability)
+
+        // Occupied target does not consume durability
+        assertFalse(sim.tryIgniteFire(0, 0, 0))
+        assertEquals(131, sim.slots[0].durability)
+
+        // Final use breaks the tool and clears the slot
+        sim.slots[0] = InventorySlot(ItemId.FLINT_AND_STEEL, 1, durability = 1)
+        assertTrue(sim.tryIgniteFire(1, 0, 0))
+        assertEquals(BlockId.FIRE, sim.world.getBlock(1, 0, 0))
+        assertEquals(0, sim.slots[0].itemId)
+
+        // Legacy saved Flint & Steel with durability == 0 stays unbroken
+        sim.slots[0] = InventorySlot(ItemId.FLINT_AND_STEEL, 1, durability = 0)
+        assertTrue(sim.tryIgniteFire(2, 0, 0))
+        assertEquals(BlockId.FIRE, sim.world.getBlock(2, 0, 0))
+        assertEquals(ItemId.FLINT_AND_STEEL, sim.slots[0].itemId)
+    }
+
+    @Test
+    fun saveSnapshotAndLoadRoundTripWorldTimeAndFarmlandDryTimers() {
+        var captured: com.example.game.core.SaveSnapshot? = null
+        val sim1 = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = { captured = it },
+            onRequestClearSave = {},
+        )
+        sim1.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim1.worldTime = 142.75f
+        val validPacked = GrowthNode.packCoord(3, 0, 3)
+        val stalePacked = GrowthNode.packCoord(4, 0, 4)
+        sim1.world.setBlock(3, 0, 3, BlockId.FARMLAND)
+        sim1.world.setBlock(4, 0, 4, BlockId.DIRT)
+        sim1.dryFarmlandTimers[validPacked] = 17.5f
+        sim1.dryFarmlandTimers[stalePacked] = 9.0f
+        sim1.emitSaveSnapshot()
+
+        val snap = captured
+        assertNotNull(snap)
+        assertEquals(142.75f, snap!!.meta.worldTime, 0.001f)
+        assertTrue(snap.farmlandDryTimers.any { it.packedCoord == validPacked && it.elapsedSeconds == 17.5f })
+
+        val payload = com.example.game.core.WorldLoadPayload(
+            meta = snap.meta,
+            chunks = snap.chunks.mapIndexed { idx, bytes -> idx to bytes },
+            slots = snap.slots.mapIndexed { idx, slot -> idx to slot },
+            bossProgress = snap.bossProgress,
+            animals = snap.animals,
+            growthNodes = snap.growthNodes,
+            waterFlow = snap.waterFlow,
+            farmlandDryTimers = snap.farmlandDryTimers,
+            isNewWorld = false,
+        )
+        val sim2 = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim2.applyLoadedWorld(payload)
+        assertEquals(142.75f, sim2.worldTime, 0.001f)
+        assertEquals(17.5f, sim2.dryFarmlandTimers[validPacked]!!, 0.001f)
+        assertNull(sim2.dryFarmlandTimers[stalePacked])
+        assertNull(sim2.activeBoss)
+        assertNull(sim2.activeDragon)
+        assertTrue(sim2.drops.isEmpty())
+    }
+
+    @Test
+    fun timedStatusEffectsTickDamageRespectPoisonFloorAndClearWithMilkBucket() {
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim.health = 20f
+        sim.burnTimer = 3.0f
+        sim.poisonTimer = 3.0f
+        sim.slowTimer = 3.0f
+
+        sim.updateStatusEffects(1.0f)
+        assertEquals(2.0f, sim.burnTimer, 0.01f)
+        assertEquals(2.0f, sim.poisonTimer, 0.01f)
+        assertEquals(2.0f, sim.slowTimer, 0.01f)
+        assertTrue("Burn + Poison tick should reduce health", sim.health < 20f)
+
+        // Poison alone is non-lethal (stops at 1.0 HP floor)
+        sim.burnTimer = 0f
+        sim.poisonTimer = 5.0f
+        sim.health = 1.5f
+        repeat(3) { sim.updateStatusEffects(1.0f) }
+        assertEquals(1.0f, sim.health, 0.01f)
+
+        // Milk Bucket clears all active debuffs and returns an empty bucket
+        sim.burnTimer = 4.0f
+        sim.poisonTimer = 4.0f
+        sim.slowTimer = 4.0f
+        sim.slots[0] = InventorySlot(ItemId.MILK_BUCKET, 1)
+        sim.selectedHotbarIndex = 0
+        assertTrue(sim.tryDrinkMilkBucket())
+        assertEquals(0f, sim.burnTimer, 0.001f)
+        assertEquals(0f, sim.poisonTimer, 0.001f)
+        assertEquals(0f, sim.slowTimer, 0.001f)
+        assertEquals(ItemId.BUCKET_EMPTY, sim.slots[0].itemId)
+    }
+
+    @Test
+    fun fireBurnsOutNaturallyStaysEternalOnNetherrackAndProtectsCore() {
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim.world.clear()
+
+        // Stone-hosted fire burns out after 18s; Netherrack-hosted fire stays eternal
+        sim.world.setBlock(4, 0, 4, BlockId.STONE)
+        sim.world.setBlock(4, 1, 4, BlockId.FIRE)
+        sim.world.setBlock(8, 0, 8, BlockId.NETHERRACK)
+        sim.world.setBlock(8, 1, 8, BlockId.FIRE)
+
+        // Core block (0,0,0) with oak log and adjacent fire must never be burned away
+        sim.world.setBlock(0, 0, 0, BlockId.OAK_LOG)
+        sim.world.setBlock(1, -1, 0, BlockId.NETHERRACK)
+        sim.world.setBlock(1, 0, 0, BlockId.FIRE)
+
+        // Flammable planks next to eternal fire should eventually ignite
+        sim.world.setBlock(9, 1, 8, BlockId.OAK_PLANKS)
+
+        repeat(20) { sim.updateFire(1.0f) }
+
+        assertEquals(BlockId.AIR, sim.world.getBlock(4, 1, 4))
+        assertEquals(BlockId.FIRE, sim.world.getBlock(8, 1, 8))
+        assertEquals(BlockId.OAK_LOG, sim.world.getBlock(0, 0, 0))
+        assertTrue(BlockRegistry.isFlammableBlock(BlockId.OAK_PLANKS))
+        assertFalse(BlockRegistry.isFlammableBlock(BlockId.STONE))
+    }
+
+    @Test
+    fun verticalPlantsRespectHeightCapsAndShare33PercentBoneMealProgression() {
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim.world.clear()
+
+        // Cactus on sand (cap = 4)
+        sim.world.setBlock(2, 0, 2, BlockId.SAND)
+        sim.world.setBlock(2, 1, 2, BlockId.CACTUS)
+
+        // Sugar cane on sand beside water (cap = 8)
+        sim.world.setBlock(5, 0, 5, BlockId.SAND)
+        sim.world.setBlock(6, 0, 5, BlockId.WATER)
+        sim.world.setBlock(5, 1, 5, BlockId.SUGAR_CANE)
+
+        // Bamboo on dirt (cap = 8)
+        sim.world.setBlock(9, 0, 9, BlockId.DIRT)
+        sim.world.setBlock(9, 1, 9, BlockId.BAMBOO)
+
+        // Kelp in water column (cap = 6)
+        sim.world.setBlock(12, 0, 12, BlockId.SAND)
+        for (y in 1..8) sim.world.setBlock(12, y, 12, BlockId.WATER)
+        sim.world.setBlock(12, 1, 12, BlockId.KELP)
+
+        // Wheat on farmland
+        sim.world.setBlock(-4, 0, -4, BlockId.FARMLAND_WET)
+        sim.world.setBlock(-4, 1, -4, BlockId.WHEAT_0)
+
+        sim.slots[0] = InventorySlot(ItemId.BONE_MEAL, 64)
+        sim.selectedHotbarIndex = 0
+
+        // Roll >= 0.33 consumes Bone Meal but does not advance plant
+        val beforeFail = sim.slots[0].count
+        assertFalse(sim.tryApplyBoneMeal(2, 1, 2, roll = 0.50f))
+        assertEquals(beforeFail - 1, sim.slots[0].count)
+        assertEquals(BlockId.AIR, sim.world.getBlock(2, 2, 2))
+
+        // Roll < 0.33 advances Wheat by exactly 1 stage
+        assertTrue(sim.tryApplyBoneMeal(-4, 1, -4, roll = 0.20f))
+        assertEquals(BlockId.WHEAT_1, sim.world.getBlock(-4, 1, -4))
+
+        // Grow Cactus up to height 4, then 5th attempt does not grow or consume Bone Meal
+        repeat(3) { assertTrue(sim.tryApplyBoneMeal(2, 1, 2, roll = 0.10f)) }
+        assertEquals(BlockId.CACTUS, sim.world.getBlock(2, 4, 2))
+        assertEquals(BlockId.AIR, sim.world.getBlock(2, 5, 2))
+        val countAtCactusCap = sim.slots[0].count
+        assertFalse(sim.tryApplyBoneMeal(2, 1, 2, roll = 0.05f))
+        assertEquals(countAtCactusCap, sim.slots[0].count)
+
+        // Grow Sugar Cane up to height 8, then verify cap
+        repeat(7) { assertTrue(sim.tryApplyBoneMeal(5, 1, 5, roll = 0.10f)) }
+        assertEquals(BlockId.SUGAR_CANE, sim.world.getBlock(5, 8, 5))
+        assertEquals(BlockId.AIR, sim.world.getBlock(5, 9, 5))
+        assertFalse(sim.tryApplyBoneMeal(5, 1, 5, roll = 0.05f))
+
+        // Grow Bamboo up to height 8, then verify cap
+        repeat(7) { assertTrue(sim.tryApplyBoneMeal(9, 1, 9, roll = 0.10f)) }
+        assertEquals(BlockId.BAMBOO, sim.world.getBlock(9, 8, 9))
+        assertEquals(BlockId.AIR, sim.world.getBlock(9, 9, 9))
+        assertFalse(sim.tryApplyBoneMeal(9, 1, 9, roll = 0.05f))
+
+        // Grow Kelp up to height 6 inside water, then verify cap
+        repeat(5) { assertTrue(sim.tryApplyBoneMeal(12, 1, 12, roll = 0.10f)) }
+        assertEquals(BlockId.KELP, sim.world.getBlock(12, 6, 12))
+        assertEquals(BlockId.WATER, sim.world.getBlock(12, 7, 12))
+        assertFalse(sim.tryApplyBoneMeal(12, 1, 12, roll = 0.05f))
+    }
+
+    @Test
+    fun trackedFarmlandRevertsImmediatelyWhenCoveredBySolidBlock() {
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim.world.clear()
+
+        sim.world.setBlock(3, 0, 3, BlockId.FARMLAND)
+        val packed = GrowthNode.packCoord(3, 0, 3)
+        assertTrue(packed in sim.farmlandTiles)
+
+        // Placing a solid block above farmland immediately reverts soil to DIRT
+        sim.world.setBlock(3, 1, 3, BlockId.STONE)
+        sim.revertFarmlandBelowIfSolid(3, 1, 3, BlockId.STONE)
+        assertEquals(BlockId.DIRT, sim.world.getBlock(3, 0, 3))
+        assertFalse(packed in sim.farmlandTiles)
+
+        // Wet farmland covered by a solid block also reverts during farmland tick
+        sim.world.setBlock(6, 0, 6, BlockId.FARMLAND_WET)
+        sim.world.setBlock(6, 1, 6, BlockId.COBBLESTONE)
+        sim.updateFarmland(1.0f)
+        assertEquals(BlockId.DIRT, sim.world.getBlock(6, 0, 6))
+    }
+
+    @Test
+    fun everyNonBlockItemBuildsDetailedMultiBox3DViewmodel() {
+        val batch = com.example.game.render.DynamicVoxelBatch(1024)
+        var nonBlockCount = 0
+        for (itemId in 1..360) {
+            val def = com.example.game.core.ItemRegistry.get(itemId) ?: continue
+            if (def.placeBlockId != BlockId.AIR) continue
+            nonBlockCount++
+            com.example.game.render.ViewmodelBuilder.buildHeldItem(batch, def, enchantGlow = 0f)
+            assertTrue(
+                "Expected multi-box detailed 3D model (>= 3 boxes / 108 verts) for ${def.name} (id=$itemId), got ${batch.vertexCount} verts",
+                batch.vertexCount >= 108,
+            )
+            assertTrue(
+                "Viewmodel for ${def.name} exceeded 1024 vertex buffer capacity: ${batch.vertexCount}",
+                batch.vertexCount <= 1024,
+            )
+        }
+        assertTrue("Expected at least 60 non-block items verified", nonBlockCount >= 60)
     }
 }

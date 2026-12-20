@@ -5,22 +5,26 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
+import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
 import com.example.game.core.CameraMode
+import com.example.game.core.ItemCategory
+import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
 import com.example.game.core.TileId
-import com.example.game.core.ToolTier
-import com.example.game.core.ToolType
 import com.example.game.core.WorldGrid
 import com.example.game.sim.GameSimulation
+import com.example.game.sim.Projectile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 class ChunkGpuBuffer {
     var opaqueVbo = 0
@@ -34,6 +38,38 @@ class ChunkGpuBuffer {
  * Strictly owns all GL resources and handles full EGL context-loss recovery inside onSurfaceCreated.
  */
 class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
+    companion object {
+        /** Maps equipped armor ItemIds directly to atlas swatches so ID shifts cannot break rendering. */
+        fun armorTileForItem(itemId: Int, fallback: Int): Int = when (itemId) {
+            ItemId.LEATHER_HELMET, ItemId.LEATHER_CHEST, ItemId.LEATHER_LEGS, ItemId.LEATHER_BOOTS -> TileId.SWATCH_WOOD
+            ItemId.IRON_HELMET, ItemId.IRON_CHEST, ItemId.IRON_LEGS, ItemId.IRON_BOOTS -> TileId.SWATCH_IRON
+            ItemId.DIAMOND_HELMET, ItemId.DIAMOND_CHEST, ItemId.DIAMOND_LEGS, ItemId.DIAMOND_BOOTS -> TileId.SWATCH_DIAMOND
+            ItemId.VOID_HELMET, ItemId.VOID_CHEST, ItemId.VOID_LEGS, ItemId.VOID_BOOTS -> TileId.SWATCH_VOID
+            else -> fallback
+        }
+
+        /** Grants emissive loot sheen only to Orbs, relics/rare gems, and naturally emissive blocks. */
+        fun lootEmissiveForItem(itemId: Int): Float {
+            val def = ItemRegistry.get(itemId)
+            if (def?.category == ItemCategory.ORB) return 0.55f
+            if (def != null && def.placeBlockId != BlockId.AIR) {
+                return if (BlockRegistry.get(def.placeBlockId).emissive > 0f) 0.55f else 0.1f
+            }
+            return when (itemId) {
+                ItemId.DIAMOND,
+                ItemId.EMERALD,
+                ItemId.AMETHYST_SHARD,
+                ItemId.VOID_SHARD,
+                ItemId.RELIC_DUST,
+                ItemId.ENDER_EYE,
+                ItemId.DRAGON_SCALE,
+                ItemId.VOID_ELIXIR,
+                -> 0.55f
+                else -> 0.1f
+            }
+        }
+    }
+
     private var worldProgram = 0
     private var skyProgram = 0
     private var colorProgram = 0
@@ -65,7 +101,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     private val chunkBuffers = Array(WorldGrid.TOTAL_CHUNKS) { ChunkGpuBuffer() }
     private val entityBatch = DynamicVoxelBatch(8192)
     private val cloudBatch = DynamicVoxelBatch(1024)
-    private val viewmodelBatch = DynamicVoxelBatch(256)
+    private val viewmodelBatch = DynamicVoxelBatch(1024)
 
     private val wireCubeBuf: FloatBuffer = WireGeometry.buildUnitCubeLines()
     private val ringBuf: FloatBuffer = WireGeometry.buildRingVertices(36)
@@ -420,7 +456,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
                 def?.bossTier ?: -1 >= 0 -> TileId.SWATCH_VOID
                 else -> TileId.SWATCH_WOOD
             }
-            val em = if (def?.category == com.example.game.core.ItemCategory.ORB || d.itemId >= 106) 0.55f else 0.1f
+            val em = lootEmissiveForItem(d.itemId)
             entityBatch.addBox(d.x, d.y + bob, d.z, 0.26f, 0.26f, 0.26f, tile, tile, tile, emissive = em)
         }
 
@@ -430,9 +466,11 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             entityBatch.addBox(p.x, p.y, p.z, scale, scale, scale, p.tileId, p.tileId, p.tileId, emissive = p.emissive)
         }
 
-        // Projectiles
+        // Hostile energy projectiles (player arrows render separately as slim oriented shafts)
         for (p in sim.projectiles) {
-            entityBatch.addBox(p.x, p.y, p.z, 0.36f, 0.36f, 0.36f, p.tileId, p.tileId, p.tileId, emissive = 1.0f)
+            if (!p.fromPlayer) {
+                entityBatch.addBox(p.x, p.y, p.z, 0.36f, 0.36f, 0.36f, p.tileId, p.tileId, p.tileId, emissive = 1.0f)
+            }
         }
 
         // Void Core glowing floating mini rune frame around (0,0,0)
@@ -458,6 +496,13 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         }
 
         drawBatch(entityBatch)
+
+        // Slim velocity-aligned player Arrow projectiles
+        for (p in sim.projectiles) {
+            if (p.fromPlayer) {
+                drawArrowProjectile(p)
+            }
+        }
 
         // Articulated Passive Farm Animals
         for (animal in sim.animals) {
@@ -564,10 +609,10 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
     private fun drawPlayerAvatar() {
         entityBatch.reset()
-        val helmTile = armorTile(sim.slots[36].itemId, TileId.SWATCH_HAIR)
-        val chestTile = armorTile(sim.slots[37].itemId, TileId.SWATCH_TUNIC)
-        val legsTile = armorTile(sim.slots[38].itemId, TileId.SWATCH_PANTS)
-        val bootsTile = armorTile(sim.slots[39].itemId, TileId.SWATCH_SHADOW)
+        val helmTile = armorTileForItem(sim.slots[36].itemId, TileId.SWATCH_HAIR)
+        val chestTile = armorTileForItem(sim.slots[37].itemId, TileId.SWATCH_TUNIC)
+        val legsTile = armorTileForItem(sim.slots[38].itemId, TileId.SWATCH_PANTS)
+        val bootsTile = armorTileForItem(sim.slots[39].itemId, TileId.SWATCH_SHADOW)
         val swing = sin(sim.walkBobPhase) * 0.18f * sim.walkAmount
         val armSwing = sin(sim.swingProgress * PI.toFloat()) * 0.55f
 
@@ -597,11 +642,24 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glUniformMatrix4fv(uWorldMvp, 1, false, vpMatrix, 0)
     }
 
-    private fun armorTile(itemId: Int, fallback: Int): Int = when {
-        itemId in 250..253 -> TileId.SWATCH_IRON
-        itemId in 254..257 -> TileId.SWATCH_DIAMOND
-        itemId in 258..261 -> TileId.SWATCH_VOID
-        else -> fallback
+    private fun drawArrowProjectile(p: Projectile) {
+        entityBatch.reset()
+        // Wooden shaft, stone tip pointing toward -Z, pale feather fletching at +Z
+        entityBatch.addBox(0f, 0f, 0f, 0.06f, 0.06f, 0.68f, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, emissive = 0.08f)
+        entityBatch.addBox(0f, 0f, -0.36f, 0.09f, 0.09f, 0.12f, TileId.SWATCH_STONE, TileId.SWATCH_STONE, TileId.SWATCH_STONE, emissive = 0.08f)
+        entityBatch.addBox(0f, 0f, 0.28f, 0.16f, 0.04f, 0.14f, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, emissive = 0.08f)
+
+        val horiz = sqrt(p.vx * p.vx + p.vz * p.vz).toDouble()
+        val yawDeg = Math.toDegrees(atan2(p.vx.toDouble(), (-p.vz).toDouble())).toFloat()
+        val pitchDeg = Math.toDegrees(atan2(p.vy.toDouble(), horiz.coerceAtLeast(0.0001))).toFloat()
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, p.x, p.y, p.z)
+        Matrix.rotateM(modelMatrix, 0, -yawDeg, 0f, 1f, 0f)
+        Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+        GLES30.glUniformMatrix4fv(uWorldMvp, 1, false, mvpMatrix, 0)
+        drawBatch(entityBatch)
+        GLES30.glUniformMatrix4fv(uWorldMvp, 1, false, vpMatrix, 0)
     }
 
     private fun drawBossModel(boss: com.example.game.sim.ActiveBossState) {
@@ -768,46 +826,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         val heldSlot = sim.slots[sim.selectedHotbarIndex]
         val heldDef = ItemRegistry.get(heldSlot.itemId)
         val enchantGlow = if (heldSlot.enchant != 0) 0.55f else 0f
-        viewmodelBatch.reset()
-        when {
-            heldDef == null -> {
-                viewmodelBatch.addBox(0f, 0f, 0f, 0.24f, 0.24f, 0.58f, TileId.SWATCH_SKIN, TileId.SWATCH_SKIN, TileId.SWATCH_SKIN)
-            }
-            heldDef.placeBlockId != 0.toByte() -> {
-                val bd = BlockRegistry.get(heldDef.placeBlockId)
-                viewmodelBatch.addBox(0f, 0f, 0f, 0.42f, 0.42f, 0.42f, bd.topTile, bd.sideTile, bd.bottomTile, emissive = bd.emissive * 0.6f)
-            }
-            heldDef.toolType == ToolType.PICKAXE -> {
-                val headTile = toolTierTile(heldDef.toolTier)
-                viewmodelBatch.addBox(0f, -0.1f, 0f, 0.08f, 0.55f, 0.08f, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD)
-                viewmodelBatch.addBox(0f, 0.2f, -0.05f, 0.44f, 0.11f, 0.11f, headTile, headTile, headTile, emissive = maxOf(enchantGlow, if (heldDef.toolTier == ToolTier.VOID) 0.7f else 0.1f))
-            }
-            heldDef.toolType == ToolType.SWORD -> {
-                val bladeTile = toolTierTile(heldDef.toolTier)
-                viewmodelBatch.addBox(0f, -0.2f, 0f, 0.08f, 0.25f, 0.08f, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD)
-                viewmodelBatch.addBox(0f, -0.05f, 0f, 0.26f, 0.07f, 0.11f, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD)
-                viewmodelBatch.addBox(0f, 0.30f, 0f, 0.10f, 0.65f, 0.05f, bladeTile, bladeTile, bladeTile, emissive = maxOf(enchantGlow, if (heldDef.toolTier == ToolTier.VOID) 0.8f else 0.15f))
-            }
-            heldDef.toolType == ToolType.SHEARS -> {
-                viewmodelBatch.addBox(-0.07f, 0.05f, 0f, 0.09f, 0.42f, 0.06f, TileId.SWATCH_IRON, TileId.SWATCH_IRON, TileId.SWATCH_IRON, emissive = maxOf(enchantGlow, 0.15f))
-                viewmodelBatch.addBox(0.07f, 0.05f, 0f, 0.09f, 0.42f, 0.06f, TileId.SWATCH_IRON, TileId.SWATCH_IRON, TileId.SWATCH_IRON, emissive = maxOf(enchantGlow, 0.15f))
-                viewmodelBatch.addBox(0f, -0.05f, 0f, 0.18f, 0.09f, 0.09f, TileId.SWATCH_STONE, TileId.SWATCH_STONE, TileId.SWATCH_STONE)
-            }
-            heldDef.toolType == ToolType.HOE -> {
-                val headTile = toolTierTile(heldDef.toolTier)
-                viewmodelBatch.addBox(0f, -0.1f, 0f, 0.08f, 0.55f, 0.08f, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD)
-                viewmodelBatch.addBox(0.11f, 0.2f, -0.04f, 0.28f, 0.09f, 0.09f, headTile, headTile, headTile, emissive = maxOf(enchantGlow, if (heldDef.toolTier == ToolTier.VOID) 0.7f else 0.1f))
-            }
-            heldDef.toolType == ToolType.AXE || heldDef.toolType == ToolType.SHOVEL -> {
-                val headTile = toolTierTile(heldDef.toolTier)
-                viewmodelBatch.addBox(0f, -0.1f, 0f, 0.08f, 0.55f, 0.08f, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD)
-                viewmodelBatch.addBox(0.08f, 0.2f, 0f, 0.24f, 0.24f, 0.10f, headTile, headTile, headTile, emissive = enchantGlow)
-            }
-            else -> {
-                val tile = if (heldDef.bossTier >= 0) TileId.SWATCH_VOID else TileId.SWATCH_GOLD
-                viewmodelBatch.addBox(0f, 0.02f, 0f, 0.28f, 0.28f, 0.28f, tile, tile, tile, emissive = 0.7f)
-            }
-        }
+        ViewmodelBuilder.buildHeldItem(viewmodelBatch, heldDef, enchantGlow)
 
         val bobX = sin(sim.walkBobPhase) * 0.035f * sim.walkAmount
         val bobY = kotlin.math.abs(cos(sim.walkBobPhase)) * 0.03f * sim.walkAmount
@@ -819,15 +838,6 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, modelMatrix, 0)
         GLES30.glUniformMatrix4fv(uWorldMvp, 1, false, mvpMatrix, 0)
         drawBatch(viewmodelBatch)
-    }
-
-    private fun toolTierTile(tier: ToolTier): Int = when (tier) {
-        ToolTier.WOOD -> TileId.SWATCH_WOOD
-        ToolTier.STONE -> TileId.SWATCH_STONE
-        ToolTier.IRON -> TileId.SWATCH_IRON
-        ToolTier.DIAMOND -> TileId.SWATCH_DIAMOND
-        ToolTier.VOID -> TileId.SWATCH_VOID
-        ToolTier.HAND -> TileId.SWATCH_SKIN
     }
 
     private fun rebuildDirtyChunks(maxPerFrame: Int) {

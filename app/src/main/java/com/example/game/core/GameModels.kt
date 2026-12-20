@@ -80,12 +80,18 @@ data class WaterFlowSave(
     val wave: Int,
 )
 
+data class FarmlandDryTimerSave(
+    val packedCoord: Int,
+    val elapsedSeconds: Float,
+)
+
 data class WorldMetaData(
     val worldMode: WorldMode = WorldMode.FORGIVING,
     val blocksMined: Int = 0,
     val phaseIndex: Int = 0,
     val islandTier: Int = 0,
     val dayTime: Float = 0.22f, // bright morning
+    val worldTime: Float = 0f,
     val playerX: Float = 0.5f,
     val playerY: Float = 1.05f,
     val playerZ: Float = 1.35f,
@@ -122,6 +128,7 @@ data class WorldLoadPayload(
     val animals: List<PassiveAnimalSave> = emptyList(),
     val growthNodes: List<GrowthNodeSave> = emptyList(),
     val waterFlow: List<WaterFlowSave> = emptyList(),
+    val farmlandDryTimers: List<FarmlandDryTimerSave> = emptyList(),
     val isNewWorld: Boolean,
 )
 
@@ -133,6 +140,7 @@ data class SaveSnapshot(
     val animals: List<PassiveAnimalSave> = emptyList(),
     val growthNodes: List<GrowthNodeSave> = emptyList(),
     val waterFlow: List<WaterFlowSave> = emptyList(),
+    val farmlandDryTimers: List<FarmlandDryTimerSave> = emptyList(),
 )
 
 /** Lock-free touch input bridge read directly by GL thread at 60 Hz with zero Compose churn. */
@@ -290,6 +298,9 @@ data class HudSnapshot(
     val isSneaking: Boolean = false,
     val isSprinting: Boolean = false,
     val inWater: Boolean = false,
+    val burnSeconds: Float = 0f,
+    val poisonSeconds: Float = 0f,
+    val slowSeconds: Float = 0f,
     val gamepadConnected: Boolean = false,
     val contextPrompt: ContextActionPrompt? = null,
     val hitFlashAlpha: Float = 0f,

@@ -86,12 +86,15 @@ class WorldGrid {
 
     val chunks: Array<ByteArray> = Array(TOTAL_CHUNKS) { ByteArray(VOXELS_PER_CHUNK) }
     val dirty: BooleanArray = BooleanArray(TOTAL_CHUNKS) { true }
+    var onBlockChanged: ((wx: Int, wy: Int, wz: Int, oldId: Byte, newId: Byte) -> Unit)? = null
+    var onCleared: (() -> Unit)? = null
 
     fun clear() {
         for (i in 0 until TOTAL_CHUNKS) {
             chunks[i].fill(BlockId.AIR)
             dirty[i] = true
         }
+        onCleared?.invoke()
     }
 
     fun markAllDirty() {
@@ -119,7 +122,8 @@ class WorldGrid {
         val lz = worldToLocalZ(wz)
         val ci = chunkIndexFor(cx, cy, cz)
         val vi = voxelIndex(lx, ly, lz)
-        if (chunks[ci][vi] == blockId) return false
+        val oldId = chunks[ci][vi]
+        if (oldId == blockId) return false
         chunks[ci][vi] = blockId
         dirty[ci] = true
         // Propagate dirty flag to neighbor chunks for seamless AO and face culling
@@ -129,6 +133,7 @@ class WorldGrid {
         if (ly == CHUNK_SIZE - 1 && cy < CHUNKS_Y - 1) dirty[chunkIndexFor(cx, cy + 1, cz)] = true
         if (lz == 0 && cz > 0) dirty[chunkIndexFor(cx, cy, cz - 1)] = true
         if (lz == CHUNK_SIZE - 1 && cz < CHUNKS_Z - 1) dirty[chunkIndexFor(cx, cy, cz + 1)] = true
+        onBlockChanged?.invoke(wx, wy, wz, oldId, blockId)
         return true
     }
 

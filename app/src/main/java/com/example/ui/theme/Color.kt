@@ -29,3 +29,7 @@ val SteelHighlight = Color(0xFF5C6D8A)
 val CrispIvory = Color(0xFFF8FAFC)
 val MutedMist = Color(0xFF94A3B8)
 val DimSlate = Color(0xFF64748B)
+
+val StatusBurnOrange = Color(0xFFFB923C)
+val StatusPoisonGreen = Color(0xFF22C55E)
+val StatusSlowFrost = Color(0xFF38BDF8)
