@@ -1198,4 +1198,41 @@ class VoidCraftCoreTest {
         assertEquals(BlockId.COBBLESTONE, grid.getBlock(3, 1, 0))
         assertEquals(BlockId.AIR, grid.getBlock(4, 1, 0))
     }
+
+    @Test
+    fun oneBlockLootIsAlwaysSolidAndHealsNonSolidCore() {
+        for (phase in ProgressionRegistry.phases) {
+            for (entry in phase.lootTable) {
+                assertTrue(
+                    "Phase ${phase.index} (${phase.name}) contains non-solid core block ${entry.blockId} (${BlockRegistry.get(entry.blockId).name})",
+                    BlockRegistry.isSolid(entry.blockId),
+                )
+            }
+            val rng = Random(99 + phase.index)
+            repeat(500) {
+                val rolled = ProgressionRegistry.rollCoreBlock(phase.index, rng)
+                assertTrue("rollCoreBlock returned non-solid block $rolled", BlockRegistry.isSolid(rolled))
+            }
+        }
+
+        val input = com.example.game.core.InputState()
+        val sim = GameSimulation(
+            input = input,
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        // Simulate a corrupted save where SHORT_GRASS got stuck on the One Block core (0,0,0)
+        sim.coreBlockId = BlockId.SHORT_GRASS
+        sim.world.setBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z, BlockId.SHORT_GRASS)
+
+        sim.ensureSolidCoreBlock()
+        val healed = sim.world.getBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z)
+        assertTrue("Expected solid block after healing core, got $healed", BlockRegistry.isSolid(healed))
+        assertEquals(BlockId.GRASS, healed)
+        assertEquals(BlockId.GRASS, sim.coreBlockId)
+    }
 }

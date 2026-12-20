@@ -755,9 +755,7 @@ class GameSimulation(
                 bytes.copyInto(world.chunks[idx])
             }
         }
-        if (world.getBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z) == BlockId.AIR) {
-            world.setBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z, coreBlockId)
-        }
+        ensureSolidCoreBlock()
         world.markAllDirty()
         waterSources.clear()
         flowingWater.clear()
@@ -1096,6 +1094,7 @@ class GameSimulation(
 
         // Classic vs Forgiving Void Hazard
         if (playerY < -10.5f) {
+            ensureSolidCoreBlock()
             playerX = 0.5f
             playerY = 1.6f
             playerZ = if (worldMode == WorldMode.CLASSIC) 0.5f else 1.35f
@@ -2509,6 +2508,7 @@ class GameSimulation(
         audio.playHurt()
         if (health <= 0f) {
             if (canKill) {
+                ensureSolidCoreBlock()
                 health = maxHealth
                 hunger = 20f
                 playerX = 0.5f; playerY = 1.6f; playerZ = if (worldMode == WorldMode.CLASSIC) 0.5f else 1.35f
@@ -2522,6 +2522,17 @@ class GameSimulation(
             } else {
                 health = 1f
             }
+        }
+    }
+
+    /** Guarantees the repeatable One Block core at (0,0,0) is always solid so saves cannot trap players in a void loop. */
+    internal fun ensureSolidCoreBlock() {
+        val cur = world.getBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z)
+        if (!BlockRegistry.isSolid(cur)) {
+            val safe = if (BlockRegistry.isSolid(coreBlockId)) coreBlockId else BlockId.GRASS
+            coreBlockId = safe
+            world.setBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z, safe)
+            saveDirty = true
         }
     }
 

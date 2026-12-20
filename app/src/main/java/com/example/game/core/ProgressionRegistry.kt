@@ -111,7 +111,6 @@ object ProgressionRegistry {
                 LootEntry(BlockId.GRASS, 22),
                 LootEntry(BlockId.DIRT, 18),
                 LootEntry(BlockId.COARSE_DIRT, 6),
-                LootEntry(BlockId.SHORT_GRASS, 6),
                 LootEntry(BlockId.OAK_LOG, 20),
                 LootEntry(BlockId.OAK_LEAVES, 10),
                 LootEntry(BlockId.BIRCH_LOG, 12),
@@ -267,13 +266,15 @@ object ProgressionRegistry {
     fun rollCoreBlock(phaseIndex: Int, rng: Random = Random.Default): Byte {
         val phase = phases[phaseIndex.coerceIn(0, phases.lastIndex)]
         if (rng.nextFloat() < phase.chestBonusChance) return BlockId.BONUS_CHEST
-        val total = phase.lootTable.sumOf { it.weight }
+        val solidEntries = phase.lootTable.filter { BlockRegistry.isSolid(it.blockId) }
+        if (solidEntries.isEmpty()) return BlockId.GRASS
+        val total = solidEntries.sumOf { it.weight }
         var pick = rng.nextInt(total)
-        for (entry in phase.lootTable) {
+        for (entry in solidEntries) {
             pick -= entry.weight
             if (pick < 0) return entry.blockId
         }
-        return phase.lootTable.first().blockId
+        return solidEntries.first().blockId
     }
 
     fun rollAnimalSpawn(phaseIndex: Int, rng: Random = Random.Default): AnimalKind? {
