@@ -889,7 +889,10 @@ fun GameHudOverlay(
                         sizeDp = (56f * placeScale).coerceAtLeast(48f),
                         tag = "btn_place",
                         icon = { Icon(Icons.Rounded.AddBox, contentDescription = "Place or Use", tint = SolarGold, modifier = Modifier.size((24f * placeScale).dp)) },
-                        onPressChanged = { pressed -> if (pressed) input.placeQueued = true },
+                        onPressChanged = { pressed ->
+                            input.isPlacing = pressed
+                            if (pressed) input.placeQueued = true
+                        },
                     )
                 }
             }

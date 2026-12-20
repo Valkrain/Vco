@@ -100,6 +100,7 @@ class InputState {
     @Volatile var jumpQueued: Boolean = false
     @Volatile var jumpHeld: Boolean = false
     @Volatile var placeQueued: Boolean = false
+    @Volatile var isPlacing: Boolean = false
     @Volatile var attackQueued: Boolean = false
     @Volatile var simPaused: Boolean = true
     @Volatile var inTitleDiorama: Boolean = true
@@ -149,6 +150,7 @@ class InputState {
         jumpQueued = false
         jumpHeld = false
         placeQueued = false
+        isPlacing = false
         attackQueued = false
         pointerTapRay = null
         pointerMineActive = false

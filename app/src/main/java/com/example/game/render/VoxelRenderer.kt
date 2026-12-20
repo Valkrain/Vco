@@ -631,6 +631,24 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             GLES30.glLineWidth(3.0f)
             GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, wireCubeBuf)
             GLES30.glDrawArrays(GLES30.GL_LINES, 0, 24)
+        } else if (!sim.input.inTitleDiorama) {
+            val bridgeTarget = sim.bridgePreviewTarget
+            if (bridgeTarget != null) {
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(
+                    modelMatrix,
+                    0,
+                    bridgeTarget.first.toFloat(),
+                    bridgeTarget.second.toFloat(),
+                    bridgeTarget.third.toFloat(),
+                )
+                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+                GLES30.glUniformMatrix4fv(uColMvp, 1, false, mvpMatrix, 0)
+                GLES30.glUniform4f(uColColor, 0.98f, 0.75f, 0.14f, 0.78f)
+                GLES30.glLineWidth(2.5f)
+                GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, wireCubeBuf)
+                GLES30.glDrawArrays(GLES30.GL_LINES, 0, 24)
+            }
         }
 
         // Boss Shockwave Rings

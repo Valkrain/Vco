@@ -76,7 +76,7 @@ data class TouchSettings(
     }
 }
 
-enum class ContextActionKind { NONE, FEED_ANIMAL, MILK_COW, SUMMON_ALTAR, SOCKET_EYE, ENTER_PORTAL }
+enum class ContextActionKind { NONE, FEED_ANIMAL, MILK_COW, SUMMON_ALTAR, SOCKET_EYE, ENTER_PORTAL, PLACE_ON_FACE }
 
 data class ContextActionPrompt(
     val kind: ContextActionKind,

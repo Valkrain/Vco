@@ -13,6 +13,7 @@ import com.example.game.sim.GrowthNode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
@@ -289,5 +290,140 @@ class VoidCraftCoreTest {
         assertEquals(0f, dir[0], 0.001f)
         assertEquals(0f, dir[1], 0.001f)
         assertEquals(1f, dir[2], 0.001f)
+    }
+
+    @Test
+    fun crouchBypassPlacesOnInteractiveSurfacesOnlyWhenSneakingWithBlock() {
+        val interactives = listOf(
+            BlockId.CRAFT_TABLE,
+            BlockId.ANVIL,
+            BlockId.ALTAR_PEDESTAL,
+            BlockId.PORTAL_FRAME,
+            BlockId.PORTAL_VORTEX,
+            BlockId.BONUS_CHEST,
+        )
+        for (bid in interactives) {
+            assertTrue("Expected interactive for $bid", GameSimulation.isInteractiveBlock(bid))
+            assertTrue(GameSimulation.shouldBypassInteract(isSneaking = true, targetBlockId = bid, heldPlaceBlockId = BlockId.OAK_PLANKS))
+            assertFalse(GameSimulation.shouldBypassInteract(isSneaking = false, targetBlockId = bid, heldPlaceBlockId = BlockId.OAK_PLANKS))
+            assertFalse(GameSimulation.shouldBypassInteract(isSneaking = true, targetBlockId = bid, heldPlaceBlockId = BlockId.AIR))
+        }
+        assertFalse(GameSimulation.isInteractiveBlock(BlockId.STONE))
+        assertFalse(GameSimulation.shouldBypassInteract(isSneaking = true, targetBlockId = BlockId.STONE, heldPlaceBlockId = BlockId.OAK_PLANKS))
+    }
+
+    @Test
+    fun crouchEyeDropHitboxAndHeadroomGuardSupportLowCeilings() {
+        assertTrue(GameSimulation.CROUCH_EYE_OFFSET < GameSimulation.STAND_EYE_OFFSET - 0.25f)
+        assertTrue(GameSimulation.CROUCH_HEIGHT < 1.50f)
+        assertTrue(GameSimulation.MAX_PITCH_DEG >= 88f)
+        assertTrue(GameSimulation.SNEAK_EDGE_OVERHANG > 0.30f)
+
+        val audio = com.example.game.audio.ProceduralAudioEngine()
+        val input = com.example.game.core.InputState()
+        val bus = com.example.game.core.CommandBus()
+        var openCraftCalls = 0
+        val sim = GameSimulation(
+            input = input,
+            commands = bus,
+            audio = audio,
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+            onRequestOpenCraft = { openCraftCalls++ },
+        )
+        // Build floor + Workbench + ceiling at y=2 (headroom = 1.0 block above y=1 floor -> cannot stand)
+        sim.world.setBlock(0, 0, 0, BlockId.STONE)
+        sim.world.setBlock(0, 2, 0, BlockId.STONE)
+        assertFalse("Should not allow standing under low ceiling", sim.canStandUp(0.5f, 1.0f, 0.5f))
+        sim.world.setBlock(0, 2, 0, BlockId.AIR)
+        assertTrue("Should allow standing with clear ceiling", sim.canStandUp(0.5f, 1.0f, 0.5f))
+
+        // Place Workbench at (2, 1, 0) and verify standing tap triggers Craft drawer while crouched tap places plank on top!
+        sim.world.setBlock(2, 1, 0, BlockId.CRAFT_TABLE)
+        sim.slots[0] = InventorySlot(BlockId.OAK_PLANKS.toInt(), 4)
+        sim.selectedHotbarIndex = 0
+        val topHit = com.example.game.core.RaycastHit(2, 1, 0, 0, 1, 0, 2.0f)
+
+        input.isSneaking = false
+        sim.handlePlaceOrUse(0.5f, 2.5f, 0.5f, 1f, 0f, 0f, topHit)
+        assertEquals(1, openCraftCalls)
+        assertEquals(BlockId.AIR, sim.world.getBlock(2, 2, 0))
+        assertEquals(4, sim.slots[0].count)
+
+        input.isSneaking = true
+        sim.handlePlaceOrUse(0.5f, 2.2f, 0.5f, 1f, 0f, 0f, topHit)
+        assertEquals(1, openCraftCalls) // must NOT trigger crafting while crouched!
+        assertEquals(BlockId.OAK_PLANKS, sim.world.getBlock(2, 2, 0))
+        assertEquals(3, sim.slots[0].count)
+    }
+
+    @Test
+    fun crouchAirBridgeHelpersAndPlacementWork() {
+        val grid = WorldGrid()
+        assertFalse(GameSimulation.hasSolidNeighbor(grid, 5, 5, 5))
+
+        grid.setBlock(0, 0, 0, BlockId.STONE)
+        assertTrue(GameSimulation.hasSolidNeighbor(grid, 1, 0, 0))
+        assertFalse(GameSimulation.hasSolidNeighbor(grid, 3, 0, 0))
+
+        // Standing on (0,0,0) looking outward (+X): finds floor-level adjacent air (1,0,0)
+        val outward = GameSimulation.findAdjacentAirBridgeTarget(
+            world = grid,
+            ox = 0.5f, oy = 2.24f, oz = 0.5f,
+            dx = 1f, dy = -0.25f, dz = 0f,
+            playerX = 0.5f, playerY = 1.0f, playerZ = 0.5f,
+        )
+        assertEquals(Triple(1, 0, 0), outward)
+
+        // Far from any solid block: returns null (cannot float disconnected blocks in mid-void)
+        val voidTarget = GameSimulation.findAdjacentAirBridgeTarget(
+            world = grid,
+            ox = 10.5f, oy = 8.24f, oz = 10.5f,
+            dx = 1f, dy = 0f, dz = 0f,
+            playerX = 10.5f, playerY = 7.0f, playerZ = 10.5f,
+        )
+        assertNull(voidTarget)
+
+        // Verify handlePlaceOrUse with hitOverride == null places into adjacent air ONLY when crouched
+        val sim = GameSimulation(
+            input = com.example.game.core.InputState(),
+            commands = com.example.game.core.CommandBus(),
+            audio = com.example.game.audio.ProceduralAudioEngine(),
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+            onRequestOpenCraft = {},
+        )
+        for (x in -2..2) for (y in -1..3) for (z in -2..2) {
+            sim.world.setBlock(x, y, z, BlockId.AIR)
+        }
+        sim.world.setBlock(0, 0, 0, BlockId.STONE)
+        sim.playerX = 0.5f
+        sim.playerY = 1.0f
+        sim.playerZ = 0.5f
+        sim.slots[0] = InventorySlot(BlockId.OAK_PLANKS.toInt(), 4)
+        sim.selectedHotbarIndex = 0
+
+        // Standing: must NOT place in empty air
+        sim.input.isSneaking = false
+        sim.handlePlaceOrUse(0.5f, 2.62f, 0.5f, 1f, -0.25f, 0f, null)
+        assertEquals(BlockId.AIR, sim.world.getBlock(1, 0, 0))
+        assertEquals(4, sim.slots[0].count)
+
+        // Crouched: places block directly into (1,0,0) empty air adjacent to (0,0,0)
+        sim.input.isSneaking = true
+        sim.handlePlaceOrUse(0.5f, 2.24f, 0.5f, 1f, -0.25f, 0f, null)
+        assertEquals(BlockId.OAK_PLANKS, sim.world.getBlock(1, 0, 0))
+        assertEquals(3, sim.slots[0].count)
+
+        // Verify player-overlapping air cell is skipped when looking straight up from inside (0,1,0)
+        val noSelfTrap = GameSimulation.findAdjacentAirBridgeTarget(
+            world = grid,
+            ox = 0.5f, oy = 2.24f, oz = 0.5f,
+            dx = 0f, dy = 1f, dz = 0f,
+            playerX = 0.5f, playerY = 1.0f, playerZ = 0.5f,
+        )
+        assertTrue(noSelfTrap == null || noSelfTrap != Triple(0, 1, 0))
     }
 }

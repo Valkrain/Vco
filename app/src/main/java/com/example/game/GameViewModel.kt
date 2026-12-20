@@ -59,6 +59,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         onRequestClearSave = {
             viewModelScope.launch { repository.clearAll() }
         },
+        onRequestOpenCraft = {
+            viewModelScope.launch { openDrawer(HudDrawer.CRAFT) }
+        },
     )
 
     val renderer = VoxelRenderer(simulation)

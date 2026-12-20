@@ -187,9 +187,9 @@ class MainActivity : ComponentActivity() {
             inp.stickLookX = rx
             inp.stickLookY = ry
             inp.isMining = event.getAxisValue(MotionEvent.AXIS_RTRIGGER) > 0.45f
-            if (event.getAxisValue(MotionEvent.AXIS_LTRIGGER) > 0.45f) {
-                inp.placeQueued = true
-            }
+            val lTrig = event.getAxisValue(MotionEvent.AXIS_LTRIGGER) > 0.45f
+            if (lTrig && !inp.isPlacing) inp.placeQueued = true
+            inp.isPlacing = lTrig
             return true
         }
         return super.onGenericMotionEvent(event)

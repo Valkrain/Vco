@@ -155,9 +155,102 @@ class GameSimulation(
     private val onHudUpdate: (HudSnapshot) -> Unit,
     private val onRequestSave: (SaveSnapshot) -> Unit,
     private val onRequestClearSave: () -> Unit,
+    private val onRequestOpenCraft: () -> Unit = {},
 ) {
     companion object {
         const val MAX_ANIMALS = 16
+        const val STAND_HEIGHT = 1.72f
+        const val CROUCH_HEIGHT = 1.44f // fits cleanly inside 1.5-block-high spaces
+        const val STAND_EYE_OFFSET = 1.56f
+        const val CROUCH_EYE_OFFSET = 1.24f // sharper upward angle under overhangs
+        const val MAX_PITCH_DEG = 89f
+        const val PLACE_REPEAT_INTERVAL = 0.20f
+        const val SNEAK_EDGE_OVERHANG = 0.36f // lets player lean over edge to tap side face safely
+
+        /** True for blocks with normal tap behaviors that crouching with a block bypasses. */
+        fun isInteractiveBlock(blockId: Byte): Boolean =
+            blockId == BlockId.ALTAR_PEDESTAL ||
+                blockId == BlockId.PORTAL_FRAME ||
+                blockId == BlockId.PORTAL_VORTEX ||
+                blockId == BlockId.CRAFT_TABLE ||
+                blockId == BlockId.ANVIL ||
+                blockId == BlockId.BONUS_CHEST
+
+        /** True when crouching + holding a placeable block should place onto the block face instead of triggering it. */
+        fun shouldBypassInteract(isSneaking: Boolean, targetBlockId: Byte, heldPlaceBlockId: Byte): Boolean =
+            isSneaking && heldPlaceBlockId != BlockId.AIR && isInteractiveBlock(targetBlockId)
+
+        /** True if any of the 6 orthogonal neighbor blocks are solid. */
+        fun hasSolidNeighbor(world: WorldGrid, x: Int, y: Int, z: Int): Boolean =
+            BlockRegistry.isSolid(world.getBlock(x + 1, y, z)) ||
+                BlockRegistry.isSolid(world.getBlock(x - 1, y, z)) ||
+                BlockRegistry.isSolid(world.getBlock(x, y + 1, z)) ||
+                BlockRegistry.isSolid(world.getBlock(x, y - 1, z)) ||
+                BlockRegistry.isSolid(world.getBlock(x, y, z + 1)) ||
+                BlockRegistry.isSolid(world.getBlock(x, y, z - 1))
+
+        /**
+         * When crouched and aiming into empty air (no solid face hit), locates the nearest
+         * valid empty air cell adjacent to a solid block along the aim ray, or directly in front
+         * at floor level beneath the player's feet for seamless Bedrock-style edge bridging.
+         */
+        fun findAdjacentAirBridgeTarget(
+            world: WorldGrid,
+            ox: Float, oy: Float, oz: Float,
+            dx: Float, dy: Float, dz: Float,
+            playerX: Float, playerY: Float, playerZ: Float,
+            playerHeight: Float = CROUCH_HEIGHT,
+            maxDist: Float = 4.6f,
+        ): Triple<Int, Int, Int>? {
+            val hw = 0.28f
+            fun overlapsPlayer(bx: Int, by: Int, bz: Int): Boolean =
+                playerX + hw > bx && playerX - hw < bx + 1f &&
+                    playerY + playerHeight > by && playerY + 0.04f < by + 1f &&
+                    playerZ + hw > bz && playerZ - hw < bz + 1f
+
+            val step = 0.20f
+            var t = 0.45f
+            var prevX = Int.MIN_VALUE; var prevY = Int.MIN_VALUE; var prevZ = Int.MIN_VALUE
+            while (t <= maxDist) {
+                val wx = floor(ox + dx * t).toInt()
+                val wy = floor(oy + dy * t).toInt()
+                val wz = floor(oz + dz * t).toInt()
+                if ((wx != prevX || wy != prevY || wz != prevZ) && WorldGrid.inBounds(wx, wy, wz)) {
+                    prevX = wx; prevY = wy; prevZ = wz
+                    if (world.getBlock(wx, wy, wz) == BlockId.AIR &&
+                        hasSolidNeighbor(world, wx, wy, wz) &&
+                        !overlapsPlayer(wx, wy, wz) &&
+                        !(wx == WorldGrid.CORE_X && wy == WorldGrid.CORE_Y && wz == WorldGrid.CORE_Z)
+                    ) {
+                        return Triple(wx, wy, wz)
+                    }
+                }
+                t += step
+            }
+
+            // Fallback: check the empty floor-level block right in front of the player
+            val horizLen = sqrt(dx * dx + dz * dz)
+            if (horizLen > 0.05f && dy <= 0.20f) {
+                val fx = dx / horizLen
+                val fz = dz / horizLen
+                val baseY = floor(playerY - 0.5f).toInt()
+                val footX = floor(playerX).toInt()
+                val footZ = floor(playerZ).toInt()
+                val stepX = if (abs(fx) >= abs(fz)) (if (fx >= 0f) 1 else -1) else 0
+                val stepZ = if (abs(fz) > abs(fx)) (if (fz >= 0f) 1 else -1) else 0
+                val tx = footX + stepX
+                val tz = footZ + stepZ
+                if (WorldGrid.inBounds(tx, baseY, tz) &&
+                    world.getBlock(tx, baseY, tz) == BlockId.AIR &&
+                    hasSolidNeighbor(world, tx, baseY, tz) &&
+                    !overlapsPlayer(tx, baseY, tz) &&
+                    !(tx == WorldGrid.CORE_X && baseY == WorldGrid.CORE_Y && tz == WorldGrid.CORE_Z)
+                ) {
+                    return Triple(tx, baseY, tz)
+                }
+            }
+            return null
+        }
 
         /** Shared reaction helper used by both simulation and JVM tests. */
         fun applyFluidReaction(world: WorldGrid, x: Int, y: Int, z: Int, placedFluid: Byte): Int {
@@ -249,11 +342,13 @@ class GameSimulation(
     var dragonBestTimeMs = 0L
     var showVictoryBanner = false
 
-    // Break tracking
+    // Break & place hold tracking
     private var breakingX = 0
     private var breakingY = -99
     private var breakingZ = 0
     var breakProgress = 0f
+    private var placeHoldTimer = 0f
+    var bridgePreviewTarget: Triple<Int, Int, Int>? = null
 
     // Latest inverse view-projection matrix from VoxelRenderer for Tap-to-Interact rays
     private val renderInvVp = FloatArray(16).also { it[0] = 1f; it[5] = 1f; it[10] = 1f; it[15] = 1f }
@@ -452,7 +547,7 @@ class GameSimulation(
         val (dx, dy) = input.consumeLookDelta()
         val ySign = if (input.invertYAxis) -1f else 1f
         yaw = (yaw + dx * lookSensitivity + input.stickLookX * 160f * dt) % 360f
-        pitch = (pitch - dy * lookSensitivity * ySign - input.stickLookY * 120f * dt * ySign).coerceIn(-85f, 85f)
+        pitch = (pitch - dy * lookSensitivity * ySign - input.stickLookY * 120f * dt * ySign).coerceIn(-MAX_PITCH_DEG, MAX_PITCH_DEG)
 
         if (attackCooldown > 0f) attackCooldown -= dt
         if (invulnTimer > 0f) invulnTimer -= dt
@@ -525,13 +620,25 @@ class GameSimulation(
                     pushHudSnapshot()
                 }
                 GameCommand.ToggleSneak -> {
-                    input.isSneaking = !input.isSneaking
-                    if (input.isSneaking) input.isSprinting = false
+                    if (input.isSneaking) {
+                        if (canStandUp(playerX, playerY, playerZ)) {
+                            input.isSneaking = false
+                        } else {
+                            showToast("Low ceiling — stay crouched", 0xFFFBBF24)
+                        }
+                    } else {
+                        input.isSneaking = true
+                        input.isSprinting = false
+                    }
                     pushHudSnapshot()
                 }
                 is GameCommand.SetSneak -> {
-                    input.isSneaking = cmd.sneaking
-                    if (cmd.sneaking) input.isSprinting = false
+                    if (cmd.sneaking) {
+                        input.isSneaking = true
+                        input.isSprinting = false
+                    } else if (canStandUp(playerX, playerY, playerZ)) {
+                        input.isSneaking = false
+                    }
                     pushHudSnapshot()
                 }
                 is GameCommand.SetSprint -> {
@@ -636,8 +743,8 @@ class GameSimulation(
 
         val nextX = playerX + velX * dt
         val nextZ = playerZ + velZ * dt
-        val dx = if (input.isSneaking && !inWaterNow && onGround && !hasGroundBelow(nextX, playerY, playerZ)) 0f else velX * dt
-        val dz = if (input.isSneaking && !inWaterNow && onGround && !hasGroundBelow(playerX + dx, playerY, nextZ)) 0f else velZ * dt
+        val dx = if (input.isSneaking && !inWaterNow && onGround && !hasGroundBelow(nextX, playerY, playerZ, SNEAK_EDGE_OVERHANG)) 0f else velX * dt
+        val dz = if (input.isSneaking && !inWaterNow && onGround && !hasGroundBelow(playerX + dx, playerY, nextZ, SNEAK_EDGE_OVERHANG)) 0f else velZ * dt
 
         val prevX = playerX
         playerX += dx
@@ -720,9 +827,9 @@ class GameSimulation(
         }
     }
 
-    private fun collidesPlayer(px: Float, py: Float, pz: Float): Boolean {
+    private fun collidesPlayer(px: Float, py: Float, pz: Float, heightOverride: Float? = null): Boolean {
         val hw = 0.30f
-        val h = if (input.isSneaking) 1.48f else 1.72f
+        val h = heightOverride ?: if (input.isSneaking) CROUCH_HEIGHT else STAND_HEIGHT
         val minX = floor(px - hw).toInt()
         val maxX = floor(px + hw).toInt()
         val minY = floor(py + 0.02f).toInt()
@@ -735,8 +842,11 @@ class GameSimulation(
         return false
     }
 
-    private fun hasGroundBelow(px: Float, py: Float, pz: Float): Boolean {
-        val hw = 0.24f
+    /** True if the player has sufficient headroom to stand up out of a 1.5-block-high space. */
+    fun canStandUp(px: Float, py: Float, pz: Float): Boolean =
+        !collidesPlayer(px, py, pz, heightOverride = STAND_HEIGHT)
+
+    private fun hasGroundBelow(px: Float, py: Float, pz: Float, hw: Float = 0.24f): Boolean {
         val checkY = floor(py - 0.05f).toInt()
         for (sx in listOf(-hw, hw)) for (sz in listOf(-hw, hw)) {
             if (BlockRegistry.isSolid(world.getBlock(floor(px + sx).toInt(), checkY, floor(pz + sz).toInt()))) return true
@@ -745,7 +855,7 @@ class GameSimulation(
     }
 
     fun getEyePosition(): Triple<Float, Float, Float> {
-        val eyeOffset = if (input.isSneaking) 1.34f else 1.56f
+        val eyeOffset = if (input.isSneaking) CROUCH_EYE_OFFSET else STAND_EYE_OFFSET
         return Triple(playerX, playerY + eyeOffset, playerZ)
     }
 
@@ -764,6 +874,10 @@ class GameSimulation(
         val (ox, oy, oz) = getEyePosition()
         val (dx, dy, dz) = getLookDirection()
         targetHit = world.raycast(ox, oy, oz, dx, dy, dz, 5.6f)
+        val heldPlace = ItemRegistry.get(slots[selectedHotbarIndex].itemId)?.placeBlockId ?: BlockId.AIR
+        bridgePreviewTarget = if (targetHit == null && input.isSneaking && heldPlace != BlockId.AIR) {
+            findAdjacentAirBridgeTarget(world, ox, oy, oz, dx, dy, dz, playerX, playerY, playerZ, CROUCH_HEIGHT)
+        } else null
 
         // Direct Tap-to-Interact quick tap (attack entity OR place/use block face at tap position)
         val tapNdc = input.pointerTapRay
@@ -798,7 +912,17 @@ class GameSimulation(
 
         if (input.placeQueued) {
             input.placeQueued = false
+            placeHoldTimer = PLACE_REPEAT_INTERVAL
             handlePlaceOrUse(ox, oy, oz, dx, dy, dz, targetHit)
+        } else if (input.isPlacing) {
+            // Holding Place in crosshair mode smoothly speed-bridges outward onto exposed side faces
+            placeHoldTimer -= dt
+            if (placeHoldTimer <= 0f) {
+                placeHoldTimer = PLACE_REPEAT_INTERVAL
+                handlePlaceOrUse(ox, oy, oz, dx, dy, dz, targetHit)
+            }
+        } else {
+            placeHoldTimer = 0f
         }
 
         // Resolve active mining ray (dedicated button uses center crosshair; Tap-to-Interact hold uses finger NDC)
@@ -897,6 +1021,7 @@ class GameSimulation(
             }
             ContextActionKind.SOCKET_EYE -> handleSocketEnderEye()
             ContextActionKind.ENTER_PORTAL -> handleEnterEndPortal()
+            ContextActionKind.PLACE_ON_FACE -> handlePlaceOrUse(ox, oy, oz, dx, dy, dz, targetHit)
             ContextActionKind.NONE -> Unit
         }
     }
@@ -905,6 +1030,11 @@ class GameSimulation(
         val (ox, oy, oz) = getEyePosition()
         val (dx, dy, dz) = getLookDirection()
         val heldId = slots[selectedHotbarIndex].itemId
+        val heldPlaceBlockId = ItemRegistry.get(heldId)?.placeBlockId ?: BlockId.AIR
+        val hit = targetHit
+        if (hit != null && shouldBypassInteract(input.isSneaking, world.getBlock(hit.x, hit.y, hit.z), heldPlaceBlockId)) {
+            return ContextActionPrompt(ContextActionKind.PLACE_ON_FACE, "PLACE ON FACE")
+        }
         val nearAnimal = findAnimalInCone(ox, oy, oz, dx, dy, dz)
         if (nearAnimal != null) {
             if (heldId == ItemId.BUCKET_EMPTY && nearAnimal.kind == AnimalKind.COW) {
@@ -1011,7 +1141,7 @@ class GameSimulation(
         saveDirty = true
     }
 
-    private fun handlePlaceOrUse(
+    internal fun handlePlaceOrUse(
         ox: Float,
         oy: Float,
         oz: Float,
@@ -1022,10 +1152,11 @@ class GameSimulation(
     ) {
         val held = slots[selectedHotbarIndex]
         val heldDef = ItemRegistry.get(held.itemId)
+        val holdingPlaceableBlock = heldDef != null && heldDef.placeBlockId != BlockId.AIR
 
-        // 1. Interact with nearby passive animal (feed/milk/harvest bonus)
+        // 1. Interact with nearby passive animal (feed/milk/harvest bonus) — bypassed when crouched with a block
         val nearAnimal = findAnimalInCone(ox, oy, oz, dx, dy, dz)
-        if (nearAnimal != null && heldDef != null) {
+        if (nearAnimal != null && heldDef != null && !(input.isSneaking && holdingPlaceableBlock)) {
             when {
                 held.itemId == ItemId.BUCKET_EMPTY && nearAnimal.kind == AnimalKind.COW -> {
                     slots[selectedHotbarIndex] = InventorySlot(ItemId.MILK_BUCKET, 1)
@@ -1087,25 +1218,59 @@ class GameSimulation(
         }
 
         // 5. Block / Fluid / Seed / Sapling / Bone Meal placement
-        val hit = hitOverride ?: return
-        val hitBlock = world.getBlock(hit.x, hit.y, hit.z)
-
-        if (hitBlock == BlockId.ALTAR_PEDESTAL) {
-            val orbSlot = slots.firstOrNull { ItemRegistry.get(it.itemId)?.bossTier ?: -1 >= 0 }
-            if (orbSlot != null) {
-                handleSummonBoss(ItemRegistry.get(orbSlot.itemId)!!.bossTier)
-            } else {
-                showToast("Craft an Altar Orb to summon a boss!", 0xFFA78BFA)
+        //    When crouched with a placeable block and aiming into empty air next to a solid block,
+        //    allow placing directly into that adjacent air cell for effortless edge bridging!
+        val hit = hitOverride
+        if (hit == null) {
+            if (input.isSneaking && holdingPlaceableBlock) {
+                val airTarget = findAdjacentAirBridgeTarget(
+                    world, ox, oy, oz, dx, dy, dz,
+                    playerX, playerY, playerZ, CROUCH_HEIGHT,
+                ) ?: return
+                val (ax, ay, az) = airTarget
+                if (!WorldGrid.inBounds(ax, ay, az)) return
+                if (world.getBlock(ax, ay, az) != BlockId.AIR) return
+                world.setBlock(ax, ay, az, heldDef!!.placeBlockId)
+                val newCount = held.count - 1
+                slots[selectedHotbarIndex] = if (newCount <= 0) InventorySlot() else held.copy(count = newCount)
+                swingProgress = 1f
+                audio.playPlace()
+                saveDirty = true
             }
             return
         }
-        if (hitBlock == BlockId.PORTAL_FRAME) {
-            handleSocketEnderEye()
-            return
-        }
-        if (hitBlock == BlockId.PORTAL_VORTEX) {
-            handleEnterEndPortal()
-            return
+        val hitBlock = world.getBlock(hit.x, hit.y, hit.z)
+        val bypassInteractive = shouldBypassInteract(input.isSneaking, hitBlock, heldDef?.placeBlockId ?: BlockId.AIR)
+
+        // Interactive surfaces trigger normally when standing; crouching + holding a block places onto the face instead!
+        if (!bypassInteractive) {
+            when (hitBlock) {
+                BlockId.ALTAR_PEDESTAL -> {
+                    val orbSlot = slots.firstOrNull { ItemRegistry.get(it.itemId)?.bossTier ?: -1 >= 0 }
+                    if (orbSlot != null) {
+                        handleSummonBoss(ItemRegistry.get(orbSlot.itemId)!!.bossTier)
+                    } else {
+                        showToast("Craft an Altar Orb to summon a boss!", 0xFFA78BFA)
+                    }
+                    return
+                }
+                BlockId.PORTAL_FRAME -> {
+                    handleSocketEnderEye()
+                    return
+                }
+                BlockId.PORTAL_VORTEX -> {
+                    handleEnterEndPortal()
+                    return
+                }
+                BlockId.CRAFT_TABLE, BlockId.ANVIL -> {
+                    onRequestOpenCraft()
+                    return
+                }
+                BlockId.BONUS_CHEST -> {
+                    showToast("Hold Mine to break open Loot Chest!", 0xFFFBBF24)
+                    return
+                }
+            }
         }
         if (held.itemId == ItemId.BONE_MEAL) {
             val key = GrowthNode.packCoord(hit.x, hit.y, hit.z)
@@ -1202,9 +1367,9 @@ class GameSimulation(
         if (world.getBlock(px, py, pz) != BlockId.AIR) return
 
         val hw = 0.28f
-        val pH = 1.65f
+        val pH = if (input.isSneaking) CROUCH_HEIGHT else STAND_HEIGHT - 0.06f
         val overlaps = (playerX + hw > px && playerX - hw < px + 1f &&
-            playerY + pH > py && playerY < py + 1f &&
+            playerY + pH > py && playerY + 0.04f < py + 1f &&
             playerZ + hw > pz && playerZ - hw < pz + 1f)
         if (overlaps) return
 
