@@ -1,0 +1,203 @@
+package com.example.game.core
+
+enum class ItemCategory {
+    BLOCK, MATERIAL, TOOL, WEAPON, ARMOR, FOOD, ORB
+}
+
+enum class ArmorSlot(val slotIndex: Int, val label: String) {
+    HELMET(36, "Helmet"),
+    CHEST(37, "Chest"),
+    LEGS(38, "Legs"),
+    BOOTS(39, "Boots"),
+}
+
+enum class IconStyle {
+    BLOCK_CUBE, INGOT, GEM, STICK, FOOD, PICKAXE, AXE, SHOVEL, SWORD, ARMOR, ORB, RELIC
+}
+
+object ItemId {
+    // Blocks 1..50 map directly to BlockId.toInt()
+
+    // Materials (100..129)
+    const val STICK = 100
+    const val COAL = 101
+    const val IRON_INGOT = 102
+    const val GOLD_INGOT = 103
+    const val REDSTONE = 104
+    const val LAPIS = 105
+    const val DIAMOND = 106
+    const val EMERALD = 107
+    const val QUARTZ = 108
+    const val AMETHYST_SHARD = 109
+    const val MYTHRIL_INGOT = 110
+    const val VOID_SHARD = 111
+    const val RELIC_DUST = 112
+
+    // Food (130..139)
+    const val APPLE = 130
+    const val GOLDEN_APPLE = 131
+    const val VOID_ELIXIR = 132
+
+    // Tools & Weapons (200..224)
+    const val WOOD_PICKAXE = 200
+    const val WOOD_AXE = 201
+    const val WOOD_SHOVEL = 202
+    const val WOOD_SWORD = 203
+
+    const val STONE_PICKAXE = 204
+    const val STONE_AXE = 205
+    const val STONE_SHOVEL = 206
+    const val STONE_SWORD = 207
+
+    const val IRON_PICKAXE = 208
+    const val IRON_AXE = 209
+    const val IRON_SHOVEL = 210
+    const val IRON_SWORD = 211
+
+    const val DIAMOND_PICKAXE = 212
+    const val DIAMOND_AXE = 213
+    const val DIAMOND_SHOVEL = 214
+    const val DIAMOND_SWORD = 215
+
+    const val VOID_PICKAXE = 216
+    const val VOID_AXE = 217
+    const val VOID_SHOVEL = 218
+    const val VOID_SWORD = 219
+
+    // Armor (250..265)
+    const val IRON_HELMET = 250
+    const val IRON_CHEST = 251
+    const val IRON_LEGS = 252
+    const val IRON_BOOTS = 253
+
+    const val DIAMOND_HELMET = 254
+    const val DIAMOND_CHEST = 255
+    const val DIAMOND_LEGS = 256
+    const val DIAMOND_BOOTS = 257
+
+    const val VOID_HELMET = 258
+    const val VOID_CHEST = 259
+    const val VOID_LEGS = 260
+    const val VOID_BOOTS = 261
+
+    // Summonable Boss Altar Orbs (300..304)
+    const val ORB_MEADOW = 300
+    const val ORB_CAVERN = 301
+    const val ORB_OASIS = 302
+    const val ORB_NETHER = 303
+    const val ORB_VOID = 304
+}
+
+data class ItemDef(
+    val id: Int,
+    val name: String,
+    val category: ItemCategory,
+    val maxStack: Int = 64,
+    val placeBlockId: Byte = BlockId.AIR,
+    val toolType: ToolType = ToolType.NONE,
+    val toolTier: ToolTier = ToolTier.HAND,
+    val attackDamage: Float = 2f,
+    val armorSlot: ArmorSlot? = null,
+    val armorDefense: Float = 0f,
+    val healAmount: Float = 0f,
+    val hungerAmount: Float = 0f,
+    val primaryColor: Int = 0xFF94A3B8.toInt(),
+    val secondaryColor: Int = 0xFF475569.toInt(),
+    val iconStyle: IconStyle = IconStyle.BLOCK_CUBE,
+    val bossTier: Int = -1,
+)
+
+object ItemRegistry {
+    private val map = HashMap<Int, ItemDef>(128)
+
+    init {
+        // Register placeable blocks 1..50 automatically
+        for (id in 1..50) {
+            val b = BlockRegistry.get(id.toByte())
+            if (b.id != BlockId.AIR && b.id != BlockId.BEDROCK && b.id != BlockId.ALTAR_PEDESTAL && b.id != BlockId.BONUS_CHEST) {
+                reg(
+                    ItemDef(
+                        id = id,
+                        name = b.name,
+                        category = ItemCategory.BLOCK,
+                        placeBlockId = b.id,
+                        primaryColor = b.colorRgb,
+                        secondaryColor = darken(b.colorRgb, 0.72f),
+                        iconStyle = IconStyle.BLOCK_CUBE,
+                    )
+                )
+            }
+        }
+
+        // Materials
+        reg(ItemDef(ItemId.STICK, "Stick", ItemCategory.MATERIAL, primaryColor = 0xFFA47548.toInt(), secondaryColor = 0xFF6B4728.toInt(), iconStyle = IconStyle.STICK))
+        reg(ItemDef(ItemId.COAL, "Coal", ItemCategory.MATERIAL, primaryColor = 0xFF3F444F.toInt(), secondaryColor = 0xFF1F232A.toInt(), iconStyle = IconStyle.GEM))
+        reg(ItemDef(ItemId.IRON_INGOT, "Iron Ingot", ItemCategory.MATERIAL, primaryColor = 0xFFDCE4EC.toInt(), secondaryColor = 0xFF8C98A8.toInt(), iconStyle = IconStyle.INGOT))
+        reg(ItemDef(ItemId.GOLD_INGOT, "Gold Ingot", ItemCategory.MATERIAL, primaryColor = 0xFFFCD34D.toInt(), secondaryColor = 0xFFB45309.toInt(), iconStyle = IconStyle.INGOT))
+        reg(ItemDef(ItemId.REDSTONE, "Redstone", ItemCategory.MATERIAL, primaryColor = 0xFFEF4444.toInt(), secondaryColor = 0xFF991B1B.toInt(), iconStyle = IconStyle.GEM))
+        reg(ItemDef(ItemId.LAPIS, "Lapis", ItemCategory.MATERIAL, primaryColor = 0xFF3B82F6.toInt(), secondaryColor = 0xFF1E3A8A.toInt(), iconStyle = IconStyle.GEM))
+        reg(ItemDef(ItemId.DIAMOND, "Diamond", ItemCategory.MATERIAL, primaryColor = 0xFF22D3EE.toInt(), secondaryColor = 0xFF0E7490.toInt(), iconStyle = IconStyle.GEM))
+        reg(ItemDef(ItemId.EMERALD, "Emerald", ItemCategory.MATERIAL, primaryColor = 0xFF34D399.toInt(), secondaryColor = 0xFF047857.toInt(), iconStyle = IconStyle.GEM))
+        reg(ItemDef(ItemId.QUARTZ, "Quartz", ItemCategory.MATERIAL, primaryColor = 0xFFF5EFE6.toInt(), secondaryColor = 0xFFC7BFB3.toInt(), iconStyle = IconStyle.GEM))
+        reg(ItemDef(ItemId.AMETHYST_SHARD, "Amethyst", ItemCategory.MATERIAL, primaryColor = 0xFFC084FC.toInt(), secondaryColor = 0xFF6B21A8.toInt(), iconStyle = IconStyle.GEM))
+        reg(ItemDef(ItemId.MYTHRIL_INGOT, "Mythril", ItemCategory.MATERIAL, primaryColor = 0xFF38BDF8.toInt(), secondaryColor = 0xFF0369A1.toInt(), iconStyle = IconStyle.INGOT))
+        reg(ItemDef(ItemId.VOID_SHARD, "Void Crystal", ItemCategory.MATERIAL, primaryColor = 0xFFA78BFA.toInt(), secondaryColor = 0xFF4C1D95.toInt(), iconStyle = IconStyle.RELIC))
+        reg(ItemDef(ItemId.RELIC_DUST, "Relic Dust", ItemCategory.MATERIAL, primaryColor = 0xFFFBBF24.toInt(), secondaryColor = 0xFF92400E.toInt(), iconStyle = IconStyle.RELIC))
+
+        // Food
+        reg(ItemDef(ItemId.APPLE, "Apple", ItemCategory.FOOD, maxStack = 32, healAmount = 4f, hungerAmount = 5f, primaryColor = 0xFFEF4444.toInt(), secondaryColor = 0xFF84CC16.toInt(), iconStyle = IconStyle.FOOD))
+        reg(ItemDef(ItemId.GOLDEN_APPLE, "Gold Apple", ItemCategory.FOOD, maxStack = 16, healAmount = 10f, hungerAmount = 8f, primaryColor = 0xFFFBBF24.toInt(), secondaryColor = 0xFFD97706.toInt(), iconStyle = IconStyle.FOOD))
+        reg(ItemDef(ItemId.VOID_ELIXIR, "Void Elixir", ItemCategory.FOOD, maxStack = 16, healAmount = 18f, hungerAmount = 10f, primaryColor = 0xFF34D399.toInt(), secondaryColor = 0xFFA78BFA.toInt(), iconStyle = IconStyle.ORB))
+
+        // Tools & Swords
+        registerToolSet(ItemId.WOOD_PICKAXE, ToolTier.WOOD, 0xFFB0844E.toInt(), 0xFF6B4728.toInt())
+        registerToolSet(ItemId.STONE_PICKAXE, ToolTier.STONE, 0xFF9CA3AF.toInt(), 0xFF4B5563.toInt())
+        registerToolSet(ItemId.IRON_PICKAXE, ToolTier.IRON, 0xFFE2E8F0.toInt(), 0xFF64748B.toInt())
+        registerToolSet(ItemId.DIAMOND_PICKAXE, ToolTier.DIAMOND, 0xFF22D3EE.toInt(), 0xFF0E7490.toInt())
+        registerToolSet(ItemId.VOID_PICKAXE, ToolTier.VOID, 0xFFA78BFA.toInt(), 0xFF34D399.toInt())
+
+        // Armor
+        registerArmorSet(ItemId.IRON_HELMET, "Iron", 1.5f, 0xFFCBD5E1.toInt(), 0xFF64748B.toInt())
+        registerArmorSet(ItemId.DIAMOND_HELMET, "Diamond", 2.5f, 0xFF22D3EE.toInt(), 0xFF0E7490.toInt())
+        registerArmorSet(ItemId.VOID_HELMET, "Void", 3.5f, 0xFFA78BFA.toInt(), 0xFF34D399.toInt())
+
+        // Boss Altar Orbs
+        reg(ItemDef(ItemId.ORB_MEADOW, "Moss Orb", ItemCategory.ORB, maxStack = 16, primaryColor = 0xFF4ADE80.toInt(), secondaryColor = 0xFF166534.toInt(), iconStyle = IconStyle.ORB, bossTier = 0))
+        reg(ItemDef(ItemId.ORB_CAVERN, "Iron Orb", ItemCategory.ORB, maxStack = 16, primaryColor = 0xFF93C5FD.toInt(), secondaryColor = 0xFF334155.toInt(), iconStyle = IconStyle.ORB, bossTier = 1))
+        reg(ItemDef(ItemId.ORB_OASIS, "Tide Orb", ItemCategory.ORB, maxStack = 16, primaryColor = 0xFF2DD4BF.toInt(), secondaryColor = 0xFF115E59.toInt(), iconStyle = IconStyle.ORB, bossTier = 2))
+        reg(ItemDef(ItemId.ORB_NETHER, "Cinder Orb", ItemCategory.ORB, maxStack = 16, primaryColor = 0xFFFB923C.toInt(), secondaryColor = 0xFF991B1B.toInt(), iconStyle = IconStyle.ORB, bossTier = 3))
+        reg(ItemDef(ItemId.ORB_VOID, "Void Orb", ItemCategory.ORB, maxStack = 16, primaryColor = 0xFFC084FC.toInt(), secondaryColor = 0xFF4C1D95.toInt(), iconStyle = IconStyle.ORB, bossTier = 4))
+    }
+
+    private fun registerToolSet(baseId: Int, tier: ToolTier, primary: Int, secondary: Int) {
+        reg(ItemDef(baseId, "${tier.label} Pick", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.PICKAXE, toolTier = tier, attackDamage = tier.swordDmg * 0.6f, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.PICKAXE))
+        reg(ItemDef(baseId + 1, "${tier.label} Axe", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.AXE, toolTier = tier, attackDamage = tier.swordDmg * 0.85f, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.AXE))
+        reg(ItemDef(baseId + 2, "${tier.label} Shovel", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.SHOVEL, toolTier = tier, attackDamage = tier.swordDmg * 0.5f, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.SHOVEL))
+        reg(ItemDef(baseId + 3, "${tier.label} Sword", ItemCategory.WEAPON, maxStack = 1, toolType = ToolType.SWORD, toolTier = tier, attackDamage = tier.swordDmg, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.SWORD))
+    }
+
+    private fun registerArmorSet(baseId: Int, prefix: String, defEach: Float, primary: Int, secondary: Int) {
+        reg(ItemDef(baseId, "$prefix Helm", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.HELMET, armorDefense = defEach * 0.85f, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.ARMOR))
+        reg(ItemDef(baseId + 1, "$prefix Chest", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.CHEST, armorDefense = defEach * 1.4f, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.ARMOR))
+        reg(ItemDef(baseId + 2, "$prefix Legs", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.LEGS, armorDefense = defEach * 1.15f, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.ARMOR))
+        reg(ItemDef(baseId + 3, "$prefix Boots", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.BOOTS, armorDefense = defEach * 0.7f, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.ARMOR))
+    }
+
+    private fun reg(def: ItemDef) {
+        map[def.id] = def
+    }
+
+    fun get(id: Int): ItemDef? = map[id]
+
+    fun nameOf(id: Int): String = map[id]?.name ?: "Empty"
+
+    fun isPlaceable(id: Int): Boolean = (map[id]?.placeBlockId ?: BlockId.AIR) != BlockId.AIR
+
+    private fun darken(argb: Int, factor: Float): Int {
+        val a = (argb ushr 24) and 0xFF
+        val r = (((argb ushr 16) and 0xFF) * factor).toInt().coerceIn(0, 255)
+        val g = (((argb ushr 8) and 0xFF) * factor).toInt().coerceIn(0, 255)
+        val b = ((argb and 0xFF) * factor).toInt().coerceIn(0, 255)
+        return (a shl 24) or (r shl 16) or (g shl 8) or b
+    }
+}

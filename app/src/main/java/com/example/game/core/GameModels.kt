@@ -1,0 +1,257 @@
+package com.example.game.core
+
+import java.util.concurrent.ConcurrentLinkedQueue
+
+enum class CameraMode { FIRST_PERSON, THIRD_PERSON }
+
+enum class GameScreenMode { LOADING, TITLE, PLAYING, PAUSED }
+
+data class InventorySlot(
+    val itemId: Int = 0,
+    val count: Int = 0,
+    val durability: Int = 0,
+) {
+    val isEmpty: Boolean get() = itemId == 0 || count <= 0
+}
+
+data class BossProgressRecord(
+    val bossId: Int,
+    val defeatCount: Int = 0,
+    val bestKillTimeMs: Long = 0L,
+    val trophyUnlocked: Boolean = false,
+)
+
+data class WorldMetaData(
+    val blocksMined: Int = 0,
+    val phaseIndex: Int = 0,
+    val islandTier: Int = 0,
+    val dayTime: Float = 0.22f, // bright morning
+    val playerX: Float = 0.5f,
+    val playerY: Float = 1.05f,
+    val playerZ: Float = 1.35f,
+    val yaw: Float = 0f,
+    val pitch: Float = -18f,
+    val health: Float = 20f,
+    val maxHealth: Float = 20f,
+    val hunger: Float = 20f,
+    val xp: Int = 0,
+    val level: Int = 1,
+    val selectedHotbarIndex: Int = 0,
+    val cameraMode: CameraMode = CameraMode.FIRST_PERSON,
+    val autoJump: Boolean = true,
+    val lookSensitivity: Float = 0.24f,
+    val fov: Float = 72f,
+    val soundEnabled: Boolean = true,
+    val showFps: Boolean = true,
+    val coreBlockId: Byte = BlockId.GRASS,
+)
+
+data class WorldLoadPayload(
+    val meta: WorldMetaData,
+    val chunks: List<Pair<Int, ByteArray>>,
+    val slots: List<Pair<Int, InventorySlot>>,
+    val bossProgress: List<BossProgressRecord>,
+    val isNewWorld: Boolean,
+)
+
+data class SaveSnapshot(
+    val meta: WorldMetaData,
+    val chunks: Array<ByteArray>,
+    val slots: Array<InventorySlot>,
+    val bossProgress: List<BossProgressRecord>,
+)
+
+/** Lock-free touch input bridge read directly by GL thread at 60 Hz with zero Compose churn. */
+class InputState {
+    @Volatile var moveX: Float = 0f
+    @Volatile var moveY: Float = 0f
+    @Volatile var isSneaking: Boolean = false
+    @Volatile var isMining: Boolean = false
+    @Volatile var jumpQueued: Boolean = false
+    @Volatile var placeQueued: Boolean = false
+    @Volatile var attackQueued: Boolean = false
+    @Volatile var simPaused: Boolean = true
+    @Volatile var inTitleDiorama: Boolean = true
+
+    private var lookAccumX = 0f
+    private var lookAccumY = 0f
+    private val lookLock = Any()
+
+    fun addLookDelta(dx: Float, dy: Float) {
+        synchronized(lookLock) {
+            lookAccumX += dx
+            lookAccumY += dy
+        }
+    }
+
+    fun consumeLookDelta(): Pair<Float, Float> {
+        synchronized(lookLock) {
+            val res = lookAccumX to lookAccumY
+            lookAccumX = 0f
+            lookAccumY = 0f
+            return res
+        }
+    }
+
+    fun clearActions() {
+        moveX = 0f
+        moveY = 0f
+        isMining = false
+        jumpQueued = false
+        placeQueued = false
+        attackQueued = false
+    }
+}
+
+sealed interface GameCommand {
+    data object StartPlaying : GameCommand
+    data object ReturnToTitle : GameCommand
+    data object NewWorld : GameCommand
+    data class SelectHotbar(val index: Int) : GameCommand
+    data object ToggleCamera : GameCommand
+    data object ToggleSneak : GameCommand
+    data class Craft(val recipeId: String) : GameCommand
+    data class UpgradeIsland(val tier: Int) : GameCommand
+    data class SummonBoss(val bossId: Int) : GameCommand
+    data class EquipOrUseSlot(val slotIndex: Int) : GameCommand
+    data class SwapSlots(val from: Int, val to: Int) : GameCommand
+    data class UpdateSettings(
+        val lookSensitivity: Float,
+        val fov: Float,
+        val soundEnabled: Boolean,
+        val showFps: Boolean,
+        val autoJump: Boolean,
+    ) : GameCommand
+    data object RequestSaveFlush : GameCommand
+    data class LoadWorld(val payload: WorldLoadPayload) : GameCommand
+}
+
+data class HudToast(
+    val id: Long,
+    val message: String,
+    val accentHex: Long,
+)
+
+data class ActiveBossHud(
+    val bossId: Int,
+    val name: String,
+    val title: String,
+    val hp: Float,
+    val maxHp: Float,
+    val accentHex: Long,
+)
+
+data class HudSnapshot(
+    val loaded: Boolean = false,
+    val blocksMined: Int = 0,
+    val phaseIndex: Int = 0,
+    val phaseName: String = "Sky Meadow",
+    val nextPhaseBlocks: Int = 40,
+    val phaseStartBlocks: Int = 0,
+    val islandTier: Int = 0,
+    val coreBlockName: String = "Grass",
+    val targetBlockName: String = "",
+    val targetDistance: Float = 0f,
+    val nearAltar: Boolean = false,
+    val breakProgress: Float = 0f,
+    val health: Float = 20f,
+    val maxHealth: Float = 20f,
+    val hunger: Float = 20f,
+    val armorDefense: Float = 0f,
+    val level: Int = 1,
+    val xpProgress: Float = 0f,
+    val selectedHotbarIndex: Int = 0,
+    val cameraMode: CameraMode = CameraMode.FIRST_PERSON,
+    val isSneaking: Boolean = false,
+    val hitFlashAlpha: Float = 0f,
+    val voidRescueAlpha: Float = 0f,
+    val dayTimeLabel: String = "Day",
+    val fps: Int = 60,
+    val showFps: Boolean = true,
+    val soundEnabled: Boolean = true,
+    val autoJump: Boolean = true,
+    val lookSensitivity: Float = 0.24f,
+    val fov: Float = 72f,
+    val slots: List<InventorySlot> = List(40) { InventorySlot() },
+    val bossProgress: List<BossProgressRecord> = List(5) { BossProgressRecord(it) },
+    val activeBoss: ActiveBossHud? = null,
+    val toast: HudToast? = null,
+    val hasExistingSave: Boolean = false,
+    val coordsText: String = "0, 1, 1",
+    val damageNumbers: String = "",
+)
+
+/** Helper operations shared by both simulation and unit tests. */
+object InventoryOps {
+    const val TOTAL_SLOTS = 40
+    const val HOTBAR_SIZE = 9
+
+    fun countOf(slots: Array<InventorySlot>, itemId: Int): Int {
+        var total = 0
+        for (i in 0 until TOTAL_SLOTS) {
+            if (slots[i].itemId == itemId) total += slots[i].count
+        }
+        return total
+    }
+
+    fun canAfford(slots: Array<InventorySlot>, costs: List<RecipeIngredient>): Boolean =
+        costs.all { countOf(slots, it.itemId) >= it.count }
+
+    fun deduct(slots: Array<InventorySlot>, costs: List<RecipeIngredient>): Boolean {
+        if (!canAfford(slots, costs)) return false
+        for (cost in costs) {
+            var rem = cost.count
+            for (i in 0 until TOTAL_SLOTS) {
+                if (rem <= 0) break
+                if (slots[i].itemId == cost.itemId) {
+                    val take = minOf(rem, slots[i].count)
+                    val newCount = slots[i].count - take
+                    slots[i] = if (newCount <= 0) InventorySlot() else slots[i].copy(count = newCount)
+                    rem -= take
+                }
+            }
+        }
+        return true
+    }
+
+    fun addItem(slots: Array<InventorySlot>, itemId: Int, count: Int): Int {
+        if (itemId == 0 || count <= 0) return 0
+        val maxStack = ItemRegistry.get(itemId)?.maxStack ?: 64
+        var rem = count
+        // Stack into existing matching slots (hotbar then backpack)
+        for (i in 0 until 36) {
+            if (rem <= 0) break
+            val s = slots[i]
+            if (s.itemId == itemId && s.count < maxStack) {
+                val add = minOf(rem, maxStack - s.count)
+                slots[i] = s.copy(count = s.count + add)
+                rem -= add
+            }
+        }
+        // Fill empty slots
+        for (i in 0 until 36) {
+            if (rem <= 0) break
+            if (slots[i].isEmpty) {
+                val add = minOf(rem, maxStack)
+                val dur = ItemRegistry.get(itemId)?.toolTier?.durability ?: 0
+                slots[i] = InventorySlot(itemId, add, dur)
+                rem -= add
+            }
+        }
+        return count - rem
+    }
+
+    fun totalArmorDefense(slots: Array<InventorySlot>): Float {
+        var def = 0f
+        for (i in 36..39) {
+            val s = slots[i]
+            if (!s.isEmpty) def += ItemRegistry.get(s.itemId)?.armorDefense ?: 0f
+        }
+        return def
+    }
+}
+
+class CommandBus {
+    val queue = ConcurrentLinkedQueue<GameCommand>()
+    fun post(cmd: GameCommand) { queue.add(cmd) }
+}

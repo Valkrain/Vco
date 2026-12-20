@@ -1,0 +1,149 @@
+package com.example.game.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.example.game.core.IconStyle
+import com.example.game.core.ItemRegistry
+
+/**
+ * Draws crisp pixel-voxel item icons directly from the same ItemRegistry color table
+ * used by the 3D texture atlas so HUD icons and 3D world graphics share one visual style.
+ */
+@Composable
+fun PixelItemIcon(
+    itemId: Int,
+    modifier: Modifier = Modifier,
+) {
+    val def = ItemRegistry.get(itemId) ?: return
+    val primary = Color(def.primaryColor)
+    val secondary = Color(def.secondaryColor)
+    val highlight = Color(
+        red = (primary.red + 0.25f).coerceAtMost(1f),
+        green = (primary.green + 0.25f).coerceAtMost(1f),
+        blue = (primary.blue + 0.25f).coerceAtMost(1f),
+        alpha = 1f,
+    )
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+
+        when (def.iconStyle) {
+            IconStyle.BLOCK_CUBE -> {
+                val top = Path().apply {
+                    moveTo(cx, h * 0.14f)
+                    lineTo(w * 0.84f, h * 0.34f)
+                    lineTo(cx, h * 0.54f)
+                    lineTo(w * 0.16f, h * 0.34f)
+                    close()
+                }
+                val left = Path().apply {
+                    moveTo(w * 0.16f, h * 0.34f)
+                    lineTo(cx, h * 0.54f)
+                    lineTo(cx, h * 0.86f)
+                    lineTo(w * 0.16f, h * 0.66f)
+                    close()
+                }
+                val right = Path().apply {
+                    moveTo(cx, h * 0.54f)
+                    lineTo(w * 0.84f, h * 0.34f)
+                    lineTo(w * 0.84f, h * 0.66f)
+                    lineTo(cx, h * 0.86f)
+                    close()
+                }
+                drawPath(top, highlight)
+                drawPath(left, primary)
+                drawPath(right, secondary)
+                drawPath(top, Color.Black.copy(alpha = 0.25f), style = Stroke(w * 0.03f))
+            }
+            IconStyle.PICKAXE -> {
+                drawLine(Color(0xFF9C6E42), Offset(w * 0.22f, h * 0.80f), Offset(w * 0.72f, h * 0.28f), strokeWidth = w * 0.11f)
+                val head = Path().apply {
+                    moveTo(w * 0.24f, h * 0.24f)
+                    lineTo(w * 0.76f, h * 0.20f)
+                    lineTo(w * 0.82f, h * 0.58f)
+                    lineTo(w * 0.68f, h * 0.42f)
+                    lineTo(w * 0.56f, h * 0.34f)
+                    lineTo(w * 0.36f, h * 0.34f)
+                    close()
+                }
+                drawPath(head, primary)
+                drawPath(head, secondary, style = Stroke(w * 0.04f))
+            }
+            IconStyle.AXE -> {
+                drawLine(Color(0xFF9C6E42), Offset(w * 0.24f, h * 0.82f), Offset(w * 0.68f, h * 0.28f), strokeWidth = w * 0.11f)
+                drawRect(primary, Offset(w * 0.44f, h * 0.18f), Size(w * 0.36f, h * 0.32f))
+                drawRect(highlight, Offset(w * 0.68f, h * 0.18f), Size(w * 0.12f, h * 0.32f))
+            }
+            IconStyle.SHOVEL -> {
+                drawLine(Color(0xFF9C6E42), Offset(w * 0.24f, h * 0.80f), Offset(w * 0.62f, h * 0.40f), strokeWidth = w * 0.10f)
+                drawRect(primary, Offset(w * 0.54f, h * 0.16f), Size(w * 0.28f, h * 0.28f))
+            }
+            IconStyle.SWORD -> {
+                drawLine(Color(0xFF8B5E34), Offset(w * 0.18f, h * 0.82f), Offset(w * 0.38f, h * 0.62f), strokeWidth = w * 0.10f)
+                drawLine(Color(0xFFFBBF24), Offset(w * 0.26f, h * 0.52f), Offset(w * 0.48f, h * 0.74f), strokeWidth = w * 0.09f)
+                drawLine(primary, Offset(w * 0.38f, h * 0.62f), Offset(w * 0.82f, h * 0.18f), strokeWidth = w * 0.15f)
+                drawLine(highlight, Offset(w * 0.40f, h * 0.60f), Offset(w * 0.80f, h * 0.20f), strokeWidth = w * 0.05f)
+            }
+            IconStyle.INGOT -> {
+                val p = Path().apply {
+                    moveTo(w * 0.24f, h * 0.34f)
+                    lineTo(w * 0.76f, h * 0.34f)
+                    lineTo(w * 0.88f, h * 0.68f)
+                    lineTo(w * 0.12f, h * 0.68f)
+                    close()
+                }
+                drawPath(p, primary)
+                drawRect(highlight, Offset(w * 0.28f, h * 0.38f), Size(w * 0.44f, h * 0.12f))
+                drawPath(p, secondary, style = Stroke(w * 0.04f))
+            }
+            IconStyle.GEM, IconStyle.RELIC -> {
+                val p = Path().apply {
+                    moveTo(cx, h * 0.12f)
+                    lineTo(w * 0.82f, cy)
+                    lineTo(cx, h * 0.88f)
+                    lineTo(w * 0.18f, cy)
+                    close()
+                }
+                drawPath(p, primary)
+                val shine = Path().apply {
+                    moveTo(cx, h * 0.18f)
+                    lineTo(w * 0.68f, cy)
+                    lineTo(cx, h * 0.48f)
+                    lineTo(w * 0.32f, cy)
+                    close()
+                }
+                drawPath(shine, highlight)
+                drawPath(p, secondary, style = Stroke(w * 0.04f))
+            }
+            IconStyle.STICK -> {
+                drawLine(primary, Offset(w * 0.24f, h * 0.78f), Offset(w * 0.76f, h * 0.22f), strokeWidth = w * 0.13f)
+            }
+            IconStyle.FOOD -> {
+                drawCircle(primary, radius = w * 0.28f, center = Offset(cx, h * 0.56f))
+                drawRect(Color(0xFF7B4B2A), Offset(cx - w * 0.04f, h * 0.16f), Size(w * 0.08f, h * 0.16f))
+                drawRect(secondary, Offset(cx + w * 0.04f, h * 0.16f), Size(w * 0.18f, h * 0.10f))
+                drawCircle(highlight, radius = w * 0.07f, center = Offset(w * 0.38f, h * 0.46f))
+            }
+            IconStyle.ARMOR -> {
+                drawRect(primary, Offset(w * 0.20f, h * 0.22f), Size(w * 0.60f, h * 0.56f))
+                drawRect(secondary, Offset(w * 0.36f, h * 0.22f), Size(w * 0.28f, h * 0.18f))
+                drawRect(highlight, Offset(w * 0.24f, h * 0.26f), Size(w * 0.10f, h * 0.46f))
+            }
+            IconStyle.ORB -> {
+                drawCircle(secondary, radius = w * 0.36f, center = Offset(cx, cy))
+                drawCircle(primary, radius = w * 0.28f, center = Offset(cx, cy))
+                drawCircle(highlight, radius = w * 0.12f, center = Offset(w * 0.40f, h * 0.40f))
+                drawCircle(Color.White.copy(alpha = 0.6f), radius = w * 0.36f, center = Offset(cx, cy), style = Stroke(w * 0.04f))
+            }
+        }
+    }
+}

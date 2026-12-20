@@ -1,0 +1,6 @@
+{
+  "name": "VoidCraft One",
+  "description": "Offline 60 FPS 3D One Block voxel survival game with ambient occlusion, dynamic sky, progressive island upgrades, crafting, and summonable boss waves.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

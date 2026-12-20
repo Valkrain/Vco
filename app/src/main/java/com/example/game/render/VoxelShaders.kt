@@ -1,0 +1,194 @@
+package com.example.game.render
+
+import android.opengl.GLES30
+import android.util.Log
+
+object VoxelShaders {
+    const val WORLD_VERT = """#version 300 es
+precision highp float;
+
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aUv;
+layout(location = 3) in float aAo;
+layout(location = 4) in float aEmissive;
+layout(location = 5) in float aLight;
+
+uniform mat4 uMvp;
+uniform vec3 uCamPos;
+
+out vec2 vUv;
+out vec3 vNormal;
+out float vAo;
+out float vEmissive;
+out float vLight;
+out float vDist;
+
+void main() {
+    gl_Position = uMvp * vec4(aPos, 1.0);
+    vUv = aUv;
+    vNormal = aNormal;
+    vAo = aAo;
+    vEmissive = aEmissive;
+    vLight = aLight;
+    vDist = length(aPos - uCamPos);
+}
+"""
+
+    const val WORLD_FRAG = """#version 300 es
+precision mediump float;
+
+in vec2 vUv;
+in vec3 vNormal;
+in float vAo;
+in float vEmissive;
+in float vLight;
+in float vDist;
+
+uniform sampler2D uAtlas;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uSkyAmbient;
+uniform vec3 uFogColor;
+uniform float uFogStart;
+uniform float uFogEnd;
+uniform vec4 uTintColor;
+uniform float uAlphaCutoff;
+
+out vec4 fragColor;
+
+void main() {
+    vec4 tex = texture(uAtlas, vUv);
+    if (tex.a < uAlphaCutoff) discard;
+
+    float ndl = max(dot(normalize(vNormal), normalize(uSunDir)), 0.0);
+    float hemi = 0.5 + 0.5 * vNormal.y;
+    vec3 diffuse = uSkyAmbient * (0.62 + 0.38 * hemi) + uSunColor * (ndl * 0.68);
+    vec3 lit = diffuse * vAo * vLight;
+    vec3 finalRgb = tex.rgb * mix(lit, vec3(1.18), vEmissive) * uTintColor.rgb;
+
+    float fogFactor = clamp((vDist - uFogStart) / max(uFogEnd - uFogStart, 1.0), 0.0, 1.0);
+    finalRgb = mix(finalRgb, uFogColor, fogFactor * 0.85);
+
+    fragColor = vec4(finalRgb, tex.a * uTintColor.a);
+}
+"""
+
+    const val SKY_VERT = """#version 300 es
+precision highp float;
+
+layout(location = 0) in vec2 aPos;
+uniform mat4 uInvViewProj;
+out vec3 vRayDir;
+
+void main() {
+    gl_Position = vec4(aPos, 0.9999, 1.0);
+    vec4 farPos = uInvViewProj * vec4(aPos, 1.0, 1.0);
+    vRayDir = normalize(farPos.xyz / farPos.w);
+}
+"""
+
+    const val SKY_FRAG = """#version 300 es
+precision mediump float;
+
+in vec3 vRayDir;
+uniform vec3 uZenithColor;
+uniform vec3 uHorizonColor;
+uniform vec3 uSunDir;
+uniform float uNightFactor;
+uniform float uTime;
+
+out vec4 fragColor;
+
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+void main() {
+    vec3 dir = normalize(vRayDir);
+    float h = clamp(dir.y, -0.35, 1.0);
+    float t = pow(clamp(h, 0.0, 1.0), 0.58);
+    vec3 col = mix(uHorizonColor, uZenithColor, t);
+
+    // Subtle below-horizon void fade
+    if (dir.y < 0.0) {
+        col = mix(uHorizonColor, uZenithColor * 0.45, clamp(-dir.y * 2.2, 0.0, 1.0));
+    }
+
+    // Sun disc + glow
+    float sunDot = dot(dir, normalize(uSunDir));
+    float sunGlow = pow(max(sunDot, 0.0), 28.0) * (1.0 - uNightFactor * 0.8);
+    float sunDisc = smoothstep(0.9945, 0.997, sunDot) * (1.0 - uNightFactor);
+    col += vec3(1.0, 0.86, 0.58) * sunGlow * 0.55;
+    col = mix(col, vec3(1.0, 0.98, 0.85), sunDisc);
+
+    // Moon disc at night
+    float moonDot = dot(dir, -normalize(uSunDir));
+    float moonDisc = smoothstep(0.995, 0.9975, moonDot) * uNightFactor;
+    col = mix(col, vec3(0.84, 0.9, 1.0), moonDisc);
+
+    // Crisp twinkling pixel stars at night
+    if (uNightFactor > 0.08 && dir.y > 0.03) {
+        vec2 starUv = floor(dir.xz / (dir.y + 0.25) * 42.0);
+        float s = hash21(starUv);
+        if (s > 0.985) {
+            float twinkle = 0.55 + 0.45 * sin(uTime * 3.0 + s * 100.0);
+            col += vec3(0.9, 0.94, 1.0) * twinkle * uNightFactor;
+        }
+    }
+
+    fragColor = vec4(col, 1.0);
+}
+"""
+
+    const val COLOR_VERT = """#version 300 es
+precision highp float;
+
+layout(location = 0) in vec3 aPos;
+uniform mat4 uMvp;
+
+void main() {
+    gl_Position = uMvp * vec4(aPos, 1.0);
+}
+"""
+
+    const val COLOR_FRAG = """#version 300 es
+precision mediump float;
+uniform vec4 uColor;
+out vec4 fragColor;
+void main() {
+    fragColor = uColor;
+}
+"""
+
+    fun compileProgram(vertSrc: String, fragSrc: String, tag: String): Int {
+        val vs = compileShader(GLES30.GL_VERTEX_SHADER, vertSrc, "$tag-VS")
+        val fs = compileShader(GLES30.GL_FRAGMENT_SHADER, fragSrc, "$tag-FS")
+        val prog = GLES30.glCreateProgram()
+        GLES30.glAttachShader(prog, vs)
+        GLES30.glAttachShader(prog, fs)
+        GLES30.glLinkProgram(prog)
+        val status = IntArray(1)
+        GLES30.glGetProgramiv(prog, GLES30.GL_LINK_STATUS, status, 0)
+        if (status[0] == 0) {
+            Log.e("VoxelShaders", "Link failed [$tag]: ${GLES30.glGetProgramInfoLog(prog)}")
+        }
+        GLES30.glDeleteShader(vs)
+        GLES30.glDeleteShader(fs)
+        return prog
+    }
+
+    private fun compileShader(type: Int, src: String, label: String): Int {
+        val sh = GLES30.glCreateShader(type)
+        GLES30.glShaderSource(sh, src)
+        GLES30.glCompileShader(sh)
+        val status = IntArray(1)
+        GLES30.glGetShaderiv(sh, GLES30.GL_COMPILE_STATUS, status, 0)
+        if (status[0] == 0) {
+            Log.e("VoxelShaders", "Compile failed [$label]: ${GLES30.glGetShaderInfoLog(sh)}")
+        }
+        return sh
+    }
+}
