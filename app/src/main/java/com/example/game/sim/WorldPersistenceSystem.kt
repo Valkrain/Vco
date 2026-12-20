@@ -98,9 +98,10 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.furnaceFuelCharges = 0
 
         sim.playerX = 0.5f
-        sim.playerY = 1.05f
+        sim.playerY = 1.0f
         sim.playerZ = if (mode == WorldMode.CLASSIC) 0.5f else 1.35f
         sim.velX = 0f; sim.velY = 0f; sim.velZ = 0f
+        sim.onGround = true
         sim.yaw = 0f
         sim.pitch = if (mode == WorldMode.CLASSIC) -65f else -20f
         sim.input.isSneaking = (mode == WorldMode.CLASSIC)

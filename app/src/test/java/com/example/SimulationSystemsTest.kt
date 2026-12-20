@@ -134,6 +134,73 @@ class SimulationSystemsTest {
         assertTrue(sim.hunger < 18f)
     }
 
+    @Test
+    fun playerPhysicsStandingHasZeroVerticalJitterOnBlockAndSlab() {
+        val sim = newSim()
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+
+        // 1. Standing idle on a full block for 180 frames at 60Hz -> exact constant Y = 1.0f
+        sim.playerX = 0.5f
+        sim.playerY = 1.0f
+        sim.playerZ = 0.5f
+        sim.onGround = true
+        sim.velX = 0f; sim.velY = 0f; sim.velZ = 0f
+        val fullBlockYs = mutableListOf<Float>()
+        repeat(180) {
+            sim.physicsSystem.updatePlayerPhysics(1f / 60f)
+            fullBlockYs.add(sim.playerY)
+            assertTrue("Expected player to remain grounded on frame $it", sim.onGround)
+            assertEquals("Expected zero velY while standing", 0f, sim.velY, 0f)
+        }
+        assertEquals(1.0f, fullBlockYs.minOrNull()!!, 0f)
+        assertEquals(1.0f, fullBlockYs.maxOrNull()!!, 0f)
+        assertEquals(0f, sim.walkAmount, 0f)
+
+        // 2. Standing idle on a stone slab for 180 frames at 60Hz -> exact constant Y = 0.5f
+        sim.world.setBlock(2, 0, 2, BlockId.STONE_SLAB)
+        sim.playerX = 2.5f
+        sim.playerY = 0.5f
+        sim.playerZ = 2.5f
+        sim.onGround = true
+        sim.velY = 0f
+        val slabYs = mutableListOf<Float>()
+        repeat(180) {
+            sim.physicsSystem.updatePlayerPhysics(1f / 60f)
+            slabYs.add(sim.playerY)
+            assertTrue(sim.onGround)
+            assertEquals(0f, sim.velY, 0f)
+        }
+        assertEquals(0.5f, slabYs.minOrNull()!!, 0f)
+        assertEquals(0.5f, slabYs.maxOrNull()!!, 0f)
+
+        // 3. Landing from a fall onto Slime Block still bounces upward cleanly
+        sim.world.setBlock(4, 0, 4, BlockId.SLIME_BLOCK)
+        sim.playerX = 4.5f
+        sim.playerY = 3.5f
+        sim.playerZ = 4.5f
+        sim.onGround = false
+        sim.velY = -8.0f
+        sim.input.isSneaking = false
+        var bounced = false
+        repeat(30) {
+            sim.physicsSystem.updatePlayerPhysics(1f / 60f)
+            if (sim.velY > 4.0f) bounced = true
+        }
+        assertTrue("Expected landing on Slime Block to still bounce", bounced)
+
+        // 4. Walking off a block into empty air falls immediately
+        sim.world.setBlock(6, 0, 6, BlockId.STONE)
+        sim.world.setBlock(6, 0, 7, BlockId.AIR)
+        sim.playerX = 6.5f
+        sim.playerY = 1.0f
+        sim.playerZ = 7.45f
+        sim.onGround = true
+        sim.velY = 0f
+        repeat(5) { sim.physicsSystem.updatePlayerPhysics(1f / 60f) }
+        assertFalse(sim.onGround)
+        assertTrue("Expected player to fall when unsupported", sim.playerY < 1.0f)
+    }
+
     // --- 3. WaterFlowSystem ---
 
     @Test
