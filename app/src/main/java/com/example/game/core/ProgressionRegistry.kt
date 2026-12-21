@@ -2,24 +2,86 @@ package com.example.game.core
 
 import kotlin.random.Random
 
+enum class BodyType {
+    LIVESTOCK,
+    BEAR,
+    BIRD,
+    SWIMMER,
+    AMPHIBIAN,
+}
+
+data class AnimalDimensions(
+    val bodyScale: Float,
+    val headScale: Float,
+    val halfWidth: Float,
+    val height: Float,
+    val centerY: Float,
+) {
+    companion object {
+        const val BABY_BODY_MULT = 0.50f
+        const val BABY_HEAD_MULT = 0.78f
+        const val BABY_GROW_SECONDS = 180f
+        const val BABY_FEED_SPEEDUP_SECONDS = 20f
+
+        fun compute(kind: AnimalKind, sizeScale: Float, isBaby: Boolean): AnimalDimensions {
+            val safeSize = sizeScale.coerceIn(kind.minSizeVariance, kind.maxSizeVariance)
+            val bodyScale = safeSize * if (isBaby) BABY_BODY_MULT else 1.0f
+            val headScale = safeSize * if (isBaby) BABY_HEAD_MULT else 1.0f
+            val bs = kind.scale * bodyScale
+            val hs = kind.scale * headScale
+
+            val rawHalfW = when (kind.bodyType) {
+                BodyType.LIVESTOCK -> if (kind == AnimalKind.PIG) maxOf(0.28f * bs, 0.19f * hs) else maxOf(0.30f * bs, 0.20f * hs)
+                BodyType.BEAR -> maxOf(0.34f * bs, 0.22f * hs)
+                BodyType.BIRD -> maxOf(0.22f * bs, 0.16f * hs)
+                BodyType.SWIMMER -> maxOf(0.30f * bs, 0.18f * hs)
+                BodyType.AMPHIBIAN -> maxOf(0.32f * bs, 0.22f * hs)
+            }
+            val rawHeight = when (kind.bodyType) {
+                BodyType.LIVESTOCK -> if (kind == AnimalKind.PIG) 0.54f * bs + 0.30f * hs else 0.66f * bs + 0.30f * hs
+                BodyType.BEAR -> 0.66f * bs + 0.30f * hs
+                BodyType.BIRD -> 0.58f * bs + 0.32f * hs
+                BodyType.SWIMMER -> maxOf(0.56f * bs, 0.36f * hs)
+                BodyType.AMPHIBIAN -> 0.30f * bs + 0.26f * hs
+            }
+            val hw = rawHalfW.coerceIn(0.10f, 0.48f)
+            val h = rawHeight.coerceIn(0.18f, 1.25f)
+            return AnimalDimensions(
+                bodyScale = bodyScale,
+                headScale = headScale,
+                halfWidth = hw,
+                height = h,
+                centerY = h * 0.55f,
+            )
+        }
+    }
+}
+
 enum class AnimalKind(
     val displayName: String,
+    val bodyType: BodyType,
     val primaryTile: Int,
     val accentTile: Int,
     val scale: Float,
+    val minSizeVariance: Float,
+    val maxSizeVariance: Float,
     val dropItemId: Int,
     val interactBonusItemId: Int,
     val isAquatic: Boolean = false,
 ) {
-    COW("Cow", TileId.FUR_COW, TileId.SWATCH_SKIN, 1.0f, ItemId.RAW_BEEF, ItemId.MILK_BUCKET),
-    SHEEP("Sheep", TileId.FUR_SHEEP, TileId.SWATCH_SKIN, 0.92f, BlockId.WOOL_WHITE.toInt(), BlockId.WOOL_WHITE.toInt()),
-    CHICKEN("Chicken", TileId.FUR_CHICKEN, TileId.SWATCH_GOLD, 0.62f, ItemId.FEATHER, ItemId.WHEAT_SEEDS),
-    PIG("Pig", TileId.FUR_PIG, TileId.SWATCH_SKIN, 0.88f, ItemId.RAW_PORK, ItemId.APPLE),
-    POLAR_BEAR("Polar Bear", TileId.FUR_POLAR, TileId.FUR_POLAR, 1.18f, ItemId.LEATHER, ItemId.LEATHER),
-    DOLPHIN("Dolphin", TileId.SWATCH_DIAMOND, TileId.SWATCH_WHITE, 0.92f, ItemId.LAPIS, ItemId.EMERALD, isAquatic = true),
-    PARROT("Parrot", TileId.SWATCH_GLOW_GREEN, TileId.SWATCH_FIRE, 0.55f, ItemId.FEATHER, ItemId.WHEAT_SEEDS),
-    PANDA("Panda", TileId.FUR_PANDA, TileId.SWATCH_SHADOW, 1.12f, BlockId.BAMBOO.toInt(), BlockId.BAMBOO.toInt()),
-    FROG("Frog", TileId.FUR_FROG, TileId.SWATCH_GOLD, 0.58f, ItemId.SLIMEBALL, ItemId.SLIMEBALL),
+    COW("Cow", BodyType.LIVESTOCK, TileId.FUR_COW, TileId.MAT_LEATHER_WRAP, 1.0f, 0.95f, 1.06f, ItemId.RAW_BEEF, ItemId.MILK_BUCKET),
+    SHEEP("Sheep", BodyType.LIVESTOCK, TileId.FUR_SHEEP, TileId.MAT_CEL_SKIN, 0.92f, 0.92f, 1.10f, BlockId.WOOL_WHITE.toInt(), BlockId.WOOL_WHITE.toInt()),
+    CHICKEN("Chicken", BodyType.BIRD, TileId.FUR_CHICKEN, TileId.MAT_BURNISHED_GOLD, 0.62f, 0.84f, 1.18f, ItemId.FEATHER, ItemId.WHEAT_SEEDS),
+    PIG("Pig", BodyType.LIVESTOCK, TileId.FUR_PIG, TileId.FUR_PIG, 0.88f, 0.92f, 1.10f, ItemId.RAW_PORK, ItemId.APPLE),
+    POLAR_BEAR("Polar Bear", BodyType.BEAR, TileId.FUR_POLAR, TileId.FUR_POLAR, 1.18f, 0.95f, 1.06f, ItemId.LEATHER, ItemId.LEATHER),
+    DOLPHIN("Dolphin", BodyType.SWIMMER, TileId.FUR_DOLPHIN, TileId.FUR_DOLPHIN, 0.92f, 0.92f, 1.10f, ItemId.LAPIS, ItemId.EMERALD, isAquatic = true),
+    PARROT("Parrot", BodyType.BIRD, TileId.FUR_PARROT, TileId.MAT_BURNISHED_GOLD, 0.55f, 0.84f, 1.18f, ItemId.FEATHER, ItemId.WHEAT_SEEDS),
+    PANDA("Panda", BodyType.BEAR, TileId.FUR_PANDA, TileId.SWATCH_SHADOW, 1.12f, 0.95f, 1.06f, BlockId.BAMBOO.toInt(), BlockId.BAMBOO.toInt()),
+    FROG("Frog", BodyType.AMPHIBIAN, TileId.FUR_FROG, TileId.MAT_BURNISHED_GOLD, 0.58f, 0.84f, 1.18f, ItemId.SLIMEBALL, ItemId.SLIMEBALL),
+    ;
+
+    fun rollSizeScale(rng: Random): Float =
+        minSizeVariance + rng.nextFloat() * (maxSizeVariance - minSizeVariance)
 }
 
 data class LootEntry(val blockId: Byte, val weight: Int)
@@ -408,7 +470,7 @@ object ProgressionRegistry {
             id = 0, name = "Moss Golem", title = "Guardian of the Canopy",
             orbItemId = ItemId.ORB_MEADOW, unlockPhase = 0,
             maxHp = 120f, damage = 3.5f, moveSpeed = 2.6f, scale = 1.45f,
-            primaryTile = TileId.MOSS, accentTile = TileId.SWATCH_GLOW_GREEN,
+            primaryTile = TileId.BOSS_MOSS_HIDE, accentTile = TileId.SWATCH_GLOW_GREEN,
             bodyColor = 0xFF4D8B46.toInt(), accentColor = 0xFF6EE7B7.toInt(),
             attackKind = BossAttackKind.SLAM, rewardXp = 60,
             rewardItems = listOf(
@@ -422,7 +484,7 @@ object ProgressionRegistry {
             id = 1, name = "Iron Warden", title = "Sentinel of the Quarry",
             orbItemId = ItemId.ORB_CAVERN, unlockPhase = 1,
             maxHp = 220f, damage = 5.0f, moveSpeed = 3.2f, scale = 1.6f,
-            primaryTile = TileId.SWATCH_IRON, accentTile = TileId.SWATCH_DIAMOND,
+            primaryTile = TileId.BOSS_IRON_PLATE, accentTile = TileId.MAT_DIAMOND_CRYSTAL,
             bodyColor = 0xFF94A3B8.toInt(), accentColor = 0xFF38BDF8.toInt(),
             attackKind = BossAttackKind.CHARGE, rewardXp = 110,
             rewardItems = listOf(
@@ -437,7 +499,7 @@ object ProgressionRegistry {
             id = 2, name = "Tide Leviathan", title = "Oracle of the Oasis",
             orbItemId = ItemId.ORB_OASIS, unlockPhase = 3,
             maxHp = 330f, damage = 6.2f, moveSpeed = 3.5f, scale = 1.7f,
-            primaryTile = TileId.PRISMARINE, accentTile = TileId.SWATCH_TIDE,
+            primaryTile = TileId.BOSS_TIDE_SCALE, accentTile = TileId.SWATCH_TIDE,
             bodyColor = 0xFF14B8A6.toInt(), accentColor = 0xFF5EEAD4.toInt(),
             attackKind = BossAttackKind.VOLLEY, rewardXp = 160,
             rewardItems = listOf(
@@ -451,7 +513,7 @@ object ProgressionRegistry {
             id = 3, name = "Cinder Warlord", title = "Scourge of the Nether",
             orbItemId = ItemId.ORB_NETHER, unlockPhase = 6,
             maxHp = 470f, damage = 7.8f, moveSpeed = 4.0f, scale = 1.85f,
-            primaryTile = TileId.NETHER_BRICK, accentTile = TileId.SWATCH_FIRE,
+            primaryTile = TileId.BOSS_CINDER_CRUST, accentTile = TileId.LAVA_TILE,
             bodyColor = 0xFF991B1B.toInt(), accentColor = 0xFFFB923C.toInt(),
             attackKind = BossAttackKind.FLAME_RING, rewardXp = 240,
             rewardItems = listOf(
@@ -466,7 +528,7 @@ object ProgressionRegistry {
             id = 4, name = "Void Sovereign", title = "Monarch of the Aether",
             orbItemId = ItemId.ORB_VOID, unlockPhase = 7,
             maxHp = 680f, damage = 9.5f, moveSpeed = 4.2f, scale = 2.0f,
-            primaryTile = TileId.OBSIDIAN, accentTile = TileId.SWATCH_VOID,
+            primaryTile = TileId.BOSS_VOID_CHITIN, accentTile = TileId.MAT_VOID_CRYSTAL,
             bodyColor = 0xFF4C1D95.toInt(), accentColor = 0xFFE879F9.toInt(),
             attackKind = BossAttackKind.TELEPORT_BARRAGE, rewardXp = 400,
             rewardItems = listOf(

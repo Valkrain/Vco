@@ -56,7 +56,8 @@ object WorldBackupCodec {
     private const val MAGIC = 0x56435356 // "VCSV"
     private const val FORMAT_VERSION_V1 = 1
     private const val FORMAT_VERSION_V2 = 2
-    private const val FORMAT_VERSION = 3
+    private const val FORMAT_VERSION_V3 = 3
+    private const val FORMAT_VERSION = 4
 
     fun backupFileNameForSlot(slotId: String): String {
         val clean = slotId.replace(Regex("[^a-zA-Z0-9_-]"), "_").trim('_').ifBlank { "default" }
@@ -151,6 +152,9 @@ object WorldBackupCodec {
                 d.writeFloat(a.yaw)
                 d.writeFloat(a.fedTimer)
                 d.writeFloat(a.produceTimer)
+                d.writeFloat(a.sizeScale)
+                d.writeBoolean(a.isBaby)
+                d.writeFloat(a.growthTimer)
             }
 
             d.writeInt(snapshot.growthNodes.size)
@@ -237,7 +241,7 @@ object WorldBackupCodec {
             val blocksMined = d.readInt().coerceAtLeast(0)
             val phaseIndex = d.readInt().coerceIn(0, ProgressionRegistry.phases.lastIndex)
             val rawTierOrMask = d.readInt()
-            val discoveredBiomesMask = if (version >= FORMAT_VERSION) {
+            val discoveredBiomesMask = if (version >= FORMAT_VERSION_V3) {
                 rawTierOrMask and BiomeRegistry.ALL_BIOMES_MASK
             } else {
                 0
@@ -377,6 +381,9 @@ object WorldBackupCodec {
                         yaw = d.readFloat(),
                         fedTimer = d.readFloat(),
                         produceTimer = d.readFloat(),
+                        sizeScale = if (version >= FORMAT_VERSION) safeFloat(d.readFloat(), 1.0f, 0.5f, 1.5f) else 1.0f,
+                        isBaby = if (version >= FORMAT_VERSION) d.readBoolean() else false,
+                        growthTimer = if (version >= FORMAT_VERSION) safeFloat(d.readFloat(), 0f, 0f, 600f) else 0f,
                     ),
                 )
             }
@@ -451,12 +458,12 @@ object WorldBackupCodec {
             } else {
                 WorldMetaData.DEFAULT_WORLD_NAME
             }
-            val duplicateStreak = if (version >= FORMAT_VERSION) {
+            val duplicateStreak = if (version >= FORMAT_VERSION_V3) {
                 d.readInt().coerceAtLeast(0)
             } else {
                 0
             }
-            val placedBiomes = if (version >= FORMAT_VERSION) {
+            val placedBiomes = if (version >= FORMAT_VERSION_V3) {
                 val count = d.readInt().coerceIn(0, 512)
                 val list = ArrayList<BiomeRegion>(count)
                 repeat(count) {

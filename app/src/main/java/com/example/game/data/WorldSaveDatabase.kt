@@ -146,6 +146,9 @@ data class PassiveAnimalEntity(
     val yaw: Float,
     val fedTimer: Float,
     val produceTimer: Float,
+    val sizeScale: Float = 1.0f,
+    val isBaby: Boolean = false,
+    val growthTimer: Float = 0f,
 )
 
 @Entity(tableName = "growth_nodes")
@@ -405,7 +408,7 @@ interface WorldSaveDao {
         BlockStateEntity::class,
         WorldSlotEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 abstract class VoidCraftDatabase : RoomDatabase() {
@@ -566,6 +569,14 @@ abstract class VoidCraftDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_12_13 = object : androidx.room.migration.Migration(12, 13) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `passive_animals` ADD COLUMN `sizeScale` REAL NOT NULL DEFAULT 1.0")
+                db.execSQL("ALTER TABLE `passive_animals` ADD COLUMN `isBaby` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `passive_animals` ADD COLUMN `growthTimer` REAL NOT NULL DEFAULT 0.0")
+            }
+        }
+
         fun getInstance(context: Context): VoidCraftDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -573,7 +584,7 @@ abstract class VoidCraftDatabase : RoomDatabase() {
                     VoidCraftDatabase::class.java,
                     "voidcraft_offline.db",
                 )
-                    .addMigrations(MIGRATION_10_11, MIGRATION_11_12)
+                    .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
@@ -704,7 +715,12 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             .map { BossProgressRecord(it.bossId, it.defeatCount, it.bestKillTimeMs, it.trophyUnlocked) }
         val mergedBosses = List(5) { id -> bosses.find { it.bossId == id } ?: BossProgressRecord(id) }
         val animals = dao.getAllAnimals().map {
-            PassiveAnimalSave(it.id, it.kindName, it.x, it.y, it.z, it.yaw, it.fedTimer, it.produceTimer)
+            PassiveAnimalSave(
+                it.id, it.kindName, it.x, it.y, it.z, it.yaw, it.fedTimer, it.produceTimer,
+                sizeScale = safeFloat(it.sizeScale, 1.0f, 0.5f, 1.5f),
+                isBaby = it.isBaby,
+                growthTimer = safeFloat(it.growthTimer, 0f, 0f, 600f),
+            )
         }
         val growthNodes = dao.getAllGrowthNodes().map {
             GrowthNodeSave(it.packedCoord, it.blockId, it.age)
@@ -867,7 +883,12 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             BossProgressEntity(it.bossId, it.defeatCount, it.bestKillTimeMs, it.trophyUnlocked)
         }
         val animalEntities = normalizedSnapshot.animals.map {
-            PassiveAnimalEntity(it.id, it.kindName, it.x, it.y, it.z, it.yaw, it.fedTimer, it.produceTimer)
+            PassiveAnimalEntity(
+                it.id, it.kindName, it.x, it.y, it.z, it.yaw, it.fedTimer, it.produceTimer,
+                sizeScale = safeFloat(it.sizeScale, 1.0f, 0.5f, 1.5f),
+                isBaby = it.isBaby,
+                growthTimer = safeFloat(it.growthTimer, 0f, 0f, 600f),
+            )
         }
         val growthEntities = normalizedSnapshot.growthNodes.map {
             GrowthNodeEntity(it.packedCoord, it.blockId, it.age)

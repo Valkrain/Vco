@@ -429,6 +429,7 @@ object ProceduralAtlasGenerator {
         // Preserve seamless fallback blend for grass/stone tinting & paint all extra tiles
         ProceduralAtlasExtraTiles.paint(c)
         ProceduralAtlasItemMaterials.paint(c)
+        ProceduralAtlasMobTextures.paint(c)
 
         return pixels
     }

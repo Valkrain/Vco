@@ -232,7 +232,24 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         for (a in payload.animals) {
             if (sim.animals.size >= GameSimulation.MAX_ANIMALS) break
             val kind = runCatching { AnimalKind.valueOf(a.kindName) }.getOrNull() ?: continue
-            sim.animals.add(PassiveAnimalEntityState(a.id, kind, a.x, a.y, a.z, a.yaw, fedTimer = a.fedTimer, produceTimer = a.produceTimer))
+            val safeSize = a.sizeScale.coerceIn(kind.minSizeVariance, kind.maxSizeVariance)
+            val safeGrow = if (a.isBaby) a.growthTimer.coerceAtLeast(1f) else 0f
+            sim.animals.add(
+                PassiveAnimalEntityState(
+                    id = a.id,
+                    kind = kind,
+                    x = a.x,
+                    y = a.y,
+                    z = a.z,
+                    yaw = a.yaw,
+                    hp = if (a.isBaby) 5f else 8f,
+                    fedTimer = a.fedTimer,
+                    produceTimer = a.produceTimer,
+                    sizeScale = safeSize,
+                    isBaby = a.isBaby,
+                    growthTimer = safeGrow,
+                ),
+            )
             if (a.id >= sim.nextAnimalId) sim.nextAnimalId = a.id + 1
         }
         sim.growthNodes.clear()
@@ -365,7 +382,12 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         val chunkCopies = Array(WorldGrid.TOTAL_CHUNKS) { i -> sim.world.chunks[i].copyOf() }
         val slotCopies = Array(InventoryOps.TOTAL_SLOTS) { i -> sim.slots[i].copy() }
         val bossCopies = sim.bossProgress.toList()
-        val animalCopies = sim.animals.map { PassiveAnimalSave(it.id, it.kind.name, it.x, it.y, it.z, it.yaw, it.fedTimer, it.produceTimer) }
+        val animalCopies = sim.animals.map {
+            PassiveAnimalSave(
+                it.id, it.kind.name, it.x, it.y, it.z, it.yaw, it.fedTimer, it.produceTimer,
+                sizeScale = it.sizeScale, isBaby = it.isBaby, growthTimer = it.growthTimer,
+            )
+        }
         val growthCopies = sim.growthNodes.values.map { GrowthNodeSave(it.packedCoord(), it.blockId.toInt(), it.age) }
         val waterFlowCopies = ArrayList<WaterFlowSave>(sim.waterSources.size + sim.flowingWater.size)
         for (src in sim.waterSources) {

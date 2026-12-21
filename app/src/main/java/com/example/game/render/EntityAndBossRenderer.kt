@@ -143,26 +143,15 @@ internal class EntityAndBossRenderer(
     private fun drawPassiveAnimal(a: PassiveAnimalEntityState) {
         val batch = host.entityBatch
         batch.reset()
-        val s = a.kind.scale
-        val p = a.kind.primaryTile
-        val acc = a.kind.accentTile
-        val leg = sin(a.animPhase) * 0.10f * s
-        // Legs
-        batch.addBox(-0.18f * s, 0.20f * s, -0.22f * s + leg, 0.14f * s, 0.40f * s, 0.14f * s, acc, acc, acc)
-        batch.addBox(0.18f * s, 0.20f * s, -0.22f * s - leg, 0.14f * s, 0.40f * s, 0.14f * s, acc, acc, acc)
-        batch.addBox(-0.18f * s, 0.20f * s, 0.22f * s - leg, 0.14f * s, 0.40f * s, 0.14f * s, acc, acc, acc)
-        batch.addBox(0.18f * s, 0.20f * s, 0.22f * s + leg, 0.14f * s, 0.40f * s, 0.14f * s, acc, acc, acc)
-        // Body
-        batch.addBox(0f, 0.52f * s, 0f, 0.52f * s, 0.44f * s, 0.72f * s, p, p, p)
-        // Head
-        batch.addBox(0f, 0.68f * s, -0.44f * s, 0.36f * s, 0.34f * s, 0.34f * s, p, p, acc)
-        // Eyes
-        batch.addBox(-0.09f * s, 0.72f * s, -0.62f * s, 0.06f * s, 0.06f * s, 0.04f * s, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW)
-        batch.addBox(0.09f * s, 0.72f * s, -0.62f * s, 0.06f * s, 0.06f * s, 0.04f * s, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW)
+        AnimalRigRenderer.buildAnimal(batch, a, sim.worldTime)
 
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, a.x, a.y, a.z)
         Matrix.rotateM(host.modelMatrix, 0, -a.yaw, 0f, 1f, 0f)
+        val pitch = a.bodyPitchDeg
+        if (pitch != 0f) Matrix.rotateM(host.modelMatrix, 0, pitch, 1f, 0f, 0f)
+        val roll = AnimalRigRenderer.bodyRollDeg(a)
+        if (roll != 0f) Matrix.rotateM(host.modelMatrix, 0, roll, 0f, 0f, 1f)
         Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
         GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
         val fl = a.hitFlash
@@ -204,11 +193,12 @@ internal class EntityAndBossRenderer(
         // Undulating Tail
         batch.addBox(tailWave * 0.5f, -0.1f, 2.5f, 0.72f, 0.65f, 1.8f, s, s, s)
         batch.addBox(tailWave, -0.15f, 4.1f, 0.46f, 0.42f, 1.6f, glow, s, s, emissive = 0.5f)
-        // Huge Flapping Wings (Left + Right inner/outer segments)
-        batch.addBox(-2.2f, 0.4f + flap * 0.7f, -0.3f, 2.8f, 0.22f, 2.2f, s, glow, s, emissive = 0.2f)
-        batch.addBox(-4.4f, 0.6f + flap * 1.6f, 0.2f, 2.2f, 0.16f, 1.8f, glow, s, s, emissive = 0.4f)
-        batch.addBox(2.2f, 0.4f + flap * 0.7f, -0.3f, 2.8f, 0.22f, 2.2f, s, glow, s, emissive = 0.2f)
-        batch.addBox(4.4f, 0.6f + flap * 1.6f, 0.2f, 2.2f, 0.16f, 1.8f, glow, s, s, emissive = 0.4f)
+        // Huge Flapping Wings (ribbed DRAGON_WING membranes trimmed with armored DRAGON_SCALE edges)
+        val wing = TileId.DRAGON_WING
+        batch.addBoxFaces(-2.2f, 0.4f + flap * 0.7f, -0.3f, 2.8f, 0.22f, 2.2f, wing, wing, s, s, glow, s, emissive = 0.22f)
+        batch.addBoxFaces(-4.4f, 0.6f + flap * 1.6f, 0.2f, 2.2f, 0.16f, 1.8f, wing, wing, glow, s, s, s, emissive = 0.38f)
+        batch.addBoxFaces(2.2f, 0.4f + flap * 0.7f, -0.3f, 2.8f, 0.22f, 2.2f, wing, wing, s, s, glow, s, emissive = 0.22f)
+        batch.addBoxFaces(4.4f, 0.6f + flap * 1.6f, 0.2f, 2.2f, 0.16f, 1.8f, wing, wing, s, glow, s, s, emissive = 0.38f)
 
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, d.x, d.y, d.z)

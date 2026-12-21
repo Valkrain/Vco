@@ -66,6 +66,9 @@ data class PassiveAnimalSave(
     val yaw: Float,
     val fedTimer: Float,
     val produceTimer: Float,
+    val sizeScale: Float = 1.0f,
+    val isBaby: Boolean = false,
+    val growthTimer: Float = 0f,
 )
 
 data class GrowthNodeSave(

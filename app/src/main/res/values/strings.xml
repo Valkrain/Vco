@@ -293,6 +293,8 @@
     <string name="toast_drank_item">Drank %1$s</string>
     <string name="toast_milked_cow">Milked Cow!</string>
     <string name="toast_baby_animal_born">Baby %1$s born!</string>
+    <string name="toast_fed_baby_animal">Fed baby %1$s!</string>
+    <string name="toast_animal_grew_up">%1$s grew up!</string>
     <string name="toast_fed_animal">Fed %1$s!</string>
     <string name="toast_ate_food">Ate %1$s</string>
     <string name="toast_need_altar_orb">Craft an Altar Orb to summon a boss!</string>

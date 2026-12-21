@@ -1,8 +1,10 @@
 package com.example
 
+import com.example.game.core.AnimalKind
 import com.example.game.core.BlockId
 import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
+import com.example.game.core.ProgressionRegistry
 import com.example.game.core.TileId
 import com.example.game.render.DynamicVoxelBatch
 import com.example.game.render.ItemIconAtlas
@@ -32,7 +34,7 @@ class ItemVisualsTest {
 
     @Test
     fun `item material tiles occupy contiguous slots inside 16x16 atlas`() {
-        assertEquals(244, TileId.COUNT)
+        assertEquals(252, TileId.COUNT)
         assertTrue(TileId.COUNT <= 256)
         assertEquals((230..243).toList(), materialTiles)
         val pixels = ProceduralAtlasGenerator.generatePixels()
@@ -117,5 +119,55 @@ class ItemVisualsTest {
             ViewmodelBuilder.buildHeldItem(batchWithHand, def, 0.25f, includeHand = true)
             assertTrue("Spot-check ${def.name} should be rich multi-part geometry", batchWithHand.vertexCount >= 216)
         }
+    }
+
+    @Test
+    fun `mob dragon and boss textures are opaque detailed 64x64 atlas tiles`() {
+        val mobTiles = listOf(
+            TileId.FUR_COW,
+            TileId.FUR_SHEEP,
+            TileId.FUR_PIG,
+            TileId.FUR_CHICKEN,
+            TileId.FUR_PANDA,
+            TileId.FUR_FROG,
+            TileId.FUR_POLAR,
+            TileId.DRAGON_SCALE,
+            TileId.FUR_DOLPHIN,
+            TileId.FUR_PARROT,
+            TileId.DRAGON_WING,
+            TileId.BOSS_MOSS_HIDE,
+            TileId.BOSS_IRON_PLATE,
+            TileId.BOSS_TIDE_SCALE,
+            TileId.BOSS_CINDER_CRUST,
+            TileId.BOSS_VOID_CHITIN,
+        )
+        assertEquals((244..251).toList(), mobTiles.drop(8))
+        val pixels = ProceduralAtlasGenerator.generatePixels()
+        for (tid in mobTiles) {
+            val tx = (tid % ProceduralAtlasGenerator.GRID) * ProceduralAtlasGenerator.TILE_SIZE
+            val ty = (tid / ProceduralAtlasGenerator.GRID) * ProceduralAtlasGenerator.TILE_SIZE
+            var opaque = 0
+            val distinct = HashSet<Int>()
+            for (y in 0 until ProceduralAtlasGenerator.TILE_SIZE) {
+                for (x in 0 until ProceduralAtlasGenerator.TILE_SIZE) {
+                    val argb = pixels[(ty + y) * ProceduralAtlasGenerator.ATLAS_SIZE + (tx + x)]
+                    if (((argb ushr 24) and 0xFF) >= 240) opaque++
+                    distinct.add(argb)
+                }
+            }
+            assertEquals("Mob tile $tid must be fully opaque 64x64", 4096, opaque)
+            assertTrue("Mob tile $tid must contain rich painted variation (got ${distinct.size} colors)", distinct.size >= 8)
+        }
+
+        // Verify Dolphin, Parrot, and every Boss use dedicated textured tiles rather than flat swatches
+        val flatSwatches = (TileId.SWATCH_WHITE..TileId.SWATCH_GLOW_GREEN).toSet()
+        for (kind in AnimalKind.entries) {
+            assertTrue("${kind.name} primaryTile must not be a flat swatch", kind.primaryTile !in flatSwatches)
+        }
+        for (boss in ProgressionRegistry.bosses) {
+            assertTrue("${boss.name} primaryTile must not be a flat swatch", boss.primaryTile !in flatSwatches)
+        }
+        assertEquals(TileId.FUR_DOLPHIN, AnimalKind.DOLPHIN.primaryTile)
+        assertEquals(TileId.FUR_PARROT, AnimalKind.PARROT.primaryTile)
     }
 }

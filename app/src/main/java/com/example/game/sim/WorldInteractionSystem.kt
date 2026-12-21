@@ -275,14 +275,14 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         }
         val nearAnimal = sim.combatAndAiSystem.findAnimalInCone(ox, oy, oz, dx, dy, dz)
         if (nearAnimal != null) {
-            if (heldId == ItemId.BUCKET_EMPTY && nearAnimal.kind == AnimalKind.COW) {
+            if (heldId == ItemId.BUCKET_EMPTY && nearAnimal.kind == AnimalKind.COW && !nearAnimal.isBaby) {
                 return ContextActionPrompt(
                     ContextActionKind.MILK_COW,
                     UiText.Resource(R.string.prompt_milk_cow, fallback = "MILK COW"),
                 )
             }
             if (heldId in listOf(ItemId.WHEAT, ItemId.WHEAT_SEEDS, ItemId.APPLE)) {
-                val animalUpper = nearAnimal.kind.displayName.uppercase()
+                val animalUpper = if (nearAnimal.isBaby) "BABY ${nearAnimal.kind.displayName.uppercase()}" else nearAnimal.kind.displayName.uppercase()
                 return ContextActionPrompt(
                     ContextActionKind.FEED_ANIMAL,
                     UiText.Resource(R.string.prompt_feed_animal, listOf(animalUpper), fallback = "FEED $animalUpper"),

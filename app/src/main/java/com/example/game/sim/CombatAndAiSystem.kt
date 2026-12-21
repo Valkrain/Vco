@@ -1,9 +1,11 @@
 package com.example.game.sim
 
 import com.example.R
+import com.example.game.core.AnimalDimensions
 import com.example.game.core.AnimalKind
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
+import com.example.game.core.BodyType
 import com.example.game.core.BossAttackKind
 import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
@@ -104,11 +106,11 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         return true
     }
 
-    private fun animalHalfWidth(a: PassiveAnimalEntityState): Float =
-        (0.30f * a.kind.scale).coerceIn(0.18f, 0.40f)
+    internal fun animalHalfWidth(a: PassiveAnimalEntityState): Float =
+        AnimalDimensions.compute(a.kind, a.sizeScale, a.isBaby).halfWidth
 
-    private fun animalHeight(a: PassiveAnimalEntityState): Float =
-        (0.85f * a.kind.scale).coerceIn(0.48f, 1.10f)
+    internal fun animalHeight(a: PassiveAnimalEntityState): Float =
+        AnimalDimensions.compute(a.kind, a.sizeScale, a.isBaby).height
 
     private fun collidesAnimal(ax: Float, ay: Float, az: Float, hw: Float, h: Float): Boolean {
         val minX = floor(ax - hw).toInt()
@@ -297,9 +299,30 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         }
     }
 
-    fun spawnAnimal(kind: AnimalKind, x: Float, y: Float, z: Float) {
+    fun spawnAnimal(
+        kind: AnimalKind,
+        x: Float,
+        y: Float,
+        z: Float,
+        sizeScale: Float = kind.rollSizeScale(sim.rng),
+        isBaby: Boolean = false,
+        growthTimer: Float = if (isBaby) AnimalDimensions.BABY_GROW_SECONDS else 0f,
+    ) {
         if (sim.animals.size >= GameSimulation.MAX_ANIMALS) return
-        val animal = PassiveAnimalEntityState(sim.nextAnimalId++, kind, x, y, z, sim.rng.nextFloat() * 360f)
+        val clampedSize = sizeScale.coerceIn(kind.minSizeVariance, kind.maxSizeVariance)
+        val animal = PassiveAnimalEntityState(
+            id = sim.nextAnimalId++,
+            kind = kind,
+            x = x,
+            y = y,
+            z = z,
+            yaw = sim.rng.nextFloat() * 360f,
+            hp = if (isBaby) 5f else 8f,
+            sizeScale = clampedSize,
+            isBaby = isBaby,
+            growthTimer = if (isBaby) growthTimer.coerceAtLeast(1f) else 0f,
+            hopCooldown = 0.7f + sim.rng.nextFloat() * 0.9f,
+        )
         unstuckAnimalIfEmbedded(animal)
         sim.animals.add(animal)
         sim.saveDirty = true
@@ -383,10 +406,28 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             val a = it.next()
             if (a.hitFlash > 0f) a.hitFlash = (a.hitFlash - dt * 4f).coerceAtLeast(0f)
             if (a.fedTimer > 0f) a.fedTimer -= dt
-            a.produceTimer -= dt
-            if (a.produceTimer <= 0f) {
-                a.produceTimer = 32f + sim.rng.nextFloat() * 16f
-                sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, a.kind.interactBonusItemId, 1)
+            if (a.isBaby) {
+                a.growthTimer -= dt
+                if (a.growthTimer <= 0f) {
+                    a.isBaby = false
+                    a.growthTimer = 0f
+                    a.hp = 8f
+                    unstuckAnimalIfEmbedded(a)
+                    sim.spawnBlockParticles(a.x, a.y + animalHeight(a) * 0.6f, a.z, TileId.SWATCH_GLOW_GREEN, 8, 0.8f)
+                    sim.showToast(
+                        R.string.toast_animal_grew_up,
+                        0xFF4ADE80,
+                        a.kind.displayName,
+                        fallback = "${a.kind.displayName} grew up!",
+                    )
+                    sim.saveDirty = true
+                }
+            } else {
+                a.produceTimer -= dt
+                if (a.produceTimer <= 0f) {
+                    a.produceTimer = 32f + sim.rng.nextFloat() * 16f
+                    sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, a.kind.interactBonusItemId, 1)
+                }
             }
 
             unstuckAnimalIfEmbedded(a)
@@ -395,10 +436,12 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             val h = animalHeight(a)
             val inWater = isAnimalInWater(a.x, a.y, a.z, hw, h)
             val upperInWater = inWater && isAnimalUpperBodyInWater(a.x, a.y, a.z, hw, h)
+            a.inWater = inWater
+            var onGround = false
 
             if (inWater) {
                 val targetVy = if (a.kind.isAquatic) {
-                    sin(sim.worldTime * 2.2f + a.id) * 0.35f
+                    sin(sim.worldTime * 2.2f + a.id) * 0.42f
                 } else {
                     if (upperInWater) 2.4f else 0.0f
                 }
@@ -410,6 +453,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                     val landTop = resolveAnimalLandingY(a.x, a.y, nextY, a.z, hw, h)
                     if (landTop != null) a.y = landTop
                     a.vy = 0f
+                    onGround = true
                 } else {
                     a.vy = 0f
                 }
@@ -422,20 +466,27 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 if (supportTop != null && !collidesAnimal(a.x, supportTop, a.z, hw, h)) {
                     a.y = supportTop
                     a.vy = 0f
+                    onGround = true
                 } else {
-                    a.vy = (a.vy - 18f * dt).coerceAtLeast(-16f)
+                    // Birds gently flutter-fall instead of plummeting rapidly
+                    val maxFallSpeed = if (a.kind.bodyType == BodyType.BIRD) -2.6f else -16f
+                    val gravity = if (a.kind.bodyType == BodyType.BIRD && a.vy < 0f) 6.5f else 18f
+                    a.vy = (a.vy - gravity * dt).coerceAtLeast(maxFallSpeed)
                     val nextY = a.y + a.vy * dt
                     val landTop = if (a.vy <= 0f) resolveAnimalLandingY(a.x, a.y, nextY, a.z, hw, h) else null
                     if (landTop != null) {
                         a.y = landTop
                         a.vy = 0f
+                        onGround = true
                     } else if (!collidesAnimal(a.x, nextY, a.z, hw, h)) {
                         a.y = nextY
                     } else {
                         a.vy = 0f
+                        onGround = true
                     }
                 }
             }
+            a.isAirborne = !onGround && !inWater
 
             a.walkTimer -= dt
             if (a.walkTimer <= 0f) {
@@ -449,31 +500,61 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 }
             }
 
-            if (a.walkDirX != 0f || a.walkDirZ != 0f) {
-                val baseSpd = when {
-                    a.kind.isAquatic && inWater -> 1.55f
-                    a.kind == AnimalKind.CHICKEN -> 1.1f
-                    else -> 1.35f
+            // Frogs move with periodic rhythmic hops when wandering on ground
+            val wantsMove = a.walkDirX != 0f || a.walkDirZ != 0f
+            if (a.kind.bodyType == BodyType.AMPHIBIAN && onGround && !inWater && wantsMove) {
+                a.hopCooldown -= dt
+                if (a.hopCooldown <= 0f) {
+                    a.vy = 4.2f
+                    a.isAirborne = true
+                    a.hopCooldown = 1.1f + sim.rng.nextFloat() * 0.7f
+                }
+            }
+
+            var movedAny = false
+            if (wantsMove) {
+                val baseSpd = when (a.kind.bodyType) {
+                    BodyType.SWIMMER -> if (inWater) 1.75f else 0.52f
+                    BodyType.BEAR -> 1.12f
+                    BodyType.BIRD -> if (a.kind == AnimalKind.CHICKEN) 1.10f else 1.24f
+                    BodyType.AMPHIBIAN -> if (a.isAirborne) 1.75f else if (inWater) 1.25f else 0.65f
+                    BodyType.LIVESTOCK -> if (a.kind == AnimalKind.PIG) 1.25f else 1.35f
                 }
                 val spd = if (inWater && !a.kind.isAquatic) baseSpd * 0.72f else baseSpd
                 val stepX = a.walkDirX * spd * dt
                 val stepZ = a.walkDirZ * spd * dt
                 val movedX = tryAnimalMoveAxis(a, hw, h, stepX, moveX = true, inWater = inWater)
                 val movedZ = tryAnimalMoveAxis(a, hw, h, stepZ, moveX = false, inWater = inWater)
-                if (movedX || movedZ) {
-                    a.animPhase += dt * 6f
+                movedAny = movedX || movedZ
+                if (movedAny) {
+                    val animRate = when (a.kind.bodyType) {
+                        BodyType.BEAR -> 4.6f
+                        BodyType.BIRD -> 7.2f
+                        else -> 6.0f
+                    }
+                    a.animPhase += dt * animRate
                 }
-                if (!movedX && !movedZ && !pickWanderDirection(a)) {
+                if (!movedAny && !pickWanderDirection(a)) {
                     a.walkTimer = 0.45f
                 }
             }
+            a.isMoving = movedAny
+
+            // Smooth archetype body pitch (Dolphin dive/surface pitch, Frog hop arc)
+            val targetPitch = when {
+                a.kind.bodyType == BodyType.SWIMMER -> (a.vy * 26f).coerceIn(-22f, 22f)
+                a.kind.bodyType == BodyType.AMPHIBIAN && a.isAirborne -> (a.vy * 5f).coerceIn(-18f, 20f)
+                else -> 0f
+            }
+            a.bodyPitchDeg += (targetPitch - a.bodyPitchDeg) * (dt * 8f).coerceAtMost(1f)
             if (a.y < -14f) it.remove()
         }
     }
 
     fun findAnimalInCone(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): PassiveAnimalEntityState? {
         for (a in sim.animals) {
-            val tx = a.x - ox; val ty = (a.y + 0.5f) - oy; val tz = a.z - oz
+            val dims = AnimalDimensions.compute(a.kind, a.sizeScale, a.isBaby)
+            val tx = a.x - ox; val ty = (a.y + dims.centerY) - oy; val tz = a.z - oz
             val dist = sqrt(tx * tx + ty * ty + tz * tz)
             if (dist < 4.0f) {
                 val dot = (tx * dx + ty * dy + tz * dz) / dist.coerceAtLeast(0.01f)
@@ -496,10 +577,12 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
     fun applyDamageToAnimal(a: PassiveAnimalEntityState, dmg: Float) {
         a.hp -= dmg
         a.hitFlash = 1f
-        sim.spawnBlockParticles(a.x, a.y + 0.5f, a.z, a.kind.primaryTile, 6, 0f)
+        sim.spawnBlockParticles(a.x, a.y + animalHeight(a) * 0.6f, a.z, a.kind.primaryTile, 6, 0f)
         if (a.hp <= 0f) {
-            sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, a.kind.dropItemId, 1 + sim.rng.nextInt(2))
-            if (a.kind == AnimalKind.COW) sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, ItemId.LEATHER, 1)
+            if (!a.isBaby) {
+                sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, a.kind.dropItemId, 1 + sim.rng.nextInt(2))
+                if (a.kind == AnimalKind.COW) sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, ItemId.LEATHER, 1)
+            }
             sim.redstoneAndUtilitySystem.pulseNearbySculk(a.x, a.y, a.z)
             sim.animals.remove(a)
             sim.saveDirty = true

@@ -1,6 +1,7 @@
 package com.example.game.sim
 
 import com.example.R
+import com.example.game.core.AnimalDimensions
 import com.example.game.core.AnimalKind
 import com.example.game.core.BiomeChunkGenerator
 import com.example.game.core.BiomeRegistry
@@ -58,7 +59,7 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
         val nearAnimal = sim.combatAndAiSystem.findAnimalInCone(ox, oy, oz, dx, dy, dz)
         if (nearAnimal != null && heldDef != null && !(sim.input.isSneaking && holdingPlaceableBlock)) {
             when {
-                held.itemId == ItemId.BUCKET_EMPTY && nearAnimal.kind == AnimalKind.COW -> {
+                held.itemId == ItemId.BUCKET_EMPTY && nearAnimal.kind == AnimalKind.COW && !nearAnimal.isBaby -> {
                     sim.slots[sim.selectedHotbarIndex] = InventorySlot(ItemId.MILK_BUCKET, 1)
                     sim.audio.playPickup()
                     sim.showToast(R.string.toast_milked_cow, 0xFFF8FAFC, fallback = "Milked Cow!")
@@ -68,17 +69,50 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 held.itemId in listOf(ItemId.WHEAT, ItemId.WHEAT_SEEDS, ItemId.APPLE) -> {
                     val nc = held.count - 1
                     sim.slots[sim.selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
-                    nearAnimal.fedTimer = 20f
                     sim.audio.playPickup()
+                    if (nearAnimal.isBaby) {
+                        nearAnimal.growthTimer = (nearAnimal.growthTimer - AnimalDimensions.BABY_FEED_SPEEDUP_SECONDS).coerceAtLeast(0f)
+                        sim.spawnBlockParticles(nearAnimal.x, nearAnimal.y + 0.6f, nearAnimal.z, TileId.SWATCH_GLOW_GREEN, 6, 0.8f)
+                        if (nearAnimal.growthTimer <= 0f) {
+                            nearAnimal.isBaby = false
+                            nearAnimal.hp = 8f
+                            sim.showToast(
+                                R.string.toast_animal_grew_up,
+                                0xFF4ADE80,
+                                nearAnimal.kind.displayName,
+                                fallback = "${nearAnimal.kind.displayName} grew up!",
+                            )
+                        } else {
+                            sim.showToast(
+                                R.string.toast_fed_baby_animal,
+                                0xFF4ADE80,
+                                nearAnimal.kind.displayName,
+                                fallback = "Fed baby ${nearAnimal.kind.displayName}!",
+                            )
+                        }
+                        sim.saveDirty = true
+                        return
+                    }
+                    nearAnimal.fedTimer = 20f
                     sim.spawnBlockParticles(nearAnimal.x, nearAnimal.y + 0.9f, nearAnimal.z, TileId.SWATCH_FIRE, 6, 0.9f)
                     val mate = sim.animals.firstOrNull {
-                        it.id != nearAnimal.id && it.kind == nearAnimal.kind && it.fedTimer > 0f &&
+                        it.id != nearAnimal.id && !it.isBaby && it.kind == nearAnimal.kind && it.fedTimer > 0f &&
                             sqrt((it.x - nearAnimal.x) * (it.x - nearAnimal.x) + (it.z - nearAnimal.z) * (it.z - nearAnimal.z)) < 4.5f
                     }
                     if (mate != null && sim.animals.size < GameSimulation.MAX_ANIMALS) {
                         mate.fedTimer = 0f
                         nearAnimal.fedTimer = 0f
-                        sim.combatAndAiSystem.spawnAnimal(nearAnimal.kind, (nearAnimal.x + mate.x) * 0.5f, nearAnimal.y, (nearAnimal.z + mate.z) * 0.5f)
+                        val avgParentSize = (nearAnimal.sizeScale + mate.sizeScale) * 0.5f
+                        val childSize = (avgParentSize + (sim.rng.nextFloat() - 0.5f) * 0.06f)
+                            .coerceIn(nearAnimal.kind.minSizeVariance, nearAnimal.kind.maxSizeVariance)
+                        sim.combatAndAiSystem.spawnAnimal(
+                            nearAnimal.kind,
+                            (nearAnimal.x + mate.x) * 0.5f,
+                            nearAnimal.y,
+                            (nearAnimal.z + mate.z) * 0.5f,
+                            sizeScale = childSize,
+                            isBaby = true,
+                        )
                         sim.showToast(
                             R.string.toast_baby_animal_born,
                             0xFF4ADE80,

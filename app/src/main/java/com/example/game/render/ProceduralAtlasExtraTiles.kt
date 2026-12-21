@@ -79,7 +79,6 @@ internal object ProceduralAtlasExtraTiles {
         }
 
         paintWorkbench(c)
-        paintMobSwatches(c)
         paintNaturalBlocks(c)
         paintTreeFamilies(c)
         paintFurnaceAndFire(c)
@@ -186,54 +185,6 @@ internal object ProceduralAtlasExtraTiles {
         c.paintLine64(sideId, 35.5f, 17.5f, 48f, 17.5f, 1.1f, 0xFFF8FAFC.toInt())
         // Neck collar
         c.paintRect64(sideId, 42f, 21f, 48f, 24f, 1f, 0xFF334155.toInt())
-    }
-
-    private fun paintMobSwatches(c: AtlasCanvas) {
-        c.fillCelBands(TileId.FUR_COW, 0xFF3D2A1F.toInt(), 0xFF543C2D.toInt(), 0xFF6B4E3B.toInt(), 1330, period = 3)
-        c.paintCircle64(TileId.FUR_COW, 19f, 19f, 11f, 0xFFF1EEE8.toInt())
-        c.paintCircle64(TileId.FUR_COW, 26f, 23f, 7f, 0xFFF1EEE8.toInt())
-        c.paintCircle64(TileId.FUR_COW, 46f, 46f, 11f, 0xFFF1EEE8.toInt())
-        c.paintCircle64(TileId.FUR_COW, 38f, 42f, 6f, 0xFFE2DDD3.toInt())
-
-        // Plush wool curls
-        c.fillCelBands(TileId.FUR_SHEEP, 0xFFDFDDD6.toInt(), 0xFFF5F3EE.toInt(), 0xFFFFFFFF.toInt(), 1331, period = 4)
-        val rSheep = Random(1331)
-        for (i in 0 until 18) {
-            val sx = rSheep.nextFloat() * 54f + 5f
-            val sy = rSheep.nextFloat() * 54f + 5f
-            c.paintCircle64(TileId.FUR_SHEEP, sx + 1f, sy + 1.2f, 6.2f, 0xFFD6D3CB.toInt())
-            c.paintCircle64(TileId.FUR_SHEEP, sx, sy, 5.4f, 0xFFF5F3EE.toInt())
-            c.paintCircle64(TileId.FUR_SHEEP, sx - 1.5f, sy - 1.5f, 2.2f, 0xFFFFFFFF.toInt())
-        }
-
-        c.fillCelBands(TileId.FUR_PIG, 0xFFDF7E9B.toInt(), 0xFFF49BB4.toInt(), 0xFFFCC2D2.toInt(), 1332, period = 3)
-        c.fillCelBands(TileId.FUR_CHICKEN, 0xFFE2E8F0.toInt(), 0xFFF8FAFC.toInt(), 0xFFFFFFFF.toInt(), 1333, period = 4)
-        c.fillCelBands(TileId.FUR_PANDA, 0xFFE2E8F0.toInt(), 0xFFF8FAFC.toInt(), 0xFFFFFFFF.toInt(), 1334, period = 4)
-        c.paintRect64(TileId.FUR_PANDA, 0f, 0f, 64f, 24f, 0f, 0xFF1F2937.toInt())
-        c.paintLine64(TileId.FUR_PANDA, 0f, 24f, 64f, 24f, 1.5f, 0xFF374151.toInt())
-
-        c.fillCelBands(TileId.FUR_FROG, 0xFF22C55E.toInt(), 0xFF4ADE80.toInt(), 0xFF86EFAC.toInt(), 1335, period = 3)
-        for ((fx, fy, fr) in listOf(
-            Triple(18f, 20f, 4.5f),
-            Triple(44f, 36f, 5.5f),
-            Triple(24f, 48f, 3.8f),
-        )) {
-            c.paintCircle64(TileId.FUR_FROG, fx, fy, fr, 0xFF15803D.toInt())
-        }
-        c.fillCelBands(TileId.FUR_POLAR, 0xFFCBD5E1.toInt(), 0xFFE2E8F0.toInt(), 0xFFF8FAFC.toInt(), 1336, period = 3)
-
-        // Dragon Scale: overlapping violet-trimmed obsidian armor scales
-        c.clearTile(TileId.DRAGON_SCALE, 0xFF181426.toInt())
-        for (row in 0..4) {
-            val cy = row * 14f + 6f
-            val off = if (row % 2 == 0) 0f else 8f
-            for (col in -1..4) {
-                val cx = col * 16f + off + 8f
-                c.paintCircle64(TileId.DRAGON_SCALE, cx, cy, 8.8f, 0xFF4C1D95.toInt())
-                c.paintCircle64(TileId.DRAGON_SCALE, cx, cy - 1.2f, 7.0f, 0xFF181426.toInt())
-                c.paintCircle64(TileId.DRAGON_SCALE, cx - 1.5f, cy - 2.6f, 2.5f, 0xFFA855F7.toInt())
-            }
-        }
     }
 
     private fun paintNaturalBlocks(c: AtlasCanvas) {

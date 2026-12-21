@@ -86,6 +86,14 @@ class PassiveAnimalEntityState(
     var produceTimer: Float = 22f,
     var hitFlash: Float = 0f,
     var vy: Float = 0f,
+    var sizeScale: Float = 1.0f,
+    var isBaby: Boolean = false,
+    var growthTimer: Float = 0f,
+    var hopCooldown: Float = 0.8f,
+    var bodyPitchDeg: Float = 0f,
+    var isMoving: Boolean = false,
+    var isAirborne: Boolean = false,
+    var inWater: Boolean = false,
 )
 
 class GrowthNode(

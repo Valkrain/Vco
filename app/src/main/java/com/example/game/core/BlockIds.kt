@@ -295,7 +295,17 @@ object TileId {
     const val MAT_DRAGON_SHEEN = 242
     const val MAT_CRIMSON_LACQUER = 243
 
-    const val COUNT = 244
+    // Dedicated detailed mob, dragon wing, and boss armor/hide tiles (244..251)
+    const val FUR_DOLPHIN = 244
+    const val FUR_PARROT = 245
+    const val DRAGON_WING = 246
+    const val BOSS_MOSS_HIDE = 247
+    const val BOSS_IRON_PLATE = 248
+    const val BOSS_TIDE_SCALE = 249
+    const val BOSS_CINDER_CRUST = 250
+    const val BOSS_VOID_CHITIN = 251
+
+    const val COUNT = 252
 }
 
 /** Persistent numeric block IDs stored inside chunk ByteArrays (0..162, unsigned byte 0..255). */
