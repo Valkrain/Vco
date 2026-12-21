@@ -57,7 +57,8 @@ object WorldBackupCodec {
     private const val FORMAT_VERSION_V1 = 1
     private const val FORMAT_VERSION_V2 = 2
     private const val FORMAT_VERSION_V3 = 3
-    private const val FORMAT_VERSION = 4
+    private const val FORMAT_VERSION_V4 = 4
+    private const val FORMAT_VERSION = 5
 
     fun backupFileNameForSlot(slotId: String): String {
         val clean = slotId.replace(Regex("[^a-zA-Z0-9_-]"), "_").trim('_').ifBlank { "default" }
@@ -155,6 +156,8 @@ object WorldBackupCodec {
                 d.writeFloat(a.sizeScale)
                 d.writeBoolean(a.isBaby)
                 d.writeFloat(a.growthTimer)
+                d.writeBoolean(a.isSheared)
+                d.writeFloat(a.woolRegrowTimer)
             }
 
             d.writeInt(snapshot.growthNodes.size)
@@ -162,6 +165,7 @@ object WorldBackupCodec {
                 d.writeInt(g.packedCoord)
                 d.writeInt(g.blockId)
                 d.writeFloat(g.age)
+                d.writeInt(g.failedRolls)
             }
 
             d.writeInt(snapshot.waterFlow.size)
@@ -381,9 +385,11 @@ object WorldBackupCodec {
                         yaw = d.readFloat(),
                         fedTimer = d.readFloat(),
                         produceTimer = d.readFloat(),
-                        sizeScale = if (version >= FORMAT_VERSION) safeFloat(d.readFloat(), 1.0f, 0.5f, 1.5f) else 1.0f,
-                        isBaby = if (version >= FORMAT_VERSION) d.readBoolean() else false,
-                        growthTimer = if (version >= FORMAT_VERSION) safeFloat(d.readFloat(), 0f, 0f, 600f) else 0f,
+                        sizeScale = if (version >= FORMAT_VERSION_V4) safeFloat(d.readFloat(), 1.0f, 0.5f, 1.5f) else 1.0f,
+                        isBaby = if (version >= FORMAT_VERSION_V4) d.readBoolean() else false,
+                        growthTimer = if (version >= FORMAT_VERSION_V4) safeFloat(d.readFloat(), 0f, 0f, 600f) else 0f,
+                        isSheared = if (version >= FORMAT_VERSION) d.readBoolean() else false,
+                        woolRegrowTimer = if (version >= FORMAT_VERSION) safeFloat(d.readFloat(), 0f, 0f, 600f) else 0f,
                     ),
                 )
             }
@@ -391,7 +397,14 @@ object WorldBackupCodec {
             val growthCount = d.readInt().coerceIn(0, 16_384)
             val growthNodes = ArrayList<GrowthNodeSave>(growthCount)
             repeat(growthCount) {
-                growthNodes.add(GrowthNodeSave(d.readInt(), d.readInt(), d.readFloat()))
+                growthNodes.add(
+                    GrowthNodeSave(
+                        packedCoord = d.readInt(),
+                        blockId = d.readInt(),
+                        age = d.readFloat(),
+                        failedRolls = if (version >= FORMAT_VERSION) d.readInt().coerceAtLeast(0) else 0,
+                    ),
+                )
             }
 
             val waterCount = d.readInt().coerceIn(0, 16_384)

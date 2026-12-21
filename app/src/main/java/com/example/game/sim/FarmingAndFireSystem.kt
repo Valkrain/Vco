@@ -428,14 +428,16 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
                     sim.world.isNearWater(node.x, node.y, node.z, radius = 3)
                 )
             node.age += dt * BlockMechanics.growthRateMultiplier(node.blockId, hydrated)
-            val threshold = when {
-                isSapling -> 26f
-                node.blockId == BlockId.CACTUS || node.blockId == BlockId.SUGAR_CANE ||
-                    node.blockId == BlockId.BAMBOO || node.blockId == BlockId.KELP -> 20f
-                else -> 18f
-            }
+            val threshold = BlockMechanics.growthIntervalSeconds(node.blockId)
             if (node.age >= threshold) {
-                if (advanceGrowthOneStep(node.x, node.y, node.z)) {
+                node.age -= threshold
+                val chance = BlockMechanics.growthSuccessChance(node.blockId, node.failedRolls)
+                if (sim.rng.nextFloat() < chance) {
+                    if (advanceGrowthOneStep(node.x, node.y, node.z)) {
+                        sim.saveDirty = true
+                    }
+                } else {
+                    node.failedRolls++
                     sim.saveDirty = true
                 }
             }

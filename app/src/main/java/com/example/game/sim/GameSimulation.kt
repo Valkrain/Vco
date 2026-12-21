@@ -55,6 +55,7 @@ class GameSimulation(
 ) {
     companion object {
         const val MAX_ANIMALS = 16
+        const val SHEEP_WOOL_REGROW_SECONDS = 160f
         const val STAND_HEIGHT = 1.72f
         const val CROUCH_HEIGHT = 1.44f
         const val STAND_EYE_OFFSET = 1.56f

@@ -2,6 +2,7 @@ package com.example.game.sim
 
 import com.example.R
 import com.example.game.core.BlockId
+import com.example.game.core.BlockOrientation
 import com.example.game.core.BlockRegistry
 import com.example.game.core.CompassHudState
 import com.example.game.core.CompassTarget
@@ -410,7 +411,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             sim.world.setBlock(x, y, z, BlockId.AIR)
             clearedCells.add(Triple(x, y, z))
             if (bid == BlockId.PAINTING) {
-                val variant = sim.blockStates.remove(packed) ?: 0
+                val variant = BlockOrientation.paintingVariant(sim.blockStates.remove(packed) ?: 0)
                 sim.spawnLootDrop(x + 0.5f, y + 0.5f, z + 0.5f, ItemRegistry.paintingItemIdForVariant(variant), 1)
             } else {
                 sim.blockStates.remove(packed)
@@ -676,7 +677,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
                 jukeboxParticleTimer += dt
                 if (jukeboxParticleTimer >= 0.65f) {
                     jukeboxParticleTimer = 0f
-                    val jx = GrowthNode.unpackX(jPacked!!); val jy = GrowthNode.unpackY(jPacked); val jz = GrowthNode.unpackZ(jPacked)
+                    val jx = GrowthNode.unpackX(jPacked); val jy = GrowthNode.unpackY(jPacked); val jz = GrowthNode.unpackZ(jPacked)
                     val tile = if (sim.rng.nextBoolean()) TileId.SWATCH_GLOW_GREEN else TileId.SWATCH_GOLD
                     sim.spawnBlockParticles(jx + 0.5f, jy + 1.2f, jz + 0.5f, tile, 2, 1f)
                 }

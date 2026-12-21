@@ -80,6 +80,7 @@ enum class ContextActionKind {
     NONE,
     FEED_ANIMAL,
     MILK_COW,
+    SHEAR_SHEEP,
     SUMMON_ALTAR,
     SOCKET_EYE,
     ENTER_PORTAL,

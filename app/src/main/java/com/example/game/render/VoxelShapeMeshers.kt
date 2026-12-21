@@ -2,6 +2,7 @@ package com.example.game.render
 
 import com.example.game.core.BlockDef
 import com.example.game.core.BlockId
+import com.example.game.core.BlockOrientation
 import com.example.game.core.BlockRegistry
 import com.example.game.core.RenderStyle
 import com.example.game.core.TileId
@@ -45,11 +46,11 @@ internal object VoxelShapeMeshers {
     ) {
         when (def.renderStyle) {
             RenderStyle.SLAB -> emitSlab(wx, wy, wz, def, sink)
-            RenderStyle.STAIRS -> emitStairs(wx, wy, wz, def, sink)
+            RenderStyle.STAIRS -> emitStairs(world, wx, wy, wz, def, sink)
             RenderStyle.FENCE -> emitFence(world, wx, wy, wz, def, sink)
             RenderStyle.TORCH -> emitTorch(wx, wy, wz, def, sink)
             RenderStyle.DOOR -> emitDoor(world, wx, wy, wz, def, sink)
-            RenderStyle.SIGN -> emitSign(wx, wy, wz, def, sink)
+            RenderStyle.SIGN -> emitSign(world, wx, wy, wz, def, sink)
             RenderStyle.WALL_PANEL -> emitWallPanel(world, wx, wy, wz, def, sink)
             RenderStyle.WIRE -> emitWire(world, wx, wy, wz, def, sink)
             RenderStyle.LEVER -> emitLever(world, wx, wy, wz, def, sink)
@@ -69,9 +70,10 @@ internal object VoxelShapeMeshers {
         )
     }
 
-    private fun emitStairs(wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
+    private fun emitStairs(world: WorldGrid, wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
+        val facing = BlockOrientation.facingFromState(world.getBlockState(wx, wy, wz))
         // Bottom full-depth tread
-        emitBox(
+        emitRotatedBox(
             sink = sink,
             wx = wx, wy = wy, wz = wz,
             x0 = 0f, y0 = 0f, z0 = 0f,
@@ -79,9 +81,10 @@ internal object VoxelShapeMeshers {
             topTile = def.topTile, sideTile = def.sideTile, bottomTile = def.bottomTile, frontTile = def.frontTile,
             emissive = def.emissive,
             fullFaceUv = false,
+            facing = facing,
         )
-        // Rear upper step riser
-        emitBox(
+        // Rear upper step riser (rotated around cell center to match facing)
+        emitRotatedBox(
             sink = sink,
             wx = wx, wy = wy, wz = wz,
             x0 = 0f, y0 = 0.5f, z0 = 0f,
@@ -89,6 +92,7 @@ internal object VoxelShapeMeshers {
             topTile = def.topTile, sideTile = def.sideTile, bottomTile = def.bottomTile, frontTile = def.frontTile,
             emissive = def.emissive,
             fullFaceUv = false,
+            facing = facing,
         )
     }
 
@@ -151,10 +155,12 @@ internal object VoxelShapeMeshers {
     }
 
     private fun emitDoor(world: WorldGrid, wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
-        val isOpen = (world.getBlockState(wx, wy, wz) and 1) != 0
+        val state = world.getBlockState(wx, wy, wz)
+        val isOpen = (state and 1) != 0
+        val facing = BlockOrientation.facingFromState(state)
         if (isOpen) {
-            // Swung 90 degrees open along the west hinge so the doorway center is passable
-            emitBox(
+            // Swung 90 degrees open along its side hinge so the doorway center is passable
+            emitRotatedBox(
                 sink = sink,
                 wx = wx, wy = wy, wz = wz,
                 x0 = 0f, y0 = 0f, z0 = 0f,
@@ -162,11 +168,12 @@ internal object VoxelShapeMeshers {
                 topTile = def.topTile, sideTile = def.frontTile, bottomTile = def.bottomTile, frontTile = def.topTile,
                 emissive = def.emissive,
                 fullFaceUv = true,
+                facing = facing,
                 backTile = def.topTile,
             )
         } else {
-            // Thin full-height doorway panel resting flush along the north edge of the cell
-            emitBox(
+            // Thin full-height doorway panel resting flush along the rear edge facing the player
+            emitRotatedBox(
                 sink = sink,
                 wx = wx, wy = wy, wz = wz,
                 x0 = 0f, y0 = 0f, z0 = 0f,
@@ -174,14 +181,16 @@ internal object VoxelShapeMeshers {
                 topTile = def.topTile, sideTile = def.topTile, bottomTile = def.bottomTile, frontTile = def.frontTile,
                 emissive = def.emissive,
                 fullFaceUv = true,
+                facing = facing,
                 backTile = def.frontTile,
             )
         }
     }
 
-    private fun emitSign(wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
+    private fun emitSign(world: WorldGrid, wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
+        val facing = BlockOrientation.facingFromState(world.getBlockState(wx, wy, wz))
         // Support post
-        emitBox(
+        emitRotatedBox(
             sink = sink,
             wx = wx, wy = wy, wz = wz,
             x0 = 0.4375f, y0 = 0f, z0 = 0.4375f,
@@ -189,9 +198,10 @@ internal object VoxelShapeMeshers {
             topTile = TileId.OAK_PLANKS, sideTile = TileId.OAK_PLANKS, bottomTile = TileId.OAK_PLANKS, frontTile = TileId.OAK_PLANKS,
             emissive = def.emissive,
             fullFaceUv = false,
+            facing = facing,
         )
-        // Engraved signboard plaque
-        emitBox(
+        // Engraved signboard plaque facing the player
+        emitRotatedBox(
             sink = sink,
             wx = wx, wy = wy, wz = wz,
             x0 = 0.0625f, y0 = 0.46f, z0 = 0.4375f,
@@ -199,20 +209,19 @@ internal object VoxelShapeMeshers {
             topTile = TileId.OAK_PLANKS, sideTile = TileId.OAK_PLANKS, bottomTile = TileId.OAK_PLANKS, frontTile = def.frontTile,
             emissive = def.emissive,
             fullFaceUv = true,
+            facing = facing,
             backTile = def.frontTile,
         )
     }
 
     private fun emitWallPanel(world: WorldGrid, wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
+        val state = world.getBlockState(wx, wy, wz)
+        val facing = BlockOrientation.facingFromState(state)
         val pad = if (def.id == BlockId.LADDER) 0f else 0.04f
-        val x0 = wx + pad
-        val x1 = wx + 1f - pad
         val y0 = wy + pad
         val y1 = wy + 1f - pad
-        val zFront = wz + 0.0625f
-        val zBack = wz + 0.01f
         val tile = if (def.id == BlockId.PAINTING) {
-            TileId.PAINTING_0 + (world.getBlockState(wx, wy, wz).coerceAtLeast(0) % 12)
+            TileId.PAINTING_0 + BlockOrientation.paintingVariant(state)
         } else {
             def.frontTile
         }
@@ -223,9 +232,36 @@ internal object VoxelShapeMeshers {
         val u1 = tx + UV_TILE - UV_INSET
         val v1 = ty + UV_TILE - UV_INSET
 
-        // Front (+Z) and Back (-Z) upright panel faces so ladders and paintings are crisp from both sides
-        sink.putQuad(x0, y0, zFront, x1, y0, zFront, x1, y1, zFront, x0, y1, zFront, 0f, 0f, 1f, u0, v1, u1, v0, def.emissive, FACE_LIGHT[4])
-        sink.putQuad(x1, y0, zBack, x0, y0, zBack, x0, y1, zBack, x1, y1, zBack, 0f, 0f, -1f, u0, v1, u1, v0, def.emissive, FACE_LIGHT[5])
+        when (facing) {
+            BlockOrientation.FACING_WEST -> {
+                // Flush against +X wall, facing -X
+                val z0 = wz + pad; val z1 = wz + 1f - pad
+                val xFront = wx + 1f - 0.0625f; val xBack = wx + 1f - 0.01f
+                sink.putQuad(xFront, y0, z0, xFront, y0, z1, xFront, y1, z1, xFront, y1, z0, -1f, 0f, 0f, u0, v1, u1, v0, def.emissive, FACE_LIGHT[1])
+                sink.putQuad(xBack, y0, z1, xBack, y0, z0, xBack, y1, z0, xBack, y1, z1, 1f, 0f, 0f, u0, v1, u1, v0, def.emissive, FACE_LIGHT[0])
+            }
+            BlockOrientation.FACING_NORTH -> {
+                // Flush against +Z wall, facing -Z
+                val x0 = wx + pad; val x1 = wx + 1f - pad
+                val zFront = wz + 1f - 0.0625f; val zBack = wz + 1f - 0.01f
+                sink.putQuad(x1, y0, zFront, x0, y0, zFront, x0, y1, zFront, x1, y1, zFront, 0f, 0f, -1f, u0, v1, u1, v0, def.emissive, FACE_LIGHT[5])
+                sink.putQuad(x0, y0, zBack, x1, y0, zBack, x1, y1, zBack, x0, y1, zBack, 0f, 0f, 1f, u0, v1, u1, v0, def.emissive, FACE_LIGHT[4])
+            }
+            BlockOrientation.FACING_EAST -> {
+                // Flush against -X wall, facing +X
+                val z0 = wz + pad; val z1 = wz + 1f - pad
+                val xFront = wx + 0.0625f; val xBack = wx + 0.01f
+                sink.putQuad(xFront, y0, z1, xFront, y0, z0, xFront, y1, z0, xFront, y1, z1, 1f, 0f, 0f, u0, v1, u1, v0, def.emissive, FACE_LIGHT[0])
+                sink.putQuad(xBack, y0, z0, xBack, y0, z1, xBack, y1, z1, xBack, y1, z0, -1f, 0f, 0f, u0, v1, u1, v0, def.emissive, FACE_LIGHT[1])
+            }
+            else -> {
+                // FACING_SOUTH: flush against -Z wall, facing +Z
+                val x0 = wx + pad; val x1 = wx + 1f - pad
+                val zFront = wz + 0.0625f; val zBack = wz + 0.01f
+                sink.putQuad(x0, y0, zFront, x1, y0, zFront, x1, y1, zFront, x0, y1, zFront, 0f, 0f, 1f, u0, v1, u1, v0, def.emissive, FACE_LIGHT[4])
+                sink.putQuad(x1, y0, zBack, x0, y0, zBack, x0, y1, zBack, x1, y1, zBack, 0f, 0f, -1f, u0, v1, u1, v0, def.emissive, FACE_LIGHT[5])
+            }
+        }
     }
 
     private fun emitWire(world: WorldGrid, wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
@@ -251,9 +287,11 @@ internal object VoxelShapeMeshers {
     }
 
     private fun emitLever(world: WorldGrid, wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
-        val on = (world.getBlockState(wx, wy, wz) and 1) != 0
+        val state = world.getBlockState(wx, wy, wz)
+        val on = (state and 1) != 0
+        val facing = BlockOrientation.facingFromState(state)
         // Cobble mounting plate
-        emitBox(
+        emitRotatedBox(
             sink = sink,
             wx = wx, wy = wy, wz = wz,
             x0 = 0.28f, y0 = 0f, z0 = 0.28f,
@@ -261,12 +299,13 @@ internal object VoxelShapeMeshers {
             topTile = TileId.COBBLE, sideTile = TileId.STONE, bottomTile = TileId.STONE, frontTile = TileId.STONE,
             emissive = 0f,
             fullFaceUv = false,
+            facing = facing,
         )
-        // Handle leaning north when OFF, south with red glow when ON
+        // Handle leaning away when OFF, toward player with red glow when ON
         val hz0 = if (on) 0.56f else 0.30f
         val hz1 = if (on) 0.70f else 0.44f
         val tipTile = if (on) TileId.CORAL else TileId.OAK_PLANKS
-        emitBox(
+        emitRotatedBox(
             sink = sink,
             wx = wx, wy = wy, wz = wz,
             x0 = 0.44f, y0 = 0.18f, z0 = hz0,
@@ -274,6 +313,73 @@ internal object VoxelShapeMeshers {
             topTile = tipTile, sideTile = TileId.OAK_PLANKS, bottomTile = TileId.OAK_PLANKS, frontTile = TileId.OAK_PLANKS,
             emissive = if (on) 0.65f else def.emissive,
             fullFaceUv = false,
+            facing = facing,
+        )
+    }
+
+    private fun emitRotatedBox(
+        sink: VoxelMesher.QuadSink,
+        wx: Int,
+        wy: Int,
+        wz: Int,
+        x0: Float,
+        y0: Float,
+        z0: Float,
+        x1: Float,
+        y1: Float,
+        z1: Float,
+        topTile: Int,
+        sideTile: Int,
+        bottomTile: Int,
+        frontTile: Int,
+        emissive: Float,
+        fullFaceUv: Boolean,
+        facing: Int,
+        backTile: Int = sideTile,
+    ) {
+        val rx0: Float
+        val rx1: Float
+        val rz0: Float
+        val rz1: Float
+        val tilePx: Int
+        val tileNx: Int
+        val tilePz: Int
+        val tileNz: Int
+        when (facing and 0x3) {
+            BlockOrientation.FACING_WEST -> {
+                rx0 = 1f - z1; rx1 = 1f - z0
+                rz0 = x0; rz1 = x1
+                tileNx = frontTile; tilePx = backTile
+                tilePz = sideTile; tileNz = sideTile
+            }
+            BlockOrientation.FACING_NORTH -> {
+                rx0 = 1f - x1; rx1 = 1f - x0
+                rz0 = 1f - z1; rz1 = 1f - z0
+                tileNz = frontTile; tilePz = backTile
+                tilePx = sideTile; tileNx = sideTile
+            }
+            BlockOrientation.FACING_EAST -> {
+                rx0 = z0; rx1 = z1
+                rz0 = 1f - x1; rz1 = 1f - x0
+                tilePx = frontTile; tileNx = backTile
+                tilePz = sideTile; tileNz = sideTile
+            }
+            else -> {
+                rx0 = x0; rx1 = x1
+                rz0 = z0; rz1 = z1
+                tilePz = frontTile; tileNz = backTile
+                tilePx = sideTile; tileNx = sideTile
+            }
+        }
+        emitBoxFaces(
+            sink = sink,
+            wx = wx, wy = wy, wz = wz,
+            x0 = rx0, y0 = y0, z0 = rz0,
+            x1 = rx1, y1 = y1, z1 = rz1,
+            topTile = topTile, bottomTile = bottomTile,
+            tilePx = tilePx, tileNx = tileNx, tilePz = tilePz, tileNz = tileNz,
+            emissive = emissive,
+            fullFaceUv = fullFaceUv,
         )
     }
 
@@ -295,6 +401,36 @@ internal object VoxelShapeMeshers {
         emissive: Float,
         fullFaceUv: Boolean,
         backTile: Int = sideTile,
+    ) = emitBoxFaces(
+        sink = sink,
+        wx = wx, wy = wy, wz = wz,
+        x0 = x0, y0 = y0, z0 = z0,
+        x1 = x1, y1 = y1, z1 = z1,
+        topTile = topTile, bottomTile = bottomTile,
+        tilePx = sideTile, tileNx = sideTile, tilePz = frontTile, tileNz = backTile,
+        emissive = emissive,
+        fullFaceUv = fullFaceUv,
+    )
+
+    private fun emitBoxFaces(
+        sink: VoxelMesher.QuadSink,
+        wx: Int,
+        wy: Int,
+        wz: Int,
+        x0: Float,
+        y0: Float,
+        z0: Float,
+        x1: Float,
+        y1: Float,
+        z1: Float,
+        topTile: Int,
+        bottomTile: Int,
+        tilePx: Int,
+        tileNx: Int,
+        tilePz: Int,
+        tileNz: Int,
+        emissive: Float,
+        fullFaceUv: Boolean,
     ) {
         val bx0 = wx + x0
         val by0 = wy + y0
@@ -320,10 +456,10 @@ internal object VoxelShapeMeshers {
         }
 
         // +X (East)
-        val uPx = uvRect(sideTile, z0, z1, y0, y1)
+        val uPx = uvRect(tilePx, z0, z1, y0, y1)
         sink.putQuad(bx1, by0, bz1, bx1, by0, bz0, bx1, by1, bz0, bx1, by1, bz1, 1f, 0f, 0f, uPx[0], uPx[1], uPx[2], uPx[3], emissive, FACE_LIGHT[0])
         // -X (West)
-        val uNx = uvRect(sideTile, z0, z1, y0, y1)
+        val uNx = uvRect(tileNx, z0, z1, y0, y1)
         sink.putQuad(bx0, by0, bz0, bx0, by0, bz1, bx0, by1, bz1, bx0, by1, bz0, -1f, 0f, 0f, uNx[0], uNx[1], uNx[2], uNx[3], emissive, FACE_LIGHT[1])
         // +Y (Top)
         val uPy = uvRect(topTile, x0, x1, z0, z1)
@@ -332,10 +468,10 @@ internal object VoxelShapeMeshers {
         val uNy = uvRect(bottomTile, x0, x1, z0, z1)
         sink.putQuad(bx0, by0, bz0, bx1, by0, bz0, bx1, by0, bz1, bx0, by0, bz1, 0f, -1f, 0f, uNy[0], uNy[1], uNy[2], uNy[3], emissive, FACE_LIGHT[3])
         // +Z (South/Front)
-        val uPz = uvRect(frontTile, x0, x1, y0, y1)
+        val uPz = uvRect(tilePz, x0, x1, y0, y1)
         sink.putQuad(bx0, by0, bz1, bx1, by0, bz1, bx1, by1, bz1, bx0, by1, bz1, 0f, 0f, 1f, uPz[0], uPz[1], uPz[2], uPz[3], emissive, FACE_LIGHT[4])
         // -Z (North/Back)
-        val uNz = uvRect(backTile, x0, x1, y0, y1)
+        val uNz = uvRect(tileNz, x0, x1, y0, y1)
         sink.putQuad(bx1, by0, bz0, bx0, by0, bz0, bx0, by1, bz0, bx1, by1, bz0, 0f, 0f, -1f, uNz[0], uNz[1], uNz[2], uNz[3], emissive, FACE_LIGHT[5])
     }
 }

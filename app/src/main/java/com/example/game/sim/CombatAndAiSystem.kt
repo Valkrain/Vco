@@ -123,8 +123,10 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             if (!WorldGrid.inBounds(x, y, z)) continue
             if (!sim.isBlockSolidForMovement(x, y, z)) continue
             val b = sim.world.getBlock(x, y, z)
-            val topY = if (b == BlockId.STONE_SLAB) y + 0.5f else y + 1.0f
-            if (ay < topY - 0.002f && ay + h > y + 0.002f) return true
+            val state = if (BlockMechanics.isStairBlock(b)) sim.world.getBlockState(x, y, z) else 0
+            if (BlockMechanics.blockIntersectsAabb(b, x, y, z, ax - hw, ay, az - hw, ax + hw, ay + h, az + hw, state)) {
+                return true
+            }
         }
         return false
     }
@@ -188,7 +190,8 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) {
             if (!WorldGrid.inBounds(x, y, z) || !sim.isBlockSolidForMovement(x, y, z)) continue
             val b = sim.world.getBlock(x, y, z)
-            val top = if (b == BlockId.STONE_SLAB) y + 0.5f else y + 1.0f
+            val state = if (BlockMechanics.isStairBlock(b)) sim.world.getBlockState(x, y, z) else 0
+            val top = BlockMechanics.blockSupportTopAt(b, x, y, z, ax - hw, az - hw, ax + hw, az + hw, state) ?: continue
             if (top >= ay - maxGapBelow && top <= ay + 0.04f && top > bestTop) {
                 bestTop = top
             }
@@ -215,7 +218,8 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             for (x in minX..maxX) for (z in minZ..maxZ) {
                 if (!sim.isBlockSolidForMovement(x, checkY, z)) continue
                 val b = sim.world.getBlock(x, checkY, z)
-                val top = if (b == BlockId.STONE_SLAB) checkY + 0.5f else checkY + 1.0f
+                val state = if (BlockMechanics.isStairBlock(b)) sim.world.getBlockState(x, checkY, z) else 0
+                val top = BlockMechanics.blockSupportTopAt(b, x, checkY, z, ax - hw, az - hw, ax + hw, az + hw, state) ?: continue
                 if (top <= prevY + 0.06f && top > bestTop) bestTop = top
             }
         }
@@ -233,8 +237,10 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         for (x in minX..maxX) for (z in minZ..maxZ) {
             if (!sim.isBlockSolidForMovement(x, footY, z)) continue
             val b = sim.world.getBlock(x, footY, z)
-            val top = if (b == BlockId.STONE_SLAB) footY + 0.5f else footY + 1.0f
-            if (top > ay + 0.02f && top - ay <= 1.02f && top > bestTop) {
+            val state = if (BlockMechanics.isStairBlock(b)) sim.world.getBlockState(x, footY, z) else 0
+            val top = BlockMechanics.blockSupportTopAt(b, x, footY, z, ax - hw, az - hw, ax + hw, az + hw, state) ?: continue
+            val rise = top - ay
+            if (rise in 0.02f..BlockMechanics.STEP_HEIGHT && top > bestTop) {
                 bestTop = top
             }
         }
@@ -252,9 +258,9 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
     ): Boolean {
         if (hasAnimalHazardOverlap(ax, ay, az, hw, h)) return false
         val inWater = isAnimalInWater(ax, ay, az, hw, h)
-        if (isAquatic) return inWater || findAnimalFloorTopY(ax, ay, az, 0.08f, 1.05f) != null
+        if (isAquatic) return inWater || findAnimalFloorTopY(ax, ay, az, 0.04f, 1.05f) != null
         if (inWater) return true
-        return findAnimalFloorTopY(ax, ay, az, 0.08f, 1.05f) != null
+        return findAnimalFloorTopY(ax, ay, az, 0.04f, 1.05f) != null
     }
 
     private fun unstuckAnimalIfEmbedded(a: PassiveAnimalEntityState) {
@@ -310,18 +316,20 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
     ) {
         if (sim.animals.size >= GameSimulation.MAX_ANIMALS) return
         val clampedSize = sizeScale.coerceIn(kind.minSizeVariance, kind.maxSizeVariance)
+        val initialYaw = sim.rng.nextFloat() * 360f
         val animal = PassiveAnimalEntityState(
             id = sim.nextAnimalId++,
             kind = kind,
             x = x,
             y = y,
             z = z,
-            yaw = sim.rng.nextFloat() * 360f,
+            yaw = initialYaw,
             hp = if (isBaby) 5f else 8f,
             sizeScale = clampedSize,
             isBaby = isBaby,
             growthTimer = if (isBaby) growthTimer.coerceAtLeast(1f) else 0f,
             hopCooldown = 0.7f + sim.rng.nextFloat() * 0.9f,
+            targetYaw = initialYaw,
         )
         unstuckAnimalIfEmbedded(animal)
         sim.animals.add(animal)
@@ -346,27 +354,54 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         return isSafeTargetSpot(tx, targetY, tz, hw, h, a.kind.isAquatic)
     }
 
-    private fun pickWanderDirection(a: PassiveAnimalEntityState): Boolean {
-        val baseAngle = sim.rng.nextFloat() * 2f * PI.toFloat()
-        val offsets = floatArrayOf(0f, 0.78f, -0.78f, 1.57f, -1.57f, 2.35f, -2.35f, 3.14f)
+    private fun shortestAngleDeltaDeg(fromDeg: Float, toDeg: Float): Float {
+        var delta = (toDeg - fromDeg) % 360f
+        if (delta > 180f) delta -= 360f
+        if (delta < -180f) delta += 360f
+        return delta
+    }
+
+    private fun normalizeAngleDeg(deg: Float): Float = ((deg % 360f) + 360f) % 360f
+
+    private fun pickWanderDirection(a: PassiveAnimalEntityState, avoidBlockedDir: Boolean = false): Boolean {
+        val baseAngle = if (avoidBlockedDir && !a.blockedAngle.isNaN()) {
+            a.blockedAngle + PI.toFloat() + (sim.rng.nextFloat() - 0.5f) * 0.6f
+        } else {
+            sim.rng.nextFloat() * 2f * PI.toFloat()
+        }
+        val step = PI.toFloat() / 6f // 30 degrees across 12 candidates
+        val offsets = floatArrayOf(
+            0f,
+            step, -step,
+            step * 2f, -step * 2f,
+            step * 3f, -step * 3f,
+            step * 4f, -step * 4f,
+            step * 5f, -step * 5f,
+            PI.toFloat(),
+        )
         for (off in offsets) {
             val ang = baseAngle + off
             val dx = cos(ang)
             val dz = sin(ang)
-            if (canAnimalStepPreview(a, dx, dz, 0.45f)) {
+            if (canAnimalStepPreview(a, dx, dz, 0.15f) && canAnimalStepPreview(a, dx, dz, 0.60f)) {
                 a.walkDirX = dx
                 a.walkDirZ = dz
-                a.yaw = Math.toDegrees(atan2(dx.toDouble(), (-dz).toDouble())).toFloat()
+                a.targetYaw = normalizeAngleDeg(Math.toDegrees(atan2(dx.toDouble(), (-dz).toDouble())).toFloat())
+                a.blockedAngle = Float.NaN
                 return true
             }
         }
-        val dx = cos(baseAngle)
-        val dz = sin(baseAngle)
-        if (canAnimalStepPreview(a, dx, dz, 0.08f)) {
-            a.walkDirX = dx
-            a.walkDirZ = dz
-            a.yaw = Math.toDegrees(atan2(dx.toDouble(), (-dz).toDouble())).toFloat()
-            return true
+        for (off in offsets) {
+            val ang = baseAngle + off
+            val dx = cos(ang)
+            val dz = sin(ang)
+            if (canAnimalStepPreview(a, dx, dz, 0.25f)) {
+                a.walkDirX = dx
+                a.walkDirZ = dz
+                a.targetYaw = normalizeAngleDeg(Math.toDegrees(atan2(dx.toDouble(), (-dz).toDouble())).toFloat())
+                a.blockedAngle = Float.NaN
+                return true
+            }
         }
         a.walkDirX = 0f
         a.walkDirZ = 0f
@@ -422,11 +457,13 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                     )
                     sim.saveDirty = true
                 }
-            } else {
-                a.produceTimer -= dt
-                if (a.produceTimer <= 0f) {
-                    a.produceTimer = 32f + sim.rng.nextFloat() * 16f
-                    sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, a.kind.interactBonusItemId, 1)
+            } else if (a.kind == AnimalKind.SHEEP && a.isSheared) {
+                a.woolRegrowTimer -= dt
+                if (a.woolRegrowTimer <= 0f) {
+                    a.isSheared = false
+                    a.woolRegrowTimer = 0f
+                    sim.spawnBlockParticles(a.x, a.y + animalHeight(a) * 0.6f, a.z, TileId.FUR_SHEEP, 6, 0.3f)
+                    sim.saveDirty = true
                 }
             }
 
@@ -459,7 +496,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 }
             } else {
                 val supportTop = if (a.vy <= 0f) {
-                    findAnimalFloorTopY(a.x, a.y, a.z, minOf(hw, 0.16f), maxGapBelow = 0.10f)
+                    findAnimalFloorTopY(a.x, a.y, a.z, minOf(hw, 0.18f), maxGapBelow = BlockMechanics.STEP_HEIGHT)
                 } else {
                     null
                 }
@@ -488,57 +525,85 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             }
             a.isAirborne = !onGround && !inWater
 
-            a.walkTimer -= dt
-            if (a.walkTimer <= 0f) {
-                if (sim.rng.nextFloat() < 0.28f) {
-                    a.walkDirX = 0f
-                    a.walkDirZ = 0f
-                    a.walkTimer = 0.9f + sim.rng.nextFloat() * 1.4f
-                } else {
-                    pickWanderDirection(a)
-                    a.walkTimer = 1.8f + sim.rng.nextFloat() * 2.4f
-                }
+            if (a.turnCooldown > 0f) a.turnCooldown = (a.turnCooldown - dt).coerceAtLeast(0f)
+            if (a.stuckPauseTimer > 0f) a.stuckPauseTimer = (a.stuckPauseTimer - dt).coerceAtLeast(0f)
+
+            val yawDelta = shortestAngleDeltaDeg(a.yaw, a.targetYaw)
+            val maxTurn = 220f * dt
+            a.yaw = if (abs(yawDelta) <= maxTurn) {
+                normalizeAngleDeg(a.targetYaw)
+            } else {
+                normalizeAngleDeg(a.yaw + (if (yawDelta > 0f) maxTurn else -maxTurn))
             }
 
-            // Frogs move with periodic rhythmic hops when wandering on ground
-            val wantsMove = a.walkDirX != 0f || a.walkDirZ != 0f
-            if (a.kind.bodyType == BodyType.AMPHIBIAN && onGround && !inWater && wantsMove) {
-                a.hopCooldown -= dt
-                if (a.hopCooldown <= 0f) {
-                    a.vy = 4.2f
-                    a.isAirborne = true
-                    a.hopCooldown = 1.1f + sim.rng.nextFloat() * 0.7f
-                }
-            }
-
-            var movedAny = false
-            if (wantsMove) {
-                val baseSpd = when (a.kind.bodyType) {
-                    BodyType.SWIMMER -> if (inWater) 1.75f else 0.52f
-                    BodyType.BEAR -> 1.12f
-                    BodyType.BIRD -> if (a.kind == AnimalKind.CHICKEN) 1.10f else 1.24f
-                    BodyType.AMPHIBIAN -> if (a.isAirborne) 1.75f else if (inWater) 1.25f else 0.65f
-                    BodyType.LIVESTOCK -> if (a.kind == AnimalKind.PIG) 1.25f else 1.35f
-                }
-                val spd = if (inWater && !a.kind.isAquatic) baseSpd * 0.72f else baseSpd
-                val stepX = a.walkDirX * spd * dt
-                val stepZ = a.walkDirZ * spd * dt
-                val movedX = tryAnimalMoveAxis(a, hw, h, stepX, moveX = true, inWater = inWater)
-                val movedZ = tryAnimalMoveAxis(a, hw, h, stepZ, moveX = false, inWater = inWater)
-                movedAny = movedX || movedZ
-                if (movedAny) {
-                    val animRate = when (a.kind.bodyType) {
-                        BodyType.BEAR -> 4.6f
-                        BodyType.BIRD -> 7.2f
-                        else -> 6.0f
+            if (a.stuckPauseTimer > 0f) {
+                a.isMoving = false
+            } else {
+                a.walkTimer -= dt
+                if (a.walkTimer <= 0f) {
+                    if (sim.rng.nextFloat() < 0.28f) {
+                        a.walkDirX = 0f
+                        a.walkDirZ = 0f
+                        a.walkTimer = 0.9f + sim.rng.nextFloat() * 1.4f
+                    } else if (a.turnCooldown <= 0f) {
+                        pickWanderDirection(a)
+                        a.turnCooldown = 0.45f
+                        a.walkTimer = 1.8f + sim.rng.nextFloat() * 2.4f
+                    } else {
+                        a.walkTimer = 0.35f
                     }
-                    a.animPhase += dt * animRate
                 }
-                if (!movedAny && !pickWanderDirection(a)) {
-                    a.walkTimer = 0.45f
+
+                // Frogs move with periodic rhythmic hops when wandering on ground
+                val wantsMove = a.walkDirX != 0f || a.walkDirZ != 0f
+                if (a.kind.bodyType == BodyType.AMPHIBIAN && onGround && !inWater && wantsMove) {
+                    a.hopCooldown -= dt
+                    if (a.hopCooldown <= 0f) {
+                        a.vy = 4.2f
+                        a.isAirborne = true
+                        a.hopCooldown = 1.1f + sim.rng.nextFloat() * 0.7f
+                    }
                 }
+
+                var movedAny = false
+                if (wantsMove) {
+                    val baseSpd = when (a.kind.bodyType) {
+                        BodyType.SWIMMER -> if (inWater) 1.75f else 0.52f
+                        BodyType.BEAR -> 1.12f
+                        BodyType.BIRD -> if (a.kind == AnimalKind.CHICKEN) 1.10f else 1.24f
+                        BodyType.AMPHIBIAN -> if (a.isAirborne) 1.75f else if (inWater) 1.25f else 0.65f
+                        BodyType.LIVESTOCK -> if (a.kind == AnimalKind.PIG) 1.25f else 1.35f
+                    }
+                    val spd = if (inWater && !a.kind.isAquatic) baseSpd * 0.72f else baseSpd
+                    val stepX = a.walkDirX * spd * dt
+                    val stepZ = a.walkDirZ * spd * dt
+                    val movedX = stepX != 0f && tryAnimalMoveAxis(a, hw, h, stepX, moveX = true, inWater = inWater)
+                    val movedZ = stepZ != 0f && tryAnimalMoveAxis(a, hw, h, stepZ, moveX = false, inWater = inWater)
+                    movedAny = movedX || movedZ
+                    if (movedAny) {
+                        val animRate = when (a.kind.bodyType) {
+                            BodyType.BEAR -> 4.6f
+                            BodyType.BIRD -> 7.2f
+                            else -> 6.0f
+                        }
+                        a.animPhase += dt * animRate
+                    } else {
+                        a.blockedAngle = atan2(a.walkDirZ.toDouble(), a.walkDirX.toDouble()).toFloat()
+                        a.walkDirX = 0f
+                        a.walkDirZ = 0f
+                        if (a.turnCooldown <= 0f) {
+                            a.stuckPauseTimer = 0.55f + sim.rng.nextFloat() * 0.55f
+                            a.turnCooldown = 0.65f
+                            pickWanderDirection(a, avoidBlockedDir = true)
+                            a.walkTimer = 1.8f + sim.rng.nextFloat() * 2.0f
+                        } else {
+                            a.stuckPauseTimer = 0.45f
+                            a.walkTimer = 0.55f
+                        }
+                    }
+                }
+                a.isMoving = movedAny
             }
-            a.isMoving = movedAny
 
             // Smooth archetype body pitch (Dolphin dive/surface pitch, Frog hop arc)
             val targetPitch = when {
@@ -580,7 +645,9 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         sim.spawnBlockParticles(a.x, a.y + animalHeight(a) * 0.6f, a.z, a.kind.primaryTile, 6, 0f)
         if (a.hp <= 0f) {
             if (!a.isBaby) {
-                sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, a.kind.dropItemId, 1 + sim.rng.nextInt(2))
+                if (!(a.kind == AnimalKind.SHEEP && a.isSheared)) {
+                    sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, a.kind.dropItemId, 1 + sim.rng.nextInt(2))
+                }
                 if (a.kind == AnimalKind.COW) sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, ItemId.LEATHER, 1)
             }
             sim.redstoneAndUtilitySystem.pulseNearbySculk(a.x, a.y, a.z)

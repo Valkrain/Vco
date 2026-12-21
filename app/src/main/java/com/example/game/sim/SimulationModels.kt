@@ -89,17 +89,24 @@ class PassiveAnimalEntityState(
     var sizeScale: Float = 1.0f,
     var isBaby: Boolean = false,
     var growthTimer: Float = 0f,
+    var isSheared: Boolean = false,
+    var woolRegrowTimer: Float = 0f,
     var hopCooldown: Float = 0.8f,
     var bodyPitchDeg: Float = 0f,
     var isMoving: Boolean = false,
     var isAirborne: Boolean = false,
     var inWater: Boolean = false,
+    var targetYaw: Float = yaw,
+    var turnCooldown: Float = 0f,
+    var stuckPauseTimer: Float = 0f,
+    var blockedAngle: Float = Float.NaN,
 )
 
 class GrowthNode(
     val x: Int, val y: Int, val z: Int,
     var blockId: Byte,
     var age: Float = 0f,
+    var failedRolls: Int = 0,
 ) {
     fun packedCoord(): Int = packCoord(x, y, z)
     companion object {

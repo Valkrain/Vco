@@ -1,0 +1,135 @@
+package com.example.game.core
+
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Canonical 4-way horizontal orientation encoding packed into bits 4..5 of [blockStates].
+ *
+ * Bits 0..3 remain free for existing per-block state (door open bit 0, lever on bit 0,
+ * jukebox track 0..5, painting variant 0..11), keeping all existing saves and defaults
+ * (state = 0 -> [FACING_SOUTH] / +Z) 100% backwards-compatible.
+ */
+object BlockOrientation {
+    const val FACING_SOUTH = 0 // +Z (default / legacy front)
+    const val FACING_WEST = 1  // -X (90 deg CW from South when viewed from +Y)
+    const val FACING_NORTH = 2 // -Z (180 deg)
+    const val FACING_EAST = 3  // +X (270 deg CW / 90 deg CCW from South)
+
+    const val FACING_SHIFT = 4
+    const val FACING_MASK = 0x30
+    const val PAINTING_VARIANT_MASK = 0x0F
+
+    /** Extracts cardinal facing (0..3) from a packed block state integer. */
+    fun facingFromState(state: Int): Int = (state ushr FACING_SHIFT) and 0x3
+
+    /** Returns [baseState] with its facing bits (4..5) replaced by [facing]. */
+    fun withFacing(baseState: Int, facing: Int): Int =
+        (baseState and FACING_MASK.inv()) or ((facing and 0x3) shl FACING_SHIFT)
+
+    /** Extracts painting art variant index (0..11) from a packed painting block state. */
+    fun paintingVariant(state: Int): Int = (state and PAINTING_VARIANT_MASK) % 12
+
+    /** Packs painting variant (bits 0..3) and wall facing (bits 4..5) into one block state int. */
+    fun encodePaintingState(variant: Int, facing: Int): Int =
+        withFacing((variant.coerceAtLeast(0) % 12) and PAINTING_VARIANT_MASK, facing)
+
+    /**
+     * Computes the cardinal facing pointing TOWARD the player given their horizontal look vector
+     * `(lookDx, lookDz)` (falling back to [yawDeg] when looking straight up/down).
+     */
+    fun facingTowardPlayer(lookDx: Float, lookDz: Float, yawDeg: Float = 0f): Int {
+        var lx = lookDx
+        var lz = lookDz
+        if (abs(lx) + abs(lz) < 1e-4f) {
+            val rad = Math.toRadians(yawDeg.toDouble())
+            lx = sin(rad).toFloat()
+            lz = (-cos(rad)).toFloat()
+        }
+        return if (abs(lx) > abs(lz)) {
+            if (lx > 0f) FACING_WEST else FACING_EAST
+        } else {
+            if (lz <= 0f) FACING_SOUTH else FACING_NORTH
+        }
+    }
+
+    /**
+     * Converts a clicked wall face normal `(nx, nz)` into the outward cardinal facing for
+     * wall-mounted placeables (ladders, paintings), or null for floor/ceiling clicks.
+     */
+    fun facingFromWallNormal(nx: Int, nz: Int): Int? = when {
+        nz > 0 -> FACING_SOUTH
+        nx < 0 -> FACING_WEST
+        nz < 0 -> FACING_NORTH
+        nx > 0 -> FACING_EAST
+        else -> null
+    }
+
+    /**
+     * Picks the best facing for a wall-mounted panel (`LADDER`, `PAINTING`):
+     * 1) If placed against a vertical wall face (`hitNx != 0 || hitNz != 0`), face outward from that wall.
+     * 2) Otherwise check whether a solid wall exists directly behind the player's facing direction.
+     * 3) Otherwise snap to an adjacent solid wall if present, else face the player.
+     */
+    fun resolveWallPanelFacing(
+        world: WorldGrid,
+        px: Int,
+        py: Int,
+        pz: Int,
+        hitNx: Int,
+        hitNz: Int,
+        lookDx: Float,
+        lookDz: Float,
+        yawDeg: Float,
+    ): Int {
+        facingFromWallNormal(hitNx, hitNz)?.let { return it }
+        val playerFacing = facingTowardPlayer(lookDx, lookDz, yawDeg)
+        val (bdx, bdz) = backOffset(playerFacing)
+        if (BlockRegistry.isSolid(world.getBlock(px + bdx, py, pz + bdz))) {
+            return playerFacing
+        }
+        val candidates = intArrayOf(FACING_SOUTH, FACING_WEST, FACING_NORTH, FACING_EAST)
+        for (f in candidates) {
+            val (ox, oz) = backOffset(f)
+            if (BlockRegistry.isSolid(world.getBlock(px + ox, py, pz + oz))) return f
+        }
+        return playerFacing
+    }
+
+    /** Offset from the block to the cell directly BEHIND its front face (the supporting wall). */
+    fun backOffset(facing: Int): Pair<Int, Int> = when (facing and 0x3) {
+        FACING_SOUTH -> 0 to -1
+        FACING_WEST -> 1 to 0
+        FACING_NORTH -> 0 to 1
+        else -> -1 to 0
+    }
+
+    /** Maps a cardinal facing to the cube face index in [VoxelMesher] (0=+X, 1=-X, 4=+Z, 5=-Z). */
+    fun frontFaceIndex(facing: Int): Int = when (facing and 0x3) {
+        FACING_SOUTH -> 4 // +Z
+        FACING_WEST -> 1  // -X
+        FACING_NORTH -> 5 // -Z
+        else -> 0         // +X
+    }
+
+    /** True for any block or placeable that rotates to face the player (or supporting wall) on placement. */
+    fun isOrientedBlock(blockId: Byte): Boolean {
+        if (blockId == BlockId.AIR) return false
+        val def = BlockRegistry.get(blockId)
+        if (def.renderStyle == RenderStyle.CUBE) {
+            return def.frontTile != def.sideTile
+        }
+        return when (def.renderStyle) {
+            RenderStyle.STAIRS,
+            RenderStyle.DOOR,
+            RenderStyle.SIGN,
+            RenderStyle.LEVER,
+            RenderStyle.WALL_PANEL -> true
+            else -> false
+        }
+    }
+
+    fun isWallPanelBlock(blockId: Byte): Boolean =
+        BlockRegistry.get(blockId).renderStyle == RenderStyle.WALL_PANEL
+}

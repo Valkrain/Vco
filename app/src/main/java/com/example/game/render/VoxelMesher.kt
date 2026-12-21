@@ -134,6 +134,7 @@ object VoxelMesher {
                         continue
                     }
 
+                    val cubeState = if (def.frontTile != def.sideTile) world.getBlockState(wx, wy, wz) else 0
                     for (face in 0..5) {
                         val n = FACE_NORMALS[face]
                         val nx = wx + n[0].toInt()
@@ -144,7 +145,7 @@ object VoxelMesher {
                         if (neighborOpaque) continue
                         if (isTrans && neighbor == bid) continue
 
-                        val tile = BlockRegistry.getTileForFace(bid, face)
+                        val tile = BlockRegistry.getTileForFace(bid, face, cubeState)
                         val tx = (tile % 16) * UV_TILE
                         val ty = (tile / 16) * UV_TILE
                         val corners = FACE_CORNERS[face]

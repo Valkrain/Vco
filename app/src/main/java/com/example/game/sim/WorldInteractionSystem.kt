@@ -5,6 +5,7 @@ import com.example.game.core.AnimalKind
 import com.example.game.core.BiomePreviewState
 import com.example.game.core.BiomeRegistry
 import com.example.game.core.BlockId
+import com.example.game.core.BlockOrientation
 import com.example.game.core.BlockRegistry
 import com.example.game.core.ContextActionKind
 import com.example.game.core.ContextActionPrompt
@@ -197,7 +198,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         val (dx, dy, dz) = sim.getLookDirection()
         val hit = sim.targetHit
         when (prompt.kind) {
-            ContextActionKind.MILK_COW, ContextActionKind.FEED_ANIMAL -> handlePlaceOrUse(ox, oy, oz, dx, dy, dz, hit)
+            ContextActionKind.MILK_COW, ContextActionKind.SHEAR_SHEEP, ContextActionKind.FEED_ANIMAL -> handlePlaceOrUse(ox, oy, oz, dx, dy, dz, hit)
             ContextActionKind.SUMMON_ALTAR -> {
                 val orbSlot = sim.slots.firstOrNull { ItemRegistry.get(it.itemId)?.bossTier ?: -1 >= 0 }
                 if (orbSlot != null) sim.combatAndAiSystem.handleSummonBoss(ItemRegistry.get(orbSlot.itemId)!!.bossTier)
@@ -279,6 +280,12 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 return ContextActionPrompt(
                     ContextActionKind.MILK_COW,
                     UiText.Resource(R.string.prompt_milk_cow, fallback = "MILK COW"),
+                )
+            }
+            if (heldId == ItemId.SHEARS && nearAnimal.kind == AnimalKind.SHEEP && !nearAnimal.isBaby && !nearAnimal.isSheared) {
+                return ContextActionPrompt(
+                    ContextActionKind.SHEAR_SHEEP,
+                    UiText.Resource(R.string.prompt_shear_sheep, fallback = "SHEAR SHEEP"),
                 )
             }
             if (heldId in listOf(ItemId.WHEAT, ItemId.WHEAT_SEEDS, ItemId.APPLE)) {
@@ -401,7 +408,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             sim.redstoneAndUtilitySystem.dropChestContentsOnBreak(packed, bx, by, bz)
             sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, BlockId.CHEST.toInt() and 0xFF, 1)
         } else if (blockId == BlockId.PAINTING) {
-            val variant = sim.blockStates.remove(packed) ?: 0
+            val variant = BlockOrientation.paintingVariant(sim.blockStates.remove(packed) ?: 0)
             sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, ItemRegistry.paintingItemIdForVariant(variant), 1)
         } else {
             val outcome = BlockMechanics.resolveBlockHarvest(
@@ -555,7 +562,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 if (sim.activeSignCoord == packed) sim.activeSignCoord = null
 
                 if (id == BlockId.PAINTING) {
-                    val variant = sim.blockStates.remove(packed) ?: 0
+                    val variant = BlockOrientation.paintingVariant(sim.blockStates.remove(packed) ?: 0)
                     sim.spawnLootDrop(x + 0.5f, y + 0.5f, z + 0.5f, ItemRegistry.paintingItemIdForVariant(variant), 1)
                 } else {
                     sim.blockStates.remove(packed)

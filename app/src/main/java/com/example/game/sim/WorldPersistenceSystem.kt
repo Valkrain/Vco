@@ -3,6 +3,7 @@ package com.example.game.sim
 import com.example.game.core.ActiveBossHud
 import com.example.game.core.AnimalKind
 import com.example.game.core.BlockId
+import com.example.game.core.BlockOrientation
 import com.example.game.core.BlockRegistry
 import com.example.game.core.BlockStateSave
 import com.example.game.core.BossProgressRecord
@@ -248,6 +249,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                     sizeScale = safeSize,
                     isBaby = a.isBaby,
                     growthTimer = safeGrow,
+                    isSheared = a.isSheared,
+                    woolRegrowTimer = if (a.isSheared) finiteFloat(a.woolRegrowTimer, GameSimulation.SHEEP_WOOL_REGROW_SECONDS, 0f, 600f) else 0f,
+                    targetYaw = a.yaw,
                 ),
             )
             if (a.id >= sim.nextAnimalId) sim.nextAnimalId = a.id + 1
@@ -258,7 +262,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             val gy = GrowthNode.unpackY(g.packedCoord)
             val gz = GrowthNode.unpackZ(g.packedCoord)
             if (WorldGrid.inBounds(gx, gy, gz)) {
-                sim.growthNodes[g.packedCoord] = GrowthNode(gx, gy, gz, g.blockId.toByte(), g.age)
+                sim.growthNodes[g.packedCoord] = GrowthNode(gx, gy, gz, g.blockId.toByte(), g.age, g.failedRolls.coerceAtLeast(0))
             }
         }
         sim.activeBoss = null
@@ -386,9 +390,12 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             PassiveAnimalSave(
                 it.id, it.kind.name, it.x, it.y, it.z, it.yaw, it.fedTimer, it.produceTimer,
                 sizeScale = it.sizeScale, isBaby = it.isBaby, growthTimer = it.growthTimer,
+                isSheared = it.isSheared, woolRegrowTimer = it.woolRegrowTimer,
             )
         }
-        val growthCopies = sim.growthNodes.values.map { GrowthNodeSave(it.packedCoord(), it.blockId.toInt(), it.age) }
+        val growthCopies = sim.growthNodes.values.map {
+            GrowthNodeSave(it.packedCoord(), it.blockId.toInt(), it.age, it.failedRolls)
+        }
         val waterFlowCopies = ArrayList<WaterFlowSave>(sim.waterSources.size + sim.flowingWater.size)
         for (src in sim.waterSources) {
             waterFlowCopies.add(WaterFlowSave(src, isSource = true, wave = sim.sourceWave[src] ?: 0))
@@ -482,7 +489,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             if (hit.x == 0 && hit.y == 0 && hit.z == 0) {
                 "Core: ${BlockRegistry.get(bid).name}"
             } else if (bid == BlockId.PAINTING) {
-                val variant = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)] ?: 0
+                val variant = BlockOrientation.paintingVariant(sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)] ?: 0)
                 ItemRegistry.paintingTitleForVariant(variant)
             } else {
                 BlockRegistry.get(bid).name

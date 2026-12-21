@@ -6,6 +6,7 @@ import com.example.game.core.AnimalKind
 import com.example.game.core.BiomeChunkGenerator
 import com.example.game.core.BiomeRegistry
 import com.example.game.core.BlockId
+import com.example.game.core.BlockOrientation
 import com.example.game.core.BlockRegistry
 import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
@@ -66,6 +67,31 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     sim.saveDirty = true
                     return
                 }
+                held.itemId == ItemId.SHEARS && nearAnimal.kind == AnimalKind.SHEEP && !nearAnimal.isBaby && !nearAnimal.isSheared -> {
+                    nearAnimal.isSheared = true
+                    nearAnimal.woolRegrowTimer = GameSimulation.SHEEP_WOOL_REGROW_SECONDS
+                    val woolCount = 1 + sim.rng.nextInt(2)
+                    sim.spawnLootDrop(nearAnimal.x, nearAnimal.y + 0.7f, nearAnimal.z, BlockId.WOOL_WHITE.toInt(), woolCount)
+                    sim.spawnBlockParticles(nearAnimal.x, nearAnimal.y + 0.6f, nearAnimal.z, TileId.FUR_SHEEP, 10, 0.45f)
+                    sim.audio.playPlace()
+                    sim.swingProgress = 1f
+                    var toolBroke = false
+                    if (held.durability > 0) {
+                        val nd = held.durability - 1
+                        sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
+                            toolBroke = true
+                            sim.showToast(R.string.toast_tool_broke, 0xFFEF4444, heldDef.name, fallback = "${heldDef.name} broke!")
+                            InventorySlot()
+                        } else {
+                            held.copy(durability = nd)
+                        }
+                    }
+                    if (!toolBroke) {
+                        sim.showToast(R.string.toast_sheared_sheep, 0xFFF8FAFC, fallback = "Sheared Sheep!")
+                    }
+                    sim.saveDirty = true
+                    return
+                }
                 held.itemId in listOf(ItemId.WHEAT, ItemId.WHEAT_SEEDS, ItemId.APPLE) -> {
                     val nc = held.count - 1
                     sim.slots[sim.selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
@@ -120,7 +146,6 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                             fallback = "Baby ${nearAnimal.kind.displayName} born!",
                         )
                     } else {
-                        sim.spawnLootDrop(nearAnimal.x, nearAnimal.y + 0.9f, nearAnimal.z, nearAnimal.kind.interactBonusItemId, 1)
                         sim.showToast(
                             R.string.toast_fed_animal,
                             0xFF4ADE80,
@@ -223,7 +248,7 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 ) ?: return
                 val (ax, ay, az) = airTarget
                 if (!WorldGrid.inBounds(ax, ay, az) || sim.world.getBlock(ax, ay, az) != BlockId.AIR) return
-                if (heldDef!!.placeBlockId == BlockId.CACTUS && !BlockMechanics.canPlaceCactus(sim.world, ax, ay, az)) {
+                if (heldDef.placeBlockId == BlockId.CACTUS && !BlockMechanics.canPlaceCactus(sim.world, ax, ay, az)) {
                     sim.showToast(R.string.toast_cactus_placement, 0xFF84CC16, fallback = "Cactus must be placed on Sand or Cactus!")
                     return
                 }
@@ -235,6 +260,13 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     sim.showToast(R.string.toast_bamboo_placement, 0xFF84CC16, fallback = "Bamboo must be placed on a solid block or Bamboo!")
                     return
                 }
+                applyPlacementOrientation(
+                    blockId = heldDef.placeBlockId,
+                    heldItemId = held.itemId,
+                    px = ax, py = ay, pz = az,
+                    hitNx = 0, hitNz = 0,
+                    lookDx = dx, lookDz = dz,
+                )
                 sim.world.setBlock(ax, ay, az, heldDef.placeBlockId)
                 sim.revertFarmlandBelowIfSolid(ax, ay, az, heldDef.placeBlockId)
                 if (BlockRegistry.get(heldDef.placeBlockId).gravity) BlockMechanics.applyGravityAt(sim.world, ax, ay, az)
@@ -286,6 +318,8 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             }
         }
         if (held.itemId == ItemId.SHEARS && hitBlock == BlockId.PUMPKIN) {
+            val carvedFacing = BlockOrientation.facingTowardPlayer(dx, dz, sim.yaw)
+            sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)] = BlockOrientation.withFacing(0, carvedFacing)
             sim.world.setBlock(hit.x, hit.y, hit.z, BlockId.CARVED_PUMPKIN)
             sim.spawnBlockParticles(hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f, TileId.CARVED_PUMPKIN_FRONT, 8, 0f)
             sim.spawnLootDrop(hit.x + 0.5f, hit.y + 0.9f, hit.z + 0.5f, ItemId.WHEAT_SEEDS, 2)
@@ -437,9 +471,13 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             return
         }
 
-        if (heldDef.placeBlockId == BlockId.PAINTING) {
-            sim.blockStates[GrowthNode.packCoord(px, py, pz)] = ItemRegistry.paintingVariantForItemId(held.itemId)
-        }
+        applyPlacementOrientation(
+            blockId = heldDef.placeBlockId,
+            heldItemId = held.itemId,
+            px = px, py = py, pz = pz,
+            hitNx = hit.nx, hitNz = hit.nz,
+            lookDx = dx, lookDz = dz,
+        )
         sim.world.setBlock(px, py, pz, heldDef.placeBlockId)
         sim.revertFarmlandBelowIfSolid(px, py, pz, heldDef.placeBlockId)
         if (heldDef.placeBlockId == BlockId.CACTUS ||
@@ -459,6 +497,39 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
         sim.swingProgress = 1f
         sim.audio.playPlace()
         sim.saveDirty = true
+    }
+
+    private fun applyPlacementOrientation(
+        blockId: Byte,
+        heldItemId: Int,
+        px: Int,
+        py: Int,
+        pz: Int,
+        hitNx: Int,
+        hitNz: Int,
+        lookDx: Float,
+        lookDz: Float,
+    ) {
+        val packed = GrowthNode.packCoord(px, py, pz)
+        if (!BlockOrientation.isOrientedBlock(blockId)) {
+            sim.blockStates.remove(packed)
+            return
+        }
+        val facing = if (BlockOrientation.isWallPanelBlock(blockId)) {
+            BlockOrientation.resolveWallPanelFacing(sim.world, px, py, pz, hitNx, hitNz, lookDx, lookDz, sim.yaw)
+        } else {
+            BlockOrientation.facingTowardPlayer(lookDx, lookDz, sim.yaw)
+        }
+        val state = if (blockId == BlockId.PAINTING) {
+            BlockOrientation.encodePaintingState(ItemRegistry.paintingVariantForItemId(heldItemId), facing)
+        } else {
+            BlockOrientation.withFacing(0, facing)
+        }
+        if (state != 0 || blockId == BlockId.PAINTING) {
+            sim.blockStates[packed] = state
+        } else {
+            sim.blockStates.remove(packed)
+        }
     }
 
     fun handleSocketEnderEye() {

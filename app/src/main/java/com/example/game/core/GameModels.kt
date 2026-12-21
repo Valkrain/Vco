@@ -69,12 +69,15 @@ data class PassiveAnimalSave(
     val sizeScale: Float = 1.0f,
     val isBaby: Boolean = false,
     val growthTimer: Float = 0f,
+    val isSheared: Boolean = false,
+    val woolRegrowTimer: Float = 0f,
 )
 
 data class GrowthNodeSave(
     val packedCoord: Int,
     val blockId: Int,
     val age: Float,
+    val failedRolls: Int = 0,
 )
 
 data class WaterFlowSave(

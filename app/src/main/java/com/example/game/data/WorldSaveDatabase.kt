@@ -149,6 +149,8 @@ data class PassiveAnimalEntity(
     val sizeScale: Float = 1.0f,
     val isBaby: Boolean = false,
     val growthTimer: Float = 0f,
+    val isSheared: Boolean = false,
+    val woolRegrowTimer: Float = 0f,
 )
 
 @Entity(tableName = "growth_nodes")
@@ -156,6 +158,7 @@ data class GrowthNodeEntity(
     @PrimaryKey val packedCoord: Int,
     val blockId: Int,
     val age: Float,
+    val failedRolls: Int = 0,
 )
 
 @Entity(tableName = "water_flow")
@@ -408,7 +411,7 @@ interface WorldSaveDao {
         BlockStateEntity::class,
         WorldSlotEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = false,
 )
 abstract class VoidCraftDatabase : RoomDatabase() {
@@ -577,6 +580,14 @@ abstract class VoidCraftDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_13_14 = object : androidx.room.migration.Migration(13, 14) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `passive_animals` ADD COLUMN `isSheared` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `passive_animals` ADD COLUMN `woolRegrowTimer` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `growth_nodes` ADD COLUMN `failedRolls` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): VoidCraftDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -584,7 +595,7 @@ abstract class VoidCraftDatabase : RoomDatabase() {
                     VoidCraftDatabase::class.java,
                     "voidcraft_offline.db",
                 )
-                    .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                    .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
@@ -720,10 +731,12 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
                 sizeScale = safeFloat(it.sizeScale, 1.0f, 0.5f, 1.5f),
                 isBaby = it.isBaby,
                 growthTimer = safeFloat(it.growthTimer, 0f, 0f, 600f),
+                isSheared = it.isSheared,
+                woolRegrowTimer = safeFloat(it.woolRegrowTimer, 0f, 0f, 600f),
             )
         }
         val growthNodes = dao.getAllGrowthNodes().map {
-            GrowthNodeSave(it.packedCoord, it.blockId, it.age)
+            GrowthNodeSave(it.packedCoord, it.blockId, it.age, it.failedRolls.coerceAtLeast(0))
         }
         val waterFlow = dao.getAllWaterFlow().map {
             WaterFlowSave(it.packedCoord, it.isSource, it.wave)
@@ -888,10 +901,12 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
                 sizeScale = safeFloat(it.sizeScale, 1.0f, 0.5f, 1.5f),
                 isBaby = it.isBaby,
                 growthTimer = safeFloat(it.growthTimer, 0f, 0f, 600f),
+                isSheared = it.isSheared,
+                woolRegrowTimer = safeFloat(it.woolRegrowTimer, 0f, 0f, 600f),
             )
         }
         val growthEntities = normalizedSnapshot.growthNodes.map {
-            GrowthNodeEntity(it.packedCoord, it.blockId, it.age)
+            GrowthNodeEntity(it.packedCoord, it.blockId, it.age, it.failedRolls.coerceAtLeast(0))
         }
         val waterFlowEntities = normalizedSnapshot.waterFlow.map {
             WaterFlowEntity(it.packedCoord, it.isSource, it.wave)

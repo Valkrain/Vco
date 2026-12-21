@@ -2,6 +2,7 @@ package com.example.game.sim
 
 import com.example.game.core.BlockDef
 import com.example.game.core.BlockId
+import com.example.game.core.BlockOrientation
 import com.example.game.core.BlockRegistry
 import com.example.game.core.ItemId
 import com.example.game.core.ToolEnchant
@@ -21,6 +22,10 @@ object BlockMechanics {
     const val WATER_FLOW_RADIUS = 8
     const val WATER_SPREAD_INTERVAL = 0.50f
     const val MAX_WATER_WAVE = 48
+    const val STEP_HEIGHT = 0.55f
+    const val WHEAT_GROW_INTERVAL = 90f
+    const val COLUMN_GROW_INTERVAL = 110f
+    const val SAPLING_GROW_INTERVAL = 150f
 
     private val CARDINAL_OFFSETS = arrayOf(
         intArrayOf(1, 0),
@@ -28,6 +33,75 @@ object BlockMechanics {
         intArrayOf(0, 1),
         intArrayOf(0, -1),
     )
+
+    fun isStairBlock(blockId: Byte): Boolean =
+        blockId == BlockId.WOOD_STAIRS || blockId == BlockId.COBBLE_STAIRS
+
+    /**
+     * True if an AABB overlaps any solid sub-box of block (bx, by, bz).
+     * Stairs match their visual two-step mesh rotated by [BlockOrientation.facingFromState]:
+     * full 0.5-tall tread plus upper riser on the rear half opposite the stair's front facing.
+     */
+    fun blockIntersectsAabb(
+        blockId: Byte,
+        bx: Int,
+        by: Int,
+        bz: Int,
+        minX: Float,
+        minY: Float,
+        minZ: Float,
+        maxX: Float,
+        maxY: Float,
+        maxZ: Float,
+        blockState: Int = 0,
+    ): Boolean {
+        if (maxX <= bx + 0.002f || minX >= bx + 0.998f || maxZ <= bz + 0.002f || minZ >= bz + 0.998f) return false
+        return when {
+            blockId == BlockId.STONE_SLAB -> minY < by + 0.498f && maxY > by + 0.002f
+            isStairBlock(blockId) -> {
+                if (minY < by + 0.498f && maxY > by + 0.002f) return true
+                if (minY >= by + 0.998f || maxY <= by + 0.502f) return false
+                when (BlockOrientation.facingFromState(blockState)) {
+                    BlockOrientation.FACING_WEST -> maxX > bx + 0.502f && minX < bx + 0.998f
+                    BlockOrientation.FACING_NORTH -> maxZ > bz + 0.502f && minZ < bz + 0.998f
+                    BlockOrientation.FACING_EAST -> minX < bx + 0.498f && maxX > bx + 0.002f
+                    else -> minZ < bz + 0.498f && maxZ > bz + 0.002f
+                }
+            }
+            else -> minY < by + 0.998f && maxY > by + 0.002f
+        }
+    }
+
+    /**
+     * Highest solid top surface of block (bx, by, bz) supporting horizontal footprint [minX..maxX, minZ..maxZ],
+     * or null when the footprint does not overlap the block's solid geometry.
+     */
+    fun blockSupportTopAt(
+        blockId: Byte,
+        bx: Int,
+        by: Int,
+        bz: Int,
+        minX: Float,
+        minZ: Float,
+        maxX: Float,
+        maxZ: Float,
+        blockState: Int = 0,
+    ): Float? {
+        if (maxX <= bx + 0.001f || minX >= bx + 0.999f || maxZ <= bz + 0.001f || minZ >= bz + 0.999f) return null
+        return when {
+            blockId == BlockId.STONE_SLAB -> by + 0.5f
+            isStairBlock(blockId) -> {
+                val hitsUpper = when (BlockOrientation.facingFromState(blockState)) {
+                    BlockOrientation.FACING_WEST -> maxX > bx + 0.5f
+                    BlockOrientation.FACING_NORTH -> maxZ > bz + 0.5f
+                    BlockOrientation.FACING_EAST -> minX < bx + 0.5f
+                    else -> minZ < bz + 0.5f
+                }
+                if (hitsUpper) by + 1.0f else by + 0.5f
+            }
+            else -> by + 1.0f
+        }
+    }
 
     /** True for blocks with normal tap behaviors that crouching with a block bypasses. */
     fun isInteractiveBlock(blockId: Byte): Boolean =
@@ -47,6 +121,24 @@ object BlockMechanics {
     /** Calculates one growth tick step: water accelerates crops (3.0x) but never accelerates saplings (1.0x). */
     fun growthRateMultiplier(blockId: Byte, nearWater: Boolean): Float =
         if (!BlockRegistry.isSaplingBlock(blockId) && nearWater) 3.0f else 1.0f
+
+    /** Base seconds required to trigger one natural growth roll (before water multiplier). */
+    fun growthIntervalSeconds(blockId: Byte): Float = when {
+        BlockRegistry.isSaplingBlock(blockId) -> SAPLING_GROW_INTERVAL
+        blockId == BlockId.CACTUS || blockId == BlockId.SUGAR_CANE ||
+            blockId == BlockId.BAMBOO || blockId == BlockId.KELP -> COLUMN_GROW_INTERVAL
+        else -> WHEAT_GROW_INTERVAL
+    }
+
+    /**
+     * Probability of advancing when a plant's growth timer completes.
+     * Starts low for slow natural pacing and rises on every failed roll until guaranteed (1.0).
+     */
+    fun growthSuccessChance(blockId: Byte, failedRolls: Int): Float {
+        val rolls = failedRolls.coerceAtLeast(0)
+        val base = if (BlockRegistry.isSaplingBlock(blockId)) 0.20f else 0.25f
+        return (base + rolls * 0.20f).coerceIn(0f, 1f)
+    }
 
     /** True when crouching + holding a placeable block should place onto the block face instead of triggering it. */
     fun shouldBypassInteract(isSneaking: Boolean, targetBlockId: Byte, heldPlaceBlockId: Byte): Boolean =

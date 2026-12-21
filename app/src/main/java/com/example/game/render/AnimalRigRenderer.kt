@@ -66,7 +66,7 @@ internal object AnimalRigRenderer {
 
         // Torso
         batch.addBox(0f, bodyY * bs, 0f, bodySx * bs, bodySy * bs, bodySz * bs, p, p, p)
-        if (a.kind == AnimalKind.SHEEP) {
+        if (a.kind == AnimalKind.SHEEP && !a.isSheared) {
             // Fluffy outer fleece coat
             batch.addBox(0f, (bodyY + 0.02f) * bs, 0f, (bodySx + 0.06f) * bs, (bodySy + 0.05f) * bs, (bodySz + 0.04f) * bs, TileId.FUR_SHEEP, TileId.FUR_SHEEP, TileId.FUR_SHEEP)
         }
@@ -102,7 +102,9 @@ internal object AnimalRigRenderer {
                 batch.addBox(0.21f * hs, hy + 0.07f * hs, headZ + 0.03f * hs, 0.09f * hs, 0.06f * hs, 0.05f * hs, p, p, p)
             }
             AnimalKind.SHEEP -> {
-                batch.addBox(0f, hy + 0.13f * hs, headZ + 0.02f * hs, 0.38f * hs, 0.13f * hs, 0.36f * hs, TileId.FUR_SHEEP, TileId.FUR_SHEEP, TileId.FUR_SHEEP)
+                if (!a.isSheared) {
+                    batch.addBox(0f, hy + 0.13f * hs, headZ + 0.02f * hs, 0.38f * hs, 0.13f * hs, 0.36f * hs, TileId.FUR_SHEEP, TileId.FUR_SHEEP, TileId.FUR_SHEEP)
+                }
                 batch.addBox(-0.20f * hs, hy + 0.04f * hs, headZ + 0.03f * hs, 0.08f * hs, 0.06f * hs, 0.06f * hs, acc, acc, acc)
                 batch.addBox(0.20f * hs, hy + 0.04f * hs, headZ + 0.03f * hs, 0.08f * hs, 0.06f * hs, 0.06f * hs, acc, acc, acc)
             }

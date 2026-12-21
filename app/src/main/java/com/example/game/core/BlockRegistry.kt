@@ -253,14 +253,13 @@ object BlockRegistry {
         return d.solid && d.renderStyle == RenderStyle.CUBE
     }
 
-    fun getTileForFace(id: Byte, face: Int): Int {
+    fun getTileForFace(id: Byte, face: Int, blockState: Int = 0): Int {
         val d = get(id)
-        return when (face) {
-            2 -> d.topTile    // +Y
-            3 -> d.bottomTile // -Y
-            4 -> d.frontTile  // +Z (South/front)
-            else -> d.sideTile
-        }
+        if (face == 2) return d.topTile    // +Y
+        if (face == 3) return d.bottomTile // -Y
+        if (d.frontTile == d.sideTile) return d.sideTile
+        val frontFace = BlockOrientation.frontFaceIndex(BlockOrientation.facingFromState(blockState))
+        return if (face == frontFace) d.frontTile else d.sideTile
     }
 
     fun isRegistered(id: Byte): Boolean {

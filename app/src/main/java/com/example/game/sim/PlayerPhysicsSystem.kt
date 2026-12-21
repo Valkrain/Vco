@@ -211,7 +211,7 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         }
 
         val groundedSupportTop = if (!onLadder && !sim.inWaterNow && sim.onGround && sim.velY <= 0f) {
-            findSupportingFloorTopY(sim.playerX, sim.playerY, sim.playerZ)
+            findSupportingFloorTopY(sim.playerX, sim.playerY, sim.playerZ, maxGapBelow = BlockMechanics.STEP_HEIGHT)
         } else {
             null
         }
@@ -393,8 +393,10 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) {
             if (!sim.isBlockSolidForMovement(x, y, z)) continue
             val b = sim.world.getBlock(x, y, z)
-            val topY = if (b == BlockId.STONE_SLAB) y + 0.5f else y + 1.0f
-            if (py < topY - 0.002f && py + h > y + 0.002f) return true
+            val state = if (BlockMechanics.isStairBlock(b)) sim.world.getBlockState(x, y, z) else 0
+            if (BlockMechanics.blockIntersectsAabb(b, x, y, z, px - hw, py, pz - hw, px + hw, py + h, pz + hw, state)) {
+                return true
+            }
         }
         return false
     }
@@ -416,7 +418,8 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) {
             if (!sim.isBlockSolidForMovement(x, y, z)) continue
             val b = sim.world.getBlock(x, y, z)
-            val top = if (b == BlockId.STONE_SLAB) y + 0.5f else y + 1.0f
+            val state = if (BlockMechanics.isStairBlock(b)) sim.world.getBlockState(x, y, z) else 0
+            val top = BlockMechanics.blockSupportTopAt(b, x, y, z, px - hw, pz - hw, px + hw, pz + hw, state) ?: continue
             if (top >= py - maxGapBelow && top <= py + 0.02f && top > bestTop) {
                 bestTop = top
             }
@@ -433,16 +436,17 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         var stepBlockFound = false
         var targetStepY = sim.playerY
         for (x in minX..maxX) for (z in minZ..maxZ) {
+            if (!sim.isBlockSolidForMovement(x, footY, z)) continue
             val b = sim.world.getBlock(x, footY, z)
-            if (b == BlockId.STONE_SLAB) {
+            val state = if (BlockMechanics.isStairBlock(b)) sim.world.getBlockState(x, footY, z) else 0
+            val top = BlockMechanics.blockSupportTopAt(b, x, footY, z, px - hw, pz - hw, px + hw, pz + hw, state) ?: continue
+            val rise = top - sim.playerY
+            if (rise in 0.02f..BlockMechanics.STEP_HEIGHT) {
                 stepBlockFound = true
-                targetStepY = maxOf(targetStepY, footY + 0.5f)
-            } else if (b == BlockId.WOOD_STAIRS || b == BlockId.COBBLE_STAIRS) {
-                stepBlockFound = true
-                targetStepY = maxOf(targetStepY, footY + 1.0f)
+                targetStepY = maxOf(targetStepY, top)
             }
         }
-        if (stepBlockFound && targetStepY - sim.playerY <= 1.02f && !collidesPlayer(px, targetStepY, pz)) {
+        if (stepBlockFound && targetStepY - sim.playerY <= BlockMechanics.STEP_HEIGHT && !collidesPlayer(px, targetStepY, pz)) {
             sim.playerY = targetStepY
             return true
         }
@@ -460,7 +464,8 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             for (x in minX..maxX) for (z in minZ..maxZ) {
                 if (!sim.isBlockSolidForMovement(x, checkY, z)) continue
                 val b = sim.world.getBlock(x, checkY, z)
-                val top = if (b == BlockId.STONE_SLAB) checkY + 0.5f else checkY + 1.0f
+                val state = if (BlockMechanics.isStairBlock(b)) sim.world.getBlockState(x, checkY, z) else 0
+                val top = BlockMechanics.blockSupportTopAt(b, x, checkY, z, px - hw, pz - hw, px + hw, pz + hw, state) ?: continue
                 if (top <= prevY + 0.06f && top > bestTop) bestTop = top
             }
         }
@@ -489,13 +494,18 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
     }
 
     private fun hasGroundBelow(px: Float, py: Float, pz: Float, hw: Float = GameSimulation.PLAYER_HALF_WIDTH): Boolean {
-        val checkY = floor(py - 0.05f).toInt()
-        for (sx in listOf(-hw, hw)) for (sz in listOf(-hw, hw)) {
-            val bx = floor(px + sx).toInt(); val bz = floor(pz + sz).toInt()
-            if (!sim.isBlockSolidForMovement(bx, checkY, bz)) continue
-            val b = sim.world.getBlock(bx, checkY, bz)
-            val top = if (b == BlockId.STONE_SLAB) checkY + 0.5f else checkY + 1.0f
-            if (py <= top + 0.06f && py >= checkY - 0.1f) return true
+        val minX = floor(px - hw).toInt()
+        val maxX = floor(px + hw).toInt()
+        val minZ = floor(pz - hw).toInt()
+        val maxZ = floor(pz + hw).toInt()
+        val minY = floor(py - BlockMechanics.STEP_HEIGHT).toInt()
+        val maxY = floor(py + 0.02f).toInt()
+        for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) {
+            if (!sim.isBlockSolidForMovement(x, y, z)) continue
+            val b = sim.world.getBlock(x, y, z)
+            val state = if (BlockMechanics.isStairBlock(b)) sim.world.getBlockState(x, y, z) else 0
+            val top = BlockMechanics.blockSupportTopAt(b, x, y, z, px - hw, pz - hw, px + hw, pz + hw, state) ?: continue
+            if (py - top in -0.06f..BlockMechanics.STEP_HEIGHT) return true
         }
         return false
     }

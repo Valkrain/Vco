@@ -268,6 +268,7 @@
     <string name="prompt_lever_off">LEVER OFF</string>
     <string name="prompt_cycle_music">CYCLE MUSIC</string>
     <string name="prompt_milk_cow">MILK COW</string>
+    <string name="prompt_shear_sheep">SHEAR SHEEP</string>
     <string name="prompt_feed_animal">FEED %1$s</string>
     <string name="prompt_enter_portal">ENTER PORTAL</string>
     <string name="prompt_socket_eye">SOCKET EYE</string>
@@ -292,6 +293,7 @@
     <string name="toast_drank_milk_cleared">Drank Milk — Effects Cleared!</string>
     <string name="toast_drank_item">Drank %1$s</string>
     <string name="toast_milked_cow">Milked Cow!</string>
+    <string name="toast_sheared_sheep">Sheared Sheep!</string>
     <string name="toast_baby_animal_born">Baby %1$s born!</string>
     <string name="toast_fed_baby_animal">Fed baby %1$s!</string>
     <string name="toast_animal_grew_up">%1$s grew up!</string>
