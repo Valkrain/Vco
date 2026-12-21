@@ -312,7 +312,7 @@ internal fun ExternalBackupSectionCard(
                 if (sum.worldMode == WorldMode.CLASSIC) R.string.hud_mode_classic else R.string.hud_mode_forgiving,
             )
             Text(
-                text = stringResource(
+                text = "${sum.worldName} · " + stringResource(
                     R.string.backup_remote_summary,
                     modeTag,
                     sum.phaseIndex + 1,
@@ -321,6 +321,13 @@ internal fun ExternalBackupSectionCard(
                 ),
                 style = MaterialTheme.typography.labelMedium,
                 color = SolarGold,
+            )
+        }
+        if (externalBackup.availableBackups.size > 1) {
+            Text(
+                text = stringResource(R.string.backup_multi_count, externalBackup.availableBackups.size),
+                style = MaterialTheme.typography.labelMedium,
+                color = VoidEmerald,
             )
         }
         externalBackup.statusMessage?.let { msg ->

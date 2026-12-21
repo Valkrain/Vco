@@ -14,17 +14,18 @@ data class ExternalBackupUiState(
     val autoMirror: Boolean = true,
     val lastSyncedAtMs: Long = 0L,
     val remoteBackupSummary: BackupSummary? = null,
+    val availableBackups: List<BackupSummary> = emptyList(),
     val statusMessage: String? = null,
     val isBusy: Boolean = false,
 ) {
     val isLinked: Boolean get() = !folderUri.isNullOrBlank()
-    val hasBackupFile: Boolean get() = remoteBackupSummary != null
+    val hasBackupFile: Boolean get() = remoteBackupSummary != null || availableBackups.isNotEmpty()
 }
 
 /**
  * Manages zero-permission external folder backups using Android's Storage Access Framework (SAF).
- * Files saved inside a user-picked shared folder (e.g., Documents/VoidCraftSaves) survive app
- * uninstall and reinstall, without requesting broad or sensitive storage permissions.
+ * Each world slot is written to its own isolated `.vcraft` file so saving one world never overwrites
+ * another slot's external backup, and all backups survive app uninstall and reinstall.
  */
 class ExternalBackupManager(context: Context) {
     private val appContext = context.applicationContext
@@ -36,7 +37,43 @@ class ExternalBackupManager(context: Context) {
         private const val KEY_FOLDER_LABEL = "folder_label"
         private const val KEY_AUTO_MIRROR = "auto_mirror"
         private const val KEY_LAST_SYNCED_AT = "last_synced_at"
+        private const val KEY_USED_WORLD_NAMES = "used_world_names"
+        internal const val BACKUP_MIME_TYPE = "application/vnd.voidcraft.save"
+
+        internal fun isCandidateBackupFileName(displayName: String?, mimeType: String?): Boolean {
+            if (displayName.isNullOrBlank()) return false
+            if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) return false
+            val lower = displayName.lowercase()
+            return lower == WorldBackupCodec.BACKUP_FILE_NAME ||
+                lower.startsWith("voidcraft_save") ||
+                lower.startsWith("voidcraft_") ||
+                lower.endsWith(".vcraft") ||
+                lower.endsWith(".vcraft.bin")
+        }
+
+        private fun isSameSlotFileName(displayName: String, targetFileName: String): Boolean {
+            if (displayName == targetFileName) return true
+            val basePrefix = targetFileName.removeSuffix(".vcraft")
+            return if (basePrefix == "voidcraft_save") {
+                displayName.startsWith("voidcraft_save")
+            } else {
+                displayName.startsWith("$basePrefix.") || displayName.startsWith("$basePrefix (")
+            }
+        }
     }
+
+    private data class CandidateDoc(
+        val uri: Uri,
+        val displayName: String,
+        val lastModifiedMs: Long,
+    )
+
+    private data class DecodedCandidate(
+        val uri: Uri,
+        val displayName: String,
+        val lastModifiedMs: Long,
+        val decoded: DecodedWorldBackup,
+    )
 
     fun initialState(): ExternalBackupUiState {
         val uriStr = prefs.getString(KEY_TREE_URI, null)
@@ -51,11 +88,23 @@ class ExternalBackupManager(context: Context) {
         )
     }
 
+    fun getUsedWorldNames(): Set<String> =
+        HashSet(prefs.getStringSet(KEY_USED_WORLD_NAMES, emptySet()) ?: emptySet())
+
+    fun recordUsedWorldName(name: String) {
+        val cleaned = name.trim()
+        if (cleaned.isEmpty()) return
+        val updated = getUsedWorldNames().toMutableSet()
+        if (updated.add(cleaned)) {
+            prefs.edit { putStringSet(KEY_USED_WORLD_NAMES, updated) }
+        }
+    }
+
     fun shouldAutoMirror(): Boolean =
         !prefs.getString(KEY_TREE_URI, null).isNullOrBlank() &&
             prefs.getBoolean(KEY_AUTO_MIRROR, true)
 
-    fun linkFolder(uri: Uri): ExternalBackupUiState {
+    fun linkFolder(uri: Uri, activeSlotId: String? = null): ExternalBackupUiState {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         runCatching { appContext.contentResolver.takePersistableUriPermission(uri, flags) }
 
@@ -64,14 +113,17 @@ class ExternalBackupManager(context: Context) {
             putString(KEY_TREE_URI, uri.toString())
             putString(KEY_FOLDER_LABEL, label)
         }
-        val summary = inspectBackupInTree(uri)
+        val all = inspectAllBackupsInTree(uri)
+        val primary = pickSummaryForSlot(all, activeSlotId)
+        val status = when {
+            all.size > 1 -> "Linked \"$label\" — ${all.size} world backups found"
+            primary != null -> "Linked \"$label\" — \"${primary.worldName}\" found (${primary.blocksMined} breaks)"
+            else -> "Linked \"$label\" — ready for external backups"
+        }
         return currentState(
-            remoteSummary = summary,
-            statusMessage = if (summary != null) {
-                "Linked \"$label\" — backup found (${summary.blocksMined} breaks)"
-            } else {
-                "Linked \"$label\" — ready for external backups"
-            },
+            remoteSummary = primary,
+            availableBackups = all,
+            statusMessage = status,
         )
     }
 
@@ -92,23 +144,33 @@ class ExternalBackupManager(context: Context) {
             autoMirror = prefs.getBoolean(KEY_AUTO_MIRROR, true),
             lastSyncedAtMs = 0L,
             remoteBackupSummary = null,
+            availableBackups = emptyList(),
             statusMessage = "External backup folder unlinked",
         )
     }
 
-    fun setAutoMirror(enabled: Boolean): ExternalBackupUiState {
+    fun setAutoMirror(enabled: Boolean, activeSlotId: String? = null): ExternalBackupUiState {
         prefs.edit { putBoolean(KEY_AUTO_MIRROR, enabled) }
-        return refreshState(statusMessage = null)
+        return refreshState(activeSlotId = activeSlotId, statusMessage = null)
     }
 
-    fun refreshState(statusMessage: String? = null): ExternalBackupUiState {
+    fun refreshState(
+        activeSlotId: String? = null,
+        statusMessage: String? = null,
+    ): ExternalBackupUiState {
         val uriStr = prefs.getString(KEY_TREE_URI, null)
-        val summary = uriStr?.let { runCatching { inspectBackupInTree(it.toUri()) }.getOrNull() }
-        return currentState(remoteSummary = summary, statusMessage = statusMessage)
+        val all = uriStr?.let { runCatching { inspectAllBackupsInTree(it.toUri()) }.getOrNull() } ?: emptyList()
+        val primary = pickSummaryForSlot(all, activeSlotId)
+        return currentState(
+            remoteSummary = primary,
+            availableBackups = all,
+            statusMessage = statusMessage,
+        )
     }
 
     fun currentState(
         remoteSummary: BackupSummary? = null,
+        availableBackups: List<BackupSummary> = emptyList(),
         statusMessage: String? = null,
         isBusy: Boolean = false,
     ): ExternalBackupUiState = ExternalBackupUiState(
@@ -117,6 +179,7 @@ class ExternalBackupManager(context: Context) {
         autoMirror = prefs.getBoolean(KEY_AUTO_MIRROR, true),
         lastSyncedAtMs = prefs.getLong(KEY_LAST_SYNCED_AT, 0L),
         remoteBackupSummary = remoteSummary,
+        availableBackups = availableBackups,
         statusMessage = statusMessage,
         isBusy = isBusy,
     )
@@ -129,41 +192,37 @@ class ExternalBackupManager(context: Context) {
         val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
         val now = System.currentTimeMillis()
         val encoded = WorldBackupCodec.encode(snapshot, savedAtMs = now)
+        val targetFileName = WorldBackupCodec.backupFileNameForSlot(snapshot.meta.slotId)
 
-        val existingDocUri = findChildBackupUri(treeUri, treeDocId)
-        if (existingDocUri != null) {
+        val candidates = listDirectBackupCandidates(treeUri, treeDocId)
+        val sameSlotCandidates = candidates.filter { isSameSlotFileName(it.displayName, targetFileName) }
+        val exactExisting = sameSlotCandidates.firstOrNull { it.displayName == targetFileName }
+        val staleSameSlotDuplicates = sameSlotCandidates.filter { it.displayName != targetFileName }
+
+        val targetUri = if (exactExisting != null) {
             val wroteTruncated = runCatching {
-                resolver.openOutputStream(existingDocUri, "wt")?.use { stream ->
+                resolver.openOutputStream(exactExisting.uri, "wt")?.use { stream ->
                     stream.write(encoded)
                     stream.flush()
                     true
                 } ?: false
             }.getOrDefault(false)
 
-            if (!wroteTruncated) {
-                runCatching { DocumentsContract.deleteDocument(resolver, existingDocUri) }
-                val recreated = DocumentsContract.createDocument(
-                    resolver,
-                    parentDocUri,
-                    "application/octet-stream",
-                    WorldBackupCodec.BACKUP_FILE_NAME,
-                ) ?: error("Unable to create backup file in selected folder")
-                resolver.openOutputStream(recreated, "w")?.use { stream ->
-                    stream.write(encoded)
-                    stream.flush()
-                } ?: error("Unable to open backup output stream")
+            if (wroteTruncated) {
+                exactExisting.uri
+            } else {
+                runCatching { DocumentsContract.deleteDocument(resolver, exactExisting.uri) }
+                createAndWriteNewBackup(resolver, parentDocUri, targetFileName, encoded)
             }
         } else {
-            val created = DocumentsContract.createDocument(
-                resolver,
-                parentDocUri,
-                "application/octet-stream",
-                WorldBackupCodec.BACKUP_FILE_NAME,
-            ) ?: error("Unable to create backup file in selected folder")
-            resolver.openOutputStream(created, "w")?.use { stream ->
-                stream.write(encoded)
-                stream.flush()
-            } ?: error("Unable to open backup output stream")
+            createAndWriteNewBackup(resolver, parentDocUri, targetFileName, encoded)
+        }
+
+        // Only remove stale duplicates of THIS slotId; never touch other slots' files.
+        for (old in staleSameSlotDuplicates) {
+            if (old.uri != targetUri) {
+                runCatching { DocumentsContract.deleteDocument(resolver, old.uri) }
+            }
         }
 
         prefs.edit { putLong(KEY_LAST_SYNCED_AT, now) }
@@ -173,45 +232,175 @@ class ExternalBackupManager(context: Context) {
             phaseIndex = snapshot.meta.phaseIndex,
             islandTier = snapshot.meta.islandTier,
             savedAtMs = now,
+            slotId = snapshot.meta.slotId,
+            worldName = snapshot.meta.worldName,
         )
     }
 
-    fun readBackup(): Result<DecodedWorldBackup> = runCatching {
-        val treeUri = prefs.getString(KEY_TREE_URI, null)?.toUri()
-            ?: error("No external folder selected")
-        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
-        val fileUri = findChildBackupUri(treeUri, treeDocId)
-            ?: error("No ${WorldBackupCodec.BACKUP_FILE_NAME} found in selected folder")
-        val bytes = appContext.contentResolver.openInputStream(fileUri)?.use { it.readBytes() }
-            ?: error("Unable to read backup file")
-        WorldBackupCodec.decode(bytes)
+    private fun createAndWriteNewBackup(
+        resolver: android.content.ContentResolver,
+        parentDocUri: Uri,
+        fileName: String,
+        encoded: ByteArray,
+    ): Uri {
+        val created = DocumentsContract.createDocument(
+            resolver,
+            parentDocUri,
+            BACKUP_MIME_TYPE,
+            fileName,
+        ) ?: DocumentsContract.createDocument(
+            resolver,
+            parentDocUri,
+            "application/octet-stream",
+            fileName,
+        ) ?: error("Unable to create backup file in selected folder")
+
+        resolver.openOutputStream(created, "w")?.use { stream ->
+            stream.write(encoded)
+            stream.flush()
+        } ?: error("Unable to open backup output stream")
+        return created
     }
 
-    private fun inspectBackupInTree(treeUri: Uri): BackupSummary? = runCatching {
-        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
-        val fileUri = findChildBackupUri(treeUri, treeDocId) ?: return null
-        val bytes = appContext.contentResolver.openInputStream(fileUri)?.use { it.readBytes() } ?: return null
-        WorldBackupCodec.inspectSummary(bytes)
-    }.getOrNull()
+    fun readBackup(targetSlotId: String? = null): Result<DecodedWorldBackup> = runCatching {
+        val treeUri = prefs.getString(KEY_TREE_URI, null)?.toUri()
+            ?: error("No external folder selected")
+        val all = listAllBackupsInTree(treeUri)
+        val match = if (targetSlotId != null) {
+            all.firstOrNull { it.decoded.summary.slotId == targetSlotId }
+                ?: error("Backup for slot \"$targetSlotId\" not found in selected folder")
+        } else {
+            all.firstOrNull()
+                ?: error("No ${WorldBackupCodec.BACKUP_FILE_NAME} found in selected folder")
+        }
+        match.decoded
+    }
 
-    private fun findChildBackupUri(treeUri: Uri, treeDocId: String): Uri? {
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+    fun readAllBackups(): Result<List<DecodedWorldBackup>> = runCatching {
+        val treeUri = prefs.getString(KEY_TREE_URI, null)?.toUri()
+            ?: error("No external folder selected")
+        listAllBackupsInTree(treeUri).map { it.decoded }
+    }
+
+    private fun inspectAllBackupsInTree(treeUri: Uri): List<BackupSummary> =
+        runCatching { listAllBackupsInTree(treeUri).map { it.decoded.summary } }.getOrDefault(emptyList())
+
+    private fun pickSummaryForSlot(all: List<BackupSummary>, activeSlotId: String?): BackupSummary? {
+        if (all.isEmpty()) return null
+        if (!activeSlotId.isNullOrBlank()) {
+            all.firstOrNull { it.slotId == activeSlotId }?.let { return it }
+        }
+        return all.first()
+    }
+
+    private fun listAllBackupsInTree(treeUri: Uri): List<DecodedCandidate> {
+        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val allCandidates = ArrayList<CandidateDoc>()
+        allCandidates.addAll(listDirectBackupCandidates(treeUri, treeDocId))
+
+        val subDirs = listImmediateSubfolders(treeUri, treeDocId)
+            .sortedByDescending { (_, name) ->
+                val lower = name.lowercase()
+                when {
+                    lower.contains("voidcraft") -> 2
+                    lower.contains("save") || lower.contains("backup") -> 1
+                    else -> 0
+                }
+            }
+            .take(12)
+        for ((subDocId, _) in subDirs) {
+            allCandidates.addAll(listDirectBackupCandidates(treeUri, subDocId))
+        }
+
+        if (allCandidates.isEmpty()) return emptyList()
+
+        val bySlotId = LinkedHashMap<String, DecodedCandidate>()
+        val sortedDocs = allCandidates.sortedWith(
+            compareByDescending<CandidateDoc> { it.lastModifiedMs }
+                .thenByDescending { it.displayName.endsWith(".vcraft") },
+        )
+        for (doc in sortedDocs) {
+            val bytes = runCatching {
+                appContext.contentResolver.openInputStream(doc.uri)?.use { it.readBytes() }
+            }.getOrNull() ?: continue
+            val decoded = runCatching { WorldBackupCodec.decode(bytes) }.getOrNull() ?: continue
+            val candidate = DecodedCandidate(doc.uri, doc.displayName, doc.lastModifiedMs, decoded)
+            val key = decoded.summary.slotId
+            val existing = bySlotId[key]
+            if (existing == null ||
+                candidate.decoded.summary.savedAtMs > existing.decoded.summary.savedAtMs ||
+                (candidate.decoded.summary.savedAtMs == existing.decoded.summary.savedAtMs &&
+                    candidate.decoded.summary.blocksMined > existing.decoded.summary.blocksMined)
+            ) {
+                bySlotId[key] = candidate
+            }
+        }
+        return bySlotId.values.sortedWith(
+            compareByDescending<DecodedCandidate> { it.decoded.summary.savedAtMs }
+                .thenByDescending { it.decoded.summary.blocksMined },
+        )
+    }
+
+    private fun listDirectBackupCandidates(treeUri: Uri, parentDocId: String): List<CandidateDoc> {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
         val projection = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
         )
-        appContext.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
-            val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-            val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            if (idIdx < 0 || nameIdx < 0) return null
-            while (cursor.moveToNext()) {
-                if (cursor.getString(nameIdx) == WorldBackupCodec.BACKUP_FILE_NAME) {
-                    val docId = cursor.getString(idIdx)
-                    return DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+        val result = ArrayList<CandidateDoc>()
+        runCatching {
+            appContext.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                if (idIdx < 0 || nameIdx < 0) return emptyList()
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameIdx) ?: continue
+                    val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) else null
+                    if (isCandidateBackupFileName(name, mime)) {
+                        val docId = cursor.getString(idIdx) ?: continue
+                        val lastMod = if (modIdx >= 0) cursor.getLong(modIdx) else 0L
+                        result.add(
+                            CandidateDoc(
+                                uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId),
+                                displayName = name,
+                                lastModifiedMs = lastMod,
+                            ),
+                        )
+                    }
                 }
             }
         }
-        return null
+        return result
+    }
+
+    private fun listImmediateSubfolders(treeUri: Uri, parentDocId: String): List<Pair<String, String>> {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+        val dirs = ArrayList<Pair<String, String>>()
+        runCatching {
+            appContext.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                if (idIdx < 0 || nameIdx < 0 || mimeIdx < 0) return emptyList()
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(mimeIdx) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        val docId = cursor.getString(idIdx) ?: continue
+                        val name = cursor.getString(nameIdx) ?: ""
+                        dirs.add(docId to name)
+                    }
+                }
+            }
+        }
+        return dirs
     }
 
     private fun resolveFolderLabel(treeUri: Uri): String {

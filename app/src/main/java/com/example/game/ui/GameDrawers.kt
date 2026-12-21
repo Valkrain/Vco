@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.EditNote
@@ -32,11 +34,15 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.example.game.core.WorldNameGenerator
+import com.example.game.core.WorldSlotSummary
+import com.example.game.data.BackupSummary
 import com.example.game.data.ExternalBackupUiState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,6 +51,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -92,39 +100,58 @@ fun TitleOverlay(
     onRestoreFromBackup: () -> Unit = {},
     onToggleBackupAutoSync: (Boolean) -> Unit = {},
     onUnlinkBackupFolder: () -> Unit = {},
+    onNewWorldNamed: ((WorldMode, String?) -> Unit)? = null,
+    worldSlots: List<WorldSlotSummary> = emptyList(),
+    onSwitchSlot: (String, Boolean) -> Unit = { _, _ -> },
+    onRenameSlot: (String, String) -> Unit = { _, _ -> },
+    onDeleteSlot: (String) -> Unit = {},
+    onRestoreExternalSlot: (BackupSummary) -> Unit = {},
+    onPreviewRandomName: () -> String = { WorldNameGenerator.generateUnique() },
 ) {
     var showModePicker by remember { mutableStateOf(false) }
+    var newWorldNameDraft by remember { mutableStateOf("") }
     var showBackupDialog by remember { mutableStateOf(false) }
+    var showWorldsDialog by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        ObsidianSlateDeep.copy(alpha = 0.35f),
-                        Color.Transparent,
-                        ObsidianSlateDeep.copy(alpha = 0.72f),
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            ObsidianSlateDeep.copy(alpha = 0.35f),
+                            Color.Transparent,
+                            ObsidianSlateDeep.copy(alpha = 0.72f),
+                        ),
                     ),
-                ),
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-    ) {
+                )
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+        ) {
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
                 .widthIn(max = 460.dp)
+                .verticalScroll(rememberScrollState())
                 .background(ObsidianSlatePanel.copy(alpha = 0.78f), RoundedCornerShape(10.dp))
                 .border(1.5.dp, VoidEmerald.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 28.dp, vertical = 22.dp),
+                .padding(horizontal = 24.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 text = stringResource(R.string.title_brand),
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 36.sp),
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 34.sp),
                 color = CrispIvory,
             )
+            if (hud.hasExistingSave) {
+                Text(
+                    text = hud.worldName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SolarGold,
+                    modifier = Modifier.testTag("title_active_world_name"),
+                )
+            }
             Text(
                 text = if (hud.hasExistingSave) {
                     val modeTag = stringResource(
@@ -144,7 +171,7 @@ fun TitleOverlay(
                 style = MaterialTheme.typography.labelMedium,
                 color = VoidEmerald,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             Button(
                 onClick = onPlay,
                 colors = ButtonDefaults.buttonColors(containerColor = VoidEmerald, contentColor = ObsidianSlateDeep),
@@ -166,7 +193,10 @@ fun TitleOverlay(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 OutlinedButton(
-                    onClick = { showModePicker = true },
+                    onClick = {
+                        newWorldNameDraft = ""
+                        showModePicker = true
+                    },
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -177,6 +207,31 @@ fun TitleOverlay(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.title_new_world), style = MaterialTheme.typography.labelLarge, color = CrispIvory)
                 }
+                OutlinedButton(
+                    onClick = { showWorldsDialog = true },
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("btn_title_worlds"),
+                ) {
+                    Icon(Icons.Rounded.Public, contentDescription = null, tint = VoidEmerald, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (worldSlots.isNotEmpty()) {
+                            stringResource(R.string.title_worlds, worldSlots.size)
+                        } else {
+                            stringResource(R.string.title_worlds_empty)
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = CrispIvory,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 OutlinedButton(
                     onClick = onOpenSettings,
                     shape = RoundedCornerShape(8.dp),
@@ -189,26 +244,27 @@ fun TitleOverlay(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.title_settings), style = MaterialTheme.typography.labelLarge, color = CrispIvory)
                 }
-            }
-            OutlinedButton(
-                onClick = { showBackupDialog = true },
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("btn_title_external_backup"),
-            ) {
-                Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = VoidEmerald, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (externalBackup.isLinked) {
-                        stringResource(R.string.backup_title_button_linked, externalBackup.folderLabel)
-                    } else {
-                        stringResource(R.string.backup_title_button)
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = CrispIvory,
-                )
+                OutlinedButton(
+                    onClick = { showBackupDialog = true },
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("btn_title_external_backup"),
+                ) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = VoidEmerald, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (externalBackup.isLinked) {
+                            stringResource(R.string.backup_title_button_linked, externalBackup.folderLabel)
+                        } else {
+                            stringResource(R.string.backup_title_button)
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = CrispIvory,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -249,26 +305,93 @@ fun TitleOverlay(
         )
     }
 
+    if (showWorldsDialog) {
+        WorldSlotsDialog(
+            worldSlots = worldSlots,
+            externalBackup = externalBackup,
+            onSwitchSlot = onSwitchSlot,
+            onRenameSlot = onRenameSlot,
+            onDeleteSlot = onDeleteSlot,
+            onRestoreExternalSlot = onRestoreExternalSlot,
+            onCreateNewWorld = {
+                newWorldNameDraft = ""
+                showModePicker = true
+            },
+            onPreviewRandomName = onPreviewRandomName,
+            onDismiss = { showWorldsDialog = false },
+        )
+    }
+
     if (showModePicker) {
-        AlertDialog(
-            onDismissRequest = { showModePicker = false },
-            containerColor = ObsidianSlate,
-            title = {
+        BackHandler { showModePicker = false }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ObsidianSlateDeep.copy(alpha = 0.74f))
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .background(ObsidianSlate, RoundedCornerShape(10.dp))
+                    .border(1.5.dp, VoidEmerald.copy(alpha = 0.75f), RoundedCornerShape(10.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     stringResource(R.string.title_mode_dialog_title),
                     color = CrispIvory,
                     style = MaterialTheme.typography.titleLarge,
                 )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (hud.hasExistingSave) {
-                        Text(
-                            text = stringResource(R.string.title_mode_replace_warning),
-                            color = CrimsonHeart,
-                            style = MaterialTheme.typography.labelMedium,
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = newWorldNameDraft,
+                            onValueChange = { if (it.length <= 28) newWorldNameDraft = it },
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.worlds_name_label)) },
+                            placeholder = { Text(stringResource(R.string.worlds_name_hint), color = MutedMist) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = CrispIvory,
+                                unfocusedTextColor = CrispIvory,
+                                focusedBorderColor = VoidEmerald,
+                                unfocusedBorderColor = SteelBorder,
+                                focusedLabelColor = VoidEmerald,
+                                unfocusedLabelColor = MutedMist,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("input_new_world_name"),
                         )
+                        IconButton(
+                            onClick = { newWorldNameDraft = onPreviewRandomName() },
+                            modifier = Modifier.testTag("btn_shuffle_world_name"),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Casino,
+                                contentDescription = stringResource(R.string.worlds_cd_shuffle_name),
+                                tint = SolarGold,
+                            )
+                        }
                     }
+                    Text(
+                        text = stringResource(R.string.worlds_non_destructive_note),
+                        color = VoidEmerald,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                     ModeOptionCard(
                         title = stringResource(R.string.title_mode_classic_name),
                         badge = stringResource(R.string.title_mode_classic_badge),
@@ -277,7 +400,12 @@ fun TitleOverlay(
                         tag = "btn_mode_classic",
                         onClick = {
                             showModePicker = false
-                            onNewWorld(WorldMode.CLASSIC)
+                            val optionalName = newWorldNameDraft.trim().ifEmpty { null }
+                            if (onNewWorldNamed != null) {
+                                onNewWorldNamed(WorldMode.CLASSIC, optionalName)
+                            } else {
+                                onNewWorld(WorldMode.CLASSIC)
+                            }
                         },
                     )
                     ModeOptionCard(
@@ -288,18 +416,29 @@ fun TitleOverlay(
                         tag = "btn_mode_forgiving",
                         onClick = {
                             showModePicker = false
-                            onNewWorld(WorldMode.FORGIVING)
+                            val optionalName = newWorldNameDraft.trim().ifEmpty { null }
+                            if (onNewWorldNamed != null) {
+                                onNewWorldNamed(WorldMode.FORGIVING, optionalName)
+                            } else {
+                                onNewWorld(WorldMode.FORGIVING)
+                            }
                         },
                     )
                 }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showModePicker = false }) {
-                    Text(stringResource(R.string.action_cancel), color = MutedMist)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        onClick = { showModePicker = false },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.action_cancel), color = MutedMist)
+                    }
                 }
-            },
-        )
+            }
+        }
+    }
     }
 }
 

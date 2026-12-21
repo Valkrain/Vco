@@ -501,4 +501,75 @@ class ExpansionMechanicsTest {
         assertEquals(BlockId.CHEST, restoredSim.world.getBlock(3, 1, 2))
         assertEquals(5, restoredSim.chestInventories[chestPacked]!![0].count)
     }
+
+    @Test
+    fun externalBackupCandidateMatcherHandlesSafBinAndDuplicateNames() {
+        assertTrue(com.example.game.data.ExternalBackupManager.isCandidateBackupFileName("voidcraft_save.vcraft", "application/vnd.voidcraft.save"))
+        assertTrue(com.example.game.data.ExternalBackupManager.isCandidateBackupFileName("voidcraft_save.vcraft.bin", "application/octet-stream"))
+        assertTrue(com.example.game.data.ExternalBackupManager.isCandidateBackupFileName("voidcraft_save.vcraft (1).bin", "application/octet-stream"))
+        assertTrue(com.example.game.data.ExternalBackupManager.isCandidateBackupFileName("voidcraft_w_a1b2c3d4.vcraft", "application/vnd.voidcraft.save"))
+        assertTrue(com.example.game.data.ExternalBackupManager.isCandidateBackupFileName("my_backup.vcraft", null))
+        assertFalse(com.example.game.data.ExternalBackupManager.isCandidateBackupFileName("voidcraft_save.vcraft", android.provider.DocumentsContract.Document.MIME_TYPE_DIR))
+        assertFalse(com.example.game.data.ExternalBackupManager.isCandidateBackupFileName("notes.txt", "text/plain"))
+        assertFalse(com.example.game.data.ExternalBackupManager.isCandidateBackupFileName(null, "application/octet-stream"))
+    }
+
+    @Test
+    fun worldNameGeneratorProducesDistinctAdjectiveVerbNamesAndAvoidsRepeats() {
+        val gen = com.example.game.core.WorldNameGenerator
+        val totalCombinations = gen.ADJECTIVES.size * gen.VERBS.size
+        assertTrue("Expected large Adjective x Verb pool (>10,000), got $totalCombinations", totalCombinations > 10_000)
+
+        val adjSet = gen.ADJECTIVES.toSet()
+        val verbSet = gen.VERBS.toSet()
+        val generated = LinkedHashSet<String>()
+        val history = mutableListOf<String>()
+
+        repeat(500) {
+            val name = gen.generateUnique(existingNames = history)
+            val parts = name.split(' ')
+            assertEquals("Expected exact 'Adjective Verb' format, got '$name'", 2, parts.size)
+            assertTrue("Adjective '${parts[0]}' not in pool", parts[0] in adjSet)
+            assertTrue("Verb '${parts[1]}' not in pool", parts[1] in verbSet)
+            assertTrue("Generated duplicate world name: '$name'", generated.add(name))
+            history.add(name)
+        }
+
+        // Case-insensitive collision exclusion
+        val forbidden = listOf("crimson soar")
+        val after = gen.resolveName("   ", forbidden)
+        assertFalse(after.equals("Crimson Soar", ignoreCase = true))
+
+        // Explicit custom name preserved & trimmed
+        assertEquals("Sky Base", gen.resolveName("  Sky   Base  ", history))
+    }
+
+    @Test
+    fun portableBackupCodecSupportsV2MultiSlotAndPerSlotFileNames() {
+        assertEquals("voidcraft_save.vcraft", WorldBackupCodec.backupFileNameForSlot(com.example.game.core.WorldMetaData.DEFAULT_SLOT_ID))
+        assertEquals("voidcraft_w_abc123.vcraft", WorldBackupCodec.backupFileNameForSlot("w_abc123"))
+
+        var captured: SaveSnapshot? = null
+        val sim = GameSimulation(
+            input = InputState(),
+            commands = CommandBus(),
+            audio = ProceduralAudioEngine().also { it.enabled = false },
+            onHudUpdate = {},
+            onRequestSave = { captured = it },
+            onRequestClearSave = {},
+        )
+        sim.worldPersistenceSystem.initNewWorld(
+            mode = WorldMode.FORGIVING,
+            saveNow = true,
+            slotId = "w_abc123",
+            worldName = "Astral Forge",
+        )
+        val encoded = WorldBackupCodec.encode(captured!!, savedAtMs = 424242L)
+        val decoded = WorldBackupCodec.decode(encoded)
+
+        assertEquals("w_abc123", decoded.summary.slotId)
+        assertEquals("Astral Forge", decoded.summary.worldName)
+        assertEquals("w_abc123", decoded.payload.meta.slotId)
+        assertEquals("Astral Forge", decoded.payload.meta.worldName)
+    }
 }

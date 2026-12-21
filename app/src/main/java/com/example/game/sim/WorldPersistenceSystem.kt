@@ -35,7 +35,14 @@ import kotlin.math.sqrt
  * core-block safety checks, atomic SaveSnapshot emission, and HudSnapshot publishing.
  */
 internal class WorldPersistenceSystem(private val sim: GameSimulation) {
-    fun initNewWorld(mode: WorldMode, saveNow: Boolean) {
+    fun initNewWorld(
+        mode: WorldMode,
+        saveNow: Boolean,
+        slotId: String = WorldMetaData.DEFAULT_SLOT_ID,
+        worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
+    ) {
+        sim.slotId = slotId.ifBlank { WorldMetaData.DEFAULT_SLOT_ID }
+        sim.worldName = worldName.ifBlank { WorldMetaData.DEFAULT_WORLD_NAME }
         sim.worldMode = mode
         sim.blocksMined = 0
         sim.phaseIndex = 0
@@ -127,12 +134,19 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         val m = payload.meta
         if (payload.isNewWorld) {
             sim.hasExistingSave = false
-            initNewWorld(mode = WorldMode.FORGIVING, saveNow = false)
+            initNewWorld(
+                mode = WorldMode.FORGIVING,
+                saveNow = false,
+                slotId = m.slotId,
+                worldName = m.worldName,
+            )
             sim.loaded = true
             pushHudSnapshot()
             return
         }
         sim.hasExistingSave = true
+        sim.slotId = m.slotId.ifBlank { WorldMetaData.DEFAULT_SLOT_ID }
+        sim.worldName = m.worldName.ifBlank { WorldMetaData.DEFAULT_WORLD_NAME }
         sim.worldMode = m.worldMode
         sim.blocksMined = m.blocksMined.coerceAtLeast(0)
         sim.phaseIndex = m.phaseIndex.coerceIn(0, ProgressionRegistry.phases.lastIndex)
@@ -363,6 +377,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         val signTextCopies = sim.signTexts.map { (packed, txt) -> SignTextSave(packed, txt) }
         val blockStateCopies = sim.blockStates.map { (packed, state) -> BlockStateSave(packed, state) }
         val meta = WorldMetaData(
+            slotId = sim.slotId,
+            worldName = sim.worldName,
             worldMode = sim.worldMode,
             blocksMined = sim.blocksMined,
             phaseIndex = sim.phaseIndex,
@@ -461,6 +477,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.onHudUpdate(
             HudSnapshot(
                 loaded = sim.loaded,
+                slotId = sim.slotId,
+                worldName = sim.worldName,
                 worldMode = sim.worldMode,
                 blocksMined = sim.blocksMined,
                 phaseIndex = sim.phaseIndex,

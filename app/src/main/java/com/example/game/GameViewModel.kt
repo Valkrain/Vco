@@ -12,19 +12,27 @@ import com.example.game.core.HudSnapshot
 import com.example.game.core.InputState
 import com.example.game.core.TouchSettings
 import com.example.game.core.TouchSettingsStore
+import com.example.game.core.WorldMetaData
 import com.example.game.core.WorldMode
+import com.example.game.core.WorldNameGenerator
+import com.example.game.core.WorldSlotSummary
+import com.example.game.data.BackupSummary
 import com.example.game.data.ExternalBackupManager
 import com.example.game.data.ExternalBackupUiState
 import com.example.game.data.VoidCraftDatabase
 import com.example.game.data.WorldSaveRepository
 import com.example.game.render.VoxelRenderer
 import com.example.game.sim.GameSimulation
+import java.security.SecureRandom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -38,6 +46,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = WorldSaveRepository(db.worldSaveDao())
     private val externalBackupManager = ExternalBackupManager(application)
     private val touchStore = TouchSettingsStore(application)
+    private val slotIdRng = SecureRandom()
     val audio = ProceduralAudioEngine()
     val input = InputState()
     val commands = CommandBus()
@@ -60,6 +69,30 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _externalBackup = MutableStateFlow(externalBackupManager.initialState())
     val externalBackup: StateFlow<ExternalBackupUiState> = _externalBackup.asStateFlow()
 
+    val worldSlots: StateFlow<List<WorldSlotSummary>> = combine(
+        repository.slotsFlow,
+        _externalBackup,
+    ) { entities, ext ->
+        val extSlotIds = ext.availableBackups.map { it.slotId }.toSet()
+        entities.map { entity ->
+            WorldSlotSummary(
+                slotId = entity.slotId,
+                worldName = entity.worldName,
+                worldMode = runCatching { WorldMode.valueOf(entity.worldModeName) }.getOrDefault(WorldMode.FORGIVING),
+                blocksMined = entity.blocksMined,
+                phaseIndex = entity.phaseIndex,
+                islandTier = entity.islandTier,
+                isActive = entity.isActive,
+                createdAtMs = entity.createdAt,
+                lastSavedAtMs = entity.lastSavedAt,
+                hasExternalBackup = entity.slotId in extSlotIds,
+            )
+        }.sortedWith(
+            compareByDescending<WorldSlotSummary> { it.isActive }
+                .thenByDescending { it.lastSavedAtMs },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val saveMutex = Mutex()
     @Volatile
@@ -75,23 +108,30 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             pendingForceExternalBackup = false
             persistenceScope.launch {
                 saveMutex.withLock {
-                    repository.saveWorld(saveSnap)
+                    repository.saveWorld(saveSnap, makeActive = true)
+                    externalBackupManager.recordUsedWorldName(saveSnap.meta.worldName)
                     if (forceExternal || externalBackupManager.shouldAutoMirror()) {
                         externalBackupManager.writeBackup(saveSnap).fold(
                             onSuccess = { summary ->
+                                val prev = _externalBackup.value
+                                val merged = (listOf(summary) + prev.availableBackups.filterNot { it.slotId == summary.slotId })
+                                    .sortedByDescending { it.savedAtMs }
                                 _externalBackup.value = externalBackupManager.currentState(
                                     remoteSummary = summary,
+                                    availableBackups = merged,
                                     statusMessage = if (forceExternal) {
-                                        "Backed up world (${summary.blocksMined} breaks)"
+                                        "Backed up \"${summary.worldName}\" (${summary.blocksMined} breaks)"
                                     } else {
-                                        _externalBackup.value.statusMessage
+                                        prev.statusMessage
                                     },
                                 )
                             },
                             onFailure = { err ->
                                 if (forceExternal) {
+                                    val prev = _externalBackup.value
                                     _externalBackup.value = externalBackupManager.currentState(
-                                        remoteSummary = _externalBackup.value.remoteBackupSummary,
+                                        remoteSummary = prev.remoteBackupSummary,
+                                        availableBackups = prev.availableBackups,
                                         statusMessage = err.message ?: "External backup failed",
                                     )
                                 }
@@ -127,26 +167,93 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.Default) {
             renderer.prewarmAtlas()
         }
-        viewModelScope.launch(Dispatchers.IO) {
-            _externalBackup.value = externalBackupManager.refreshState()
-        }
         viewModelScope.launch {
             val payload = repository.loadWorld()
+            if (!payload.isNewWorld) {
+                externalBackupManager.recordUsedWorldName(payload.meta.worldName)
+            }
             commands.post(GameCommand.LoadWorld(payload))
             syncTouchSettingsToEngine(_touchSettings.value, emitCommand = true)
             _screenMode.value = GameScreenMode.TITLE
+            viewModelScope.launch(Dispatchers.IO) {
+                _externalBackup.value = externalBackupManager.refreshState(activeSlotId = payload.meta.slotId)
+            }
         }
     }
+
+    private fun collectAllUsedNames(): Set<String> {
+        val names = LinkedHashSet<String>()
+        names.addAll(externalBackupManager.getUsedWorldNames())
+        worldSlots.value.forEach { names.add(it.worldName) }
+        _externalBackup.value.availableBackups.forEach { names.add(it.worldName) }
+        if (_hud.value.hasExistingSave) {
+            names.add(_hud.value.worldName)
+        }
+        return names
+    }
+
+    private fun generateUniqueSlotId(): String {
+        val usedIds = HashSet<String>().apply {
+            add(_hud.value.slotId)
+            worldSlots.value.forEach { add(it.slotId) }
+            _externalBackup.value.availableBackups.forEach { add(it.slotId) }
+        }
+        while (true) {
+            val hex = Integer.toHexString(slotIdRng.nextInt()).padStart(8, '0')
+            val candidate = "w_$hex"
+            if (candidate !in usedIds) return candidate
+        }
+    }
+
+    fun previewRandomWorldName(): String =
+        WorldNameGenerator.generateUnique(collectAllUsedNames())
 
     fun onBackupFolderSelected(uri: Uri) {
         _externalBackup.value = _externalBackup.value.copy(isBusy = true, statusMessage = null)
         persistenceScope.launch {
-            val state = saveMutex.withLock {
-                externalBackupManager.linkFolder(uri)
+            val (state, restoredList, primaryPayload) = saveMutex.withLock {
+                val activeId = _hud.value.slotId
+                val linked = externalBackupManager.linkFolder(uri, activeSlotId = activeId)
+                val hudSnap = _hud.value
+                val remoteHasProgress = linked.availableBackups.any { it.blocksMined > 0 || it.islandTier > 0 }
+                val shouldAutoRestore = linked.hasBackupFile && (
+                    !hudSnap.hasExistingSave ||
+                        (hudSnap.blocksMined == 0 && hudSnap.islandTier == 0 && remoteHasProgress)
+                    )
+                if (shouldAutoRestore) {
+                    val allDecoded = externalBackupManager.readAllBackups().getOrNull().orEmpty()
+                    var activatedPayload: com.example.game.core.WorldLoadPayload? = null
+                    allDecoded.forEachIndexed { idx, decoded ->
+                        val importedPayload = repository.importBackupAsSlot(decoded, activate = (idx == 0))
+                        externalBackupManager.recordUsedWorldName(importedPayload.meta.worldName)
+                        if (idx == 0) activatedPayload = importedPayload
+                    }
+                    Triple(linked, allDecoded, activatedPayload)
+                } else {
+                    Triple(linked, emptyList(), null)
+                }
             }
-            _externalBackup.value = state
-            if (!state.hasBackupFile && _hud.value.hasExistingSave && state.autoMirror) {
-                backupNowToExternalFolder()
+            if (primaryPayload != null && restoredList.isNotEmpty()) {
+                val newest = restoredList.first()
+                commands.post(GameCommand.LoadWorld(primaryPayload))
+                val msg = if (restoredList.size == 1) {
+                    "Restored P${newest.summary.phaseIndex + 1} ${newest.summary.phaseName} (${newest.summary.blocksMined} breaks) from \"${state.folderLabel}\""
+                } else {
+                    "Restored ${restoredList.size} worlds (active: \"${newest.summary.worldName}\", ${newest.summary.blocksMined} breaks) from \"${state.folderLabel}\""
+                }
+                _externalBackup.value = externalBackupManager.currentState(
+                    remoteSummary = newest.summary,
+                    availableBackups = restoredList.map { it.summary },
+                    statusMessage = msg,
+                )
+            } else {
+                _externalBackup.value = state
+                val hudSnap = _hud.value
+                val localHasProgress = hudSnap.hasExistingSave && (hudSnap.blocksMined > 0 || hudSnap.islandTier > 0)
+                val activeAlreadyBackedUp = state.availableBackups.any { it.slotId == hudSnap.slotId }
+                if (!activeAlreadyBackedUp && localHasProgress && state.autoMirror) {
+                    backupNowToExternalFolder()
+                }
             }
         }
     }
@@ -163,7 +270,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun setExternalAutoMirror(enabled: Boolean) {
         persistenceScope.launch {
             val state = saveMutex.withLock {
-                externalBackupManager.setAutoMirror(enabled)
+                externalBackupManager.setAutoMirror(enabled, activeSlotId = _hud.value.slotId)
             }
             _externalBackup.value = state
         }
@@ -176,32 +283,85 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         commands.post(GameCommand.RequestSaveFlush)
     }
 
-    fun restoreFromExternalFolder() {
+    fun restoreFromExternalFolder(targetSlotId: String? = null) {
         if (!_externalBackup.value.isLinked) return
         _externalBackup.value = _externalBackup.value.copy(isBusy = true, statusMessage = null)
         persistenceScope.launch {
             val result = saveMutex.withLock {
-                externalBackupManager.readBackup().also { res ->
-                    res.onSuccess { decoded ->
-                        repository.saveWorld(decoded.snapshot)
-                    }
+                externalBackupManager.readBackup(targetSlotId).map { decoded ->
+                    val payload = repository.importBackupAsSlot(decoded, activate = true)
+                    externalBackupManager.recordUsedWorldName(payload.meta.worldName)
+                    decoded to payload
                 }
             }
             result.fold(
-                onSuccess = { decoded ->
-                    commands.post(GameCommand.LoadWorld(decoded.payload))
-                    _externalBackup.value = externalBackupManager.currentState(
-                        remoteSummary = decoded.summary,
-                        statusMessage = "Restored P${decoded.summary.phaseIndex + 1} ${decoded.summary.phaseName} (${decoded.summary.blocksMined} breaks)",
+                onSuccess = { (decoded, payload) ->
+                    commands.post(GameCommand.LoadWorld(payload))
+                    _externalBackup.value = externalBackupManager.refreshState(
+                        activeSlotId = payload.meta.slotId,
+                        statusMessage = "Restored \"${decoded.summary.worldName}\" (${decoded.summary.blocksMined} breaks)",
                     )
                 },
                 onFailure = { err ->
+                    val prev = _externalBackup.value
                     _externalBackup.value = externalBackupManager.currentState(
-                        remoteSummary = _externalBackup.value.remoteBackupSummary,
+                        remoteSummary = prev.remoteBackupSummary,
+                        availableBackups = prev.availableBackups,
                         statusMessage = err.message ?: "Restore failed",
                     )
                 },
             )
+        }
+    }
+
+    fun switchToWorldSlot(slotId: String, playImmediately: Boolean = false) {
+        persistenceScope.launch {
+            val payload = saveMutex.withLock {
+                repository.switchToSlot(slotId)
+            } ?: return@launch
+            commands.post(GameCommand.LoadWorld(payload))
+            if (playImmediately) {
+                _activeDrawer.value = null
+                _screenMode.value = GameScreenMode.PLAYING
+                commands.post(GameCommand.StartPlaying)
+            }
+            _externalBackup.value = externalBackupManager.refreshState(activeSlotId = slotId)
+        }
+    }
+
+    fun renameWorldSlot(slotId: String, rawName: String) {
+        val cleaned = WorldNameGenerator.sanitizeUserInput(rawName)
+        if (cleaned.isEmpty()) return
+        persistenceScope.launch {
+            val updatedActivePayload = saveMutex.withLock {
+                val ok = repository.renameSlot(slotId, cleaned)
+                if (!ok) return@withLock null
+                externalBackupManager.recordUsedWorldName(cleaned)
+                if (_hud.value.slotId == slotId) {
+                    repository.switchToSlot(slotId)
+                } else {
+                    null
+                }
+            }
+            if (updatedActivePayload != null) {
+                commands.post(GameCommand.LoadWorld(updatedActivePayload))
+                if (externalBackupManager.shouldAutoMirror()) {
+                    pendingForceExternalBackup = false
+                    commands.post(GameCommand.RequestSaveFlush)
+                }
+            }
+        }
+    }
+
+    fun deleteWorldSlot(slotId: String) {
+        persistenceScope.launch {
+            val fallbackPayload = saveMutex.withLock {
+                repository.deleteSlot(slotId)
+            }
+            if (fallbackPayload != null) {
+                commands.post(GameCommand.LoadWorld(fallbackPayload))
+                _externalBackup.value = externalBackupManager.refreshState(activeSlotId = fallbackPayload.meta.slotId)
+            }
         }
     }
 
@@ -248,9 +408,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         commands.post(GameCommand.StartPlaying)
     }
 
-    fun startNewWorld(mode: WorldMode = WorldMode.CLASSIC) {
+    fun startNewWorld(mode: WorldMode = WorldMode.CLASSIC, customName: String? = null) {
+        val newSlotId = generateUniqueSlotId()
+        val resolvedName = WorldNameGenerator.resolveName(customName, collectAllUsedNames())
+        externalBackupManager.recordUsedWorldName(resolvedName)
         _activeDrawer.value = null
-        commands.post(GameCommand.NewWorld(mode))
+        commands.post(GameCommand.NewWorld(mode = mode, slotId = newSlotId, worldName = resolvedName))
         _screenMode.value = GameScreenMode.PLAYING
         commands.post(GameCommand.StartPlaying)
     }

@@ -9,9 +9,11 @@
     <string name="title_continue_world">CONTINUE WORLD</string>
     <string name="title_play">PLAY</string>
     <string name="title_new_world">NEW WORLD</string>
+    <string name="title_worlds">WORLDS (%1$d)</string>
+    <string name="title_worlds_empty">WORLDS</string>
     <string name="title_settings">SETTINGS</string>
-    <string name="title_mode_dialog_title">Choose World Mode</string>
-    <string name="title_mode_replace_warning">Starting a new world replaces your existing offline save.</string>
+    <string name="title_mode_dialog_title">Create New World</string>
+    <string name="title_mode_replace_warning">Saved in a new world slot — existing worlds are preserved.</string>
     <string name="title_mode_classic_name">CLASSIC ONE BLOCK</string>
     <string name="title_mode_classic_badge">STRICT</string>
     <string name="title_mode_classic_desc">True single regenerating block over empty void. Sneak starts ON. Fallen items are lost forever and void falls lose 25% of loose stacks.</string>
@@ -20,15 +22,39 @@
     <string name="title_mode_forgiving_desc">Starts on a 3×3 safety rim around the core. Void falls rescue you for -3 HP and automatically return dropped loot.</string>
     <string name="action_cancel">CANCEL</string>
     <string name="action_close">CLOSE</string>
+    <string name="action_save">SAVE</string>
+    <string name="action_delete">DELETE</string>
+
+    <!-- Multi-Slot World Manager & Random Naming -->
+    <string name="worlds_dialog_title">Saved World Slots</string>
+    <string name="worlds_active_badge">ACTIVE</string>
+    <string name="worlds_backed_up_badge">BACKED UP</string>
+    <string name="worlds_slot_stats">%1$s · P%2$d %3$s · %4$d Breaks · T%5$d</string>
+    <string name="worlds_play_slot">PLAY</string>
+    <string name="worlds_load_slot">LOAD</string>
+    <string name="worlds_cd_rename">Rename World</string>
+    <string name="worlds_cd_delete">Delete World</string>
+    <string name="worlds_rename_title">Rename World</string>
+    <string name="worlds_delete_title">Delete World?</string>
+    <string name="worlds_delete_confirm">Delete \"%1$s\" from local saves? External backups in your linked folder stay untouched.</string>
+    <string name="worlds_new_slot">NEW WORLD SLOT</string>
+    <string name="worlds_name_label">World Name (optional)</string>
+    <string name="worlds_name_hint">Blank = random Adjective Verb</string>
+    <string name="worlds_cd_shuffle_name">Generate random world name</string>
+    <string name="worlds_non_destructive_note">Each new world gets its own slot &amp; backup file — existing saves are never overwritten.</string>
+    <string name="worlds_external_only_header">Backups in External Folder</string>
+    <string name="worlds_restore_external">RESTORE</string>
+    <string name="worlds_empty_state">No saved world slots yet. Tap NEW WORLD SLOT to start your first island!</string>
 
     <!-- External Backup Folder -->
-    <string name="backup_title_button">EXTERNAL SAVE FOLDER</string>
-    <string name="backup_title_button_linked">SAVE FOLDER: %1$s</string>
+    <string name="backup_title_button">EXTERNAL FOLDER</string>
+    <string name="backup_title_button_linked">FOLDER: %1$s</string>
     <string name="backup_dialog_title">External Save Folder</string>
-    <string name="backup_dialog_desc">Android clears private app data when you uninstall. Pick a shared folder (like Documents) to keep a portable world file (%1$s) that survives uninstall and reinstall.</string>
+    <string name="backup_dialog_desc">Android clears private app data when you uninstall. Pick a shared folder (like Documents) to keep per-world backup files (%1$s) that survive uninstall and reinstall without overwriting other worlds.</string>
     <string name="backup_folder_none">No external folder linked</string>
     <string name="backup_folder_linked">Folder: %1$s</string>
-    <string name="backup_remote_summary">Backup in folder: %1$s · P%2$d %3$s · %4$d Breaks</string>
+    <string name="backup_remote_summary">Latest in folder: %1$s · P%2$d %3$s · %4$d Breaks</string>
+    <string name="backup_multi_count">%1$d world backups stored in folder</string>
     <string name="backup_last_synced">Synced to folder</string>
     <string name="backup_select_folder">SELECT FOLDER</string>
     <string name="backup_change_folder">CHANGE FOLDER</string>

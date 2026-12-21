@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
                 val touchSettings by gameViewModel.touchSettings.collectAsStateWithLifecycle()
                 val customizingControls by gameViewModel.customizingControls.collectAsStateWithLifecycle()
                 val externalBackup by gameViewModel.externalBackup.collectAsStateWithLifecycle()
+                val worldSlots by gameViewModel.worldSlots.collectAsStateWithLifecycle()
                 val context = LocalContext.current
                 val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -92,11 +93,11 @@ class MainActivity : ComponentActivity() {
                             Lifecycle.Event.ON_RESUME -> glView.onResume()
                             Lifecycle.Event.ON_PAUSE -> {
                                 // Drain a clean GL-thread save snapshot before suspending the GL loop.
-                                if (gameViewModel.simulation.loaded) {
+                                if (gameViewModel.simulation.loaded && gameViewModel.simulation.hasExistingSave) {
                                     val latch = CountDownLatch(1)
                                     glView.queueEvent {
                                         try {
-                                            if (gameViewModel.simulation.loaded) {
+                                            if (gameViewModel.simulation.loaded && gameViewModel.simulation.hasExistingSave) {
                                                 gameViewModel.simulation.flushSaveNow()
                                             }
                                         } finally {
@@ -154,6 +155,13 @@ class MainActivity : ComponentActivity() {
                                 onRestoreFromBackup = { gameViewModel.restoreFromExternalFolder() },
                                 onToggleBackupAutoSync = { gameViewModel.setExternalAutoMirror(it) },
                                 onUnlinkBackupFolder = { gameViewModel.unlinkBackupFolder() },
+                                onNewWorldNamed = { mode, name -> gameViewModel.startNewWorld(mode, name) },
+                                worldSlots = worldSlots,
+                                onSwitchSlot = { id, play -> gameViewModel.switchToWorldSlot(id, play) },
+                                onRenameSlot = { id, name -> gameViewModel.renameWorldSlot(id, name) },
+                                onDeleteSlot = { id -> gameViewModel.deleteWorldSlot(id) },
+                                onRestoreExternalSlot = { summary -> gameViewModel.restoreFromExternalFolder(summary.slotId) },
+                                onPreviewRandomName = { gameViewModel.previewRandomWorldName() },
                             )
                         }
                         GameScreenMode.PLAYING -> {

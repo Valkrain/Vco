@@ -32,6 +32,8 @@ data class BackupSummary(
     val phaseIndex: Int,
     val islandTier: Int,
     val savedAtMs: Long,
+    val slotId: String = WorldMetaData.DEFAULT_SLOT_ID,
+    val worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
 ) {
     val phaseName: String
         get() = ProgressionRegistry.phases[phaseIndex.coerceIn(0, ProgressionRegistry.phases.lastIndex)].name
@@ -50,7 +52,17 @@ data class DecodedWorldBackup(
 object WorldBackupCodec {
     const val BACKUP_FILE_NAME = "voidcraft_save.vcraft"
     private const val MAGIC = 0x56435356 // "VCSV"
-    private const val FORMAT_VERSION = 1
+    private const val FORMAT_VERSION_V1 = 1
+    private const val FORMAT_VERSION = 2
+
+    fun backupFileNameForSlot(slotId: String): String {
+        val clean = slotId.replace(Regex("[^a-zA-Z0-9_-]"), "_").trim('_').ifBlank { "default" }
+        return if (clean == WorldMetaData.DEFAULT_SLOT_ID) {
+            BACKUP_FILE_NAME
+        } else {
+            "voidcraft_${clean}.vcraft"
+        }
+    }
 
     private fun safeFloat(value: Float, fallback: Float, min: Float, max: Float): Float =
         if (value.isFinite()) value.coerceIn(min, max) else fallback
@@ -185,6 +197,9 @@ object WorldBackupCodec {
                 d.writeInt(bs.packedCoord)
                 d.writeInt(bs.state)
             }
+            // Format v2 trailer: multi-slot identity
+            d.writeUTF(m.slotId.ifBlank { WorldMetaData.DEFAULT_SLOT_ID }.take(48))
+            d.writeUTF(m.worldName.ifBlank { WorldMetaData.DEFAULT_WORLD_NAME }.take(32))
             d.flush()
         }
         return out.toByteArray()
@@ -196,7 +211,7 @@ object WorldBackupCodec {
         val magic = header.readInt()
         require(magic == MAGIC) { "Invalid VoidCraft backup file" }
         val version = header.readInt()
-        require(version == FORMAT_VERSION) { "Unsupported VoidCraft backup version: $version" }
+        require(version in FORMAT_VERSION_V1..FORMAT_VERSION) { "Unsupported VoidCraft backup version: $version" }
         val savedAtMs = header.readLong()
 
         GZIPInputStream(rawIn).use { gz ->
@@ -399,8 +414,20 @@ object WorldBackupCodec {
                 blockStates.add(BlockStateSave(d.readInt(), d.readInt()))
             }
 
+            val slotId = if (version >= 2) {
+                runCatching { d.readUTF() }.getOrDefault("").ifBlank { WorldMetaData.DEFAULT_SLOT_ID }
+            } else {
+                WorldMetaData.DEFAULT_SLOT_ID
+            }
+            val worldName = if (version >= 2) {
+                runCatching { d.readUTF() }.getOrDefault("").ifBlank { WorldMetaData.DEFAULT_WORLD_NAME }
+            } else {
+                WorldMetaData.DEFAULT_WORLD_NAME
+            }
+            val resolvedMeta = meta.copy(slotId = slotId, worldName = worldName)
+
             val snapshot = SaveSnapshot(
-                meta = meta,
+                meta = resolvedMeta,
                 chunks = chunkArray,
                 slots = slotArray,
                 bossProgress = mergedBosses,
@@ -414,7 +441,7 @@ object WorldBackupCodec {
                 blockStates = blockStates,
             )
             val payload = WorldLoadPayload(
-                meta = meta,
+                meta = resolvedMeta,
                 chunks = chunkPairs,
                 slots = slotPairs,
                 bossProgress = mergedBosses,
@@ -434,6 +461,8 @@ object WorldBackupCodec {
                 phaseIndex = phaseIndex,
                 islandTier = islandTier,
                 savedAtMs = savedAtMs,
+                slotId = slotId,
+                worldName = worldName,
             )
             return DecodedWorldBackup(snapshot, payload, summary)
         }

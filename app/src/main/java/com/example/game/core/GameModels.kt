@@ -141,7 +141,25 @@ data class SignEditorHud(
     val text: String = "",
 )
 
+data class WorldSlotSummary(
+    val slotId: String,
+    val worldName: String,
+    val worldMode: WorldMode,
+    val blocksMined: Int,
+    val phaseIndex: Int,
+    val islandTier: Int,
+    val isActive: Boolean,
+    val createdAtMs: Long,
+    val lastSavedAtMs: Long,
+    val hasExternalBackup: Boolean = false,
+) {
+    val phaseName: String
+        get() = ProgressionRegistry.phases[phaseIndex.coerceIn(0, ProgressionRegistry.phases.lastIndex)].name
+}
+
 data class WorldMetaData(
+    val slotId: String = DEFAULT_SLOT_ID,
+    val worldName: String = DEFAULT_WORLD_NAME,
     val worldMode: WorldMode = WorldMode.FORGIVING,
     val blocksMined: Int = 0,
     val phaseIndex: Int = 0,
@@ -177,7 +195,12 @@ data class WorldMetaData(
     val burnTimer: Float = 0f,
     val poisonTimer: Float = 0f,
     val slowTimer: Float = 0f,
-)
+) {
+    companion object {
+        const val DEFAULT_SLOT_ID = "slot_default"
+        const val DEFAULT_WORLD_NAME = "Origin Sky"
+    }
+}
 
 data class WorldLoadPayload(
     val meta: WorldMetaData,
@@ -283,7 +306,11 @@ class InputState {
 sealed interface GameCommand {
     data object StartPlaying : GameCommand
     data object ReturnToTitle : GameCommand
-    data class NewWorld(val mode: WorldMode = WorldMode.CLASSIC) : GameCommand
+    data class NewWorld(
+        val mode: WorldMode = WorldMode.CLASSIC,
+        val slotId: String = WorldMetaData.DEFAULT_SLOT_ID,
+        val worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
+    ) : GameCommand
     data class SelectHotbar(val index: Int) : GameCommand
     data object ToggleCamera : GameCommand
     data object ToggleSneak : GameCommand
@@ -344,6 +371,8 @@ data class DragonHud(
 
 data class HudSnapshot(
     val loaded: Boolean = false,
+    val slotId: String = WorldMetaData.DEFAULT_SLOT_ID,
+    val worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
     val worldMode: WorldMode = WorldMode.FORGIVING,
     val blocksMined: Int = 0,
     val phaseIndex: Int = 0,

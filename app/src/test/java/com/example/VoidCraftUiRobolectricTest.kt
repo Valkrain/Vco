@@ -597,4 +597,421 @@ class VoidCraftUiRobolectricTest {
         assertEquals(1, restoreClicks)
         assertEquals(1, unlinkClicks)
     }
+
+    @Test
+    fun externalBackupSurvivesReinstallEvenWithLegacyBinExtensionAndAutoRestoresOnLink() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val tempDir = kotlin.io.path.createTempDirectory("voidcraft_saf_test").toFile()
+        try {
+            // Prepare a real saved world binary inside the external folder under the legacy ".vcraft.bin" name
+            // that Android ExternalStorageProvider produces when using application/octet-stream.
+            val sim = com.example.game.sim.GameSimulation(
+                input = InputState(),
+                commands = com.example.game.core.CommandBus(),
+                audio = com.example.game.audio.ProceduralAudioEngine().also { it.enabled = false },
+                onHudUpdate = {},
+                onRequestSave = {},
+                onRequestClearSave = {},
+            )
+            sim.worldPersistenceSystem.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+            sim.blocksMined = 412
+            sim.phaseIndex = 3
+            sim.islandTier = 2
+            var capturedSnap: com.example.game.core.SaveSnapshot? = null
+            val saveSim = com.example.game.sim.GameSimulation(
+                input = InputState(),
+                commands = com.example.game.core.CommandBus(),
+                audio = com.example.game.audio.ProceduralAudioEngine().also { it.enabled = false },
+                onHudUpdate = {},
+                onRequestSave = { capturedSnap = it },
+                onRequestClearSave = {},
+            )
+            saveSim.worldPersistenceSystem.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+            saveSim.blocksMined = 412
+            saveSim.phaseIndex = 3
+            saveSim.islandTier = 2
+            saveSim.flushSaveNow()
+            val encoded = com.example.game.data.WorldBackupCodec.encode(capturedSnap!!, savedAtMs = 999_000L)
+            val legacyFile = java.io.File(tempDir, "voidcraft_save.vcraft.bin")
+            legacyFile.writeBytes(encoded)
+
+            // Register a lightweight SAF-compatible ContentProvider backed by tempDir
+            val authority = "com.example.test.saf"
+            val provider = object : android.content.ContentProvider() {
+                override fun onCreate(): Boolean = true
+
+                override fun getType(uri: android.net.Uri): String? = null
+
+                override fun insert(uri: android.net.Uri, values: android.content.ContentValues?): android.net.Uri? = null
+
+                override fun delete(uri: android.net.Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+                override fun update(
+                    uri: android.net.Uri,
+                    values: android.content.ContentValues?,
+                    selection: String?,
+                    selectionArgs: Array<out String>?,
+                ): Int = 0
+
+                override fun query(
+                    uri: android.net.Uri,
+                    projection: Array<out String>?,
+                    selection: String?,
+                    selectionArgs: Array<out String>?,
+                    sortOrder: String?,
+                ): android.database.Cursor {
+                    val cols = projection ?: arrayOf(
+                        android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+                        android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                    )
+                    val cursor = android.database.MatrixCursor(cols)
+                    val segments = uri.pathSegments
+                    val isChildren = segments.lastOrNull() == "children"
+                    val docId = android.provider.DocumentsContract.getDocumentId(uri)
+                    if (isChildren) {
+                        val dir = if (docId == "root") tempDir else java.io.File(tempDir, docId)
+                        dir.listFiles()?.forEach { child ->
+                            val childId = if (docId == "root") child.name else "$docId/${child.name}"
+                            val row = cursor.newRow()
+                            for (col in cols) {
+                                when (col) {
+                                    android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID -> row.add(childId)
+                                    android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME -> row.add(child.name)
+                                    android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE -> row.add(
+                                        if (child.isDirectory) android.provider.DocumentsContract.Document.MIME_TYPE_DIR else "application/octet-stream",
+                                    )
+                                    android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED -> row.add(child.lastModified())
+                                    else -> row.add(null)
+                                }
+                            }
+                        }
+                    } else {
+                        val file = if (docId == "root") tempDir else java.io.File(tempDir, docId)
+                        if (file.exists()) {
+                            val row = cursor.newRow()
+                            for (col in cols) {
+                                when (col) {
+                                    android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID -> row.add(docId)
+                                    android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME -> row.add(if (docId == "root") "VoidCraftSaves" else file.name)
+                                    android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE -> row.add(
+                                        if (file.isDirectory) android.provider.DocumentsContract.Document.MIME_TYPE_DIR else "application/octet-stream",
+                                    )
+                                    android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED -> row.add(file.lastModified())
+                                    else -> row.add(null)
+                                }
+                            }
+                        }
+                    }
+                    return cursor
+                }
+
+                override fun openFile(uri: android.net.Uri, mode: String): android.os.ParcelFileDescriptor {
+                    val docId = android.provider.DocumentsContract.getDocumentId(uri)
+                    val file = java.io.File(tempDir, docId)
+                    return android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.parseMode(mode))
+                }
+            }
+            val info = android.content.pm.ProviderInfo().apply {
+                this.authority = authority
+                this.exported = true
+                this.grantUriPermissions = true
+            }
+            provider.attachInfo(context, info)
+            org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(authority, provider)
+
+            // Simulate fresh install (clear private Room DB & ExternalBackup prefs)
+            context.getSharedPreferences("voidcraft_external_backup", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+            val db = com.example.game.data.VoidCraftDatabase.getInstance(context)
+            kotlinx.coroutines.runBlocking {
+                com.example.game.data.WorldSaveRepository(db.worldSaveDao()).clearAll()
+            }
+
+            val treeUri = android.provider.DocumentsContract.buildTreeDocumentUri(authority, "root")
+            val vm = com.example.game.GameViewModel(context)
+            vm.onBackupFolderSelected(treeUri)
+
+            // Wait up to 3s for IO coroutine to auto-restore from legacy ".vcraft.bin" into Room & CommandBus
+            val deadline = System.currentTimeMillis() + 3000L
+            while (System.currentTimeMillis() < deadline) {
+                val msg = vm.externalBackup.value.statusMessage ?: ""
+                if (msg.contains("Restored") && msg.contains("412 breaks")) break
+                Thread.sleep(25)
+            }
+
+            val state = vm.externalBackup.value
+            assertTrue("Expected auto-restore status message, got: ${state.statusMessage}", state.statusMessage?.contains("Restored") == true)
+            assertEquals(412, state.remoteBackupSummary?.blocksMined)
+
+            val restoredPayload = kotlinx.coroutines.runBlocking {
+                com.example.game.data.WorldSaveRepository(db.worldSaveDao()).loadWorld()
+            }
+            assertFalse("Expected Room save to be populated after folder link", restoredPayload.isNewWorld)
+            assertEquals(412, restoredPayload.meta.blocksMined)
+            assertEquals(3, restoredPayload.meta.phaseIndex)
+            assertEquals(2, restoredPayload.meta.islandTier)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun titleNewWorldNamingAndWorldSlotsDialogMeet48dpAndTriggerActions() {
+        val slots = listOf(
+            com.example.game.core.WorldSlotSummary(
+                slotId = "w_one",
+                worldName = "Amber Climb",
+                worldMode = WorldMode.CLASSIC,
+                blocksMined = 95,
+                phaseIndex = 1,
+                islandTier = 1,
+                isActive = true,
+                createdAtMs = 100L,
+                lastSavedAtMs = 200L,
+                hasExternalBackup = true,
+            ),
+            com.example.game.core.WorldSlotSummary(
+                slotId = "w_two",
+                worldName = "Frost Drift",
+                worldMode = WorldMode.FORGIVING,
+                blocksMined = 310,
+                phaseIndex = 2,
+                islandTier = 2,
+                isActive = false,
+                createdAtMs = 50L,
+                lastSavedAtMs = 150L,
+                hasExternalBackup = false,
+            ),
+        )
+        val extOnly = BackupSummary(
+            worldMode = WorldMode.CLASSIC,
+            blocksMined = 600,
+            phaseIndex = 4,
+            islandTier = 3,
+            savedAtMs = 300L,
+            slotId = "w_three",
+            worldName = "Solar Forge",
+        )
+        val switchedIds = mutableListOf<String>()
+        val deletedIds = mutableListOf<String>()
+        val renamedPairs = mutableListOf<Pair<String, String>>()
+        val restoredExtIds = mutableListOf<String>()
+        val createdWorlds = mutableListOf<Pair<WorldMode, String?>>()
+
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                TitleOverlay(
+                    hud = sampleHud().copy(
+                        hasExistingSave = true,
+                        slotId = "w_one",
+                        worldName = "Amber Climb",
+                        blocksMined = 95,
+                    ),
+                    onPlay = {},
+                    onNewWorld = {},
+                    onOpenSettings = {},
+                    externalBackup = ExternalBackupUiState(
+                        folderUri = "content://com.android.externalstorage.documents/tree/primary%3AVoidCraft",
+                        folderLabel = "VoidCraft",
+                        remoteBackupSummary = extOnly,
+                        availableBackups = listOf(extOnly),
+                    ),
+                    onNewWorldNamed = { mode, name -> createdWorlds.add(mode to name) },
+                    worldSlots = slots,
+                    onSwitchSlot = { id, _ -> switchedIds.add(id) },
+                    onRenameSlot = { id, name -> renamedPairs.add(id to name) },
+                    onDeleteSlot = { id -> deletedIds.add(id) },
+                    onRestoreExternalSlot = { sum -> restoredExtIds.add(sum.slotId) },
+                    onPreviewRandomName = { "Mystic Soar" },
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Active world name visible on Title
+        composeTestRule.onNodeWithTag("title_active_world_name").assertIsDisplayed()
+
+        // Open World Slots dialog & verify 48dp touch targets + actions
+        composeTestRule.onNodeWithTag("btn_title_worlds")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("btn_slot_play_w_two")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(listOf("w_two"), switchedIds)
+
+        // Re-open Worlds dialog to test Rename, Delete, and External Restore
+        composeTestRule.onNodeWithTag("btn_title_worlds").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("btn_restore_ext_slot_w_three")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(listOf("w_three"), restoredExtIds)
+
+        composeTestRule.onNodeWithTag("btn_slot_rename_w_one")
+            .performScrollTo()
+            .assertTouchWidthIsEqualTo(48.dp)
+            .assertTouchHeightIsEqualTo(48.dp)
+            .performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("btn_shuffle_rename_world")
+            .assertTouchWidthIsEqualTo(48.dp)
+            .performClick()
+        composeTestRule.onNodeWithTag("btn_confirm_rename_world").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(listOf("w_one" to "Mystic Soar"), renamedPairs)
+
+        composeTestRule.onNodeWithTag("btn_slot_delete_w_two")
+            .performScrollTo()
+            .performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("btn_confirm_delete_world").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(listOf("w_two"), deletedIds)
+
+        composeTestRule.onNodeWithTag("btn_close_worlds_dialog").performClick()
+        composeTestRule.waitForIdle()
+
+        // New World dialog with optional name input + shuffle button
+        composeTestRule.onNodeWithTag("btn_new_world").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("btn_shuffle_world_name")
+            .performScrollTo()
+            .assertTouchWidthIsEqualTo(48.dp)
+            .assertTouchHeightIsEqualTo(48.dp)
+            .performClick()
+        composeTestRule.onNodeWithTag("btn_mode_classic")
+            .performScrollTo()
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(WorldMode.CLASSIC to "Mystic Soar"), createdWorlds)
+    }
+
+    @Test
+    fun externalBackupMultiSlotReinstallRestoresAllWorldsWithoutOverwriting() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val tempDir = kotlin.io.path.createTempDirectory("voidcraft_multislot_saf").toFile()
+        try {
+            fun makeEncodedSlot(slotId: String, name: String, mode: WorldMode, breaks: Int, savedAtMs: Long): ByteArray {
+                var snap: com.example.game.core.SaveSnapshot? = null
+                val s = com.example.game.sim.GameSimulation(
+                    input = InputState(),
+                    commands = com.example.game.core.CommandBus(),
+                    audio = com.example.game.audio.ProceduralAudioEngine().also { it.enabled = false },
+                    onHudUpdate = {},
+                    onRequestSave = { snap = it },
+                    onRequestClearSave = {},
+                )
+                s.worldPersistenceSystem.initNewWorld(mode, saveNow = false, slotId = slotId, worldName = name)
+                s.blocksMined = breaks
+                s.flushSaveNow()
+                return com.example.game.data.WorldBackupCodec.encode(snap!!, savedAtMs = savedAtMs)
+            }
+
+            java.io.File(tempDir, "voidcraft_w_one.vcraft")
+                .writeBytes(makeEncodedSlot("w_one", "Crimson Forge", WorldMode.CLASSIC, 150, 100_000L))
+            java.io.File(tempDir, "voidcraft_w_two.vcraft")
+                .writeBytes(makeEncodedSlot("w_two", "Emerald Soar", WorldMode.FORGIVING, 520, 200_000L))
+
+            val authority = "com.example.test.multislot.saf"
+            val provider = object : android.content.ContentProvider() {
+                override fun onCreate(): Boolean = true
+                override fun getType(uri: android.net.Uri): String? = null
+                override fun insert(uri: android.net.Uri, values: android.content.ContentValues?): android.net.Uri? = null
+                override fun delete(uri: android.net.Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+                override fun update(uri: android.net.Uri, values: android.content.ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+                override fun query(
+                    uri: android.net.Uri,
+                    projection: Array<out String>?,
+                    selection: String?,
+                    selectionArgs: Array<out String>?,
+                    sortOrder: String?,
+                ): android.database.Cursor {
+                    val cols = projection ?: arrayOf(
+                        android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+                        android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                    )
+                    val cursor = android.database.MatrixCursor(cols)
+                    val isChildren = uri.pathSegments.lastOrNull() == "children"
+                    val docId = android.provider.DocumentsContract.getDocumentId(uri)
+                    if (isChildren) {
+                        val dir = if (docId == "root") tempDir else java.io.File(tempDir, docId)
+                        dir.listFiles()?.forEach { child ->
+                            val row = cursor.newRow()
+                            for (col in cols) {
+                                when (col) {
+                                    android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID -> row.add(child.name)
+                                    android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME -> row.add(child.name)
+                                    android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE -> row.add(
+                                        if (child.isDirectory) android.provider.DocumentsContract.Document.MIME_TYPE_DIR else "application/vnd.voidcraft.save",
+                                    )
+                                    android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED -> row.add(child.lastModified())
+                                    else -> row.add(null)
+                                }
+                            }
+                        }
+                    } else {
+                        val row = cursor.newRow()
+                        for (col in cols) {
+                            when (col) {
+                                android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID -> row.add(docId)
+                                android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME -> row.add("VoidCraftSaves")
+                                android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE -> row.add(android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
+                                else -> row.add(null)
+                            }
+                        }
+                    }
+                    return cursor
+                }
+
+                override fun openFile(uri: android.net.Uri, mode: String): android.os.ParcelFileDescriptor {
+                    val file = java.io.File(tempDir, android.provider.DocumentsContract.getDocumentId(uri))
+                    return android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.parseMode(mode))
+                }
+            }
+            val info = android.content.pm.ProviderInfo().apply {
+                this.authority = authority
+                this.exported = true
+                this.grantUriPermissions = true
+            }
+            provider.attachInfo(context, info)
+            org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(authority, provider)
+
+            context.getSharedPreferences("voidcraft_external_backup", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+            val db = com.example.game.data.VoidCraftDatabase.getInstance(context)
+            val repo = com.example.game.data.WorldSaveRepository(db.worldSaveDao())
+            kotlinx.coroutines.runBlocking { repo.clearAll() }
+
+            val treeUri = android.provider.DocumentsContract.buildTreeDocumentUri(authority, "root")
+            val vm = com.example.game.GameViewModel(context)
+            vm.onBackupFolderSelected(treeUri)
+
+            val deadline = System.currentTimeMillis() + 3000L
+            while (System.currentTimeMillis() < deadline) {
+                val msg = vm.externalBackup.value.statusMessage ?: ""
+                if (msg.contains("Restored 2 worlds")) break
+                Thread.sleep(25)
+            }
+
+            val allRestoredSlots = kotlinx.coroutines.runBlocking { repo.getAllSlots() }
+            assertEquals(2, allRestoredSlots.size)
+            assertEquals(2, vm.externalBackup.value.availableBackups.size)
+            assertTrue(allRestoredSlots.any { it.slotId == "w_one" && it.worldName == "Crimson Forge" && it.blocksMined == 150 })
+            assertTrue(allRestoredSlots.any { it.slotId == "w_two" && it.worldName == "Emerald Soar" && it.blocksMined == 520 && it.isActive })
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

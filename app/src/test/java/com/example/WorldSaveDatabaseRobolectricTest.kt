@@ -227,4 +227,59 @@ class WorldSaveDatabaseRobolectricTest {
         assertEquals(0f, loaded.meta.poisonTimer, 0.001f)
         assertEquals(0f, loaded.meta.slowTimer, 0.001f)
     }
+
+    @Test
+    fun multiSlotSaveSwitchRenameDeletePreserveOtherSlots() = runTest {
+        val snapA = buildSampleSnapshot().let {
+            it.copy(
+                meta = it.meta.copy(
+                    slotId = "w_alpha",
+                    worldName = "Amber Forge",
+                    blocksMined = 120,
+                    worldMode = WorldMode.CLASSIC,
+                ),
+            )
+        }
+        val snapB = buildSampleSnapshot().let {
+            it.copy(
+                meta = it.meta.copy(
+                    slotId = "w_beta",
+                    worldName = "Cobalt Drift",
+                    blocksMined = 480,
+                    worldMode = WorldMode.FORGIVING,
+                ),
+            )
+        }
+
+        repository.saveWorld(snapA, makeActive = true)
+        repository.saveWorld(snapB, makeActive = true)
+
+        val slots = repository.getAllSlots()
+        assertEquals(2, slots.size)
+        val activeB = slots.first { it.slotId == "w_beta" }
+        val inactiveA = slots.first { it.slotId == "w_alpha" }
+        assertTrue(activeB.isActive)
+        assertFalse(inactiveA.isActive)
+        assertEquals(120, inactiveA.blocksMined)
+        assertEquals(480, activeB.blocksMined)
+
+        // Switching back to A loads A's progress without losing B
+        val switchedToA = repository.switchToSlot("w_alpha")!!
+        assertEquals("w_alpha", switchedToA.meta.slotId)
+        assertEquals("Amber Forge", switchedToA.meta.worldName)
+        assertEquals(120, switchedToA.meta.blocksMined)
+
+        // Renaming active slot A updates both slot list and active world_meta
+        assertTrue(repository.renameSlot("w_alpha", "Solar Spire"))
+        val loadedAfterRename = repository.loadWorld()
+        assertEquals("Solar Spire", loadedAfterRename.meta.worldName)
+        assertEquals("Solar Spire", repository.getAllSlots().first { it.slotId == "w_alpha" }.worldName)
+
+        // Deleting active slot A automatically switches cleanly to remaining slot B
+        val fallback = repository.deleteSlot("w_alpha")!!
+        assertEquals("w_beta", fallback.meta.slotId)
+        assertEquals("Cobalt Drift", fallback.meta.worldName)
+        assertEquals(480, fallback.meta.blocksMined)
+        assertEquals(1, repository.getAllSlots().size)
+    }
 }

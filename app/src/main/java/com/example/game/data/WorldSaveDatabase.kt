@@ -19,6 +19,7 @@ import com.example.game.core.ChestSlotSave
 import com.example.game.core.FarmlandDryTimerSave
 import com.example.game.core.FireTimerSave
 import com.example.game.core.GrowthNodeSave
+import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
 import com.example.game.core.PassiveAnimalSave
 import com.example.game.core.SaveSnapshot
@@ -28,6 +29,7 @@ import com.example.game.core.WorldGrid
 import com.example.game.core.WorldLoadPayload
 import com.example.game.core.WorldMetaData
 import com.example.game.core.WorldMode
+import com.example.game.core.WorldSlotSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +38,8 @@ import kotlinx.coroutines.withContext
 @Entity(tableName = "world_meta")
 data class WorldMetaEntity(
     @PrimaryKey val id: Int = 0,
+    val slotId: String = WorldMetaData.DEFAULT_SLOT_ID,
+    val worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
     val worldModeName: String = WorldMode.FORGIVING.name,
     val blocksMined: Int,
     val phaseIndex: Int,
@@ -73,6 +77,37 @@ data class WorldMetaEntity(
     val slowTimer: Float = 0f,
     val lastSavedAt: Long,
 )
+
+@Entity(tableName = "world_slots")
+data class WorldSlotEntity(
+    @PrimaryKey val slotId: String,
+    val worldName: String,
+    val worldModeName: String,
+    val blocksMined: Int,
+    val phaseIndex: Int,
+    val islandTier: Int,
+    val isActive: Boolean,
+    val createdAt: Long,
+    val lastSavedAt: Long,
+    val snapshotBlob: ByteArray,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is WorldSlotEntity) return false
+        return slotId == other.slotId &&
+            worldName == other.worldName &&
+            worldModeName == other.worldModeName &&
+            blocksMined == other.blocksMined &&
+            phaseIndex == other.phaseIndex &&
+            islandTier == other.islandTier &&
+            isActive == other.isActive &&
+            createdAt == other.createdAt &&
+            lastSavedAt == other.lastSavedAt &&
+            snapshotBlob.contentEquals(other.snapshotBlob)
+    }
+
+    override fun hashCode(): Int = slotId.hashCode()
+}
 
 @Entity(tableName = "world_chunks")
 data class ChunkDataEntity(
@@ -164,6 +199,27 @@ interface WorldSaveDao {
 
     @Query("SELECT * FROM world_meta WHERE id = 0 LIMIT 1")
     suspend fun getMeta(): WorldMetaEntity?
+
+    @Query("SELECT * FROM world_slots ORDER BY isActive DESC, lastSavedAt DESC")
+    fun observeWorldSlots(): Flow<List<WorldSlotEntity>>
+
+    @Query("SELECT * FROM world_slots ORDER BY isActive DESC, lastSavedAt DESC")
+    suspend fun getAllWorldSlots(): List<WorldSlotEntity>
+
+    @Query("SELECT * FROM world_slots WHERE slotId = :slotId LIMIT 1")
+    suspend fun getWorldSlot(slotId: String): WorldSlotEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWorldSlot(slot: WorldSlotEntity)
+
+    @Query("UPDATE world_slots SET isActive = 0")
+    suspend fun clearAllSlotActiveFlags()
+
+    @Query("UPDATE world_slots SET isActive = 1 WHERE slotId = :slotId")
+    suspend fun markSlotActive(slotId: String)
+
+    @Query("DELETE FROM world_slots WHERE slotId = :slotId")
+    suspend fun deleteWorldSlot(slotId: String)
 
     @Query("SELECT * FROM world_chunks")
     suspend fun getAllChunks(): List<ChunkDataEntity>
@@ -284,6 +340,7 @@ interface WorldSaveDao {
         chestSlots: List<ChestSlotEntity>,
         signTexts: List<SignTextEntity>,
         blockStates: List<BlockStateEntity>,
+        worldSlot: WorldSlotEntity? = null,
     ) {
         upsertMeta(meta)
         upsertChunks(chunks)
@@ -305,6 +362,10 @@ interface WorldSaveDao {
         if (signTexts.isNotEmpty()) upsertSignTexts(signTexts)
         clearBlockStates()
         if (blockStates.isNotEmpty()) upsertBlockStates(blockStates)
+        if (worldSlot != null) {
+            if (worldSlot.isActive) clearAllSlotActiveFlags()
+            upsertWorldSlot(worldSlot)
+        }
     }
 
     @Transaction
@@ -338,8 +399,9 @@ interface WorldSaveDao {
         ChestSlotEntity::class,
         SignTextEntity::class,
         BlockStateEntity::class,
+        WorldSlotEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 abstract class VoidCraftDatabase : RoomDatabase() {
@@ -349,13 +411,45 @@ abstract class VoidCraftDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: VoidCraftDatabase? = null
 
+        private val MIGRATION_10_11 = object : androidx.room.migration.Migration(10, 11) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE world_meta ADD COLUMN slotId TEXT NOT NULL DEFAULT '${WorldMetaData.DEFAULT_SLOT_ID}'",
+                )
+                db.execSQL(
+                    "ALTER TABLE world_meta ADD COLUMN worldName TEXT NOT NULL DEFAULT '${WorldMetaData.DEFAULT_WORLD_NAME}'",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `world_slots` (
+                        `slotId` TEXT NOT NULL,
+                        `worldName` TEXT NOT NULL,
+                        `worldModeName` TEXT NOT NULL,
+                        `blocksMined` INTEGER NOT NULL,
+                        `phaseIndex` INTEGER NOT NULL,
+                        `islandTier` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `lastSavedAt` INTEGER NOT NULL,
+                        `snapshotBlob` BLOB NOT NULL,
+                        PRIMARY KEY(`slotId`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun getInstance(context: Context): VoidCraftDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     VoidCraftDatabase::class.java,
                     "voidcraft_offline.db",
-                ).fallbackToDestructiveMigration(dropAllTables = true).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_10_11)
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { INSTANCE = it }
             }
     }
 }
@@ -364,8 +458,26 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
 
     val metaFlow: Flow<WorldMetaEntity?> = dao.observeMeta()
 
+    val slotsFlow: Flow<List<WorldSlotEntity>> = dao.observeWorldSlots()
+
     private fun safeFloat(value: Float, fallback: Float, min: Float, max: Float): Float =
         if (value.isFinite()) value.coerceIn(min, max) else fallback
+
+    suspend fun getAllSlots(): List<WorldSlotSummary> = withContext(Dispatchers.IO) {
+        dao.getAllWorldSlots().map { it.toSummary() }
+    }
+
+    fun WorldSlotEntity.toSummary(): WorldSlotSummary = WorldSlotSummary(
+        slotId = slotId,
+        worldName = worldName,
+        worldMode = runCatching { WorldMode.valueOf(worldModeName) }.getOrDefault(WorldMode.FORGIVING),
+        blocksMined = blocksMined,
+        phaseIndex = phaseIndex,
+        islandTier = islandTier,
+        isActive = isActive,
+        createdAtMs = createdAt,
+        lastSavedAtMs = lastSavedAt,
+    )
 
     suspend fun loadWorld(): WorldLoadPayload = withContext(Dispatchers.IO) {
         val metaEntity = dao.getMeta()
@@ -389,6 +501,8 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             .getOrDefault(WorldMode.FORGIVING)
         val safeMaxHealth = safeFloat(metaEntity.maxHealth, 20f, 20f, 36f)
         val safeMeta = WorldMetaData(
+            slotId = metaEntity.slotId.ifBlank { WorldMetaData.DEFAULT_SLOT_ID },
+            worldName = metaEntity.worldName.ifBlank { WorldMetaData.DEFAULT_WORLD_NAME },
             worldMode = mode,
             blocksMined = metaEntity.blocksMined.coerceAtLeast(0),
             phaseIndex = metaEntity.phaseIndex.coerceIn(0, 7),
@@ -460,7 +574,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             BlockStateSave(it.packedCoord, it.state)
         }
 
-        WorldLoadPayload(
+        val payload = WorldLoadPayload(
             meta = safeMeta,
             chunks = chunks,
             slots = slots,
@@ -475,79 +589,149 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             blockStates = blockStates,
             isNewWorld = chunks.isEmpty(),
         )
+        // Migrate legacy v10 single-world row into world_slots on first load
+        if (!payload.isNewWorld && dao.getAllWorldSlots().isEmpty()) {
+            val slotArray = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
+            for ((idx, sl) in slots) {
+                if (idx in slotArray.indices) slotArray[idx] = sl
+            }
+            val chunkArray = Array(WorldGrid.TOTAL_CHUNKS) { ByteArray(WorldGrid.VOXELS_PER_CHUNK) }
+            for ((idx, bytes) in chunks) {
+                if (idx in chunkArray.indices) chunkArray[idx] = bytes
+            }
+            val snap = SaveSnapshot(
+                meta = safeMeta,
+                chunks = chunkArray,
+                slots = slotArray,
+                bossProgress = mergedBosses,
+                animals = animals,
+                growthNodes = growthNodes,
+                waterFlow = waterFlow,
+                farmlandDryTimers = farmlandDryTimers,
+                fireTimers = fireTimers,
+                chestSlots = chestSlots,
+                signTexts = signTexts,
+                blockStates = blockStates,
+            )
+            val blob = WorldBackupCodec.encode(snap, savedAtMs = metaEntity.lastSavedAt)
+            dao.upsertWorldSlot(
+                WorldSlotEntity(
+                    slotId = safeMeta.slotId,
+                    worldName = safeMeta.worldName,
+                    worldModeName = safeMeta.worldMode.name,
+                    blocksMined = safeMeta.blocksMined,
+                    phaseIndex = safeMeta.phaseIndex,
+                    islandTier = safeMeta.islandTier,
+                    isActive = true,
+                    createdAt = metaEntity.lastSavedAt.coerceAtLeast(1L),
+                    lastSavedAt = metaEntity.lastSavedAt.coerceAtLeast(1L),
+                    snapshotBlob = blob,
+                ),
+            )
+        }
+        payload
     }
 
-    suspend fun saveWorld(snapshot: SaveSnapshot) = withContext(Dispatchers.IO + NonCancellable) {
+    suspend fun saveWorld(snapshot: SaveSnapshot, makeActive: Boolean = true) = withContext(Dispatchers.IO + NonCancellable) {
         val m = snapshot.meta
-        val safeMaxHealth = safeFloat(m.maxHealth, 20f, 20f, 36f)
+        val slotId = m.slotId.ifBlank { WorldMetaData.DEFAULT_SLOT_ID }
+        val worldName = m.worldName.ifBlank { WorldMetaData.DEFAULT_WORLD_NAME }
+        val now = System.currentTimeMillis()
+        val existingSlot = dao.getWorldSlot(slotId)
+        val createdAt = existingSlot?.createdAt ?: now
+        val normalizedMeta = m.copy(slotId = slotId, worldName = worldName)
+        val normalizedSnapshot = snapshot.copy(meta = normalizedMeta)
+
+        val safeMaxHealth = safeFloat(normalizedMeta.maxHealth, 20f, 20f, 36f)
         val metaEntity = WorldMetaEntity(
             id = 0,
-            worldModeName = m.worldMode.name,
-            blocksMined = m.blocksMined.coerceAtLeast(0),
-            phaseIndex = m.phaseIndex.coerceIn(0, 7),
-            islandTier = m.islandTier.coerceIn(0, 5),
-            dayTime = safeFloat(m.dayTime, 0.22f, 0f, 1f),
-            worldTime = safeFloat(m.worldTime, 0f, 0f, Float.MAX_VALUE),
-            playerX = safeFloat(m.playerX, 0.5f, WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat()),
-            playerY = safeFloat(m.playerY, 1.05f, 1.0f, WorldGrid.WORLD_MAX_Y - 1f),
-            playerZ = safeFloat(m.playerZ, 1.35f, WorldGrid.WORLD_MIN_Z + 1f, WorldGrid.WORLD_MAX_Z.toFloat()),
-            yaw = if (m.yaw.isFinite()) m.yaw % 360f else 0f,
-            pitch = safeFloat(m.pitch, -18f, -89f, 89f),
-            health = safeFloat(m.health, safeMaxHealth, 1f, safeMaxHealth),
+            slotId = slotId,
+            worldName = worldName,
+            worldModeName = normalizedMeta.worldMode.name,
+            blocksMined = normalizedMeta.blocksMined.coerceAtLeast(0),
+            phaseIndex = normalizedMeta.phaseIndex.coerceIn(0, 7),
+            islandTier = normalizedMeta.islandTier.coerceIn(0, 5),
+            dayTime = safeFloat(normalizedMeta.dayTime, 0.22f, 0f, 1f),
+            worldTime = safeFloat(normalizedMeta.worldTime, 0f, 0f, Float.MAX_VALUE),
+            playerX = safeFloat(normalizedMeta.playerX, 0.5f, WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat()),
+            playerY = safeFloat(normalizedMeta.playerY, 1.05f, 1.0f, WorldGrid.WORLD_MAX_Y - 1f),
+            playerZ = safeFloat(normalizedMeta.playerZ, 1.35f, WorldGrid.WORLD_MIN_Z + 1f, WorldGrid.WORLD_MAX_Z.toFloat()),
+            yaw = if (normalizedMeta.yaw.isFinite()) normalizedMeta.yaw % 360f else 0f,
+            pitch = safeFloat(normalizedMeta.pitch, -18f, -89f, 89f),
+            health = safeFloat(normalizedMeta.health, safeMaxHealth, 1f, safeMaxHealth),
             maxHealth = safeMaxHealth,
-            hunger = safeFloat(m.hunger, 20f, 0f, 20f),
-            xp = m.xp.coerceAtLeast(0),
-            level = m.level.coerceAtLeast(1),
-            selectedHotbarIndex = m.selectedHotbarIndex.coerceIn(0, 8),
-            cameraModeName = m.cameraMode.name,
-            autoJump = m.autoJump,
-            lookSensitivity = safeFloat(m.lookSensitivity, 0.24f, 0.08f, 0.7f),
-            fov = safeFloat(m.fov, 72f, 55f, 95f),
-            soundEnabled = m.soundEnabled,
-            showFps = m.showFps,
-            coreBlockId = m.coreBlockId.toInt() and 0xFF,
-            portalUnlocked = m.portalUnlocked,
-            portalEyesSocketed = m.portalEyesSocketed.coerceIn(0, 6),
-            portalActive = m.portalActive,
-            dragonDefeatedCount = m.dragonDefeatedCount.coerceAtLeast(0),
-            dragonBestTimeMs = m.dragonBestTimeMs.coerceAtLeast(0L),
-            activeFurnaceRecipeId = m.activeFurnaceRecipeId,
-            furnaceFuelCharges = m.furnaceFuelCharges.coerceAtLeast(0),
-            furnaceElapsed = safeFloat(m.furnaceElapsed, 0f, 0f, 600f),
-            burnTimer = safeFloat(m.burnTimer, 0f, 0f, 30f),
-            poisonTimer = safeFloat(m.poisonTimer, 0f, 0f, 30f),
-            slowTimer = safeFloat(m.slowTimer, 0f, 0f, 30f),
-            lastSavedAt = System.currentTimeMillis(),
+            hunger = safeFloat(normalizedMeta.hunger, 20f, 0f, 20f),
+            xp = normalizedMeta.xp.coerceAtLeast(0),
+            level = normalizedMeta.level.coerceAtLeast(1),
+            selectedHotbarIndex = normalizedMeta.selectedHotbarIndex.coerceIn(0, 8),
+            cameraModeName = normalizedMeta.cameraMode.name,
+            autoJump = normalizedMeta.autoJump,
+            lookSensitivity = safeFloat(normalizedMeta.lookSensitivity, 0.24f, 0.08f, 0.7f),
+            fov = safeFloat(normalizedMeta.fov, 72f, 55f, 95f),
+            soundEnabled = normalizedMeta.soundEnabled,
+            showFps = normalizedMeta.showFps,
+            coreBlockId = normalizedMeta.coreBlockId.toInt() and 0xFF,
+            portalUnlocked = normalizedMeta.portalUnlocked,
+            portalEyesSocketed = normalizedMeta.portalEyesSocketed.coerceIn(0, 6),
+            portalActive = normalizedMeta.portalActive,
+            dragonDefeatedCount = normalizedMeta.dragonDefeatedCount.coerceAtLeast(0),
+            dragonBestTimeMs = normalizedMeta.dragonBestTimeMs.coerceAtLeast(0L),
+            activeFurnaceRecipeId = normalizedMeta.activeFurnaceRecipeId,
+            furnaceFuelCharges = normalizedMeta.furnaceFuelCharges.coerceAtLeast(0),
+            furnaceElapsed = safeFloat(normalizedMeta.furnaceElapsed, 0f, 0f, 600f),
+            burnTimer = safeFloat(normalizedMeta.burnTimer, 0f, 0f, 30f),
+            poisonTimer = safeFloat(normalizedMeta.poisonTimer, 0f, 0f, 30f),
+            slowTimer = safeFloat(normalizedMeta.slowTimer, 0f, 0f, 30f),
+            lastSavedAt = now,
         )
-        val chunkEntities = snapshot.chunks.mapIndexed { idx, bytes -> ChunkDataEntity(idx, bytes) }
-        val slotEntities = snapshot.slots.mapIndexed { idx, slot ->
+        val blob = WorldBackupCodec.encode(normalizedSnapshot, savedAtMs = now)
+        val worldSlotEntity = WorldSlotEntity(
+            slotId = slotId,
+            worldName = worldName,
+            worldModeName = metaEntity.worldModeName,
+            blocksMined = metaEntity.blocksMined,
+            phaseIndex = metaEntity.phaseIndex,
+            islandTier = metaEntity.islandTier,
+            isActive = makeActive,
+            createdAt = createdAt,
+            lastSavedAt = now,
+            snapshotBlob = blob,
+        )
+
+        if (!makeActive) {
+            dao.upsertWorldSlot(worldSlotEntity)
+            return@withContext
+        }
+
+        val chunkEntities = normalizedSnapshot.chunks.mapIndexed { idx, bytes -> ChunkDataEntity(idx, bytes) }
+        val slotEntities = normalizedSnapshot.slots.mapIndexed { idx, slot ->
             InventorySlotEntity(idx, slot.itemId, slot.count, slot.durability, slot.enchant)
         }
-        val bossEntities = snapshot.bossProgress.map {
+        val bossEntities = normalizedSnapshot.bossProgress.map {
             BossProgressEntity(it.bossId, it.defeatCount, it.bestKillTimeMs, it.trophyUnlocked)
         }
-        val animalEntities = snapshot.animals.map {
+        val animalEntities = normalizedSnapshot.animals.map {
             PassiveAnimalEntity(it.id, it.kindName, it.x, it.y, it.z, it.yaw, it.fedTimer, it.produceTimer)
         }
-        val growthEntities = snapshot.growthNodes.map {
+        val growthEntities = normalizedSnapshot.growthNodes.map {
             GrowthNodeEntity(it.packedCoord, it.blockId, it.age)
         }
-        val waterFlowEntities = snapshot.waterFlow.map {
+        val waterFlowEntities = normalizedSnapshot.waterFlow.map {
             WaterFlowEntity(it.packedCoord, it.isSource, it.wave)
         }
-        val farmlandDryTimerEntities = snapshot.farmlandDryTimers.map {
+        val farmlandDryTimerEntities = normalizedSnapshot.farmlandDryTimers.map {
             FarmlandDryTimerEntity(it.packedCoord, safeFloat(it.elapsedSeconds, 0f, 0f, 28f))
         }
-        val fireTimerEntities = snapshot.fireTimers.map {
+        val fireTimerEntities = normalizedSnapshot.fireTimers.map {
             FireTimerEntity(it.packedCoord, safeFloat(it.elapsedSeconds, 0f, 0f, 18f))
         }
-        val chestSlotEntities = snapshot.chestSlots
+        val chestSlotEntities = normalizedSnapshot.chestSlots
             .filter { it.slotIndex in 0 until 18 && it.itemId > 0 && it.count > 0 }
             .map { ChestSlotEntity(it.packedCoord, it.slotIndex, it.itemId, it.count, it.durability, it.enchant) }
-        val signTextEntities = snapshot.signTexts.map {
+        val signTextEntities = normalizedSnapshot.signTexts.map {
             SignTextEntity(it.packedCoord, it.text.take(60))
         }
-        val blockStateEntities = snapshot.blockStates.map {
+        val blockStateEntities = normalizedSnapshot.blockStates.map {
             BlockStateEntity(it.packedCoord, it.state)
         }
         dao.saveWorldTransaction(
@@ -563,10 +747,77 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             chestSlots = chestSlotEntities,
             signTexts = signTextEntities,
             blockStates = blockStateEntities,
+            worldSlot = worldSlotEntity,
         )
+    }
+
+    suspend fun switchToSlot(slotId: String): WorldLoadPayload? = withContext(Dispatchers.IO + NonCancellable) {
+        val entity = dao.getWorldSlot(slotId) ?: return@withContext null
+        val decoded = runCatching { WorldBackupCodec.decode(entity.snapshotBlob) }.getOrNull() ?: return@withContext null
+        val syncedSnap = decoded.snapshot.copy(
+            meta = decoded.snapshot.meta.copy(slotId = entity.slotId, worldName = entity.worldName),
+        )
+        saveWorld(syncedSnap, makeActive = true)
+        decoded.payload.copy(meta = syncedSnap.meta)
+    }
+
+    suspend fun importBackupAsSlot(
+        decoded: DecodedWorldBackup,
+        activate: Boolean,
+        overrideSlotId: String? = null,
+        overrideWorldName: String? = null,
+    ): WorldLoadPayload = withContext(Dispatchers.IO + NonCancellable) {
+        val targetSlotId = (overrideSlotId ?: decoded.summary.slotId).ifBlank { WorldMetaData.DEFAULT_SLOT_ID }
+        val targetName = (overrideWorldName ?: decoded.summary.worldName).ifBlank { WorldMetaData.DEFAULT_WORLD_NAME }
+        val snap = decoded.snapshot.copy(
+            meta = decoded.snapshot.meta.copy(slotId = targetSlotId, worldName = targetName),
+        )
+        saveWorld(snap, makeActive = activate)
+        decoded.payload.copy(meta = snap.meta)
+    }
+
+    suspend fun renameSlot(slotId: String, newName: String): Boolean = withContext(Dispatchers.IO + NonCancellable) {
+        val entity = dao.getWorldSlot(slotId) ?: return@withContext false
+        val cleaned = newName.trim().take(28).ifEmpty { return@withContext false }
+        val decoded = runCatching { WorldBackupCodec.decode(entity.snapshotBlob) }.getOrNull()
+        val newBlob = if (decoded != null) {
+            val updatedSnap = decoded.snapshot.copy(meta = decoded.snapshot.meta.copy(worldName = cleaned))
+            WorldBackupCodec.encode(updatedSnap, savedAtMs = entity.lastSavedAt)
+        } else {
+            entity.snapshotBlob
+        }
+        dao.upsertWorldSlot(entity.copy(worldName = cleaned, snapshotBlob = newBlob))
+        val curMeta = dao.getMeta()
+        if (curMeta != null && curMeta.slotId == slotId) {
+            dao.upsertMeta(curMeta.copy(worldName = cleaned))
+        }
+        true
+    }
+
+    suspend fun deleteSlot(slotId: String): WorldLoadPayload? = withContext(Dispatchers.IO + NonCancellable) {
+        val existing = dao.getWorldSlot(slotId)
+        dao.deleteWorldSlot(slotId)
+        val remaining = dao.getAllWorldSlots()
+        if (existing?.isActive == true) {
+            val next = remaining.firstOrNull()
+            if (next != null) {
+                return@withContext switchToSlot(next.slotId)
+            } else {
+                dao.clearAllTransaction()
+                return@withContext WorldLoadPayload(
+                    meta = WorldMetaData(),
+                    chunks = emptyList(),
+                    slots = emptyList(),
+                    bossProgress = List(5) { BossProgressRecord(it) },
+                    isNewWorld = true,
+                )
+            }
+        }
+        null
     }
 
     suspend fun clearAll() = withContext(Dispatchers.IO + NonCancellable) {
         dao.clearAllTransaction()
+        dao.getAllWorldSlots().forEach { dao.deleteWorldSlot(it.slotId) }
     }
 }

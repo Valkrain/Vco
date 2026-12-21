@@ -23,6 +23,7 @@ import com.example.game.core.ToolType
 import com.example.game.core.UiText
 import com.example.game.core.WorldGrid
 import com.example.game.core.WorldLoadPayload
+import com.example.game.core.WorldMetaData
 import com.example.game.core.WorldMode
 import kotlin.random.Random
 
@@ -220,6 +221,8 @@ class GameSimulation(
     // Player stats & settings
     @Volatile var loaded = false
     var hasExistingSave = false
+    var slotId: String = WorldMetaData.DEFAULT_SLOT_ID
+    var worldName: String = WorldMetaData.DEFAULT_WORLD_NAME
     var worldMode: WorldMode = WorldMode.FORGIVING
     var blocksMined = 0
     var phaseIndex = 0
@@ -394,7 +397,7 @@ class GameSimulation(
         progressionAndLootSystem.updateParticles(dt)
         physicsSystem.updateHungerRegen(dt)
 
-        if (saveDirty) {
+        if (saveDirty && hasExistingSave) {
             autoSaveTimer += dt
             if (autoSaveTimer >= 4.0f) {
                 autoSaveTimer = 0f
@@ -429,8 +432,16 @@ class GameSimulation(
                     pushHudSnapshot()
                 }
                 is GameCommand.NewWorld -> {
-                    onRequestClearSave()
-                    initNewWorld(mode = cmd.mode, saveNow = true)
+                    if (hasExistingSave) {
+                        saveDirty = false
+                        emitSaveSnapshot()
+                    }
+                    initNewWorld(
+                        mode = cmd.mode,
+                        saveNow = true,
+                        slotId = cmd.slotId,
+                        worldName = cmd.worldName,
+                    )
                     if (cmd.mode == WorldMode.CLASSIC) {
                         showToast(
                             R.string.toast_new_world_classic,
@@ -551,7 +562,12 @@ class GameSimulation(
 
     // --- Thin facade forwarders preserving exact external, renderer, and test APIs ---
 
-    fun initNewWorld(mode: WorldMode, saveNow: Boolean) = worldPersistenceSystem.initNewWorld(mode, saveNow)
+    fun initNewWorld(
+        mode: WorldMode,
+        saveNow: Boolean,
+        slotId: String = WorldMetaData.DEFAULT_SLOT_ID,
+        worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
+    ) = worldPersistenceSystem.initNewWorld(mode, saveNow, slotId, worldName)
     fun applyLoadedWorld(payload: WorldLoadPayload) = worldPersistenceSystem.applyLoadedWorld(payload)
     internal fun rebuildTrackedWorldBlocks() = worldPersistenceSystem.rebuildTrackedWorldBlocks()
     internal fun ensureSolidCoreBlock() = worldPersistenceSystem.ensureSolidCoreBlock()
