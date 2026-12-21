@@ -41,15 +41,17 @@ void main() {
     const val WORLD_FRAG = """#version 300 es
 precision mediump float;
 
-in vec2 vUv;
+in highp vec2 vUv;
 in vec3 vNormal;
-in vec3 vViewDir;
+in highp vec3 vViewDir;
 in float vAo;
 in float vEmissive;
 in float vLight;
 in float vDist;
 
 uniform sampler2D uAtlas;
+uniform sampler2D uNormalAtlas;
+uniform float uNormalStrength;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform vec3 uSkyAmbient;
@@ -61,11 +63,38 @@ uniform float uAlphaCutoff;
 
 out vec4 fragColor;
 
+vec3 perturbNormal(vec3 N, highp vec3 p, highp vec2 uv, vec3 mapN, float strength) {
+    highp vec3 dp1 = dFdx(p);
+    highp vec3 dp2 = dFdy(p);
+    highp vec2 duv1 = dFdx(uv);
+    highp vec2 duv2 = dFdy(uv);
+
+    highp vec3 nHigh = normalize(N);
+    highp vec3 dp2perp = cross(dp2, nHigh);
+    highp vec3 dp1perp = cross(nHigh, dp1);
+    highp vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+    highp vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+
+    highp float maxLen2 = max(dot(T, T), dot(B, B));
+    if (maxLen2 < 1e-8) return N;
+    highp float invMax = inversesqrt(maxLen2);
+    highp vec3 tUnit = T * invMax;
+    highp vec3 bUnit = B * invMax;
+
+    highp vec3 scaled = normalize(vec3(mapN.xy * strength, max(mapN.z, 0.05)));
+    return normalize(tUnit * scaled.x + bUnit * scaled.y + nHigh * scaled.z);
+}
+
 void main() {
     vec4 tex = texture(uAtlas, vUv);
     if (tex.a < uAlphaCutoff) discard;
 
     vec3 n = normalize(vNormal);
+    vec3 mapN = texture(uNormalAtlas, vUv).rgb * 2.0 - 1.0;
+    if (dot(mapN.xy, mapN.xy) > 0.0004) {
+        n = perturbNormal(n, -vViewDir, vUv, mapN, uNormalStrength);
+    }
+
     vec3 l = normalize(uSunDir);
     vec3 v = vViewDir / max(length(vViewDir), 0.0001);
     float ndl = max(dot(n, l), 0.0);

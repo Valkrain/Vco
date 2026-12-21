@@ -79,11 +79,14 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     private var skyProgram = 0
     internal var colorProgram = 0
     internal var atlasTexId = 0
+    internal var normalAtlasTexId = 0
 
     // Uniform locations cached once per EGL context
     internal var uWorldMvp = 0
     private var uWorldCamPos = 0
     internal var uWorldAtlas = 0
+    internal var uWorldNormalAtlas = 0
+    internal var uWorldNormalStrength = 0
     private var uWorldSunDir = 0
     private var uWorldSunColor = 0
     private var uWorldSkyAmbient = 0
@@ -126,14 +129,19 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
     private val atlasLock = Any()
     @Volatile
-    private var prewarmedAtlas: Bitmap? = null
+    private var prewarmedAtlas: AtlasBitmaps? = null
     private var atlasGenerating = false
     private var atlasUploaded = false
 
-    /** Generates the procedural atlas bitmap off the GL thread to avoid blocking first-frame sync. */
+    private fun hasLivePrewarmedAtlas(): Boolean {
+        val bundle = prewarmedAtlas ?: return false
+        return !bundle.color.isRecycled && !bundle.normal.isRecycled
+    }
+
+    /** Generates the procedural color + normal atlas bitmaps off the GL thread to avoid blocking first-frame sync. */
     fun prewarmAtlas() {
         val shouldGenerate = synchronized(atlasLock) {
-            if (atlasGenerating || (prewarmedAtlas != null && prewarmedAtlas?.isRecycled == false)) {
+            if (atlasGenerating || hasLivePrewarmedAtlas()) {
                 false
             } else {
                 atlasGenerating = true
@@ -142,25 +150,29 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         }
         if (!shouldGenerate) return
         val generated = try {
-            ProceduralAtlasGenerator.generate()
+            ProceduralAtlasGenerator.generateBundle()
         } catch (t: Throwable) {
             synchronized(atlasLock) { atlasGenerating = false }
             throw t
         }
         synchronized(atlasLock) {
             atlasGenerating = false
-            val existing = prewarmedAtlas
-            if (existing == null || existing.isRecycled) {
+            if (!hasLivePrewarmedAtlas()) {
+                prewarmedAtlas?.let { old ->
+                    if (!old.color.isRecycled) old.color.recycle()
+                    if (!old.normal.isRecycled) old.normal.recycle()
+                }
                 prewarmedAtlas = generated
             } else {
-                generated.recycle()
+                generated.color.recycle()
+                generated.normal.recycle()
             }
         }
     }
 
     private fun ensureAtlasPrewarmedAsync() {
         val needsStart = synchronized(atlasLock) {
-            !atlasGenerating && (prewarmedAtlas == null || prewarmedAtlas?.isRecycled == true)
+            !atlasGenerating && !hasLivePrewarmedAtlas()
         }
         if (!needsStart) return
         Thread({ prewarmAtlas() }, "VoidCraft-AtlasPrewarm").apply {
@@ -192,6 +204,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         uWorldMvp = GLES30.glGetUniformLocation(worldProgram, "uMvp")
         uWorldCamPos = GLES30.glGetUniformLocation(worldProgram, "uCamPos")
         uWorldAtlas = GLES30.glGetUniformLocation(worldProgram, "uAtlas")
+        uWorldNormalAtlas = GLES30.glGetUniformLocation(worldProgram, "uNormalAtlas")
+        uWorldNormalStrength = GLES30.glGetUniformLocation(worldProgram, "uNormalStrength")
         uWorldSunDir = GLES30.glGetUniformLocation(worldProgram, "uSunDir")
         uWorldSunColor = GLES30.glGetUniformLocation(worldProgram, "uSunColor")
         uWorldSkyAmbient = GLES30.glGetUniformLocation(worldProgram, "uSkyAmbient")
@@ -224,19 +238,29 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
     private fun initAtlasTexture() {
         atlasUploaded = false
-        val ids = IntArray(1)
-        GLES30.glGenTextures(1, ids, 0)
+        val ids = IntArray(2)
+        GLES30.glGenTextures(2, ids, 0)
         atlasTexId = ids[0]
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, atlasTexId)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        normalAtlasTexId = ids[1]
+        for (texId in ids) {
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        }
         if (!tryUploadPrewarmedAtlas()) {
-            // Seed a tiny 1x1 texture immediately so GL state stays complete while the 1024x1024 atlas paints off-thread.
+            // Seed tiny 1x1 placeholders immediately so GL state stays complete while the 1024x1024 atlases paint off-thread.
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, atlasTexId)
             val placeholder = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, placeholder, 0)
             placeholder.recycle()
+
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, normalAtlasTexId)
+            val neutralNormal = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            neutralNormal.setPixel(0, 0, ProceduralAtlasNormalBaker.NEUTRAL_NORMAL_ARGB)
+            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, neutralNormal, 0)
+            neutralNormal.recycle()
             ensureAtlasPrewarmedAsync()
         }
     }
@@ -245,14 +269,21 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         val cached = synchronized(atlasLock) {
             val b = prewarmedAtlas
             prewarmedAtlas = null
-            if (b != null && !b.isRecycled) b else null
+            if (b != null && !b.color.isRecycled && !b.normal.isRecycled) b else null
         } ?: return false
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, atlasTexId)
-        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, cached, 0)
+        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, cached.color, 0)
         GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
         // Clamp sampling mipmap pyramid so each 64x64 tile shrinks no smaller than 4x4, preventing cross-tile bleed
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, 4)
-        cached.recycle()
+
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, normalAtlasTexId)
+        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, cached.normal, 0)
+        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, 4)
+
+        cached.color.recycle()
+        cached.normal.recycle()
         atlasUploaded = true
         return true
     }
@@ -301,11 +332,16 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
         rebuildDirtyChunks(maxPerFrame = if (framesSinceSurfaceCreated < 6) 2 else 4)
 
-        // 2. Bind World Shader & Atlas
+        // 2. Bind World Shader & Color/Normal Atlases
         GLES30.glUseProgram(worldProgram)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, atlasTexId)
         GLES30.glUniform1i(uWorldAtlas, 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, normalAtlasTexId)
+        GLES30.glUniform1i(uWorldNormalAtlas, 1)
+        GLES30.glUniform1f(uWorldNormalStrength, 0.78f)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glUniform3f(uWorldCamPos, camPos[0], camPos[1], camPos[2])
         GLES30.glUniform3f(uWorldSunDir, sunDir[0], sunDir[1], sunDir[2])
         GLES30.glUniform3f(uWorldSunColor, sunColor[0], sunColor[1], sunColor[2])

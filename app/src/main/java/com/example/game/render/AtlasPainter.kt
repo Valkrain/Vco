@@ -254,6 +254,124 @@ internal object AtlasPainter {
         }
     }
 
+    /** Symmetric relief bevel frame: raised edge sloping cleanly down toward face interior. */
+    fun AtlasCanvas.paintHeightBevel64(tileId: Int, thickness: Int = 3, edgeH: Float = 0.36f, innerH: Float = 0.56f) {
+        if (heights == null) return
+        val t = thickness.coerceAtLeast(1)
+        for (i in 0 until t) {
+            val f = i.toFloat() / t.toFloat()
+            val h = edgeH + (innerH - edgeH) * f
+            for (p in i until (T - i)) {
+                blendHeight64(tileId, p, i, h, 0.85f)
+                blendHeight64(tileId, i, p, h, 0.85f)
+                blendHeight64(tileId, p, LAST - i, h, 0.85f)
+                blendHeight64(tileId, LAST - i, p, h, 0.85f)
+            }
+        }
+    }
+
+    fun AtlasCanvas.fillHeightBands(tileId: Int, seed: Int, period: Int = 4, base: Float = 0.5f, amp: Float = 0.14f) {
+        if (heights == null) return
+        for (y in 0 until T) {
+            val v = y / T.toFloat()
+            for (x in 0 until T) {
+                val u = x / T.toFloat()
+                val n = fbmTile(u, v, period, seed)
+                setHeight64(tileId, x, y, base + (n - 0.5f) * 2f * amp)
+            }
+        }
+    }
+
+    fun AtlasCanvas.paintHeightRect64(tileId: Int, x0: Float, y0: Float, x1: Float, y1: Float, radius: Float, h: Float, aa: Float = 1.2f) {
+        if (heights == null) return
+        val ix0 = floor(x0 - aa - 1f).toInt().coerceIn(0, LAST)
+        val ix1 = kotlin.math.ceil(x1 + aa + 1f).toInt().coerceIn(0, LAST)
+        val iy0 = floor(y0 - aa - 1f).toInt().coerceIn(0, LAST)
+        val iy1 = kotlin.math.ceil(y1 + aa + 1f).toInt().coerceIn(0, LAST)
+        for (y in iy0..iy1) for (x in ix0..ix1) {
+            val d = sdRoundBox(x + 0.5f, y + 0.5f, x0, y0, x1, y1, radius)
+            if (d < aa) {
+                val cov = (1f - smoothstep(-aa * 0.5f, aa * 0.5f, d)).coerceIn(0f, 1f)
+                blendHeight64(tileId, x, y, h, cov)
+            }
+        }
+    }
+
+    fun AtlasCanvas.paintHeightCircle64(tileId: Int, cx: Float, cy: Float, r: Float, h: Float, aa: Float = 1.2f) {
+        if (heights == null) return
+        val ix0 = floor(cx - r - aa - 1f).toInt().coerceIn(0, LAST)
+        val ix1 = kotlin.math.ceil(cx + r + aa + 1f).toInt().coerceIn(0, LAST)
+        val iy0 = floor(cy - r - aa - 1f).toInt().coerceIn(0, LAST)
+        val iy1 = kotlin.math.ceil(cy + r + aa + 1f).toInt().coerceIn(0, LAST)
+        for (y in iy0..iy1) for (x in ix0..ix1) {
+            val dx = (x + 0.5f) - cx
+            val dy = (y + 0.5f) - cy
+            val d = sqrt(dx * dx + dy * dy) - r
+            if (d < aa) {
+                val cov = 1f - smoothstep(-aa * 0.5f, aa * 0.5f, d)
+                blendHeight64(tileId, x, y, h, cov)
+            }
+        }
+    }
+
+    /** Smooth hemispherical bump or recess (wool puffs, pebbles, rivets, moss domes, warts, scales). */
+    fun AtlasCanvas.paintHeightDome64(tileId: Int, cx: Float, cy: Float, r: Float, baseH: Float, peakH: Float, blend: Float = 1f) {
+        if (heights == null) return
+        val ix0 = floor(cx - r - 1f).toInt().coerceIn(0, LAST)
+        val ix1 = kotlin.math.ceil(cx + r + 1f).toInt().coerceIn(0, LAST)
+        val iy0 = floor(cy - r - 1f).toInt().coerceIn(0, LAST)
+        val iy1 = kotlin.math.ceil(cy + r + 1f).toInt().coerceIn(0, LAST)
+        val rr = (r * r).coerceAtLeast(1e-4f)
+        for (y in iy0..iy1) for (x in ix0..ix1) {
+            val dx = (x + 0.5f) - cx
+            val dy = (y + 0.5f) - cy
+            val d2 = dx * dx + dy * dy
+            if (d2 < rr) {
+                val dome = sqrt(1f - d2 / rr)
+                val target = baseH + (peakH - baseH) * dome
+                blendHeight64(tileId, x, y, target, blend * (0.35f + 0.65f * dome))
+            }
+        }
+    }
+
+    fun AtlasCanvas.paintHeightLine64(tileId: Int, ax: Float, ay: Float, bx: Float, by: Float, halfW: Float, h: Float, aa: Float = 1.2f) {
+        if (heights == null) return
+        val pad = halfW + aa + 1f
+        val ix0 = floor(min(ax, bx) - pad).toInt().coerceIn(0, LAST)
+        val ix1 = kotlin.math.ceil(max(ax, bx) + pad).toInt().coerceIn(0, LAST)
+        val iy0 = floor(min(ay, by) - pad).toInt().coerceIn(0, LAST)
+        val iy1 = kotlin.math.ceil(max(ay, by) + pad).toInt().coerceIn(0, LAST)
+        for (y in iy0..iy1) for (x in ix0..ix1) {
+            val d = sdSegment(x + 0.5f, y + 0.5f, ax, ay, bx, by) - halfW
+            if (d < aa) {
+                val cov = 1f - smoothstep(-aa * 0.5f, aa * 0.5f, d)
+                blendHeight64(tileId, x, y, h, cov)
+            }
+        }
+    }
+
+    fun AtlasCanvas.paintHeightPoly64(tileId: Int, xs: FloatArray, ys: FloatArray, h: Float, aa: Float = 1.2f) {
+        if (heights == null) return
+        var minX = T.toFloat(); var maxX = 0f; var minY = T.toFloat(); var maxY = 0f
+        for (i in xs.indices) {
+            if (xs[i] < minX) minX = xs[i]
+            if (xs[i] > maxX) maxX = xs[i]
+            if (ys[i] < minY) minY = ys[i]
+            if (ys[i] > maxY) maxY = ys[i]
+        }
+        val ix0 = floor(minX - aa - 1f).toInt().coerceIn(0, LAST)
+        val ix1 = kotlin.math.ceil(maxX + aa + 1f).toInt().coerceIn(0, LAST)
+        val iy0 = floor(minY - aa - 1f).toInt().coerceIn(0, LAST)
+        val iy1 = kotlin.math.ceil(maxY + aa + 1f).toInt().coerceIn(0, LAST)
+        for (y in iy0..iy1) for (x in ix0..ix1) {
+            val d = polyDist(x + 0.5f, y + 0.5f, xs, ys)
+            if (d < aa) {
+                val cov = 1f - smoothstep(-aa * 0.5f, aa * 0.5f, d)
+                blendHeight64(tileId, x, y, h, cov)
+            }
+        }
+    }
+
     /** Subtle cel-shaded painted inner frame bevel: warm lit top/left, cool shaded bottom/right. */
     fun AtlasCanvas.paintBevel64(tileId: Int, lightCol: Int, shadowCol: Int, thickness: Int = 3) {
         for (i in 0 until thickness) {
@@ -265,10 +383,12 @@ internal object AtlasPainter {
                 blendPx64(tileId, LAST - i, p, shadowCol, a * 0.85f)
             }
         }
+        paintHeightBevel64(tileId, thickness, edgeH = 0.38f, innerH = 0.56f)
     }
 
     fun AtlasCanvas.paintGrassTop64(tileId: Int, shadow: Int, base: Int, hi: Int, seed: Int) {
         fillCelBands(tileId, shadow, base, hi, seed, period = 4)
+        fillHeightBands(tileId, seed, period = 4, base = 0.46f, amp = 0.14f)
         val r = Random(seed + 17)
         for (i in 0 until 26) {
             val bx = r.nextFloat() * 58f + 3f
@@ -277,6 +397,8 @@ internal object AtlasPainter {
             val sway = (r.nextFloat() - 0.5f) * 5f
             paintLine64(tileId, bx, by + 3f, bx + sway, by - 4f, 1.15f, col)
             paintLine64(tileId, bx + 2.5f, by + 3f, bx + 4.5f + sway * 0.5f, by - 2.5f, 0.9f, base)
+            paintHeightLine64(tileId, bx, by + 3f, bx + sway, by - 4f, 1.3f, if (i % 3 == 1) 0.38f else 0.78f)
+            paintHeightLine64(tileId, bx + 2.5f, by + 3f, bx + 4.5f + sway * 0.5f, by - 2.5f, 1.0f, 0.68f)
         }
     }
 
@@ -286,6 +408,7 @@ internal object AtlasPainter {
         val turfDark = coolShadow(turfBase, 0.22f)
         val turfHi = warmHighlight(turfBase, 0.20f)
         fillCelBands(tileId, soilDark, soilBase, soilHi, seed, period = 4)
+        fillHeightBands(tileId, seed, period = 4, base = 0.42f, amp = 0.12f)
         val r = Random(seed + 31)
         // Painted soil pebbles
         for (i in 0 until 10) {
@@ -293,6 +416,7 @@ internal object AtlasPainter {
             val py = r.nextFloat() * 34f + 25f
             val pr = 2.0f + r.nextFloat() * 2.2f
             paintCircle64(tileId, px, py, pr, if (i % 2 == 0) soilDark else soilHi)
+            paintHeightDome64(tileId, px, py, pr + 0.4f, 0.40f, if (i % 2 == 0) 0.28f else 0.66f)
         }
         // Scalloped overhang with cast shadow under turf lip
         for (x in 0 until T) {
@@ -311,6 +435,12 @@ internal object AtlasPainter {
                     }
                     val a = if (fy > edgeY + 1.0f) 0.55f else 1.0f
                     blendPx64(tileId, x, y, col, a)
+                    val h = when {
+                        fy <= edgeY - 1.2f -> 0.82f
+                        fy <= edgeY + 0.8f -> 0.62f
+                        else -> 0.24f
+                    }
+                    blendHeight64(tileId, x, y, h, if (fy > edgeY + 1.0f) 0.75f else 1.0f)
                 }
             }
         }
@@ -332,6 +462,7 @@ internal object AtlasPainter {
         val dark = coolShadow(brickBase, 0.22f)
         // Base mortar fill
         fillCelBands(tileId, coolShadow(mortar, 0.14f), mortar, warmHighlight(mortar, 0.08f), seed + 5, period = 6)
+        fillHeightBands(tileId, seed + 5, period = 6, base = 0.18f, amp = 0.05f)
         val rowH = T.toFloat() / rows
         val colW = T.toFloat() / cols
         for (row in 0 until rows) {
@@ -341,7 +472,8 @@ internal object AtlasPainter {
                 val y0 = row * rowH + gap * 0.5f
                 val x1 = x0 + colW - gap
                 val y1 = y0 + rowH - gap
-                val tone = when (r.nextInt(3)) {
+                val rChoice = r.nextInt(3)
+                val tone = when (rChoice) {
                     0 -> light
                     1 -> brickBase
                     else -> lerpColor(brickBase, dark, 0.55f)
@@ -354,6 +486,14 @@ internal object AtlasPainter {
                 paintRect64(tileId, x0, y0, x1 - 1.5f, y1 - 2.0f, radius * 0.9f, tone)
                 // Warm sunlit upper-left bevel stroke
                 paintLine64(tileId, x0 + radius, y0 + 1.8f, x1 - radius - 1.5f, y0 + 1.8f, 1.0f, toneHi)
+                // Rounded raised brick relief sitting above recessed mortar
+                val bh = when (rChoice) {
+                    0 -> 0.88f
+                    1 -> 0.80f
+                    else -> 0.72f
+                }
+                paintHeightRect64(tileId, x0, y0, x1, y1, radius, 0.56f, aa = 1.6f)
+                paintHeightRect64(tileId, x0 + 1.2f, y0 + 1.2f, x1 - 1.2f, y1 - 1.2f, (radius * 0.8f).coerceAtLeast(1f), bh, aa = 1.8f)
             }
         }
     }
@@ -371,6 +511,7 @@ internal object AtlasPainter {
             val boardBase = if (row % 2 == 0) midCol else lerpColor(midCol, loCol, 0.35f)
             val boardHi = warmHighlight(boardBase, 0.16f)
             val boardDark = coolShadow(boardBase, 0.20f)
+            val boardH = if (row % 2 == 0) 0.78f else 0.70f
             for (y in y0 until y1) {
                 val ly = y - y0
                 for (x in 0 until T) {
@@ -390,18 +531,30 @@ internal object AtlasPainter {
                         else -> boardBase
                     }
                     setPx64(tileId, x, y, col)
+                    val h = when {
+                        ly == 0 || ly == rowH - 1 -> 0.22f
+                        ly == 1 || ly == rowH - 2 -> 0.56f
+                        abs(x - jointX) == 0 -> 0.20f
+                        abs(x - jointX) == 1 -> 0.54f
+                        grain -> boardH - 0.09f
+                        else -> boardH
+                    }
+                    setHeight64(tileId, x, y, h)
                 }
             }
             // Tiny crisp nail rivets beside each board joint
             val nx = ((jointX + 5) % T).toFloat()
             paintCircle64(tileId, nx, y0 + 4.5f, 1.3f, seamCol)
             paintCircle64(tileId, nx, y1 - 5.5f, 1.3f, seamCol)
+            paintHeightDome64(tileId, nx, y0 + 4.5f, 1.8f, boardH, 0.34f)
+            paintHeightDome64(tileId, nx, y1 - 5.5f, 1.8f, boardH, 0.34f)
             // Subtle knot accent on occasional plank
             if (r.nextFloat() < 0.55f) {
                 val kx = ((jointX + 22 + r.nextInt(18)) % (T - 10) + 5).toFloat()
                 val ky = y0 + rowH * 0.5f
                 paintCircle64(tileId, kx, ky, 2.8f, boardDark)
                 paintCircle64(tileId, kx - 0.5f, ky - 0.5f, 1.4f, lerpColor(hiCol, seamCol, 0.5f))
+                paintHeightDome64(tileId, kx, ky, 3.2f, boardH, 0.44f)
             }
         }
     }
@@ -422,12 +575,25 @@ internal object AtlasPainter {
                 else -> ringDark
             }
             setPx64(tileId, x, y, col)
+            val h = when {
+                dist >= 27.5f -> 0.78f
+                dist >= 25.0f -> 0.34f
+                rDist < 5.5f -> 0.44f
+                ((rDist / 4.8f).toInt() % 2 == 0) -> 0.64f
+                else -> 0.48f
+            }
+            setHeight64(tileId, x, y, h)
         }
         // Subtle radial wood split lines
         val r = Random(seed + 11)
         for (i in 0 until 3) {
             val a = r.nextFloat() * 6.28f
-            paintLine64(tileId, 32f + cos(a) * 6f, 32f + sin(a) * 6f, 32f + cos(a) * 23f, 32f + sin(a) * 23f, 0.8f, coolShadow(ringDark, 0.25f))
+            val ax = 32f + cos(a) * 6f
+            val ay = 32f + sin(a) * 6f
+            val bx = 32f + cos(a) * 23f
+            val by = 32f + sin(a) * 23f
+            paintLine64(tileId, ax, ay, bx, by, 0.8f, coolShadow(ringDark, 0.25f))
+            paintHeightLine64(tileId, ax, ay, bx, by, 1.0f, 0.22f)
         }
         paintBevel64(tileId, barkHi, coolShadow(barkOuter, 0.25f), 2)
     }
@@ -435,9 +601,10 @@ internal object AtlasPainter {
     fun AtlasCanvas.paintLogSide64(tileId: Int, barkDark: Int, barkMid: Int, horizontalStripes: Boolean = false, seed: Int) {
         val barkHi = warmHighlight(barkMid, 0.18f)
         fillCelBands(tileId, barkDark, barkMid, barkHi, seed, period = 4)
+        fillHeightBands(tileId, seed, period = 4, base = 0.56f, amp = 0.12f)
         val r = Random(seed + 23)
         if (horizontalStripes) {
-            // Birch-style horizontal lenticel bars
+            // Birch-style horizontal lenticel bars (subtle sunken bark notches)
             for (i in 0 until 10) {
                 val y = r.nextFloat() * 56f + 4f
                 val x0 = r.nextFloat() * 42f
@@ -445,6 +612,7 @@ internal object AtlasPainter {
                 val h = 1.6f + r.nextFloat() * 2.4f
                 paintRect64(tileId, x0, y, x0 + len, y + h, h * 0.4f, barkDark)
                 paintLine64(tileId, x0 + 1f, y - 0.8f, x0 + len - 1f, y - 0.8f, 0.6f, barkHi)
+                paintHeightRect64(tileId, x0, y, x0 + len, y + h, h * 0.4f, 0.28f)
             }
         } else {
             // Sweeping vertical cel-shaded bark ridges
@@ -459,6 +627,8 @@ internal object AtlasPainter {
                     val nx = bx + (r.nextFloat() - 0.5f) * 2.6f
                     paintLine64(tileId, cx - 1.3f, py, nx - 1.3f, py + step, w * 0.6f, barkHi)
                     paintLine64(tileId, cx, py, nx, py + step, w * 0.72f, barkDark)
+                    paintHeightLine64(tileId, cx - 1.3f, py, nx - 1.3f, py + step, w * 0.7f, 0.86f)
+                    paintHeightLine64(tileId, cx + 0.4f, py, nx + 0.4f, py + step, w * 0.7f, 0.22f)
                     cx = nx
                     py += step
                 }
@@ -470,6 +640,7 @@ internal object AtlasPainter {
     fun AtlasCanvas.paintLeaves64(tileId: Int, dark: Int, mid: Int, light: Int, seed: Int) {
         val hi = warmHighlight(light, 0.22f)
         fillCelBands(tileId, dark, mid, light, seed, period = 6)
+        fillHeightBands(tileId, seed, period = 6, base = 0.34f, amp = 0.10f)
         val r = Random(seed + 41)
         for (i in 0 until 26) {
             val cx = r.nextFloat() * 58f + 3f
@@ -483,6 +654,7 @@ internal object AtlasPainter {
             }
             paintCircle64(tileId, cx, cy, rad * 0.88f, tone)
             paintCircle64(tileId, cx - rad * 0.25f, cy - rad * 0.28f, rad * 0.34f, warmHighlight(tone, 0.25f))
+            paintHeightDome64(tileId, cx, cy, rad, 0.30f, 0.86f)
         }
     }
 
@@ -497,6 +669,7 @@ internal object AtlasPainter {
         val stoneDark = coolShadow(stoneBase, 0.22f)
         val stoneHi = warmHighlight(stoneBase, 0.14f)
         fillCelBands(tileId, stoneDark, stoneBase, stoneHi, seed, period = 4)
+        fillHeightBands(tileId, seed, period = 4, base = 0.48f, amp = 0.10f)
         paintBevel64(tileId, stoneHi, stoneDark, 2)
         val r = Random(seed + 77)
         val clusters = listOf(
@@ -515,37 +688,47 @@ internal object AtlasPainter {
             }
             // Dark recessed socket shadow
             paintCircle64(tileId, cx + 1.4f, cy + 1.8f, sz * 1.05f, stoneDark)
+            paintHeightCircle64(tileId, cx, cy, sz * 1.08f, 0.22f)
             // Outer ore facet
             paintPoly64(tileId, xs, ys, oreDark)
+            paintHeightPoly64(tileId, xs, ys, 0.72f)
             // Inner lit crystal plane shifted slightly up-left
             val ixs = FloatArray(5) { cx - 0.8f + (xs[it] - cx) * 0.72f }
             val iys = FloatArray(5) { cy - 0.9f + (ys[it] - cy) * 0.72f }
             paintPoly64(tileId, ixs, iys, oreMid)
+            paintHeightPoly64(tileId, ixs, iys, 0.92f)
             // Crisp specular glint facet
             paintCircle64(tileId, cx - sz * 0.22f, cy - sz * 0.24f, sz * 0.28f, oreSpec)
+            paintHeightDome64(tileId, cx - sz * 0.15f, cy - sz * 0.15f, sz * 0.42f, 0.82f, 1.0f)
         }
     }
 
     fun AtlasCanvas.paintMetalBlock64(tileId: Int, base: Int, hi: Int, lo: Int, seed: Int) {
         fillCelBands(tileId, lerpColor(base, lo, 0.28f), base, lerpColor(base, hi, 0.35f), seed, period = 4)
-        // Diagonal cel sheen bands
+        clearHeightTile(tileId, 0.72f)
+        // Diagonal cel sheen bands (kept subtle in height so metal reads sleek)
         paintLine64(tileId, 12f, 52f, 52f, 12f, 5.5f, warmHighlight(hi, 0.15f))
         paintLine64(tileId, 24f, 54f, 54f, 24f, 2.2f, hi)
         // Outer & inner chamfered frame
         paintBevel64(tileId, hi, lo, 5)
+        paintHeightBevel64(tileId, 6, edgeH = 0.26f, innerH = 0.78f)
         paintRect64(tileId, 9f, 9f, 55f, 55f, 3f, lo)
         paintRect64(tileId, 11f, 11f, 53f, 53f, 2.5f, base)
+        paintHeightRect64(tileId, 9f, 9f, 55f, 55f, 3f, 0.32f)
+        paintHeightRect64(tileId, 11.5f, 11.5f, 52.5f, 52.5f, 2.5f, 0.76f)
         paintLine64(tileId, 15f, 49f, 49f, 15f, 3.8f, hi)
         paintLine64(tileId, 12f, 12f, 52f, 12f, 1.4f, warmHighlight(hi, 0.3f))
         // Corner rivets
         for ((rx, ry) in listOf(5.5f to 5.5f, 58.5f to 5.5f, 5.5f to 58.5f, 58.5f to 58.5f)) {
             paintCircle64(tileId, rx, ry, 2.1f, lo)
             paintCircle64(tileId, rx - 0.5f, ry - 0.5f, 1.1f, hi)
+            paintHeightDome64(tileId, rx, ry, 2.6f, 0.52f, 0.98f)
         }
     }
 
     fun AtlasCanvas.paintFluid64(tileId: Int, deepCol: Int, midCol: Int, crestCol: Int, specCol: Int, seed: Int, alpha: Float) {
         fillCelBands(tileId, deepCol, midCol, crestCol, seed, period = 3, alpha = alpha)
+        fillHeightBands(tileId, seed, period = 3, base = 0.44f, amp = 0.14f)
         val r = Random(seed + 55)
         for (i in 0 until 5) {
             val baseY = (i + 0.5f) * (T / 5f)
@@ -554,6 +737,7 @@ internal object AtlasPainter {
                 val u = x / T.toFloat()
                 val wy = baseY + sin(u * 2f * PI.toFloat() * 2f + phase) * 3.5f
                 paintCircle64(tileId, x.toFloat(), wy, 1.5f, crestCol)
+                paintHeightDome64(tileId, x.toFloat(), wy, 2.4f, 0.44f, 0.78f, blend = 0.65f)
                 if ((x + i * 11) % 24 in 0..7) {
                     paintCircle64(tileId, x.toFloat(), wy - 1.2f, 1.0f, specCol)
                 }
@@ -563,7 +747,9 @@ internal object AtlasPainter {
 
     fun AtlasCanvas.paintGlass64(tileId: Int, fillCol: Int, rimCol: Int, glintCol: Int) {
         clearTile(tileId, fillCol)
+        clearHeightTile(tileId, 0.50f)
         paintBevel64(tileId, glintCol, coolShadow(rimCol, 0.25f), 4)
+        paintHeightBevel64(tileId, 4, edgeH = 0.78f, innerH = 0.50f)
         paintLine64(tileId, 14f, 44f, 44f, 14f, 3.0f, glintCol)
         paintLine64(tileId, 28f, 50f, 50f, 28f, 1.8f, glintCol)
         paintCircle64(tileId, 16f, 16f, 2.8f, glintCol)
@@ -571,16 +757,20 @@ internal object AtlasPainter {
 
     fun AtlasCanvas.paintIce64(tileId: Int, deepCol: Int, midCol: Int, hiCol: Int, glintCol: Int, seed: Int, alpha: Float) {
         fillCelBands(tileId, deepCol, midCol, hiCol, seed, period = 3, alpha = alpha)
+        fillHeightBands(tileId, seed, period = 3, base = 0.52f, amp = 0.10f)
         paintBevel64(tileId, glintCol, deepCol, 3)
         paintLine64(tileId, 8f, 48f, 46f, 10f, 3.8f, glintCol)
         paintLine64(tileId, 20f, 56f, 54f, 22f, 2.0f, hiCol)
         paintLine64(tileId, 12f, 22f, 22f, 12f, 1.8f, glintCol)
+        paintHeightLine64(tileId, 8f, 48f, 46f, 10f, 2.2f, 0.68f)
+        paintHeightLine64(tileId, 20f, 56f, 54f, 22f, 1.5f, 0.36f)
     }
 
     fun AtlasCanvas.paintStone64(tileId: Int, base: Int, seed: Int) {
         val dark = coolShadow(base, 0.22f)
         val hi = warmHighlight(base, 0.14f)
         fillCelBands(tileId, dark, base, hi, seed, period = 4)
+        fillHeightBands(tileId, seed, period = 4, base = 0.52f, amp = 0.14f)
         // Soft sculpted cel fracture planes
         val r = Random(seed + 19)
         for (i in 0 until 5) {
@@ -590,6 +780,8 @@ internal object AtlasPainter {
             val dy = (r.nextFloat() - 0.5f) * 12f
             paintLine64(tileId, sx, sy, sx + dx, sy + dy, 0.9f, dark)
             paintLine64(tileId, sx, sy - 1.2f, sx + dx, sy + dy - 1.2f, 0.7f, hi)
+            paintHeightLine64(tileId, sx, sy, sx + dx, sy + dy, 1.1f, 0.26f)
+            paintHeightLine64(tileId, sx, sy - 1.4f, sx + dx, sy + dy - 1.4f, 0.9f, 0.68f)
         }
         paintBevel64(tileId, hi, dark, 2)
     }

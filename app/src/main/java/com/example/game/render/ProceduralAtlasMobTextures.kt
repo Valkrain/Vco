@@ -4,9 +4,14 @@ import com.example.game.core.TileId
 import com.example.game.render.AtlasPainter.T
 import com.example.game.render.AtlasPainter.coolShadow
 import com.example.game.render.AtlasPainter.fillCelBands
+import com.example.game.render.AtlasPainter.fillHeightBands
 import com.example.game.render.AtlasPainter.lerpColor
 import com.example.game.render.AtlasPainter.paintBevel64
 import com.example.game.render.AtlasPainter.paintCircle64
+import com.example.game.render.AtlasPainter.paintHeightDome64
+import com.example.game.render.AtlasPainter.paintHeightLine64
+import com.example.game.render.AtlasPainter.paintHeightPoly64
+import com.example.game.render.AtlasPainter.paintHeightRect64
 import com.example.game.render.AtlasPainter.paintLine64
 import com.example.game.render.AtlasPainter.paintPoly64
 import com.example.game.render.AtlasPainter.paintRect64
@@ -52,18 +57,21 @@ internal object ProceduralAtlasMobTextures {
         val creamHi = 0xFFFBF8F2.toInt()
 
         c.fillCelBands(tid, dark, mid, hi, 1330, period = 4)
-        // Brushed directional hide fur strokes
+        c.fillHeightBands(tid, 1330, period = 4, base = 0.50f, amp = 0.06f)
+        // Brushed directional hide fur strokes (Holstein patches stay flush — zero false embossing)
         val rng = Random(1330)
         for (i in 0 until 42) {
             val sx = rng.nextFloat() * 64f
             val sy = rng.nextFloat() * 64f
             val len = 4.5f + rng.nextFloat() * 5f
+            val dx = (rng.nextFloat() - 0.5f) * 2.2f
             val col = when (i % 3) {
                 0 -> warmHighlight(hi, 0.14f)
                 1 -> coolShadow(dark, 0.18f)
                 else -> lerpColor(mid, hi, 0.5f)
             }
-            c.paintLine64(tid, sx, sy, sx + (rng.nextFloat() - 0.5f) * 2.2f, sy + len, 1.0f, col)
+            c.paintLine64(tid, sx, sy, sx + dx, sy + len, 1.0f, col)
+            c.paintHeightLine64(tid, sx, sy, sx + dx, sy + len, 1.1f, if (i % 2 == 0) 0.68f else 0.36f)
         }
 
         // Organic layered cowhide patches with shadow rims & sunlit tops
@@ -123,6 +131,7 @@ internal object ProceduralAtlasMobTextures {
         val hi = 0xFFFFFFFF.toInt()
 
         c.fillCelBands(tid, shadow, mid, hi, 1331, period = 4)
+        c.clearHeightTile(tid, 0.22f)
         // Staggered dense wool curl rows with slight jitter
         val rng = Random(1331)
         for (row in -1..5) {
@@ -139,6 +148,9 @@ internal object ProceduralAtlasMobTextures {
                 c.paintCircle64(tid, cx - 1.8f, cy - 2.1f, 2.0f, hi)
                 // Tiny curl pocket crease
                 c.paintLine64(tid, cx + 0.4f, cy + 1.6f, cx + 2.5f, cy + 0.6f, 0.9f, deep)
+                // Plush dome relief + central curl dimple
+                c.paintHeightDome64(tid, cx, cy, r, 0.24f, 0.92f)
+                c.paintHeightLine64(tid, cx + 0.4f, cy + 1.6f, cx + 2.5f, cy + 0.6f, 0.9f, 0.28f)
             }
         }
         c.paintBevel64(tid, hi, deep, 2)
@@ -152,7 +164,8 @@ internal object ProceduralAtlasMobTextures {
         val hi = 0xFFFDD0DE.toInt()
 
         c.fillCelBands(tid, shadow, mid, hi, 1332, period = 4)
-        // Soft blush tonal mottling
+        c.fillHeightBands(tid, 1332, period = 4, base = 0.50f, amp = 0.05f)
+        // Soft blush tonal mottling (flush in height)
         for ((bx, by, br, col) in listOf(
             listOf(15f, 16f, 10f, lerpColor(mid, hi, 0.55f)),
             listOf(48f, 22f, 9f, lerpColor(mid, shadow, 0.45f)),
@@ -166,12 +179,18 @@ internal object ProceduralAtlasMobTextures {
         c.paintLine64(tid, 6f, 26.8f, 26f, 29.8f, 0.9f, hi)
         c.paintLine64(tid, 36f, 40f, 58f, 37f, 1.3f, deep)
         c.paintLine64(tid, 36f, 38.8f, 58f, 35.8f, 0.9f, hi)
+        c.paintHeightLine64(tid, 6f, 28f, 26f, 31f, 1.5f, 0.24f)
+        c.paintHeightLine64(tid, 6f, 26.6f, 26f, 29.6f, 1.2f, 0.68f)
+        c.paintHeightLine64(tid, 36f, 40f, 58f, 37f, 1.5f, 0.24f)
+        c.paintHeightLine64(tid, 36f, 38.6f, 58f, 35.6f, 1.2f, 0.68f)
         // Fine sparse pig bristles
         val rng = Random(1332)
         for (i in 0 until 28) {
             val sx = rng.nextFloat() * 58f + 3f
             val sy = rng.nextFloat() * 58f + 3f
-            c.paintLine64(tid, sx, sy, sx + (rng.nextFloat() - 0.3f) * 3f, sy + 3.8f, 0.8f, if (i % 2 == 0) deep else warmHighlight(hi, 0.3f))
+            val dx = (rng.nextFloat() - 0.3f) * 3f
+            c.paintLine64(tid, sx, sy, sx + dx, sy + 3.8f, 0.8f, if (i % 2 == 0) deep else warmHighlight(hi, 0.3f))
+            c.paintHeightLine64(tid, sx, sy, sx + dx, sy + 3.8f, 0.8f, if (i % 2 == 0) 0.42f else 0.64f)
         }
         // Tiny warm mud-tinted bottom rim speckles for natural grounding
         for ((mx, my, mr) in listOf(Triple(10f, 59f, 2.2f), Triple(28f, 60f, 1.6f), Triple(49f, 58f, 2.0f))) {
@@ -189,24 +208,18 @@ internal object ProceduralAtlasMobTextures {
         val warmTip = 0xFFFFFBF2.toInt()
 
         c.fillCelBands(tid, shadow, mid, hi, 1333, period = 4)
+        c.clearHeightTile(tid, 0.26f)
         for (row in 0..5) {
             val cy = row * 11.5f + 2f
             val off = if (row % 2 == 0) 0f else 8f
             for (col in -1..4) {
                 val cx = col * 16f + off + 8f
-                // Scalloped feather shadow silhouette
-                c.paintPoly64(
-                    tid,
-                    floatArrayOf(cx - 8.5f, cx + 8.5f, cx + 7.2f, cx, cx - 7.2f),
-                    floatArrayOf(cy - 6f, cy - 6f, cy + 4f, cy + 9.2f, cy + 4f),
-                    line,
-                )
-                c.paintPoly64(
-                    tid,
-                    floatArrayOf(cx - 7.2f, cx + 7.2f, cx + 6.0f, cx, cx - 6.0f),
-                    floatArrayOf(cy - 6f, cy - 6f, cy + 3f, cy + 7.6f, cy + 3f),
-                    shadow,
-                )
+                val ox = floatArrayOf(cx - 8.5f, cx + 8.5f, cx + 7.2f, cx, cx - 7.2f)
+                val oy = floatArrayOf(cy - 6f, cy - 6f, cy + 4f, cy + 9.2f, cy + 4f)
+                val mx = floatArrayOf(cx - 7.2f, cx + 7.2f, cx + 6.0f, cx, cx - 6.0f)
+                val my = floatArrayOf(cy - 6f, cy - 6f, cy + 3f, cy + 7.6f, cy + 3f)
+                c.paintPoly64(tid, ox, oy, line)
+                c.paintPoly64(tid, mx, my, shadow)
                 c.paintPoly64(
                     tid,
                     floatArrayOf(cx - 6.2f, cx + 6.2f, cx + 4.8f, cx - 0.5f, cx - 4.8f),
@@ -216,6 +229,10 @@ internal object ProceduralAtlasMobTextures {
                 // Central feather quill & sunlit barb glint
                 c.paintLine64(tid, cx, cy - 5f, cx, cy + 5.5f, 0.9f, shadow)
                 c.paintLine64(tid, cx - 3.2f, cy - 1.5f, cx - 0.8f, cy + 3.2f, 1.1f, hi)
+                // Layered feather shingle relief + central raised quill
+                c.paintHeightPoly64(tid, ox, oy, 0.24f)
+                c.paintHeightPoly64(tid, mx, my, 0.72f)
+                c.paintHeightLine64(tid, cx, cy - 5f, cx, cy + 5.5f, 1.1f, 0.90f)
             }
         }
         c.paintBevel64(tid, hi, line, 2)
@@ -231,19 +248,24 @@ internal object ProceduralAtlasMobTextures {
         val furRim = 0xFF3E4A5E.toInt()
 
         c.fillCelBands(tid, whiteDeep, whiteMid, whiteHi, 1334, period = 4)
+        c.fillHeightBands(tid, 1334, period = 4, base = 0.50f, amp = 0.06f)
         val rng = Random(1334)
-        // White belly/flank brushed fur tufts
+        // White belly/flank brushed fur tufts (black saddle marking stays flush in height)
         for (i in 0 until 32) {
             val sx = rng.nextFloat() * 62f + 1f
             val sy = 22f + rng.nextFloat() * 40f
-            c.paintLine64(tid, sx, sy, sx + (rng.nextFloat() - 0.5f) * 2.5f, sy + 5.5f, 1.2f, if (i % 3 == 0) whiteHi else whiteDeep)
+            val dx = (rng.nextFloat() - 0.5f) * 2.5f
+            c.paintLine64(tid, sx, sy, sx + dx, sy + 5.5f, 1.2f, if (i % 3 == 0) whiteHi else whiteDeep)
+            c.paintHeightLine64(tid, sx, sy, sx + dx, sy + 5.5f, 1.3f, if (i % 2 == 0) 0.70f else 0.34f)
         }
         // Dark shoulder/saddle band with jagged tufted fur edge instead of flat rectangle
         c.paintRect64(tid, 0f, 0f, 64f, 20f, 0f, furBlack)
         for (i in 0 until 26) {
             val sx = rng.nextFloat() * 64f
             val sy = rng.nextFloat() * 18f
-            c.paintLine64(tid, sx, sy, sx + (rng.nextFloat() - 0.5f) * 2.4f, sy + 6f, 1.3f, if (i % 3 == 0) furRim else furCharcoal)
+            val dx = (rng.nextFloat() - 0.5f) * 2.4f
+            c.paintLine64(tid, sx, sy, sx + dx, sy + 6f, 1.3f, if (i % 3 == 0) furRim else furCharcoal)
+            c.paintHeightLine64(tid, sx, sy, sx + dx, sy + 6f, 1.3f, if (i % 2 == 0) 0.70f else 0.34f)
         }
         // Overlapping jagged fur fringe along y = 18..28
         var x = -2f
@@ -252,12 +274,14 @@ internal object ProceduralAtlasMobTextures {
             val tipY = 22f + rng.nextFloat() * 7.5f
             c.paintPoly64(tid, floatArrayOf(x, x + w, x + w * 0.5f), floatArrayOf(17f, 17f, tipY), furBlack)
             c.paintLine64(tid, x + w * 0.35f, 18f, x + w * 0.5f, tipY - 1.2f, 1.0f, furCharcoal)
+            c.paintHeightLine64(tid, x + w * 0.35f, 18f, x + w * 0.5f, tipY - 1.2f, 1.1f, 0.66f)
             x += w * 0.72f
         }
         // White tuft highlights pushing up softly over edge
         for (i in 0 until 10) {
             val tx = i * 6.5f + 2f
             c.paintLine64(tid, tx, 27f + (i % 3) * 1.6f, tx + 0.8f, 34f, 1.4f, whiteHi)
+            c.paintHeightLine64(tid, tx, 27f + (i % 3) * 1.6f, tx + 0.8f, 34f, 1.3f, 0.70f)
         }
         c.paintBevel64(tid, furRim, whiteDeep, 2)
     }
@@ -271,6 +295,7 @@ internal object ProceduralAtlasMobTextures {
         val bellyTint = 0xFFD9F99D.toInt()
 
         c.fillCelBands(tid, dark, mid, lerpColor(mid, hi, 0.55f), 1335, period = 3)
+        c.fillHeightBands(tid, 1335, period = 3, base = 0.48f, amp = 0.05f)
         // Pale warm-olive lower sheen hinting at amphibian underbelly
         c.paintPoly64(
             tid,
@@ -291,6 +316,7 @@ internal object ProceduralAtlasMobTextures {
             c.paintCircle64(tid, fx, fy, fr, dark)
             c.paintCircle64(tid, fx - fr * 0.25f, fy - fr * 0.25f, fr * 0.38f, mid)
             c.paintCircle64(tid, fx - fr * 0.32f, fy - fr * 0.35f, fr * 0.18f, hi)
+            c.paintHeightDome64(tid, fx, fy, fr * 0.92f, 0.46f, 0.78f)
         }
         // Wet glossy specular streaks
         c.paintLine64(tid, 6f, 26f, 22f, 10f, 2.2f, 0xFFDCFCE7.toInt())
@@ -306,6 +332,7 @@ internal object ProceduralAtlasMobTextures {
         val whiteHi = 0xFFFFFFFF.toInt()
 
         c.fillCelBands(tid, blueMid, snowMid, whiteHi, 1336, period = 4)
+        c.fillHeightBands(tid, 1336, period = 4, base = 0.44f, amp = 0.08f)
         val rng = Random(1336)
         // Layered wind-swept thick arctic tufts
         for (i in 0 until 54) {
@@ -315,6 +342,8 @@ internal object ProceduralAtlasMobTextures {
             val dy = 5.5f + rng.nextFloat() * 5.0f
             c.paintLine64(tid, sx + 0.9f, sy + 1.2f, sx + dx + 0.9f, sy + dy + 1.2f, 2.0f, iceShadow)
             c.paintLine64(tid, sx, sy, sx + dx, sy + dy, 1.6f, if (i % 3 == 0) whiteHi else snowMid)
+            c.paintHeightLine64(tid, sx + 0.9f, sy + 1.2f, sx + dx + 0.9f, sy + dy + 1.2f, 1.8f, 0.28f)
+            c.paintHeightLine64(tid, sx, sy, sx + dx, sy + dy, 1.7f, 0.80f)
             if (i % 4 == 0) {
                 c.paintLine64(tid, sx - 0.5f, sy, sx + dx * 0.55f - 0.5f, sy + dy * 0.55f, 1.0f, whiteHi)
             }
@@ -331,6 +360,7 @@ internal object ProceduralAtlasMobTextures {
         val magentaHi = 0xFFE879F9.toInt()
 
         c.clearTile(tid, voidInk)
+        c.clearHeightTile(tid, 0.14f)
         for (row in -1..5) {
             val cy = row * 12.5f + 4f
             val off = if (row % 2 == 0) 0f else 8f
@@ -354,6 +384,10 @@ internal object ProceduralAtlasMobTextures {
                 if ((row + col) % 3 == 0) {
                     c.paintCircle64(tid, cx, cy + 8.6f, 1.1f, magentaHi)
                 }
+                // Armor scale relief: recessed rim, raised plate, crisp central keel
+                c.paintHeightPoly64(tid, ox, oy, 0.32f)
+                c.paintHeightPoly64(tid, ix, iy, 0.78f)
+                c.paintHeightLine64(tid, cx, cy - 6.2f, cx, cy + 6.8f, 1.3f, 0.98f)
             }
         }
         c.paintBevel64(tid, amethyst, voidInk, 2)
@@ -368,7 +402,8 @@ internal object ProceduralAtlasMobTextures {
         val spec = 0xFFF4FBFF.toInt()
 
         c.fillCelBands(tid, deep, mid, sky, 244, period = 3)
-        // Curved sleek underbelly countershading wave
+        c.fillHeightBands(tid, 244, period = 3, base = 0.50f, amp = 0.04f)
+        // Curved sleek underbelly countershading wave (flush in height)
         c.paintPoly64(
             tid,
             floatArrayOf(0f, 18f, 40f, 64f, 64f, 0f),
@@ -383,9 +418,10 @@ internal object ProceduralAtlasMobTextures {
         c.paintLine64(tid, 4f, 18f, 52f, 8f, 3.6f, sky)
         c.paintLine64(tid, 8f, 16.5f, 46f, 9f, 1.6f, spec)
         c.paintLine64(tid, 14f, 28f, 42f, 22f, 1.2f, lerpColor(sky, spec, 0.65f))
-        // Subtle ocean rake markings / playful freckles
+        // Subtle ocean rake markings / playful freckles (faintly recessed)
         for ((rx, ry) in listOf(22f to 34f, 26f to 36f, 48f to 27f, 51f to 29f)) {
             c.paintLine64(tid, rx, ry, rx + 5f, ry + 1.2f, 0.9f, deep)
+            c.paintHeightLine64(tid, rx, ry, rx + 5f, ry + 1.2f, 1.0f, 0.34f)
         }
         c.paintBevel64(tid, spec, deep, 2)
     }
@@ -401,24 +437,19 @@ internal object ProceduralAtlasMobTextures {
             Triple(0xFF1E3A8A.toInt(), 0xFF3B82F6.toInt(), 0xFF93C5FD.toInt()), // Royal Azure
         )
         c.clearTile(tid, 0xFF7F1D1D.toInt())
+        c.clearHeightTile(tid, 0.24f)
         for (row in 0..4) {
             val (dark, mid, hi) = rowPalettes[row]
             val cy = row * 13f + 5f
             val off = if (row % 2 == 0) 0f else 8f
             for (col in -1..4) {
                 val cx = col * 16f + off + 8f
-                c.paintPoly64(
-                    tid,
-                    floatArrayOf(cx - 8.5f, cx + 8.5f, cx + 6.8f, cx, cx - 6.8f),
-                    floatArrayOf(cy - 7f, cy - 7f, cy + 5f, cy + 10.5f, cy + 5f),
-                    outline,
-                )
-                c.paintPoly64(
-                    tid,
-                    floatArrayOf(cx - 7.1f, cx + 7.1f, cx + 5.6f, cx, cx - 5.6f),
-                    floatArrayOf(cy - 7f, cy - 7f, cy + 3.8f, cy + 8.8f, cy + 3.8f),
-                    dark,
-                )
+                val ox = floatArrayOf(cx - 8.5f, cx + 8.5f, cx + 6.8f, cx, cx - 6.8f)
+                val oy = floatArrayOf(cy - 7f, cy - 7f, cy + 5f, cy + 10.5f, cy + 5f)
+                val mx = floatArrayOf(cx - 7.1f, cx + 7.1f, cx + 5.6f, cx, cx - 5.6f)
+                val my = floatArrayOf(cy - 7f, cy - 7f, cy + 3.8f, cy + 8.8f, cy + 3.8f)
+                c.paintPoly64(tid, ox, oy, outline)
+                c.paintPoly64(tid, mx, my, dark)
                 c.paintPoly64(
                     tid,
                     floatArrayOf(cx - 5.8f, cx + 5.8f, cx + 4.4f, cx, cx - 4.4f),
@@ -428,6 +459,9 @@ internal object ProceduralAtlasMobTextures {
                 // Bright cel barb highlight & central quill
                 c.paintLine64(tid, cx, cy - 5.5f, cx, cy + 6.0f, 1.0f, dark)
                 c.paintLine64(tid, cx - 3.5f, cy - 2f, cx - 0.8f, cy + 3.8f, 1.4f, hi)
+                c.paintHeightPoly64(tid, ox, oy, 0.22f)
+                c.paintHeightPoly64(tid, mx, my, 0.74f)
+                c.paintHeightLine64(tid, cx, cy - 5.5f, cx, cy + 6.0f, 1.1f, 0.92f)
             }
         }
         c.paintBevel64(tid, 0xFFFDE047.toInt(), outline, 2)
@@ -443,6 +477,7 @@ internal object ProceduralAtlasMobTextures {
         val veinHot = 0xFFF5D0FE.toInt()
 
         c.fillCelBands(tid, base, fold, lerpColor(fold, ribHi, 0.35f), 246, period = 4)
+        c.fillHeightBands(tid, 246, period = 4, base = 0.26f, amp = 0.05f)
         // Stretched membrane folds & radiating luminous veins
         for (i in 0..3) {
             val tx = 14f + i * 16f
@@ -452,19 +487,24 @@ internal object ProceduralAtlasMobTextures {
                 floatArrayOf(0f, 64f, 64f),
                 lerpColor(base, fold, if (i % 2 == 0) 0.7f else 0.15f),
             )
+            c.paintHeightPoly64(tid, floatArrayOf(0f, tx, tx + 9f), floatArrayOf(0f, 64f, 64f), if (i % 2 == 0) 0.34f else 0.18f)
             // Subtle magenta arcane vein inside membrane bay
             c.paintLine64(tid, 4f, 6f, tx + 2f, 58f, 1.6f, veinGlow)
             c.paintLine64(tid, 6f, 8f, tx + 2.5f, 54f, 0.7f, veinHot)
+            c.paintHeightLine64(tid, 4f, 6f, tx + 2f, 58f, 1.4f, 0.44f)
         }
         // Sculpted obsidian wing-bone ribs radiating diagonally
         val ribEnds = listOf(64f to 16f, 62f to 42f, 44f to 64f, 18f to 64f)
         for ((ex, ey) in ribEnds) {
             c.paintLine64(tid, 0f, 0f, ex, ey, 4.4f, ribDark)
             c.paintLine64(tid, 0f, 0f, ex, ey, 1.8f, ribHi)
+            c.paintHeightLine64(tid, 0f, 0f, ex, ey, 4.2f, 0.88f)
+            c.paintHeightLine64(tid, 0f, 0f, ex, ey, 1.8f, 0.98f)
         }
         // Leading-edge wing spar armor
         c.paintRect64(tid, 0f, 0f, 64f, 6f, 0f, ribDark)
         c.paintLine64(tid, 0f, 2f, 64f, 2f, 1.4f, veinGlow)
+        c.paintHeightRect64(tid, 0f, 0f, 64f, 6f, 0f, 0.96f)
         c.paintBevel64(tid, veinGlow, ribDark, 2)
     }
 
@@ -479,15 +519,23 @@ internal object ProceduralAtlasMobTextures {
         val rune = 0xFF6EE7B7.toInt()
 
         c.fillCelBands(tid, stoneDark, stoneMid, stoneHi, 247, period = 4)
+        c.fillHeightBands(tid, 247, period = 4, base = 0.60f, amp = 0.10f)
         // Carved ancient slab seams
         c.paintLine64(tid, 0f, 32f, 64f, 32f, 2.8f, coolShadow(stoneDark, 0.35f))
         c.paintLine64(tid, 32f, 0f, 32f, 32f, 2.8f, coolShadow(stoneDark, 0.35f))
         c.paintLine64(tid, 16f, 32f, 16f, 64f, 2.6f, coolShadow(stoneDark, 0.35f))
         c.paintLine64(tid, 48f, 32f, 48f, 64f, 2.6f, coolShadow(stoneDark, 0.35f))
-        // Glowing forest spirit rune in center
+        c.paintHeightLine64(tid, 0f, 32f, 64f, 32f, 2.8f, 0.14f)
+        c.paintHeightLine64(tid, 32f, 0f, 32f, 32f, 2.8f, 0.14f)
+        c.paintHeightLine64(tid, 16f, 32f, 16f, 64f, 2.6f, 0.14f)
+        c.paintHeightLine64(tid, 48f, 32f, 48f, 64f, 2.6f, 0.14f)
+        // Glowing forest spirit rune in center (carved channel)
         c.paintLine64(tid, 32f, 14f, 22f, 24f, 2.0f, rune)
         c.paintLine64(tid, 32f, 14f, 42f, 24f, 2.0f, rune)
         c.paintCircle64(tid, 32f, 24f, 3.0f, 0xFFD1FAE5.toInt())
+        c.paintHeightLine64(tid, 32f, 14f, 22f, 24f, 2.0f, 0.28f)
+        c.paintHeightLine64(tid, 32f, 14f, 42f, 24f, 2.0f, 0.28f)
+        c.paintHeightDome64(tid, 32f, 24f, 3.4f, 0.28f, 0.88f)
 
         // Lush overhanging cel-shaded moss cushions & hanging vines
         val rng = Random(247)
@@ -498,17 +546,22 @@ internal object ProceduralAtlasMobTextures {
             c.paintCircle64(tid, mx, my + 2.2f, r, mossDark)
             c.paintCircle64(tid, mx, my, r - 0.8f, mossMid)
             c.paintCircle64(tid, mx - 1.5f, my - 1.8f, r * 0.42f, mossHi)
+            c.paintHeightDome64(tid, mx, my, r, 0.60f, 0.96f)
         }
         for ((vx, vh) in listOf(10f to 36f, 26f to 22f, 52f to 42f)) {
             c.paintLine64(tid, vx, 8f, vx + 1.5f, vh, 2.4f, mossDark)
             c.paintLine64(tid, vx - 0.5f, 8f, vx + 1.0f, vh - 2f, 1.4f, mossMid)
             c.paintCircle64(tid, vx + 1f, vh, 2.6f, mossHi)
+            c.paintHeightLine64(tid, vx, 8f, vx + 1.5f, vh, 2.2f, 0.86f)
+            c.paintHeightDome64(tid, vx + 1f, vh, 2.8f, 0.72f, 0.94f)
         }
         // Bottom mossy corner clumps
         c.paintCircle64(tid, 8f, 56f, 9f, mossDark)
         c.paintCircle64(tid, 8f, 54f, 7f, mossMid)
         c.paintCircle64(tid, 56f, 58f, 8f, mossDark)
         c.paintCircle64(tid, 56f, 56f, 6f, mossMid)
+        c.paintHeightDome64(tid, 8f, 54f, 8.5f, 0.60f, 0.96f)
+        c.paintHeightDome64(tid, 56f, 56f, 7.5f, 0.60f, 0.96f)
         c.paintBevel64(tid, stoneHi, stoneDark, 3)
     }
 
@@ -523,6 +576,7 @@ internal object ProceduralAtlasMobTextures {
         val cyanHi = 0xFFE0F2FE.toInt()
 
         c.fillCelBands(tid, dark, mid, lerpColor(mid, hi, 0.4f), 248, period = 4)
+        c.fillHeightBands(tid, 248, period = 4, base = 0.74f, amp = 0.04f)
         // Diagonal cel forged specular sheen
         c.paintLine64(tid, 4f, 56f, 56f, 4f, 5.2f, hi)
         c.paintLine64(tid, 12f, 58f, 58f, 12f, 2.0f, spec)
@@ -533,6 +587,8 @@ internal object ProceduralAtlasMobTextures {
         c.paintLine64(tid, 18f, 32f, 46f, 32f, 0.9f, cyanHi)
         c.paintRect64(tid, 29f, 0f, 35f, 64f, 0f, deep)
         c.paintLine64(tid, 32f, 4f, 32f, 60f, 1.4f, lerpColor(deep, cyan, 0.7f))
+        c.paintHeightRect64(tid, 0f, 29f, 64f, 35f, 0f, 0.14f)
+        c.paintHeightRect64(tid, 29f, 0f, 35f, 64f, 0f, 0.14f)
 
         // Corner steel rivets with sunlit glint
         for ((rx, ry) in listOf(
@@ -544,10 +600,12 @@ internal object ProceduralAtlasMobTextures {
             c.paintCircle64(tid, rx + 0.7f, ry + 0.9f, 2.6f, deep)
             c.paintCircle64(tid, rx, ry, 2.2f, hi)
             c.paintCircle64(tid, rx - 0.7f, ry - 0.7f, 0.9f, spec)
+            c.paintHeightDome64(tid, rx, ry, 2.8f, 0.74f, 1.0f)
         }
         // Subtle battle gouge
         c.paintLine64(tid, 12f, 14f, 24f, 22f, 1.5f, deep)
         c.paintLine64(tid, 12.6f, 15.2f, 24.6f, 23.2f, 0.8f, spec)
+        c.paintHeightLine64(tid, 12f, 14f, 24f, 22f, 1.6f, 0.24f)
         c.paintBevel64(tid, spec, deep, 3)
     }
 
@@ -561,6 +619,7 @@ internal object ProceduralAtlasMobTextures {
         val coral = 0xFFF59E0B.toInt()
 
         c.clearTile(tid, abyss)
+        c.clearHeightTile(tid, 0.16f)
         for (row in -1..5) {
             val cy = row * 12.5f + 5f
             val off = if (row % 2 == 0) 0f else 8f
@@ -577,6 +636,9 @@ internal object ProceduralAtlasMobTextures {
                 if ((row + col) % 5 == 0) {
                     c.paintCircle64(tid, cx, cy - 0.6f, 1.6f, coral)
                 }
+                c.paintHeightDome64(tid, cx, cy - 0.8f, 8.8f, 0.18f, 0.90f)
+                c.paintHeightLine64(tid, cx - 4.4f, cy + 3.4f, cx, cy + 5.6f, 1.3f, 0.96f)
+                c.paintHeightLine64(tid, cx, cy + 5.6f, cx + 4.4f, cy + 3.4f, 1.3f, 0.96f)
             }
         }
         c.paintBevel64(tid, aqua, abyss, 2)
@@ -592,7 +654,8 @@ internal object ProceduralAtlasMobTextures {
         val magmaHot = 0xFFFFFBEB.toInt()
 
         c.fillCelBands(tid, ash, charMid, lerpColor(charMid, emberEdge, 0.45f), 250, period = 4)
-        // Diagonal glowing magma crack network
+        c.fillHeightBands(tid, 250, period = 4, base = 0.80f, amp = 0.08f)
+        // Diagonal glowing magma crack network (deeply recessed fissures between armor plates)
         val cracks = listOf(
             listOf(4f to 0f, 18f to 22f, 34f to 30f, 52f to 16f, 64f to 18f),
             listOf(34f to 30f, 28f to 48f, 44f to 64f),
@@ -604,6 +667,7 @@ internal object ProceduralAtlasMobTextures {
                 val (x0, y0) = path[i]
                 val (x1, y1) = path[i + 1]
                 c.paintLine64(tid, x0, y0, x1, y1, 5.6f, emberEdge)
+                c.paintHeightLine64(tid, x0, y0, x1, y1, 5.4f, 0.34f)
             }
         }
         for (path in cracks) {
@@ -611,6 +675,7 @@ internal object ProceduralAtlasMobTextures {
                 val (x0, y0) = path[i]
                 val (x1, y1) = path[i + 1]
                 c.paintLine64(tid, x0, y0, x1, y1, 3.4f, magmaRed)
+                c.paintHeightLine64(tid, x0, y0, x1, y1, 3.2f, 0.14f)
             }
         }
         for (path in cracks) {
@@ -638,18 +703,31 @@ internal object ProceduralAtlasMobTextures {
         val star = 0xFFFDF4FF.toInt()
 
         c.fillCelBands(tid, abyss, plate, lerpColor(plate, rim, 0.5f), 251, period = 4)
+        c.fillHeightBands(tid, 251, period = 4, base = 0.34f, amp = 0.06f)
         // Symmetrical carved sovereign diamond plate relief
-        c.paintPoly64(tid, floatArrayOf(32f, 58f, 32f, 6f), floatArrayOf(4f, 32f, 60f, 32f), rim)
-        c.paintPoly64(tid, floatArrayOf(32f, 53f, 32f, 11f), floatArrayOf(9f, 32f, 55f, 32f), plate)
+        val ox = floatArrayOf(32f, 58f, 32f, 6f)
+        val oy = floatArrayOf(4f, 32f, 60f, 32f)
+        val ix = floatArrayOf(32f, 53f, 32f, 11f)
+        val iy = floatArrayOf(9f, 32f, 55f, 32f)
+        c.paintPoly64(tid, ox, oy, rim)
+        c.paintPoly64(tid, ix, iy, plate)
         c.paintPoly64(tid, floatArrayOf(32f, 32f, 11f), floatArrayOf(9f, 55f, 32f), lerpColor(plate, rim, 0.42f))
-        // Glowing arcane sovereign crown rune inside diamond
+        c.paintHeightPoly64(tid, ox, oy, 0.72f)
+        c.paintHeightPoly64(tid, ix, iy, 0.90f)
+        // Glowing arcane sovereign crown rune inside diamond (carved inlay)
         c.paintLine64(tid, 22f, 36f, 26f, 24f, 1.8f, fuchsia)
         c.paintLine64(tid, 26f, 24f, 32f, 32f, 1.8f, fuchsia)
         c.paintLine64(tid, 32f, 32f, 38f, 24f, 1.8f, fuchsia)
         c.paintLine64(tid, 38f, 24f, 42f, 36f, 1.8f, fuchsia)
         c.paintLine64(tid, 22f, 36f, 42f, 36f, 1.8f, violet)
+        c.paintHeightLine64(tid, 22f, 36f, 26f, 24f, 1.8f, 0.44f)
+        c.paintHeightLine64(tid, 26f, 24f, 32f, 32f, 1.8f, 0.44f)
+        c.paintHeightLine64(tid, 32f, 32f, 38f, 24f, 1.8f, 0.44f)
+        c.paintHeightLine64(tid, 38f, 24f, 42f, 36f, 1.8f, 0.44f)
+        c.paintHeightLine64(tid, 22f, 36f, 42f, 36f, 1.8f, 0.44f)
         c.paintCircle64(tid, 32f, 18f, 2.6f, fuchsia)
         c.paintCircle64(tid, 32f, 18f, 1.3f, star)
+        c.paintHeightDome64(tid, 32f, 18f, 3.0f, 0.80f, 1.0f)
         // Corner chevron armor inlays
         for ((cx, cy, sx, sy) in listOf(
             listOf(6f, 6f, 1f, 1f),
@@ -660,6 +738,7 @@ internal object ProceduralAtlasMobTextures {
             val fx = cx as Float; val fy = cy as Float; val dx = sx as Float; val dy = sy as Float
             c.paintLine64(tid, fx, fy + dy * 12f, fx + dx * 12f, fy, 2.0f, violet)
             c.paintCircle64(tid, fx + dx * 3f, fy + dy * 3f, 1.4f, star)
+            c.paintHeightLine64(tid, fx, fy + dy * 12f, fx + dx * 12f, fy, 2.0f, 0.72f)
         }
         c.paintBevel64(tid, fuchsia, abyss, 3)
     }
