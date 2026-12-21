@@ -128,7 +128,7 @@ object BlockRegistry {
         register(BlockDef(BlockId.PORTAL_FRAME, "End Frame", TileId.PORTAL_FRAME, TileId.PORTAL_FRAME, TileId.END_STONE, 99f, emissive = 0.55f, dropItemId = 0, xpDrop = 0, colorRgb = 0xFF14B8A6.toInt(), sound = SoundKind.ALTAR))
         register(BlockDef(BlockId.PORTAL_VORTEX, "End Portal", TileId.PORTAL_VORTEX, TileId.PORTAL_VORTEX, TileId.PORTAL_VORTEX, 99f, emissive = 1.0f, translucent = true, solid = false, dropItemId = 0, xpDrop = 0, colorRgb = 0xFF9333EA.toInt(), sound = SoundKind.ALTAR))
         register(BlockDef(BlockId.DRAGON_EGG, "Dragon Egg", TileId.DRAGON_EGG, TileId.DRAGON_EGG, TileId.DRAGON_EGG, 99f, emissive = 0.9f, dropItemId = 0, xpDrop = 0, colorRgb = 0xFFC084FC.toInt(), sound = SoundKind.ALTAR))
-        register(BlockDef(BlockId.CRAFT_TABLE, "Workbench", TileId.CRAFT_TABLE, TileId.OAK_PLANKS, TileId.OAK_PLANKS, 0.85f, ToolType.AXE, xpDrop = 2, colorRgb = 0xFFB0844E.toInt(), sound = SoundKind.WOOD))
+        register(BlockDef(BlockId.CRAFT_TABLE, "Workbench", TileId.CRAFT_TABLE, TileId.CRAFT_TABLE_SIDE, TileId.OAK_PLANKS, 0.85f, ToolType.AXE, xpDrop = 2, colorRgb = 0xFFB0844E.toInt(), sound = SoundKind.WOOD))
 
         // Overworld natural blocks
         register(BlockDef(BlockId.MYCELIUM, "Mycelium", TileId.MYCELIUM_TOP, TileId.MYCELIUM_SIDE, TileId.DIRT, 0.55f, ToolType.SHOVEL, dropItemId = BlockId.DIRT.toInt(), xpDrop = 2, colorRgb = 0xFF7D6B82.toInt(), sound = SoundKind.GRASS, silkTouchDropsSelf = true))

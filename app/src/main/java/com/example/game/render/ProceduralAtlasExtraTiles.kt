@@ -58,6 +58,36 @@ internal object ProceduralAtlasExtraTiles {
             c.setPx(TileId.CRAFT_TABLE, 10, i, 0xFF5C3E22.toInt())
         }
 
+        // Workbench side: framed oak paneling with iron tool rack, saw & hammer
+        c.fillNoise(TileId.CRAFT_TABLE_SIDE, 0xFFA47844.toInt(), 9, 1324)
+        c.drawBorder(TileId.CRAFT_TABLE_SIDE, 0xFF5C3E22.toInt(), 0)
+        c.drawBorder(TileId.CRAFT_TABLE_SIDE, 0xFF704C2B.toInt(), 1)
+        for (x in 2..13) {
+            c.setPx(TileId.CRAFT_TABLE_SIDE, x, 3, 0xFF334155.toInt())
+            c.setPx(TileId.CRAFT_TABLE_SIDE, x, 13, 0xFF5C3E22.toInt())
+        }
+        c.setPx(TileId.CRAFT_TABLE_SIDE, 4, 3, 0xFF94A3B8.toInt())
+        c.setPx(TileId.CRAFT_TABLE_SIDE, 11, 3, 0xFF94A3B8.toInt())
+        // Left tool: Hand saw (mahogany handle + serrated steel blade)
+        for (x in 3..5) {
+            c.setPx(TileId.CRAFT_TABLE_SIDE, x, 4, 0xFF78350F.toInt())
+            c.setPx(TileId.CRAFT_TABLE_SIDE, x, 5, 0xFFB45309.toInt())
+        }
+        for (y in 6..12) {
+            c.setPx(TileId.CRAFT_TABLE_SIDE, 4, y, 0xFF94A3B8.toInt())
+            c.setPx(TileId.CRAFT_TABLE_SIDE, 5, y, 0xFFDCE4EC.toInt())
+            if (y % 2 == 0) c.setPx(TileId.CRAFT_TABLE_SIDE, 6, y, 0xFFE2E8F0.toInt())
+        }
+        // Right tool: Carpenter's hammer (bevelled iron head + oak handle)
+        for (x in 9..13) {
+            c.setPx(TileId.CRAFT_TABLE_SIDE, x, 5, 0xFFDCE4EC.toInt())
+            c.setPx(TileId.CRAFT_TABLE_SIDE, x, 6, 0xFF64748B.toInt())
+        }
+        c.setPx(TileId.CRAFT_TABLE_SIDE, 13, 5, 0xFF94A3B8.toInt())
+        for (y in 7..12) {
+            c.setPx(TileId.CRAFT_TABLE_SIDE, 11, y, if (y % 2 == 0) 0xFF7C4A21.toInt() else 0xFF9C6234.toInt())
+        }
+
         // Mob & Dragon swatches
         c.fillNoise(TileId.FUR_COW, 0xFF543C2D.toInt(), 12, 1330)
         for (y in 2..6) for (x in 2..7) c.setPx(TileId.FUR_COW, x, y, 0xFFF1EEE8.toInt())

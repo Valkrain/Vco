@@ -57,7 +57,14 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         val bodyBlock = sim.world.getBlock(floor(sim.playerX).toInt(), floor(sim.playerY + 0.9f).toInt(), floor(sim.playerZ).toInt())
         val belowFeetBlock = sim.world.getBlock(floor(sim.playerX).toInt(), floor(sim.playerY - 0.12f).toInt(), floor(sim.playerZ).toInt())
         val onLadder = (feetBlock == BlockId.LADDER || bodyBlock == BlockId.LADDER)
-        sim.inWaterNow = (feetBlock == BlockId.WATER || bodyBlock == BlockId.WATER)
+        val prevInWater = sim.inWaterNow
+        sim.inWaterNow = isPlayerInWater(sim.playerX, sim.playerY, sim.playerZ)
+        if (!prevInWater && sim.inWaterNow) {
+            if (sim.velY < -3.2f) sim.velY = (sim.velY * 0.30f).coerceAtLeast(-3.2f)
+            sim.velX *= 0.65f
+            sim.velZ *= 0.65f
+            fallStartY = null
+        }
         if (sim.inWaterNow && sim.burnTimer > 0f) {
             sim.burnTimer = 0f
             burnTickAccum = 0f
@@ -99,15 +106,19 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         }
         val slowMult = if (sim.slowTimer > 0f) 0.65f else 1.0f
         val moveSpeed = when {
+            sim.inWaterNow -> when {
+                sim.input.isSneaking -> 1.75f
+                sprintingNow -> 2.75f
+                else -> 2.15f
+            }
             sim.input.isSneaking -> 2.55f
-            sim.inWaterNow -> if (sprintingNow) 4.4f else 3.4f
             sprintingNow -> 6.85f * iceBoost
             else -> 4.9f * iceBoost
         } * slowMult
         val targetVx = (fwdX * my + rightX * mx) * moveSpeed
         val targetVz = (fwdZ * my + rightZ * mx) * moveSpeed
         val accel = when {
-            sim.inWaterNow -> 10f
+            sim.inWaterNow -> 6.5f
             onLadder -> 14f
             sim.onGround && belowFeetBlock == BlockId.BLUE_ICE -> 2.4f
             sim.onGround && belowFeetBlock == BlockId.PACKED_ICE -> 3.6f
@@ -135,13 +146,14 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             sim.onGround = false
         } else if (sim.inWaterNow) {
             fallStartY = null
-            // Underwater swimming physics: hold Jump to ascend, hold Sneak to descend
+            // Neutral buoyancy in water: hold Jump to climb water columns, Sneak to dive
+            val upperInWater = isUpperBodyInWater(sim.playerX, sim.playerY, sim.playerZ)
             val targetVy = when {
-                sim.input.jumpHeld -> 3.8f
-                sim.input.isSneaking -> -3.2f
-                else -> -0.65f
+                sim.input.jumpHeld -> if (upperInWater) 4.2f else 4.8f
+                sim.input.isSneaking -> -3.4f
+                else -> 0f
             }
-            sim.velY += (targetVy - sim.velY) * (dt * 7f).coerceAtMost(1f)
+            sim.velY += (targetVy - sim.velY) * (dt * 8.5f).coerceAtMost(1f)
             sim.onGround = false
         } else {
             if (sim.onGround) {
@@ -215,7 +227,16 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                 sim.velY = (sim.velY - 22.5f * dt).coerceAtLeast(-28f)
             }
             val prevY = sim.playerY
-            sim.playerY += sim.velY * dt
+            var nextY = prevY + sim.velY * dt
+            if (!onLadder && !sim.inWaterNow && sim.velY < -3.0f &&
+                sweepsThroughWater(sim.playerX, prevY, nextY, sim.playerZ)
+            ) {
+                sim.velY = (sim.velY * 0.30f).coerceAtLeast(-3.2f)
+                nextY = prevY + sim.velY * dt
+                sim.inWaterNow = true
+                fallStartY = null
+            }
+            sim.playerY = nextY
             if (collidesPlayer(sim.playerX, sim.playerY, sim.playerZ)) {
                 if (sim.velY < 0f) {
                     val impactVelY = sim.velY
@@ -225,17 +246,20 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                     val bz = floor(sim.playerZ).toInt()
                     val landBlock = sim.world.getBlock(bx, by, bz)
                     val landFeetBlock = sim.world.getBlock(bx, floor(sim.playerY + 0.05f).toInt(), bz)
+                    val landedInWater = sim.inWaterNow ||
+                        landFeetBlock == BlockId.WATER ||
+                        isPlayerInWater(sim.playerX, sim.playerY, sim.playerZ)
 
-                    if (landBlock == BlockId.SLIME_BLOCK && !sim.input.isSneaking && impactVelY < -2.4f) {
+                    if (landBlock == BlockId.SLIME_BLOCK && !sim.input.isSneaking && impactVelY < -2.4f && !landedInWater) {
                         sim.velY = (-impactVelY * 0.85f).coerceIn(6.8f, 18f)
                         sim.onGround = false
                         fallStartY = null
                         sim.audio.playSlimeBounce()
                         sim.spawnBlockParticles(sim.playerX, sim.playerY, sim.playerZ, com.example.game.core.TileId.SLIME_BLOCK, 6, 0f)
                     } else {
-                        sim.onGround = true
+                        sim.onGround = !landedInWater
                         sim.velY = 0f
-                        val dropDist = (fallStartY ?: sim.playerY) - sim.playerY
+                        val dropDist = if (landedInWater) 0f else (fallStartY ?: sim.playerY) - sim.playerY
                         fallStartY = null
                         if (dropDist > 3.5f && landBlock != BlockId.SLIME_BLOCK) {
                             var fallDmg = dropDist - 3.5f
@@ -247,7 +271,7 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                             if (cushioned) fallDmg *= 0.2f
                             if (fallDmg >= 0.5f) damagePlayer(fallDmg, canKill = true)
                         }
-                        if (impactVelY < -4.2f) {
+                        if (!landedInWater && impactVelY < -4.2f) {
                             sim.trampleFarmland(bx, by, bz)
                         }
                     }
@@ -312,6 +336,50 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                 sim.showToast(R.string.toast_void_rescue, 0xFFA78BFA, fallback = "Rescued from the Void!")
             }
         }
+    }
+
+    private fun isPlayerInWater(px: Float, py: Float, pz: Float, heightOverride: Float? = null): Boolean {
+        val hw = GameSimulation.PLAYER_HALF_WIDTH
+        val h = heightOverride ?: if (sim.input.isSneaking) GameSimulation.CROUCH_HEIGHT else GameSimulation.STAND_HEIGHT
+        val minX = floor(px - hw).toInt()
+        val maxX = floor(px + hw).toInt()
+        val minY = floor(py + 0.05f).toInt()
+        val maxY = floor(py + h - 0.10f).toInt()
+        val minZ = floor(pz - hw).toInt()
+        val maxZ = floor(pz + hw).toInt()
+        for (y in minY..maxY) for (z in minZ..maxZ) for (x in minX..maxX) {
+            if (sim.world.getBlock(x, y, z) == BlockId.WATER) return true
+        }
+        return false
+    }
+
+    private fun isUpperBodyInWater(px: Float, py: Float, pz: Float): Boolean {
+        val hw = GameSimulation.PLAYER_HALF_WIDTH
+        val h = if (sim.input.isSneaking) GameSimulation.CROUCH_HEIGHT else GameSimulation.STAND_HEIGHT
+        val minX = floor(px - hw).toInt()
+        val maxX = floor(px + hw).toInt()
+        val minY = floor(py + 0.65f).toInt()
+        val maxY = floor(py + h - 0.10f).toInt()
+        val minZ = floor(pz - hw).toInt()
+        val maxZ = floor(pz + hw).toInt()
+        for (y in minY..maxY) for (z in minZ..maxZ) for (x in minX..maxX) {
+            if (sim.world.getBlock(x, y, z) == BlockId.WATER) return true
+        }
+        return false
+    }
+
+    private fun sweepsThroughWater(px: Float, prevY: Float, nextY: Float, pz: Float): Boolean {
+        val hw = GameSimulation.PLAYER_HALF_WIDTH
+        val minX = floor(px - hw).toInt()
+        val maxX = floor(px + hw).toInt()
+        val lowY = floor(minOf(prevY, nextY) + 0.05f).toInt()
+        val highY = floor(maxOf(prevY, nextY) + 0.50f).toInt()
+        val minZ = floor(pz - hw).toInt()
+        val maxZ = floor(pz + hw).toInt()
+        for (y in lowY..highY) for (z in minZ..maxZ) for (x in minX..maxX) {
+            if (sim.world.getBlock(x, y, z) == BlockId.WATER) return true
+        }
+        return false
     }
 
     fun collidesPlayer(px: Float, py: Float, pz: Float, heightOverride: Float? = null): Boolean {

@@ -276,8 +276,9 @@ object TileId {
     const val LEVER_ON = 226
     const val COPPER_BLOCK = 227
     const val TNT_FLASH = 228
+    const val CRAFT_TABLE_SIDE = 229
 
-    const val COUNT = 229
+    const val COUNT = 230
 }
 
 /** Persistent numeric block IDs stored inside chunk ByteArrays (0..137, unsigned byte 0..255). */

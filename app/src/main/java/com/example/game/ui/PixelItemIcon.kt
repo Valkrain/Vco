@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.example.game.core.BlockId
 import com.example.game.core.IconStyle
 import com.example.game.core.ItemRegistry
 
@@ -63,6 +64,28 @@ fun PixelItemIcon(
                 drawPath(left, primary)
                 drawPath(right, secondary)
                 drawPath(top, Color.Black.copy(alpha = 0.25f), style = Stroke(w * 0.03f))
+                if (itemId == (BlockId.CRAFT_TABLE.toInt() and 0xFF)) {
+                    val darkOak = Color(0xFF5C3E22)
+                    val ironTool = Color(0xFFDCE4EC)
+                    val handleWood = Color(0xFF78350F)
+                    drawPath(top, darkOak, style = Stroke(w * 0.035f))
+                    // Subtle 3x3 grid hint on top face
+                    drawLine(darkOak, Offset(w * 0.38f, h * 0.24f), Offset(w * 0.62f, h * 0.44f), strokeWidth = w * 0.025f)
+                    drawLine(darkOak, Offset(w * 0.62f, h * 0.24f), Offset(w * 0.38f, h * 0.44f), strokeWidth = w * 0.025f)
+                    // Framed oak outline & hanging saw + hammer on front-left & front-right cube faces
+                    drawPath(left, darkOak, style = Stroke(w * 0.035f))
+                    drawPath(right, darkOak, style = Stroke(w * 0.035f))
+                    drawLine(Color(0xFF334155), Offset(w * 0.20f, h * 0.43f), Offset(w * 0.46f, h * 0.59f), strokeWidth = w * 0.03f)
+                    // Hanging saw (left face)
+                    drawRect(handleWood, Offset(w * 0.24f, h * 0.48f), Size(w * 0.07f, h * 0.05f))
+                    drawRect(ironTool, Offset(w * 0.25f, h * 0.53f), Size(w * 0.05f, h * 0.14f))
+                    // Hanging hammer (left face right side) & tool accent (right face)
+                    drawRect(ironTool, Offset(w * 0.36f, h * 0.55f), Size(w * 0.10f, h * 0.05f))
+                    drawRect(handleWood, Offset(w * 0.40f, h * 0.60f), Size(w * 0.03f, h * 0.13f))
+                    drawLine(Color(0xFF334155), Offset(w * 0.54f, h * 0.59f), Offset(w * 0.80f, h * 0.43f), strokeWidth = w * 0.03f)
+                    drawRect(ironTool, Offset(w * 0.63f, h * 0.55f), Size(w * 0.09f, h * 0.05f))
+                    drawRect(handleWood, Offset(w * 0.66f, h * 0.60f), Size(w * 0.03f, h * 0.12f))
+                }
             }
             IconStyle.PICKAXE -> {
                 drawLine(Color(0xFF9C6E42), Offset(w * 0.22f, h * 0.80f), Offset(w * 0.72f, h * 0.28f), strokeWidth = w * 0.11f)

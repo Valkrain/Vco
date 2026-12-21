@@ -20,7 +20,7 @@ import kotlin.random.Random
  */
 object BlockMechanics {
     const val WATER_FLOW_RADIUS = 8
-    const val WATER_SPREAD_INTERVAL = 0.14f
+    const val WATER_SPREAD_INTERVAL = 0.50f
     const val MAX_WATER_WAVE = 48
 
     private val CARDINAL_OFFSETS = arrayOf(

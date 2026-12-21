@@ -2,6 +2,7 @@ package com.example.game.sim
 
 import com.example.R
 import com.example.game.core.AnimalKind
+import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
 import com.example.game.core.BossAttackKind
 import com.example.game.core.InventoryOps
@@ -103,75 +104,242 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         return true
     }
 
-    fun spawnAnimal(kind: AnimalKind, x: Float, y: Float, z: Float) {
-        if (sim.animals.size >= GameSimulation.MAX_ANIMALS) return
-        val bx = floor(x).toInt()
-        val bz = floor(z).toInt()
-        var spawnY = y
-        val baseY = floor(y - 0.02f).toInt()
-        if (sim.isBlockSolidForMovement(bx, baseY + 1, bz)) {
-            for (dy in 1..4) {
-                val ty = baseY + dy
-                if (BlockRegistry.isSolid(sim.world.getBlock(bx, ty, bz)) && !sim.isBlockSolidForMovement(bx, ty + 1, bz)) {
-                    spawnY = (ty + 1).toFloat()
-                    break
+    private fun animalHalfWidth(a: PassiveAnimalEntityState): Float =
+        (0.30f * a.kind.scale).coerceIn(0.18f, 0.40f)
+
+    private fun animalHeight(a: PassiveAnimalEntityState): Float =
+        (0.85f * a.kind.scale).coerceIn(0.48f, 1.10f)
+
+    private fun collidesAnimal(ax: Float, ay: Float, az: Float, hw: Float, h: Float): Boolean {
+        val minX = floor(ax - hw).toInt()
+        val maxX = floor(ax + hw).toInt()
+        val minY = floor(ay).toInt()
+        val maxY = floor(ay + h - 0.002f).toInt()
+        val minZ = floor(az - hw).toInt()
+        val maxZ = floor(az + hw).toInt()
+        for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) {
+            if (!WorldGrid.inBounds(x, y, z)) continue
+            if (!sim.isBlockSolidForMovement(x, y, z)) continue
+            val b = sim.world.getBlock(x, y, z)
+            val topY = if (b == BlockId.STONE_SLAB) y + 0.5f else y + 1.0f
+            if (ay < topY - 0.002f && ay + h > y + 0.002f) return true
+        }
+        return false
+    }
+
+    private fun isAnimalInWater(ax: Float, ay: Float, az: Float, hw: Float, h: Float): Boolean {
+        val minX = floor(ax - hw).toInt()
+        val maxX = floor(ax + hw).toInt()
+        val minY = floor(ay + 0.04f).toInt()
+        val maxY = floor(ay + h - 0.06f).toInt()
+        val minZ = floor(az - hw).toInt()
+        val maxZ = floor(az + hw).toInt()
+        for (y in minY..maxY) for (z in minZ..maxZ) for (x in minX..maxX) {
+            if (sim.world.getBlock(x, y, z) == BlockId.WATER) return true
+        }
+        return false
+    }
+
+    private fun isAnimalUpperBodyInWater(ax: Float, ay: Float, az: Float, hw: Float, h: Float): Boolean {
+        val minX = floor(ax - hw).toInt()
+        val maxX = floor(ax + hw).toInt()
+        val minY = floor(ay + h * 0.45f).toInt()
+        val maxY = floor(ay + h - 0.06f).toInt()
+        val minZ = floor(az - hw).toInt()
+        val maxZ = floor(az + hw).toInt()
+        for (y in minY..maxY) for (z in minZ..maxZ) for (x in minX..maxX) {
+            if (sim.world.getBlock(x, y, z) == BlockId.WATER) return true
+        }
+        return false
+    }
+
+    private fun hasAnimalHazardOverlap(ax: Float, ay: Float, az: Float, hw: Float, h: Float): Boolean {
+        val minX = floor(ax - hw).toInt()
+        val maxX = floor(ax + hw).toInt()
+        val minY = floor(ay - 0.12f).toInt()
+        val maxY = floor(ay + h - 0.02f).toInt()
+        val minZ = floor(az - hw).toInt()
+        val maxZ = floor(az + hw).toInt()
+        for (y in minY..maxY) for (z in minZ..maxZ) for (x in minX..maxX) {
+            val b = sim.world.getBlock(x, y, z)
+            if (b == BlockId.LAVA || b == BlockId.FIRE || b == BlockId.MAGMA || b == BlockId.CACTUS) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun findAnimalFloorTopY(
+        ax: Float,
+        ay: Float,
+        az: Float,
+        hw: Float,
+        maxGapBelow: Float = 0.08f,
+    ): Float? {
+        val minX = floor(ax - hw).toInt()
+        val maxX = floor(ax + hw).toInt()
+        val minZ = floor(az - hw).toInt()
+        val maxZ = floor(az + hw).toInt()
+        val minY = floor(ay - maxGapBelow).toInt()
+        val maxY = floor(ay + 0.04f).toInt()
+        var bestTop = Float.NEGATIVE_INFINITY
+        for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) {
+            if (!WorldGrid.inBounds(x, y, z) || !sim.isBlockSolidForMovement(x, y, z)) continue
+            val b = sim.world.getBlock(x, y, z)
+            val top = if (b == BlockId.STONE_SLAB) y + 0.5f else y + 1.0f
+            if (top >= ay - maxGapBelow && top <= ay + 0.04f && top > bestTop) {
+                bestTop = top
+            }
+        }
+        return if (bestTop.isFinite()) bestTop else null
+    }
+
+    private fun resolveAnimalLandingY(
+        ax: Float,
+        prevY: Float,
+        nextY: Float,
+        az: Float,
+        hw: Float,
+        h: Float,
+    ): Float? {
+        val minX = floor(ax - hw).toInt()
+        val maxX = floor(ax + hw).toInt()
+        val minZ = floor(az - hw).toInt()
+        val maxZ = floor(az + hw).toInt()
+        val topCheckY = floor(prevY + 0.02f).toInt()
+        val bottomCheckY = floor(nextY).toInt()
+        var bestTop = Float.NEGATIVE_INFINITY
+        for (checkY in topCheckY downTo bottomCheckY) {
+            for (x in minX..maxX) for (z in minZ..maxZ) {
+                if (!sim.isBlockSolidForMovement(x, checkY, z)) continue
+                val b = sim.world.getBlock(x, checkY, z)
+                val top = if (b == BlockId.STONE_SLAB) checkY + 0.5f else checkY + 1.0f
+                if (top <= prevY + 0.06f && top > bestTop) bestTop = top
+            }
+        }
+        if (!bestTop.isFinite()) return null
+        return if (!collidesAnimal(ax, bestTop, az, hw, h)) bestTop else null
+    }
+
+    private fun findAnimalStepUpTopY(ax: Float, ay: Float, az: Float, hw: Float, h: Float): Float? {
+        val minX = floor(ax - hw).toInt()
+        val maxX = floor(ax + hw).toInt()
+        val minZ = floor(az - hw).toInt()
+        val maxZ = floor(az + hw).toInt()
+        val footY = floor(ay + 0.05f).toInt()
+        var bestTop = Float.NEGATIVE_INFINITY
+        for (x in minX..maxX) for (z in minZ..maxZ) {
+            if (!sim.isBlockSolidForMovement(x, footY, z)) continue
+            val b = sim.world.getBlock(x, footY, z)
+            val top = if (b == BlockId.STONE_SLAB) footY + 0.5f else footY + 1.0f
+            if (top > ay + 0.02f && top - ay <= 1.02f && top > bestTop) {
+                bestTop = top
+            }
+        }
+        if (!bestTop.isFinite()) return null
+        return if (!collidesAnimal(ax, bestTop, az, hw, h)) bestTop else null
+    }
+
+    private fun isSafeTargetSpot(
+        ax: Float,
+        ay: Float,
+        az: Float,
+        hw: Float,
+        h: Float,
+        isAquatic: Boolean,
+    ): Boolean {
+        if (hasAnimalHazardOverlap(ax, ay, az, hw, h)) return false
+        val inWater = isAnimalInWater(ax, ay, az, hw, h)
+        if (isAquatic) return inWater || findAnimalFloorTopY(ax, ay, az, 0.08f, 1.05f) != null
+        if (inWater) return true
+        return findAnimalFloorTopY(ax, ay, az, 0.08f, 1.05f) != null
+    }
+
+    private fun unstuckAnimalIfEmbedded(a: PassiveAnimalEntityState) {
+        val hw = animalHalfWidth(a)
+        val h = animalHeight(a)
+        if (!collidesAnimal(a.x, a.y, a.z, hw, h)) return
+
+        for (dy in floatArrayOf(0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f)) {
+            val ty = a.y + dy
+            if (!collidesAnimal(a.x, ty, a.z, hw, h)) {
+                val snapped = findAnimalFloorTopY(a.x, ty, a.z, hw, 0.55f) ?: ty
+                if (!collidesAnimal(a.x, snapped, a.z, hw, h)) {
+                    a.y = snapped
+                    a.vy = 0f
+                    return
                 }
             }
         }
-        sim.animals.add(PassiveAnimalEntityState(sim.nextAnimalId++, kind, x, spawnY, z, sim.rng.nextFloat() * 360f))
+
+        val dirs = arrayOf(
+            1f to 0f, -1f to 0f, 0f to 1f, 0f to -1f,
+            0.707f to 0.707f, -0.707f to 0.707f, 0.707f to -0.707f, -0.707f to -0.707f,
+        )
+        for (dist in floatArrayOf(0.45f, 0.90f, 1.35f, 1.85f)) {
+            for (dy in floatArrayOf(0f, 1.0f, -1.0f)) {
+                val ty = a.y + dy
+                for ((dx, dz) in dirs) {
+                    val tx = a.x + dx * dist
+                    val tz = a.z + dz * dist
+                    if (!collidesAnimal(tx, ty, tz, hw, h) &&
+                        !hasAnimalHazardOverlap(tx, ty, tz, hw, h) &&
+                        (isAnimalInWater(tx, ty, tz, hw, h) || findAnimalFloorTopY(tx, ty, tz, hw, 1.2f) != null)
+                    ) {
+                        a.x = tx
+                        a.y = findAnimalFloorTopY(tx, ty, tz, hw, 0.2f) ?: ty
+                        a.z = tz
+                        a.vy = 0f
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    fun spawnAnimal(kind: AnimalKind, x: Float, y: Float, z: Float) {
+        if (sim.animals.size >= GameSimulation.MAX_ANIMALS) return
+        val animal = PassiveAnimalEntityState(sim.nextAnimalId++, kind, x, y, z, sim.rng.nextFloat() * 360f)
+        unstuckAnimalIfEmbedded(animal)
+        sim.animals.add(animal)
         sim.saveDirty = true
     }
 
-    private fun findStandableGroundY(curX: Float, curZ: Float, nx: Float, nz: Float, curGroundY: Int): Int? {
-        val bx = floor(nx).toInt()
-        val bz = floor(nz).toInt()
-        val curBx = floor(curX).toInt()
-        val curBz = floor(curZ).toInt()
-
-        fun isCellStandable(cx: Int, gy: Int, cz: Int): Boolean {
-            if (!WorldGrid.inBounds(cx, gy, cz) || !WorldGrid.inBounds(cx, gy + 1, cz)) return false
-            val support = sim.world.getBlock(cx, gy, cz)
-            if (!BlockRegistry.isSolid(support) || support == com.example.game.core.BlockId.MAGMA) return false
-            if (sim.isBlockSolidForMovement(cx, gy + 1, cz)) return false
-            val above = sim.world.getBlock(cx, gy + 1, cz)
-            if (above == com.example.game.core.BlockId.LAVA || above == com.example.game.core.BlockId.FIRE) return false
-            return true
+    private fun canAnimalStepPreview(
+        a: PassiveAnimalEntityState,
+        dx: Float,
+        dz: Float,
+        dist: Float,
+    ): Boolean {
+        val hw = animalHalfWidth(a)
+        val h = animalHeight(a)
+        val tx = a.x + dx * dist
+        val tz = a.z + dz * dist
+        val targetY = if (collidesAnimal(tx, a.y, tz, hw, h)) {
+            findAnimalStepUpTopY(tx, a.y, tz, hw, h) ?: return false
+        } else {
+            a.y
         }
-
-        if (isCellStandable(bx, curGroundY, bz)) return curGroundY
-        if ((bx != curBx || bz != curBz) &&
-            !sim.isBlockSolidForMovement(curBx, curGroundY + 2, curBz) &&
-            isCellStandable(bx, curGroundY + 1, bz)
-        ) {
-            return curGroundY + 1
-        }
-        if ((bx != curBx || bz != curBz) &&
-            !sim.isBlockSolidForMovement(bx, curGroundY + 1, bz) &&
-            isCellStandable(bx, curGroundY - 1, bz)
-        ) {
-            return curGroundY - 1
-        }
-        return null
+        return isSafeTargetSpot(tx, targetY, tz, hw, h, a.kind.isAquatic)
     }
 
-    private fun pickWanderDirection(a: PassiveAnimalEntityState, curGroundY: Int): Boolean {
+    private fun pickWanderDirection(a: PassiveAnimalEntityState): Boolean {
         val baseAngle = sim.rng.nextFloat() * 2f * PI.toFloat()
         val offsets = floatArrayOf(0f, 0.78f, -0.78f, 1.57f, -1.57f, 2.35f, -2.35f, 3.14f)
         for (off in offsets) {
             val ang = baseAngle + off
             val dx = cos(ang)
             val dz = sin(ang)
-            if (findStandableGroundY(a.x, a.z, a.x + dx * 0.45f, a.z + dz * 0.45f, curGroundY) != null) {
+            if (canAnimalStepPreview(a, dx, dz, 0.45f)) {
                 a.walkDirX = dx
                 a.walkDirZ = dz
                 a.yaw = Math.toDegrees(atan2(dx.toDouble(), (-dz).toDouble())).toFloat()
                 return true
             }
         }
-        // Fallback so even on a single 1x1 block the mob paces within the block bounds
         val dx = cos(baseAngle)
         val dz = sin(baseAngle)
-        if (findStandableGroundY(a.x, a.z, a.x + dx * 0.08f, a.z + dz * 0.08f, curGroundY) != null) {
+        if (canAnimalStepPreview(a, dx, dz, 0.08f)) {
             a.walkDirX = dx
             a.walkDirZ = dz
             a.yaw = Math.toDegrees(atan2(dx.toDouble(), (-dz).toDouble())).toFloat()
@@ -180,6 +348,33 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         a.walkDirX = 0f
         a.walkDirZ = 0f
         return false
+    }
+
+    private fun tryAnimalMoveAxis(
+        a: PassiveAnimalEntityState,
+        hw: Float,
+        h: Float,
+        delta: Float,
+        moveX: Boolean,
+        inWater: Boolean,
+    ): Boolean {
+        if (delta == 0f) return true
+        val tx = if (moveX) a.x + delta else a.x
+        val tz = if (moveX) a.z else a.z + delta
+        if (!collidesAnimal(tx, a.y, tz, hw, h)) {
+            if (!isSafeTargetSpot(tx, a.y, tz, hw, h, a.kind.isAquatic)) return false
+            if (a.kind.isAquatic && inWater && !isAnimalInWater(tx, a.y, tz, hw, h)) return false
+            a.x = tx
+            a.z = tz
+            return true
+        }
+        val stepTop = findAnimalStepUpTopY(tx, a.y, tz, hw, h) ?: return false
+        if (hasAnimalHazardOverlap(tx, stepTop, tz, hw, h)) return false
+        a.x = tx
+        a.z = tz
+        a.y = stepTop
+        a.vy = 0f
+        return true
     }
 
     fun updateAnimals(dt: Float) {
@@ -194,32 +389,54 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, a.kind.interactBonusItemId, 1)
             }
 
-            // Gravity & ground-snap so spawned or saved animals settle onto solid terrain
-            val curBx = floor(a.x).toInt()
-            val curBz = floor(a.z).toInt()
-            val checkSupportY = floor(a.y - 0.02f).toInt()
-            val groundedOnSupport = abs(a.y - (checkSupportY + 1f)) <= 0.08f &&
-                BlockRegistry.isSolid(sim.world.getBlock(curBx, checkSupportY, curBz)) &&
-                !sim.isBlockSolidForMovement(curBx, checkSupportY + 1, curBz)
-            if (groundedOnSupport) {
-                a.y = (checkSupportY + 1).toFloat()
-                a.vy = 0f
-            } else {
-                a.vy = (a.vy - 18f * dt).coerceAtLeast(-16f)
+            unstuckAnimalIfEmbedded(a)
+
+            val hw = animalHalfWidth(a)
+            val h = animalHeight(a)
+            val inWater = isAnimalInWater(a.x, a.y, a.z, hw, h)
+            val upperInWater = inWater && isAnimalUpperBodyInWater(a.x, a.y, a.z, hw, h)
+
+            if (inWater) {
+                val targetVy = if (a.kind.isAquatic) {
+                    sin(sim.worldTime * 2.2f + a.id) * 0.35f
+                } else {
+                    if (upperInWater) 2.4f else 0.0f
+                }
+                a.vy += (targetVy - a.vy) * (dt * 7f).coerceAtMost(1f)
                 val nextY = a.y + a.vy * dt
-                val landY = floor(nextY - 0.01f).toInt()
-                if (a.vy <= 0f &&
-                    BlockRegistry.isSolid(sim.world.getBlock(curBx, landY, curBz)) &&
-                    !sim.isBlockSolidForMovement(curBx, landY + 1, curBz)
-                ) {
-                    a.y = (landY + 1).toFloat()
+                if (!collidesAnimal(a.x, nextY, a.z, hw, h)) {
+                    a.y = nextY
+                } else if (a.vy < 0f) {
+                    val landTop = resolveAnimalLandingY(a.x, a.y, nextY, a.z, hw, h)
+                    if (landTop != null) a.y = landTop
                     a.vy = 0f
                 } else {
-                    a.y = nextY
+                    a.vy = 0f
+                }
+            } else {
+                val supportTop = if (a.vy <= 0f) {
+                    findAnimalFloorTopY(a.x, a.y, a.z, minOf(hw, 0.16f), maxGapBelow = 0.10f)
+                } else {
+                    null
+                }
+                if (supportTop != null && !collidesAnimal(a.x, supportTop, a.z, hw, h)) {
+                    a.y = supportTop
+                    a.vy = 0f
+                } else {
+                    a.vy = (a.vy - 18f * dt).coerceAtLeast(-16f)
+                    val nextY = a.y + a.vy * dt
+                    val landTop = if (a.vy <= 0f) resolveAnimalLandingY(a.x, a.y, nextY, a.z, hw, h) else null
+                    if (landTop != null) {
+                        a.y = landTop
+                        a.vy = 0f
+                    } else if (!collidesAnimal(a.x, nextY, a.z, hw, h)) {
+                        a.y = nextY
+                    } else {
+                        a.vy = 0f
+                    }
                 }
             }
 
-            val groundY = floor(a.y - 0.02f).toInt()
             a.walkTimer -= dt
             if (a.walkTimer <= 0f) {
                 if (sim.rng.nextFloat() < 0.28f) {
@@ -227,29 +444,30 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                     a.walkDirZ = 0f
                     a.walkTimer = 0.9f + sim.rng.nextFloat() * 1.4f
                 } else {
-                    pickWanderDirection(a, groundY)
+                    pickWanderDirection(a)
                     a.walkTimer = 1.8f + sim.rng.nextFloat() * 2.4f
                 }
             }
 
             if (a.walkDirX != 0f || a.walkDirZ != 0f) {
-                val spd = if (a.kind == AnimalKind.CHICKEN) 1.1f else 1.35f
-                val nx = a.x + a.walkDirX * spd * dt
-                val nz = a.z + a.walkDirZ * spd * dt
-                val nextGroundY = findStandableGroundY(a.x, a.z, nx, nz, groundY)
-                if (nextGroundY != null) {
-                    a.x = nx
-                    a.z = nz
-                    if (nextGroundY != groundY) {
-                        a.y = (nextGroundY + 1).toFloat()
-                        a.vy = 0f
-                    }
+                val baseSpd = when {
+                    a.kind.isAquatic && inWater -> 1.55f
+                    a.kind == AnimalKind.CHICKEN -> 1.1f
+                    else -> 1.35f
+                }
+                val spd = if (inWater && !a.kind.isAquatic) baseSpd * 0.72f else baseSpd
+                val stepX = a.walkDirX * spd * dt
+                val stepZ = a.walkDirZ * spd * dt
+                val movedX = tryAnimalMoveAxis(a, hw, h, stepX, moveX = true, inWater = inWater)
+                val movedZ = tryAnimalMoveAxis(a, hw, h, stepZ, moveX = false, inWater = inWater)
+                if (movedX || movedZ) {
                     a.animPhase += dt * 6f
-                } else if (!pickWanderDirection(a, groundY)) {
+                }
+                if (!movedX && !movedZ && !pickWanderDirection(a)) {
                     a.walkTimer = 0.45f
                 }
             }
-            if (a.y < -12f) it.remove()
+            if (a.y < -14f) it.remove()
         }
     }
 

@@ -1108,7 +1108,9 @@ class VoidCraftCoreTest {
         // Standard blocks without a custom frontTile keep returning sideTile on face 4
         assertEquals(com.example.game.core.TileId.GRASS_SIDE, BlockRegistry.getTileForFace(BlockId.GRASS, 4))
         assertEquals(com.example.game.core.TileId.OAK_PLANKS, BlockRegistry.getTileForFace(BlockId.OAK_PLANKS, 4))
-        assertEquals(com.example.game.core.TileId.OAK_PLANKS, BlockRegistry.getTileForFace(BlockId.CRAFT_TABLE, 4))
+        assertEquals(com.example.game.core.TileId.CRAFT_TABLE, BlockRegistry.getTileForFace(BlockId.CRAFT_TABLE, 2))
+        assertEquals(com.example.game.core.TileId.CRAFT_TABLE_SIDE, BlockRegistry.getTileForFace(BlockId.CRAFT_TABLE, 4))
+        assertEquals(com.example.game.core.TileId.OAK_PLANKS, BlockRegistry.getTileForFace(BlockId.CRAFT_TABLE, 3))
     }
 
     @Test
@@ -1172,14 +1174,14 @@ class VoidCraftCoreTest {
         assertEquals(ItemId.BUCKET_EMPTY, sim.slots[0].itemId)
 
         // Advance full spread duration: enclosed water stays strictly 1x1
-        repeat(15) { sim.updateWaterFlow(0.15f) }
+        repeat(12) { sim.updateWaterFlow(GameSimulation.WATER_SPREAD_INTERVAL + 0.01f) }
         assertTrue(sim.flowingWater.isEmpty())
         assertEquals(BlockId.AIR, sim.world.getBlock(2, 1, 0))
 
         // Break east wall: water resumes spreading outward through the opening up to 8 blocks east
         sim.world.setBlock(1, 1, 0, BlockId.AIR)
         sim.reconcileWaterFlow(allowResumeExpand = true)
-        repeat(15) { sim.updateWaterFlow(0.15f) }
+        repeat(12) { sim.updateWaterFlow(GameSimulation.WATER_SPREAD_INTERVAL + 0.01f) }
         assertEquals(BlockId.WATER, sim.world.getBlock(1, 1, 0))
         assertEquals(BlockId.WATER, sim.world.getBlock(8, 1, 0))
         assertEquals(BlockId.AIR, sim.world.getBlock(9, 1, 0))
@@ -1205,7 +1207,7 @@ class VoidCraftCoreTest {
         // Open wall, let flow again, then scoop source -> all flowing water dries up!
         sim.world.setBlock(1, 1, 0, BlockId.AIR)
         sim.reconcileWaterFlow(allowResumeExpand = true)
-        repeat(15) { sim.updateWaterFlow(0.15f) }
+        repeat(12) { sim.updateWaterFlow(GameSimulation.WATER_SPREAD_INTERVAL + 0.01f) }
         assertEquals(BlockId.WATER, sim.world.getBlock(4, 1, 0))
         sim.selectedHotbarIndex = 0
         sim.handlePlaceOrUse(0.5f, 3.0f, 0.5f, 0f, -1f, 0f, com.example.game.core.RaycastHit(0, 0, 0, 0, 1, 0, 2.0f))

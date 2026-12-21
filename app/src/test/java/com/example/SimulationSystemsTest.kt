@@ -762,4 +762,115 @@ class SimulationSystemsTest {
         assertTrue("Expected biome water/growth/animals registered", sim.waterSources.isNotEmpty() || sim.growthNodes.isNotEmpty() || sim.animals.isNotEmpty())
         assertEquals(BlockId.GRASS, sim.world.getBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z))
     }
+
+    @Test
+    fun waterSpreadIsGradualAndWaterBrakesFallAndSupportsColumnSwimming() {
+        val sim = newSim()
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        sim.world.clear()
+
+        // 1. Slow cascade (~2 blocks/sec = 0.50f interval): 0.25s does NOT spread yet; 0.52s advances 1 step
+        for (x in -3..3) for (z in -3..3) sim.world.setBlock(x, 0, z, BlockId.STONE)
+        sim.world.setBlock(0, 1, 0, BlockId.WATER)
+        sim.waterFlowSystem.registerWaterSource(0, 1, 0)
+        sim.waterFlowSystem.updateWaterFlow(0.25f)
+        assertEquals(BlockId.AIR, sim.world.getBlock(1, 1, 0))
+        sim.waterFlowSystem.updateWaterFlow(0.27f)
+        assertEquals(BlockId.WATER, sim.world.getBlock(1, 1, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(2, 1, 0))
+
+        // 2. Falling from 10 blocks into 1-block-deep water brakes velocity & prevents fall damage
+        sim.world.clear()
+        for (x in -2..2) for (z in -2..2) {
+            sim.world.setBlock(x, 0, z, BlockId.STONE)
+            sim.world.setBlock(x, 1, z, BlockId.WATER)
+        }
+        sim.playerX = 0.5f; sim.playerY = 11.0f; sim.playerZ = 0.5f
+        sim.velX = 0f; sim.velY = 0f; sim.velZ = 0f
+        sim.health = sim.maxHealth
+        repeat(60) { sim.physicsSystem.updatePlayerPhysics(0.05f) }
+        assertEquals(sim.maxHealth, sim.health, 0.01f)
+        assertTrue("Player should be inside water pool after falling in", sim.inWaterNow)
+
+        // 3. Neutral buoyancy when idle, slow horizontal speed in water, and climbing a vertical water column via Jump
+        sim.world.clear()
+        for (x in -3..3) for (z in -3..3) {
+            sim.world.setBlock(x, 0, z, BlockId.STONE)
+            for (y in 1..4) sim.world.setBlock(x, y, z, BlockId.WATER)
+        }
+        sim.playerX = 0.5f; sim.playerY = 2.5f; sim.playerZ = 0.5f
+        sim.velX = 0f; sim.velY = 0f; sim.velZ = 0f
+        sim.input.jumpHeld = false
+        sim.input.isSneaking = false
+        repeat(20) { sim.physicsSystem.updatePlayerPhysics(0.05f) }
+        assertTrue("Neutral buoyancy should keep player hovering without sinking (${sim.playerY})", kotlin.math.abs(sim.playerY - 2.5f) < 0.1f)
+
+        // Horizontal movement in water is much slower than land sprint (6.85f) / walk (4.9f)
+        sim.input.moveY = 1f
+        repeat(16) { sim.physicsSystem.updatePlayerPhysics(0.05f) }
+        val waterSpeed = kotlin.math.hypot(sim.velX.toDouble(), sim.velZ.toDouble())
+        assertTrue("Water speed ($waterSpeed) should be noticeably slower than land movement", waterSpeed in 1.5..2.85)
+        sim.input.moveY = 0f
+
+        // Holding Jump climbs straight up a 1x1 vertical water column
+        sim.world.clear()
+        for (x in -2..2) for (z in -2..2) sim.world.setBlock(x, 0, z, BlockId.STONE)
+        for (y in 1..6) sim.world.setBlock(0, y, 0, BlockId.WATER)
+        sim.playerX = 0.5f; sim.playerY = 1.2f; sim.playerZ = 0.5f
+        sim.velX = 0f; sim.velY = 0f; sim.velZ = 0f
+        val startClimbY = sim.playerY
+        sim.input.jumpHeld = true
+        repeat(25) { sim.physicsSystem.updatePlayerPhysics(0.05f) }
+        assertTrue("Holding jump should swim up water column ($startClimbY -> ${sim.playerY})", sim.playerY > startClimbY + 2.5f)
+        sim.input.jumpHeld = false
+
+        // Holding Sneak dives downward inside water
+        val diveStartY = sim.playerY
+        sim.input.isSneaking = true
+        repeat(15) { sim.physicsSystem.updatePlayerPhysics(0.05f) }
+        assertTrue("Holding sneak should dive down in water ($diveStartY -> ${sim.playerY})", sim.playerY < diveStartY - 1.0f)
+        sim.input.isSneaking = false
+    }
+
+    @Test
+    fun passiveMobsRespectWallsUnstuckWhenBuriedAndFloatInWaterPools() {
+        val sim = newSim()
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+        sim.world.clear()
+        sim.animals.clear()
+
+        // 1. Stone floor with 2-high oak planks wall at x = 1: cow walking +X must never clip into x = 1
+        for (x in -3..3) for (z in -3..3) sim.world.setBlock(x, 0, z, BlockId.GRASS)
+        for (z in -3..3) {
+            sim.world.setBlock(1, 1, z, BlockId.OAK_PLANKS)
+            sim.world.setBlock(1, 2, z, BlockId.OAK_PLANKS)
+        }
+        sim.combatAndAiSystem.spawnAnimal(AnimalKind.COW, 0.5f, 1.0f, 0.5f)
+        val cow = sim.animals.single()
+        cow.walkDirX = 1f; cow.walkDirZ = 0f; cow.walkTimer = 5f
+        repeat(40) { sim.combatAndAiSystem.updateAnimals(0.05f) }
+        assertTrue("Cow AABB must stop cleanly outside x=1 wall, x=${cow.x}", cow.x <= 0.72f)
+
+        // 2. Placing a solid block over the cow pops it cleanly above instead of leaving it buried inside
+        sim.world.setBlock(kotlin.math.floor(cow.x).toInt(), 1, kotlin.math.floor(cow.z).toInt(), BlockId.STONE)
+        sim.combatAndAiSystem.updateAnimals(0.05f)
+        assertTrue("Buried cow should be ejected onto block top y >= 2.0, got ${cow.y}", cow.y >= 1.98f)
+
+        // 3. Land animal entering a deep water pool floats safely instead of sinking below floor
+        sim.animals.clear()
+        sim.world.clear()
+        for (x in -2..2) for (z in -2..2) {
+            sim.world.setBlock(x, 0, z, BlockId.STONE)
+            for (y in 1..4) sim.world.setBlock(x, y, z, BlockId.WATER)
+        }
+        sim.combatAndAiSystem.spawnAnimal(AnimalKind.SHEEP, 0.5f, 3.0f, 0.5f)
+        val sheep = sim.animals.single()
+        repeat(60) { sim.combatAndAiSystem.updateAnimals(0.05f) }
+        assertTrue("Sheep should buoyantly float near top of pool (y > 3.5), got ${sheep.y}", sheep.y > 3.5f)
+
+        // 4. Workbench uses distinct framed tool-rack side tile, not OAK_PLANKS
+        val wbSide = com.example.game.core.BlockRegistry.getTileForFace(BlockId.CRAFT_TABLE, 0)
+        assertEquals(com.example.game.core.TileId.CRAFT_TABLE_SIDE, wbSide)
+        assertTrue(wbSide != com.example.game.core.TileId.OAK_PLANKS)
+    }
 }
