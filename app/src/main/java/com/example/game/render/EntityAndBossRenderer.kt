@@ -27,34 +27,11 @@ internal class EntityAndBossRenderer(
     private val host: VoxelRenderer,
     private val sim: GameSimulation,
 ) {
+    private val heldItemBatch = DynamicVoxelBatch(1024)
+
     fun drawDynamicEntities() {
         val batch = host.entityBatch
         batch.reset()
-
-        // Dropped 3D loot cubes spinning & bobbing
-        for (d in sim.drops) {
-            val bob = sin(sim.worldTime * 4f + d.age * 2f) * 0.08f
-            val def = ItemRegistry.get(d.itemId)
-            val tile = when {
-                def?.placeBlockId != null && def.placeBlockId != 0.toByte() -> BlockRegistry.get(def.placeBlockId).sideTile
-                d.itemId == ItemId.DIAMOND -> TileId.SWATCH_DIAMOND
-                d.itemId == ItemId.EMERALD -> TileId.SWATCH_GLOW_GREEN
-                d.itemId == ItemId.GOLD_INGOT || d.itemId == ItemId.GOLDEN_APPLE || d.itemId == ItemId.RELIC_DUST -> TileId.SWATCH_GOLD
-                d.itemId == ItemId.VOID_SHARD || d.itemId == ItemId.AMETHYST_SHARD -> TileId.SWATCH_VOID
-                d.itemId == ItemId.APPLE -> TileId.SWATCH_FIRE
-                d.itemId == ItemId.IRON_INGOT -> TileId.SWATCH_IRON
-                d.itemId == ItemId.RANDOM_SEED_BAG -> TileId.SWATCH_WOOD
-                d.itemId == ItemId.BIOME_SEED_PLAINS || d.itemId == ItemId.BIOME_SEED_JUNGLE -> TileId.SWATCH_GLOW_GREEN
-                d.itemId == ItemId.BIOME_SEED_DESERT -> TileId.SWATCH_GOLD
-                d.itemId == ItemId.BIOME_SEED_TAIGA -> TileId.SWATCH_DIAMOND
-                d.itemId == ItemId.BIOME_SEED_SWAMP -> TileId.MOSS
-                d.itemId == ItemId.BIOME_SEED_OCEAN -> TileId.SWATCH_TIDE
-                def?.bossTier ?: -1 >= 0 -> TileId.SWATCH_VOID
-                else -> TileId.SWATCH_WOOD
-            }
-            val em = VoxelRenderer.lootEmissiveForItem(d.itemId)
-            batch.addBox(d.x, d.y + bob, d.z, 0.26f, 0.26f, 0.26f, tile, tile, tile, emissive = em)
-        }
 
         // Particles
         for (p in sim.particles) {
@@ -132,6 +109,9 @@ internal class EntityAndBossRenderer(
         }
 
         host.drawBatch(batch)
+
+        // Sculpted spinning & bobbing dropped 3D world loot models
+        drawDroppedLoot()
 
         // Slim velocity-aligned player Arrow projectiles
         for (p in sim.projectiles) {
@@ -265,12 +245,6 @@ internal class EntityAndBossRenderer(
         batch.addBox(0.36f, 1.04f, swing * 0.8f - armSwing * 0.4f, 0.18f, 0.64f, 0.18f, chestTile, chestTile, TileId.SWATCH_SKIN)
         // Head
         batch.addBox(0f, 1.62f, 0f, 0.44f, 0.44f, 0.44f, helmTile, TileId.SWATCH_SKIN, TileId.SWATCH_SKIN)
-        // Held tool/block swatch in right hand
-        val heldDef = ItemRegistry.get(sim.slots[sim.selectedHotbarIndex].itemId)
-        if (heldDef != null) {
-            val hTile = if (heldDef.placeBlockId != 0.toByte()) BlockRegistry.get(heldDef.placeBlockId).sideTile else TileId.SWATCH_DIAMOND
-            batch.addBox(0.38f, 0.88f, -0.34f - armSwing * 0.35f, 0.18f, 0.46f, 0.18f, hTile, hTile, hTile, emissive = 0.25f)
-        }
 
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, sim.playerX, sim.playerY, sim.playerZ)
@@ -278,6 +252,44 @@ internal class EntityAndBossRenderer(
         Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
         GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
         host.drawBatch(batch)
+
+        // Real equipped sculpted 3D item/weapon/block attached to the swinging right hand
+        val heldSlot = sim.slots[sim.selectedHotbarIndex]
+        val heldDef = ItemRegistry.get(heldSlot.itemId)
+        if (heldDef != null) {
+            val enchantGlow = if (heldSlot.enchant != 0) 0.55f else 0f
+            ViewmodelBuilder.buildHeldItem(heldItemBatch, heldDef, enchantGlow, includeHand = false)
+            Matrix.setIdentityM(host.modelMatrix, 0)
+            Matrix.translateM(host.modelMatrix, 0, sim.playerX, sim.playerY, sim.playerZ)
+            Matrix.rotateM(host.modelMatrix, 0, -sim.yaw, 0f, 1f, 0f)
+            Matrix.translateM(host.modelMatrix, 0, 0.38f, 0.86f, -0.26f - armSwing * 0.35f)
+            Matrix.rotateM(host.modelMatrix, 0, -34f - armSwing * 52f, 1f, 0f, 0f)
+            val s = if (heldDef.placeBlockId != 0.toByte()) 0.72f else 0.90f
+            Matrix.scaleM(host.modelMatrix, 0, s, s, s)
+            Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+            GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+            host.drawBatch(heldItemBatch)
+        }
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+    }
+
+    private fun drawDroppedLoot() {
+        if (sim.drops.isEmpty()) return
+        for (d in sim.drops) {
+            val def = ItemRegistry.get(d.itemId) ?: continue
+            val bob = sin(sim.worldTime * 4f + d.age * 2f) * 0.08f
+            val spinDeg = sim.worldTime * 85f + d.age * 110f
+            val em = VoxelRenderer.lootEmissiveForItem(d.itemId)
+            ViewmodelBuilder.buildHeldItem(heldItemBatch, def, enchantGlow = em, includeHand = false)
+            Matrix.setIdentityM(host.modelMatrix, 0)
+            Matrix.translateM(host.modelMatrix, 0, d.x, d.y + bob, d.z)
+            Matrix.rotateM(host.modelMatrix, 0, spinDeg, 0f, 1f, 0f)
+            val s = if (def.placeBlockId != 0.toByte()) 0.68f else 0.88f
+            Matrix.scaleM(host.modelMatrix, 0, s, s, s)
+            Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+            GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+            host.drawBatch(heldItemBatch)
+        }
         GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
     }
 

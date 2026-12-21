@@ -12,8 +12,8 @@ import com.example.game.core.WorldGrid
  * Slabs, Stairs, 4-way auto-connecting Fences (+X, -X, +Z, -Z), Torches, Doors, Signs, and Wall Panels.
  */
 internal object VoxelShapeMeshers {
-    private const val UV_TILE = 1f / 16f
-    private const val UV_INSET = 0.5f / 256f
+    private const val UV_TILE = ProceduralAtlasGenerator.UV_TILE
+    private const val UV_INSET = ProceduralAtlasGenerator.UV_INSET
 
     private val FACE_LIGHT = floatArrayOf(0.92f, 0.86f, 1.0f, 0.72f, 0.90f, 0.84f)
 

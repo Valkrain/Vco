@@ -56,37 +56,147 @@ class DynamicVoxelBatch(maxVertices: Int = 6000) {
         emissive: Float = 0f,
         lightScale: Float = 1f,
     ) {
+        addBoxFacesMinMax(
+            x0, y0, z0, x1, y1, z1,
+            topTile, bottomTile, sideTile, sideTile, sideTile, sideTile,
+            emissive, lightScale,
+        )
+    }
+
+    /** Emits an axis-aligned box with distinct tile IDs for every face (e.g., Workbench, Furnace, Chest, Carved Pumpkin). */
+    fun addBoxFaces(
+        cx: Float, cy: Float, cz: Float,
+        sx: Float, sy: Float, sz: Float,
+        topTile: Int, bottomTile: Int,
+        leftTile: Int, rightTile: Int,
+        frontTile: Int, backTile: Int,
+        emissive: Float = 0f,
+        lightScale: Float = 1f,
+    ) {
+        val hx = sx * 0.5f
+        val hy = sy * 0.5f
+        val hz = sz * 0.5f
+        addBoxFacesMinMax(
+            cx - hx, cy - hy, cz - hz,
+            cx + hx, cy + hy, cz + hz,
+            topTile, bottomTile, leftTile, rightTile, frontTile, backTile,
+            emissive, lightScale,
+        )
+    }
+
+    fun addBoxFacesMinMax(
+        x0: Float, y0: Float, z0: Float,
+        x1: Float, y1: Float, z1: Float,
+        topTile: Int, bottomTile: Int,
+        leftTile: Int, rightTile: Int,
+        frontTile: Int, backTile: Int,
+        emissive: Float = 0f,
+        lightScale: Float = 1f,
+    ) {
         if (floatCount + 36 * VoxelMesher.FLOATS_PER_VERTEX > data.size) return
-        // +X
+        // +X (right)
         emitQuad(
             x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1,
-            1f, 0f, 0f, sideTile, emissive, 0.92f * lightScale,
+            1f, 0f, 0f, rightTile, emissive, 0.92f * lightScale,
         )
-        // -X
+        // -X (left)
         emitQuad(
             x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0,
-            -1f, 0f, 0f, sideTile, emissive, 0.86f * lightScale,
+            -1f, 0f, 0f, leftTile, emissive, 0.86f * lightScale,
         )
-        // +Y
+        // +Y (top)
         emitQuad(
             x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0,
             0f, 1f, 0f, topTile, emissive, 1.0f * lightScale,
         )
-        // -Y
+        // -Y (bottom)
         emitQuad(
             x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1,
             0f, -1f, 0f, bottomTile, emissive, 0.72f * lightScale,
         )
-        // +Z
+        // +Z (front toward viewer in local viewmodel space)
         emitQuad(
             x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1,
-            0f, 0f, 1f, sideTile, emissive, 0.90f * lightScale,
+            0f, 0f, 1f, frontTile, emissive, 0.90f * lightScale,
         )
-        // -Z
+        // -Z (back)
         emitQuad(
             x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0,
-            0f, 0f, -1f, sideTile, emissive, 0.84f * lightScale,
+            0f, 0f, -1f, backTile, emissive, 0.84f * lightScale,
         )
+    }
+
+    /**
+     * Emits a box centered at (cx, cy, cz) rotated locally by Z -> X -> Y Euler angles (degrees).
+     * Transforms both corner positions and face normals so cel-shaded lighting stays crisp.
+     */
+    fun addTransformedBox(
+        cx: Float, cy: Float, cz: Float,
+        sx: Float, sy: Float, sz: Float,
+        rotXDeg: Float, rotYDeg: Float, rotZDeg: Float,
+        tile: Int,
+        emissive: Float = 0f,
+        lightScale: Float = 1f,
+        topTile: Int = tile,
+        bottomTile: Int = tile,
+    ) {
+        if (floatCount + 36 * VoxelMesher.FLOATS_PER_VERTEX > data.size) return
+        val rad = (PI / 180.0).toFloat()
+        val rx = rotXDeg * rad
+        val ry = rotYDeg * rad
+        val rz = rotZDeg * rad
+        val cosX = cos(rx); val sinX = sin(rx)
+        val cosY = cos(ry); val sinY = sin(ry)
+        val cosZ = cos(rz); val sinZ = sin(rz)
+
+        fun rot(vx: Float, vy: Float, vz: Float): Triple<Float, Float, Float> {
+            // Rotate Z
+            val x1 = vx * cosZ - vy * sinZ
+            val y1 = vx * sinZ + vy * cosZ
+            val z1 = vz
+            // Rotate X
+            val x2 = x1
+            val y2 = y1 * cosX - z1 * sinX
+            val z2 = y1 * sinX + z1 * cosX
+            // Rotate Y
+            val x3 = x2 * cosY + z2 * sinY
+            val y3 = y2
+            val z3 = -x2 * sinY + z2 * cosY
+            return Triple(x3, y3, z3)
+        }
+
+        fun face(
+            ax: Float, ay: Float, az: Float,
+            bx: Float, by: Float, bz: Float,
+            px: Float, py: Float, pz: Float,
+            dx: Float, dy: Float, dz: Float,
+            nx: Float, ny: Float, nz: Float,
+            tId: Int, l: Float,
+        ) {
+            val a = rot(ax, ay, az)
+            val b = rot(bx, by, bz)
+            val p = rot(px, py, pz)
+            val d = rot(dx, dy, dz)
+            val n = rot(nx, ny, nz)
+            emitQuad(
+                cx + a.first, cy + a.second, cz + a.third,
+                cx + b.first, cy + b.second, cz + b.third,
+                cx + p.first, cy + p.second, cz + p.third,
+                cx + d.first, cy + d.second, cz + d.third,
+                n.first, n.second, n.third,
+                tId, emissive, l * lightScale,
+            )
+        }
+
+        val hx = sx * 0.5f
+        val hy = sy * 0.5f
+        val hz = sz * 0.5f
+        face(hx, -hy, hz, hx, -hy, -hz, hx, hy, -hz, hx, hy, hz, 1f, 0f, 0f, tile, 0.92f)
+        face(-hx, -hy, -hz, -hx, -hy, hz, -hx, hy, hz, -hx, hy, -hz, -1f, 0f, 0f, tile, 0.86f)
+        face(-hx, hy, hz, hx, hy, hz, hx, hy, -hz, -hx, hy, -hz, 0f, 1f, 0f, topTile, 1.0f)
+        face(-hx, -hy, -hz, hx, -hy, -hz, hx, -hy, hz, -hx, -hy, hz, 0f, -1f, 0f, bottomTile, 0.72f)
+        face(-hx, -hy, hz, hx, -hy, hz, hx, hy, hz, -hx, hy, hz, 0f, 0f, 1f, tile, 0.90f)
+        face(hx, -hy, -hz, -hx, -hy, -hz, -hx, hy, -hz, hx, hy, -hz, 0f, 0f, -1f, tile, 0.84f)
     }
 
     private fun emitQuad(
@@ -97,10 +207,11 @@ class DynamicVoxelBatch(maxVertices: Int = 6000) {
         nx: Float, ny: Float, nz: Float,
         tile: Int, emissive: Float, light: Float,
     ) {
-        val uvTile = 1f / 16f
-        val inset = 0.5f / 256f
-        val u0 = (tile % 16) * uvTile + inset
-        val v0 = (tile / 16) * uvTile + inset
+        val grid = ProceduralAtlasGenerator.GRID
+        val uvTile = ProceduralAtlasGenerator.UV_TILE
+        val inset = ProceduralAtlasGenerator.UV_INSET
+        val u0 = (tile % grid) * uvTile + inset
+        val v0 = (tile / grid) * uvTile + inset
         val u1 = u0 + uvTile - 2f * inset
         val v1 = v0 + uvTile - 2f * inset
 

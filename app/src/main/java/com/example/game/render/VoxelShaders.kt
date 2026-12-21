@@ -19,6 +19,7 @@ uniform vec3 uCamPos;
 
 out vec2 vUv;
 out vec3 vNormal;
+out vec3 vViewDir;
 out float vAo;
 out float vEmissive;
 out float vLight;
@@ -26,12 +27,14 @@ out float vDist;
 
 void main() {
     gl_Position = uMvp * vec4(aPos, 1.0);
+    vec3 toCam = uCamPos - aPos;
     vUv = aUv;
     vNormal = aNormal;
+    vViewDir = toCam;
     vAo = aAo;
     vEmissive = aEmissive;
     vLight = aLight;
-    vDist = length(aPos - uCamPos);
+    vDist = length(toCam);
 }
 """
 
@@ -40,6 +43,7 @@ precision mediump float;
 
 in vec2 vUv;
 in vec3 vNormal;
+in vec3 vViewDir;
 in float vAo;
 in float vEmissive;
 in float vLight;
@@ -61,10 +65,29 @@ void main() {
     vec4 tex = texture(uAtlas, vUv);
     if (tex.a < uAlphaCutoff) discard;
 
-    float ndl = max(dot(normalize(vNormal), normalize(uSunDir)), 0.0);
-    float hemi = 0.5 + 0.5 * vNormal.y;
-    vec3 diffuse = uSkyAmbient * (0.62 + 0.38 * hemi) + uSunColor * (ndl * 0.68);
-    vec3 lit = diffuse * vAo * vLight;
+    vec3 n = normalize(vNormal);
+    vec3 l = normalize(uSunDir);
+    vec3 v = vViewDir / max(length(vViewDir), 0.0001);
+    float ndl = max(dot(n, l), 0.0);
+
+    // Soft 3-band cel-shaded toon ramp (shadow / mid / sunlit)
+    float shadowBand = smoothstep(0.08, 0.22, ndl);
+    float hiBand = smoothstep(0.56, 0.72, ndl);
+    float celFactor = mix(0.08, 0.56, shadowBand) + hiBand * 0.44;
+
+    // Warm sun highlight tint and cool slate/indigo shadow tint
+    vec3 warmTint = vec3(1.06, 0.99, 0.87);
+    vec3 coolTint = vec3(0.76, 0.83, 1.00);
+    float hemi = 0.5 + 0.5 * n.y;
+    vec3 ambient = uSkyAmbient * mix(coolTint, vec3(1.02, 1.01, 0.99), hemi) * (0.64 + 0.36 * hemi);
+    vec3 sunLit = uSunColor * warmTint * (celFactor * 0.72);
+
+    // Subtle grazing-angle hemisphere rim lift (cubic avoids pow(0.0, 3.0) NaN on some GPUs)
+    float rimBase = clamp(1.0 - max(dot(n, v), 0.0), 0.0, 1.0);
+    float rim = (rimBase * rimBase * rimBase) * (0.35 + 0.65 * hemi) * 0.14;
+    vec3 diffuse = ambient + sunLit + uSkyAmbient * rim;
+
+    vec3 lit = diffuse * mix(0.84, 1.02, vAo) * vLight;
     vec3 finalRgb = tex.rgb * mix(lit, vec3(1.18), vEmissive) * uTintColor.rgb;
 
     float fogFactor = clamp((vDist - uFogStart) / max(uFogEnd - uFogStart, 1.0), 0.0, 1.0);

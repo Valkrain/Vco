@@ -1090,7 +1090,21 @@ class VoidCraftCoreTest {
 
         assertEquals(com.example.game.core.TileId.COUNT, occupied.size)
         assertTrue("Atlas must fit in 16x16 grid (256)", com.example.game.core.TileId.COUNT <= 256)
+        assertEquals(16, com.example.game.render.ProceduralAtlasGenerator.GRID)
+        assertEquals(64, com.example.game.render.ProceduralAtlasGenerator.TILE_SIZE)
+        assertEquals(1024, com.example.game.render.ProceduralAtlasGenerator.ATLAS_SIZE)
+        assertEquals(1f / 16f, com.example.game.render.ProceduralAtlasGenerator.UV_TILE, 1e-6f)
+        assertEquals(1f / 1024f, com.example.game.render.ProceduralAtlasGenerator.UV_INSET, 1e-6f)
         assertEquals((0 until com.example.game.core.TileId.COUNT).toSet(), occupied.keys)
+
+        // Guard against GLSL ES 3.00 uniform precision mismatch linker errors between vertex & fragment stages
+        val uniformRegex = Regex("""uniform\s+(?:highp|mediump|lowp\s+)?\w+\s+(\w+)\s*;""")
+        val vertUniforms = uniformRegex.findAll(com.example.game.render.VoxelShaders.WORLD_VERT).map { it.groupValues[1] }.toSet()
+        val fragUniforms = uniformRegex.findAll(com.example.game.render.VoxelShaders.WORLD_FRAG).map { it.groupValues[1] }.toSet()
+        assertTrue(
+            "WORLD_VERT (highp) and WORLD_FRAG (mediump) must not share uniforms: ${vertUniforms.intersect(fragUniforms)}",
+            vertUniforms.intersect(fragUniforms).isEmpty(),
+        )
 
         // Verify WHEAT_0..WHEAT_3 remain consecutive for loop painting
         assertEquals(com.example.game.core.TileId.WHEAT_0 + 1, com.example.game.core.TileId.WHEAT_1)

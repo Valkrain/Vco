@@ -23,7 +23,7 @@ internal class WorldOverlayAndViewmodelRenderer(
     private val host: VoxelRenderer,
     private val sim: GameSimulation,
 ) {
-    private val viewmodelBatch = DynamicVoxelBatch(1024)
+    private val viewmodelBatch = DynamicVoxelBatch(1536)
     private val wireCubeBuf: FloatBuffer = WireGeometry.buildUnitCubeLines()
     private val ringBuf: FloatBuffer = WireGeometry.buildRingVertices(36)
     private val crystalBeamBuf: FloatBuffer = ByteBuffer.allocateDirect(4 * 2 * 3 * 4)
@@ -190,15 +190,15 @@ internal class WorldOverlayAndViewmodelRenderer(
         val heldSlot = sim.slots[sim.selectedHotbarIndex]
         val heldDef = ItemRegistry.get(heldSlot.itemId)
         val enchantGlow = if (heldSlot.enchant != 0) 0.55f else 0f
-        ViewmodelBuilder.buildHeldItem(viewmodelBatch, heldDef, enchantGlow)
+        ViewmodelBuilder.buildHeldItem(viewmodelBatch, heldDef, enchantGlow, includeHand = true)
 
         val bobX = sin(sim.walkBobPhase) * 0.035f * sim.walkAmount
         val bobY = abs(cos(sim.walkBobPhase)) * 0.03f * sim.walkAmount
         val swing = sin(sim.swingProgress * PI.toFloat())
         Matrix.setIdentityM(host.modelMatrix, 0)
-        Matrix.translateM(host.modelMatrix, 0, 0.62f + bobX - swing * 0.24f, -0.52f + bobY - swing * 0.14f, -1.15f - swing * 0.16f)
-        Matrix.rotateM(host.modelMatrix, 0, -24f - swing * 48f, 1f, 0f, 0f)
-        Matrix.rotateM(host.modelMatrix, 0, -22f + swing * 18f, 0f, 1f, 0f)
+        Matrix.translateM(host.modelMatrix, 0, 0.56f + bobX - swing * 0.24f, -0.46f + bobY - swing * 0.14f, -1.12f - swing * 0.16f)
+        Matrix.rotateM(host.modelMatrix, 0, -18f - swing * 48f, 1f, 0f, 0f)
+        Matrix.rotateM(host.modelMatrix, 0, -24f + swing * 18f, 0f, 1f, 0f)
         Matrix.multiplyMM(host.mvpMatrix, 0, host.projMatrix, 0, host.modelMatrix, 0)
         GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
         host.drawBatch(viewmodelBatch)

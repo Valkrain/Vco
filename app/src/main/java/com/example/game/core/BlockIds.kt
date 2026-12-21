@@ -278,7 +278,23 @@ object TileId {
     const val TNT_FLASH = 228
     const val CRAFT_TABLE_SIDE = 229
 
-    const val COUNT = 230
+    // Painted cel-shaded item, weapon, armor & gripping-hand material tiles (230..243)
+    const val MAT_FORGED_IRON = 230
+    const val MAT_BURNISHED_GOLD = 231
+    const val MAT_DIAMOND_CRYSTAL = 232
+    const val MAT_BRUSHED_COPPER = 233
+    const val MAT_VOID_CRYSTAL = 234
+    const val MAT_EMERALD_SHEEN = 235
+    const val MAT_LEATHER_WRAP = 236
+    const val MAT_TURNED_WOOD = 237
+    const val MAT_SCULPTED_STONE = 238
+    const val MAT_WOVEN_BURLAP = 239
+    const val MAT_CEL_SKIN = 240
+    const val MAT_TUNIC_CUFF = 241
+    const val MAT_DRAGON_SHEEN = 242
+    const val MAT_CRIMSON_LACQUER = 243
+
+    const val COUNT = 244
 }
 
 /** Persistent numeric block IDs stored inside chunk ByteArrays (0..137, unsigned byte 0..255). */

@@ -1,14 +1,36 @@
 package com.example.game.render
 
 import android.graphics.Bitmap
-import android.graphics.Color
 import com.example.game.core.TileId
-import kotlin.math.abs
+import com.example.game.render.AtlasPainter.T
+import com.example.game.render.AtlasPainter.coolShadow
+import com.example.game.render.AtlasPainter.fillCelBands
+import com.example.game.render.AtlasPainter.lerpColor
+import com.example.game.render.AtlasPainter.paintBevel64
+import com.example.game.render.AtlasPainter.paintCircle64
+import com.example.game.render.AtlasPainter.paintFluid64
+import com.example.game.render.AtlasPainter.paintGlass64
+import com.example.game.render.AtlasPainter.paintGrassSide64
+import com.example.game.render.AtlasPainter.paintGrassTop64
+import com.example.game.render.AtlasPainter.paintIce64
+import com.example.game.render.AtlasPainter.paintLeaves64
+import com.example.game.render.AtlasPainter.paintLine64
+import com.example.game.render.AtlasPainter.paintLogSide64
+import com.example.game.render.AtlasPainter.paintLogTop64
+import com.example.game.render.AtlasPainter.paintMasonry64
+import com.example.game.render.AtlasPainter.paintOre64
+import com.example.game.render.AtlasPainter.paintPlanks64
+import com.example.game.render.AtlasPainter.paintPoly64
+import com.example.game.render.AtlasPainter.paintRect64
+import com.example.game.render.AtlasPainter.paintStone64
+import com.example.game.render.AtlasPainter.warmHighlight
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Generates a cohesive 256x256 (16x16 grid of 16x16px tiles) nearest-neighbor pixel-art texture atlas.
- * Every 3D block, crack stage, character swatch, and boss carapace comes from one unified palette.
+ * Generates a cohesive 1024x1024 (16x16 grid of 64x64px tiles) painted cel-shaded texture atlas.
+ * Uses flat tonal bands, warm sunlit highlights, cool slate shadows, and crisp anti-aliased silhouettes.
  */
 internal class AtlasCanvas(
     val pixels: IntArray,
@@ -16,278 +38,308 @@ internal class AtlasCanvas(
     private val tileSize: Int = ProceduralAtlasGenerator.TILE_SIZE,
     private val grid: Int = ProceduralAtlasGenerator.GRID,
 ) {
-    fun setPx(tileId: Int, x: Int, y: Int, argb: Int) {
-        if (x !in 0..15 || y !in 0..15) return
+    fun setPx64(tileId: Int, x: Int, y: Int, argb: Int) {
+        if (x !in 0 until tileSize || y !in 0 until tileSize) return
         val tx = (tileId % grid) * tileSize
         val ty = (tileId / grid) * tileSize
         pixels[(ty + y) * atlasSize + (tx + x)] = argb
     }
 
-    fun jitter(base: Int, amt: Int, r: Random): Int {
-        val a = (base ushr 24) and 0xFF
-        val red = (((base ushr 16) and 0xFF) + r.nextInt(-amt, amt + 1)).coerceIn(0, 255)
-        val grn = (((base ushr 8) and 0xFF) + r.nextInt(-amt, amt + 1)).coerceIn(0, 255)
-        val blu = ((base and 0xFF) + r.nextInt(-amt, amt + 1)).coerceIn(0, 255)
-        return Color.argb(a, red, grn, blu)
+    fun getPx64(tileId: Int, x: Int, y: Int): Int {
+        if (x !in 0 until tileSize || y !in 0 until tileSize) return 0
+        val tx = (tileId % grid) * tileSize
+        val ty = (tileId / grid) * tileSize
+        return pixels[(ty + y) * atlasSize + (tx + x)]
     }
 
-    fun fillNoise(tileId: Int, base: Int, variance: Int, seed: Int) {
-        val r = Random(seed)
-        for (y in 0..15) for (x in 0..15) setPx(tileId, x, y, jitter(base, variance, r))
+    fun blendPx64(tileId: Int, x: Int, y: Int, srcArgb: Int, alphaMult: Float = 1f) {
+        if (x !in 0 until tileSize || y !in 0 until tileSize) return
+        val tx = (tileId % grid) * tileSize
+        val ty = (tileId / grid) * tileSize
+        val idx = (ty + y) * atlasSize + (tx + x)
+        pixels[idx] = AtlasPainter.blendOver(pixels[idx], srcArgb, alphaMult)
     }
 
-    fun drawBorder(tileId: Int, color: Int, inset: Int = 0) {
-        for (i in inset..(15 - inset)) {
-            setPx(tileId, i, inset, color)
-            setPx(tileId, i, 15 - inset, color)
-            setPx(tileId, inset, i, color)
-            setPx(tileId, 15 - inset, i, color)
+    fun clearTile(tileId: Int, argb: Int = 0) {
+        val tx = (tileId % grid) * tileSize
+        val ty = (tileId / grid) * tileSize
+        for (y in 0 until tileSize) {
+            val rowOff = (ty + y) * atlasSize + tx
+            for (x in 0 until tileSize) pixels[rowOff + x] = argb
         }
     }
 
-    fun fillOre(tileId: Int, stoneBase: Int, oreColor: Int, glowCore: Int, seed: Int) {
-        fillNoise(tileId, stoneBase, 12, seed)
-        val r = Random(seed + 99)
-        val clusters = listOf(3 to 4, 10 to 3, 6 to 9, 11 to 11, 3 to 12)
-        for ((cx, cy) in clusters) {
-            for (dy in 0..1) for (dx in 0..1) {
-                if (dx == 1 && dy == 1 && r.nextFloat() < 0.35f) continue
-                val col = if (dx == 0 && dy == 0) glowCore else jitter(oreColor, 14, r)
-                setPx(tileId, cx + dx, cy + dy, col)
-            }
-        }
-    }
-
-    fun fillBricks(tileId: Int, brickCol: Int, mortarCol: Int, seed: Int) {
-        val r = Random(seed)
-        for (y in 0..15) {
-            val row = y / 4
-            val offset = if (row % 2 == 0) 0 else 4
-            for (x in 0..15) {
-                val isMortar = y % 4 == 0 || (x + offset) % 8 == 0
-                setPx(tileId, x, y, if (isMortar) mortarCol else jitter(brickCol, 10, r))
-            }
-        }
+    /** Legacy 16x16 coordinate writer scaled cleanly onto 4x4 texel blocks. */
+    fun setPx(tileId: Int, x: Int, y: Int, argb: Int) {
+        if (x !in 0..15 || y !in 0..15) return
+        val sx = x * 4
+        val sy = y * 4
+        for (dy in 0..3) for (dx in 0..3) setPx64(tileId, sx + dx, sy + dy, argb)
     }
 }
 
 object ProceduralAtlasGenerator {
-    const val ATLAS_SIZE = 256
-    const val TILE_SIZE = 16
     const val GRID = 16
+    const val TILE_SIZE = 64
+    const val ATLAS_SIZE = GRID * TILE_SIZE // 1024
+    const val UV_TILE = 1f / GRID
+    // One-texel inset keeps bilinear & capped mipmap filtering cleanly isolated per tile
+    const val UV_INSET = 1.0f / ATLAS_SIZE
 
-    fun generate(): Bitmap {
+    fun generate(): Bitmap =
+        Bitmap.createBitmap(generatePixels(), ATLAS_SIZE, ATLAS_SIZE, Bitmap.Config.ARGB_8888)
+
+    /** Pure-Kotlin atlas pixel generator shared by GPU upload and 64x64 UI icon baking. */
+    fun generatePixels(): IntArray {
         val pixels = IntArray(ATLAS_SIZE * ATLAS_SIZE)
-        val canvas = AtlasCanvas(pixels)
-        val rng = Random(4207)
+        val c = AtlasCanvas(pixels)
 
-        fun setPx(tileId: Int, x: Int, y: Int, argb: Int) = canvas.setPx(tileId, x, y, argb)
-        fun jitter(base: Int, amt: Int, r: Random): Int = canvas.jitter(base, amt, r)
-        fun fillNoise(tileId: Int, base: Int, variance: Int, seed: Int) = canvas.fillNoise(tileId, base, variance, seed)
-        fun drawBorder(tileId: Int, color: Int, inset: Int = 0) = canvas.drawBorder(tileId, color, inset)
-        fun fillOre(tileId: Int, stoneBase: Int, oreColor: Int, glowCore: Int, seed: Int) =
-            canvas.fillOre(tileId, stoneBase, oreColor, glowCore, seed)
-        fun fillBricks(tileId: Int, brickCol: Int, mortarCol: Int, seed: Int) =
-            canvas.fillBricks(tileId, brickCol, mortarCol, seed)
-
-        // Grass top + side + dirt
-        fillNoise(TileId.GRASS_TOP, 0xFF56A845.toInt(), 16, 1)
+        // --- Grass, Dirt & Core Overworld ---
+        c.paintGrassTop64(TileId.GRASS_TOP, 0xFF3E8434.toInt(), 0xFF56A845.toInt(), 0xFF78CE5B.toInt(), 1)
         run {
-            val r = Random(101)
-            for (i in 0..22) setPx(TileId.GRASS_TOP, r.nextInt(16), r.nextInt(16), 0xFF72C95A.toInt())
-        }
-        fillNoise(TileId.DIRT, 0xFF7E5535.toInt(), 14, 2)
-        run {
+            c.fillCelBands(TileId.DIRT, 0xFF5C3C24.toInt(), 0xFF7E5535.toInt(), 0xFF946640.toInt(), 2, period = 4)
             val r = Random(102)
-            for (i in 0..18) setPx(TileId.DIRT, r.nextInt(16), r.nextInt(16), 0xFF5E3C22.toInt())
+            for (i in 0 until 14) {
+                val px = r.nextFloat() * 54f + 5f
+                val py = r.nextFloat() * 54f + 5f
+                c.paintCircle64(TileId.DIRT, px, py, 2.0f + r.nextFloat() * 2.5f, if (i % 2 == 0) 0xFF52341D.toInt() else 0xFFA2734A.toInt())
+            }
+            c.paintBevel64(TileId.DIRT, 0xFF9A6C44.toInt(), 0xFF4F321C.toInt(), 2)
         }
-        fillNoise(TileId.GRASS_SIDE, 0xFF7E5535.toInt(), 14, 3)
+        c.paintGrassSide64(TileId.GRASS_SIDE, 0xFF7E5535.toInt(), 0xFF56A845.toInt(), 3)
+
+        // --- Oak & Birch ---
+        c.paintLogTop64(TileId.OAK_LOG_TOP, 0xFF543A22.toInt(), 0xFFB08452.toInt(), 0xFF8C653A.toInt(), 104)
+        c.paintLogSide64(TileId.OAK_LOG_SIDE, 0xFF4D351E.toInt(), 0xFF745232.toInt(), false, 105)
+        c.paintPlanks64(TileId.OAK_PLANKS, 0xFFB58952.toInt(), 0xFF6B4A26.toInt(), 106)
+        c.paintLeaves64(TileId.OAK_LEAVES, 0xFF285C22.toInt(), 0xFF3E8330.toInt(), 0xFF5EB048.toInt(), 107)
+
+        c.paintLogTop64(TileId.BIRCH_TOP, 0xFFC7C2B6.toInt(), 0xFFEAE5D2.toInt(), 0xFFD4CEB8.toInt(), 108)
+        c.paintLogSide64(TileId.BIRCH_SIDE, 0xFF3B3A39.toInt(), 0xFFE7E2D7.toInt(), true, 109)
+
+        // --- Cobble, Stone, Granite, Gravel, Clay, Wool ---
+        c.paintMasonry64(TileId.COBBLE, 0xFF858B94.toInt(), 0xFF4B505A.toInt(), 201, rows = 4, cols = 3, gap = 2.8f, radius = 4.5f)
+        c.paintStone64(TileId.STONE, 0xFF8D939B.toInt(), 202)
+        c.paintStone64(TileId.GRANITE, 0xFFA46F5C.toInt(), 203)
         run {
-            val r = Random(103)
-            for (x in 0..15) {
-                val depth = 3 + r.nextInt(3)
-                for (y in 0 until depth) {
-                    val col = if (y == depth - 1) 0xFF3F8432.toInt() else jitter(0xFF56A845.toInt(), 14, r)
-                    setPx(TileId.GRASS_SIDE, x, y, col)
+            c.fillCelBands(TileId.GRAVEL, 0xFF6B6563.toInt(), 0xFF8A8380.toInt(), 0xFFA69F9B.toInt(), 204, period = 6)
+            val r = Random(204)
+            for (i in 0 until 28) {
+                val px = r.nextFloat() * 56f + 4f
+                val py = r.nextFloat() * 56f + 4f
+                val rad = 2.6f + r.nextFloat() * 3.4f
+                val col = when (i % 3) {
+                    0 -> 0xFF5E5856.toInt()
+                    1 -> 0xFF9E9894.toInt()
+                    else -> 0xFFB8B2AD.toInt()
+                }
+                c.paintCircle64(TileId.GRAVEL, px + 0.8f, py + 1.0f, rad, 0xFF4B4745.toInt())
+                c.paintCircle64(TileId.GRAVEL, px, py, rad * 0.88f, col)
+            }
+        }
+        run {
+            c.fillCelBands(TileId.CLAY, 0xFF8994AA.toInt(), 0xFF9EA9BC.toInt(), 0xFFB7C2D4.toInt(), 205, period = 4)
+            c.paintBevel64(TileId.CLAY, 0xFFC5CEE0.toInt(), 0xFF747F96.toInt(), 2)
+        }
+        run {
+            c.paintLeaves64(TileId.WOOL_WHITE, 0xFFD2CEC4.toInt(), 0xFFECE9E2.toInt(), 0xFFFBF9F5.toInt(), 206)
+            c.paintBevel64(TileId.WOOL_WHITE, 0xFFFFFFFF.toInt(), 0xFFCAC5BA.toInt(), 3)
+        }
+
+        // --- Overworld & Nether Ores ---
+        c.paintOre64(TileId.COAL_ORE, 0xFF868C94.toInt(), 0xFF1E222B.toInt(), 0xFF2F3440.toInt(), 0xFF5B6273.toInt(), 301)
+        c.paintOre64(TileId.IRON_ORE, 0xFF868C94.toInt(), 0xFF9E775B.toInt(), 0xFFD6B090.toInt(), 0xFFFFEFE0.toInt(), 302)
+        c.paintOre64(TileId.GOLD_ORE, 0xFF868C94.toInt(), 0xFFB87F1B.toInt(), 0xFFF5C03A.toInt(), 0xFFFFF5B8.toInt(), 303)
+        c.paintOre64(TileId.REDSTONE_ORE, 0xFF6B7078.toInt(), 0xFF991B1B.toInt(), 0xFFEF4444.toInt(), 0xFFFFC1C1.toInt(), 304)
+        c.paintOre64(TileId.LAPIS_ORE, 0xFF7D838C.toInt(), 0xFF1E40AF.toInt(), 0xFF3B82F6.toInt(), 0xFFBFDBFE.toInt(), 305)
+        c.paintOre64(TileId.DIAMOND_ORE, 0xFF5C626E.toInt(), 0xFF0E7490.toInt(), 0xFF22D3EE.toInt(), 0xFFE0FFFF.toInt(), 306)
+        c.paintOre64(TileId.EMERALD_ORE, 0xFF5C626E.toInt(), 0xFF047857.toInt(), 0xFF10B981.toInt(), 0xFFC6FDE8.toInt(), 307)
+        c.paintOre64(TileId.QUARTZ_ORE, 0xFF7A3232.toInt(), 0xFFC8BDB4.toInt(), 0xFFF0E6DC.toInt(), 0xFFFFFFFF.toInt(), 308)
+        c.paintOre64(TileId.MYTHRIL_ORE, 0xFF364152.toInt(), 0xFF0369A1.toInt(), 0xFF38BDF8.toInt(), 0xFFE0F7FF.toInt(), 309)
+
+        // --- Deepslate, Glowstone, Sand, Prismarine, Coral, Moss ---
+        c.paintStone64(TileId.DEEPSLATE, 0xFF474C56.toInt(), 401)
+        run {
+            c.fillCelBands(TileId.GLOWSTONE, 0xFFD9821E.toInt(), 0xFFF5B841.toInt(), 0xFFFFF4B8.toInt(), 402, period = 4)
+            c.paintMasonry64(TileId.GLOWSTONE, 0xFFF5B841.toInt(), 0xFFA65E18.toInt(), 402, rows = 3, cols = 3, gap = 3.0f, radius = 5f)
+            c.paintBevel64(TileId.GLOWSTONE, 0xFFFFFAD6.toInt(), 0xFFA65E18.toInt(), 3)
+        }
+        run {
+            c.fillCelBands(TileId.SAND, 0xFFD2BA7B.toInt(), 0xFFE8D193.toInt(), 0xFFF5E5B4.toInt(), 403, period = 3)
+            for (i in 0 until 4) {
+                val y = 10f + i * 14f
+                for (x in 0 until T) {
+                    val wy = y + sin((x / 64f) * 6.283f * 2f + i) * 2.5f
+                    c.blendPx64(TileId.SAND, x, wy.toInt(), 0xFFF9ECC6.toInt(), 0.55f)
                 }
             }
         }
+        c.paintMasonry64(TileId.SANDSTONE, 0xFFD9BE7B.toInt(), 0xFFA48B4F.toInt(), 404, rows = 3, cols = 2, gap = 2.4f, radius = 2.6f)
+        c.paintMasonry64(TileId.PRISMARINE, 0xFF49A8A5.toInt(), 0xFF235C60.toInt(), 405, rows = 4, cols = 3, gap = 2.4f, radius = 3.6f)
+        c.paintLeaves64(TileId.CORAL, 0xFFB83276.toInt(), 0xFFEC5DA0.toInt(), 0xFFF9A8D4.toInt(), 406)
+        c.paintGrassTop64(TileId.MOSS, 0xFF3E7830.toInt(), 0xFF5A9E47.toInt(), 0xFF7EC962.toInt(), 407)
 
-        // Oak & Birch
+        // --- Nether, Obsidian, End, Purpur, Amethyst ---
+        c.paintStone64(TileId.NETHERRACK, 0xFF7D3333.toInt(), 501)
         run {
-            val r = Random(104)
-            for (y in 0..15) for (x in 0..15) {
-                val ring = maxOf(abs(x - 7.5f), abs(y - 7.5f)).toInt()
-                val col = when {
-                    ring >= 7 -> 0xFF543A22.toInt()
-                    ring % 2 == 0 -> 0xFFA67C4B.toInt()
-                    else -> 0xFF8C653A.toInt()
-                }
-                setPx(TileId.OAK_LOG_TOP, x, y, jitter(col, 8, r))
-                val bark = if ((x + r.nextInt(2)) % 3 == 0) 0xFF523920.toInt() else 0xFF704E2E.toInt()
-                setPx(TileId.OAK_LOG_SIDE, x, y, jitter(bark, 9, r))
-            }
-            for (y in 0..15) for (x in 0..15) {
-                val seam = y % 4 == 0 || (x == 0 && (y / 4) % 2 == 0) || (x == 8 && (y / 4) % 2 == 1)
-                setPx(TileId.OAK_PLANKS, x, y, if (seam) 0xFF825D34.toInt() else jitter(0xFFB58952.toInt(), 9, r))
-            }
-            for (y in 0..15) for (x in 0..15) {
-                val v = r.nextFloat()
-                val col = when {
-                    v < 0.2f -> 0xFF285C20.toInt()
-                    v < 0.65f -> 0xFF3E8330.toInt()
-                    else -> 0xFF58A844.toInt()
-                }
-                setPx(TileId.OAK_LEAVES, x, y, jitter(col, 10, r))
-            }
-            // Birch
-            for (y in 0..15) for (x in 0..15) {
-                val ring = maxOf(abs(x - 7.5f), abs(y - 7.5f)).toInt()
-                setPx(TileId.BIRCH_TOP, x, y, jitter(if (ring >= 7) 0xFFC7C2B6.toInt() else 0xFFE3DEC9.toInt(), 8, r))
-                val stripe = (y % 5 == 1 && x in 2..6) || (y % 6 == 4 && x in 9..13) || (y == 11 && x in 4..8)
-                setPx(TileId.BIRCH_SIDE, x, y, if (stripe) 0xFF3D3C3A.toInt() else jitter(0xFFE6E1D6.toInt(), 8, r))
+            c.fillCelBands(TileId.SOUL_SAND, 0xFF3E2D26.toInt(), 0xFF543F35.toInt(), 0xFF6E5346.toInt(), 502, period = 4)
+            for ((cx, cy) in listOf(20f to 22f, 44f to 36f, 26f to 48f)) {
+                c.paintCircle64(TileId.SOUL_SAND, cx, cy, 4.2f, 0xFF2B1E1A.toInt())
+                c.paintCircle64(TileId.SOUL_SAND, cx - 1f, cy - 1f, 2.0f, 0xFF46342C.toInt())
             }
         }
-
-        // Cobble, Stone, Granite, Gravel, Clay, Wool
-        fillBricks(TileId.COBBLE, 0xFF828890.toInt(), 0xFF555A62.toInt(), 201)
-        fillNoise(TileId.STONE, 0xFF8D939B.toInt(), 11, 202)
-        fillNoise(TileId.GRANITE, 0xFFA26F5C.toInt(), 18, 203)
-        fillNoise(TileId.GRAVEL, 0xFF87807C.toInt(), 24, 204)
-        fillNoise(TileId.CLAY, 0xFF9EA9BC.toInt(), 9, 205)
-        fillNoise(TileId.WOOL_WHITE, 0xFFF1EEE8.toInt(), 8, 206)
-        drawBorder(TileId.WOOL_WHITE, 0xFFDCD8CE.toInt())
-
-        // Ores
-        fillOre(TileId.COAL_ORE, 0xFF868C94.toInt(), 0xFF282B33.toInt(), 0xFF181A20.toInt(), 301)
-        fillOre(TileId.IRON_ORE, 0xFF868C94.toInt(), 0xFFD6B090.toInt(), 0xFFF2D8BE.toInt(), 302)
-        fillOre(TileId.GOLD_ORE, 0xFF868C94.toInt(), 0xFFF5C03A.toInt(), 0xFFFFEE96.toInt(), 303)
-        fillOre(TileId.REDSTONE_ORE, 0xFF6B7078.toInt(), 0xFFDC2626.toInt(), 0xFFFF7B7B.toInt(), 304)
-        fillOre(TileId.LAPIS_ORE, 0xFF7D838C.toInt(), 0xFF2563EB.toInt(), 0xFF75B0FF.toInt(), 305)
-        fillOre(TileId.DIAMOND_ORE, 0xFF5C626E.toInt(), 0xFF1FD8D0.toInt(), 0xFFA5FFF9.toInt(), 306)
-        fillOre(TileId.EMERALD_ORE, 0xFF5C626E.toInt(), 0xFF10B981.toInt(), 0xFF8CFBD2.toInt(), 307)
-        fillOre(TileId.QUARTZ_ORE, 0xFF7A3232.toInt(), 0xFFF0E6DC.toInt(), 0xFFFFFFFF.toInt(), 308)
-        fillOre(TileId.MYTHRIL_ORE, 0xFF364152.toInt(), 0xFF38BDF8.toInt(), 0xFFE0F7FF.toInt(), 309)
-
-        // Deepslate, Glowstone, Sand, Prismarine, Coral, Moss
-        fillNoise(TileId.DEEPSLATE, 0xFF474C56.toInt(), 11, 401)
-        drawBorder(TileId.DEEPSLATE, 0xFF363A43.toInt())
-        fillNoise(TileId.GLOWSTONE, 0xFFF5B841.toInt(), 22, 402)
+        c.paintMasonry64(TileId.NETHER_BRICK, 0xFF4C252D.toInt(), 0xFF221015.toInt(), 503, rows = 4, cols = 2, gap = 2.6f, radius = 2.2f)
+        c.paintFluid64(TileId.MAGMA, 0xFF441412.toInt(), 0xFFB83B14.toInt(), 0xFFFF8C24.toInt(), 0xFFFFE57F.toInt(), 504, 1.0f)
+        c.paintStone64(TileId.BASALT, 0xFF4A4E57.toInt(), 505)
         run {
-            val r = Random(402)
-            for (i in 0..32) setPx(TileId.GLOWSTONE, r.nextInt(16), r.nextInt(16), 0xFFFFF4B8.toInt())
+            c.fillCelBands(TileId.OBSIDIAN, 0xFF130E21.toInt(), 0xFF211834.toInt(), 0xFF3F286B.toInt(), 506, period = 4)
+            c.paintLine64(TileId.OBSIDIAN, 10f, 52f, 52f, 10f, 3.0f, 0xFF5B3B96.toInt())
+            c.paintLine64(TileId.OBSIDIAN, 22f, 54f, 54f, 22f, 1.8f, 0xFF7C59BA.toInt())
+            c.paintBevel64(TileId.OBSIDIAN, 0xFF5C3E94.toInt(), 0xFF0E091A.toInt(), 3)
         }
-        fillNoise(TileId.SAND, 0xFFE8D193.toInt(), 12, 403)
-        fillBricks(TileId.SANDSTONE, 0xFFD9BE7B.toInt(), 0xFFB89E5E.toInt(), 404)
-        fillBricks(TileId.PRISMARINE, 0xFF49A8A5.toInt(), 0xFF2B6F70.toInt(), 405)
-        fillNoise(TileId.CORAL, 0xFFEC5DA0.toInt(), 26, 406)
-        fillNoise(TileId.MOSS, 0xFF5A9E47.toInt(), 18, 407)
-
-        // Nether, Obsidian, End, Purpur, Amethyst
-        fillNoise(TileId.NETHERRACK, 0xFF7D3333.toInt(), 18, 501)
-        fillNoise(TileId.SOUL_SAND, 0xFF543F35.toInt(), 14, 502)
-        fillBricks(TileId.NETHER_BRICK, 0xFF442228.toInt(), 0xFF2A1418.toInt(), 503)
-        fillNoise(TileId.MAGMA, 0xFF541C16.toInt(), 16, 504)
+        c.paintStone64(TileId.END_STONE, 0xFFE3E0A8.toInt(), 507)
+        c.paintMasonry64(TileId.PURPUR, 0xFFA673A8.toInt(), 0xFF6B3F6E.toInt(), 508, rows = 2, cols = 2, gap = 3.0f, radius = 3.0f)
         run {
-            val r = Random(504)
-            for (i in 0..42) setPx(TileId.MAGMA, r.nextInt(16), r.nextInt(16), if (i % 3 == 0) 0xFFFFE066.toInt() else 0xFFFF6D1F.toInt())
+            c.fillCelBands(TileId.AMETHYST, 0xFF6D28D9.toInt(), 0xFF8B5CF6.toInt(), 0xFFC4B5FD.toInt(), 509, period = 4)
+            c.paintPoly64(TileId.AMETHYST, floatArrayOf(12f, 52f, 36f), floatArrayOf(12f, 12f, 50f), 0xFFA78BFA.toInt())
+            c.paintPoly64(TileId.AMETHYST, floatArrayOf(12f, 36f, 12f), floatArrayOf(12f, 50f, 52f), 0xFF7C3AED.toInt())
+            c.paintLine64(TileId.AMETHYST, 16f, 16f, 32f, 44f, 2.0f, 0xFFEDE9FE.toInt())
+            c.paintBevel64(TileId.AMETHYST, 0xFFEDE9FE.toInt(), 0xFF4C1D95.toInt(), 3)
         }
-        fillNoise(TileId.BASALT, 0xFF4A4E57.toInt(), 12, 505)
-        fillNoise(TileId.OBSIDIAN, 0xFF1F162E.toInt(), 10, 506)
+        c.paintGlass64(TileId.VOID_GLASS, 0x8C4C1D95.toInt(), 0xFFC084FC.toInt(), 0xCCE9D5FF.toInt())
+        c.paintBevel64(TileId.VOID_GLASS, 0xCC34D399.toInt(), 0xCC7E22CE.toInt(), 2)
+        c.paintLogSide64(TileId.CHORUS_WOOD, 0xFF462752.toInt(), 0xFF744885.toInt(), false, 511)
         run {
-            val r = Random(506)
-            for (i in 0..20) setPx(TileId.OBSIDIAN, r.nextInt(16), r.nextInt(16), 0xFF4A2E75.toInt())
+            c.fillCelBands(TileId.ANCIENT_DEBRIS, 0xFF472A24.toInt(), 0xFF6D453B.toInt(), 0xFF9C695C.toInt(), 512, period = 4)
+            c.paintBevel64(TileId.ANCIENT_DEBRIS, 0xFFB07C6E.toInt(), 0xFF331D18.toInt(), 4)
+            c.paintRect64(TileId.ANCIENT_DEBRIS, 14f, 14f, 50f, 50f, 4f, 0xFF54332C.toInt())
+            c.paintRect64(TileId.ANCIENT_DEBRIS, 18f, 18f, 46f, 46f, 3f, 0xFF8C5B4E.toInt())
+            c.paintLine64(TileId.ANCIENT_DEBRIS, 20f, 22f, 42f, 22f, 1.8f, 0xFFC28E7E.toInt())
         }
-        fillNoise(TileId.END_STONE, 0xFFE3E0A8.toInt(), 14, 507)
-        fillBricks(TileId.PURPUR, 0xFFA673A8.toInt(), 0xFF784B7A.toInt(), 508)
-        fillNoise(TileId.AMETHYST, 0xFF8B5CF6.toInt(), 24, 509)
-        drawBorder(TileId.AMETHYST, 0xFFDDD6FE.toInt(), 2)
-        fillNoise(TileId.VOID_GLASS, 0x994C1D95.toInt(), 10, 510)
-        drawBorder(TileId.VOID_GLASS, 0xFFC084FC.toInt(), 0)
-        drawBorder(TileId.VOID_GLASS, 0xAA34D399.toInt(), 1)
-        fillNoise(TileId.CHORUS_WOOD, 0xFF6B427A.toInt(), 14, 511)
-        fillNoise(TileId.ANCIENT_DEBRIS, 0xFF6D453B.toInt(), 14, 512)
-        drawBorder(TileId.ANCIENT_DEBRIS, 0xFF9C695C.toInt(), 2)
 
-        // Aether Citadel
-        fillNoise(TileId.STARSTONE, 0xFF283548.toInt(), 12, 601)
+        // --- Aether Citadel ---
         run {
+            c.fillCelBands(TileId.STARSTONE, 0xFF1C2738.toInt(), 0xFF283548.toInt(), 0xFF374963.toInt(), 601, period = 4)
             val r = Random(601)
-            for (i in 0..16) setPx(TileId.STARSTONE, r.nextInt(16), r.nextInt(16), 0xFFE0F2FE.toInt())
-        }
-        fillNoise(TileId.SOLAR_GLASS, 0xBBFACC15.toInt(), 14, 602)
-        drawBorder(TileId.SOLAR_GLASS, 0xFFFEF08A.toInt(), 0)
-        fillNoise(TileId.RUNESTONE, 0xFF1F2A3A.toInt(), 10, 603)
-        drawBorder(TileId.RUNESTONE, 0xFF34D399.toInt(), 1)
-        for (i in 4..11) {
-            setPx(TileId.RUNESTONE, i, 7, 0xFF6EE7B7.toInt())
-            setPx(TileId.RUNESTONE, 7, i, 0xFF6EE7B7.toInt())
-        }
-        fillNoise(TileId.VOID_CRYSTAL, 0xFF9333EA.toInt(), 24, 604)
-        for (i in 3..12) {
-            setPx(TileId.VOID_CRYSTAL, i, i, 0xFFF0ABFC.toInt())
-            setPx(TileId.VOID_CRYSTAL, 15 - i, i, 0xFF34D399.toInt())
-        }
-
-        // Boss Altar Pedestal
-        fillNoise(TileId.ALTAR_TOP, 0xFF1E1433.toInt(), 8, 701)
-        drawBorder(TileId.ALTAR_TOP, 0xFFA78BFA.toInt(), 0)
-        drawBorder(TileId.ALTAR_TOP, 0xFF34D399.toInt(), 3)
-        for (y in 6..9) for (x in 6..9) setPx(TileId.ALTAR_TOP, x, y, 0xFFF0ABFC.toInt())
-        fillNoise(TileId.ALTAR_SIDE, 0xFF201830.toInt(), 10, 702)
-        drawBorder(TileId.ALTAR_SIDE, 0xFF8B5CF6.toInt(), 0)
-        for (y in 3..12) {
-            setPx(TileId.ALTAR_SIDE, 7, y, 0xFF34D399.toInt())
-            setPx(TileId.ALTAR_SIDE, 8, y, 0xFF34D399.toInt())
-        }
-
-        // Chest
-        fillNoise(TileId.CHEST_TOP, 0xFFB07232.toInt(), 10, 710)
-        drawBorder(TileId.CHEST_TOP, 0xFFFBBF24.toInt(), 0)
-        fillNoise(TileId.CHEST_SIDE, 0xFF9A6128.toInt(), 10, 711)
-        drawBorder(TileId.CHEST_SIDE, 0xFF4F3114.toInt(), 0)
-        for (x in 0..15) setPx(TileId.CHEST_SIDE, x, 5, 0xFF3B240E.toInt())
-        fillNoise(TileId.CHEST_FRONT, 0xFF9A6128.toInt(), 10, 711)
-        drawBorder(TileId.CHEST_FRONT, 0xFF4F3114.toInt(), 0)
-        for (x in 0..15) setPx(TileId.CHEST_FRONT, x, 5, 0xFF3B240E.toInt())
-        for (y in 4..8) for (x in 6..9) setPx(TileId.CHEST_FRONT, x, y, 0xFFFBBF24.toInt())
-        fillNoise(TileId.BEDROCK, 0xFF2B2F3B.toInt(), 20, 712)
-        fillNoise(TileId.LANTERN, 0xFFFFE58F.toInt(), 14, 713)
-        drawBorder(TileId.LANTERN, 0xFF334155.toInt(), 0)
-        drawBorder(TileId.LANTERN, 0xFF475569.toInt(), 1)
-        for (y in 0..15) {
-            for (x in 0..15) {
-                setPx(TileId.FARMLAND, x, y, if (y % 4 == 0) 0xFF3B2414.toInt() else jitter(0xFF5D3C22.toInt(), 9, rng))
-                setPx(TileId.FARMLAND_WET, x, y, if (y % 4 == 0) 0xFF1F120A.toInt() else jitter(0xFF3A2314.toInt(), 7, rng))
+            for (i in 0 until 18) {
+                val sx = r.nextFloat() * 54f + 5f
+                val sy = r.nextFloat() * 54f + 5f
+                c.paintCircle64(TileId.STARSTONE, sx, sy, if (i % 4 == 0) 2.2f else 1.2f, 0xFFE0F2FE.toInt())
             }
+            c.paintBevel64(TileId.STARSTONE, 0xFF4E6585.toInt(), 0xFF141C29.toInt(), 2)
+        }
+        c.paintGlass64(TileId.SOLAR_GLASS, 0xB8FACC15.toInt(), 0xFFFDE047.toInt(), 0xEEFFFBEB.toInt())
+        run {
+            c.fillCelBands(TileId.RUNESTONE, 0xFF16202E.toInt(), 0xFF202C3D.toInt(), 0xFF2D3C52.toInt(), 603, period = 4)
+            c.paintBevel64(TileId.RUNESTONE, 0xFF6EE7B7.toInt(), 0xFF10B981.toInt(), 3)
+            c.paintLine64(TileId.RUNESTONE, 16f, 32f, 48f, 32f, 2.4f, 0xFF34D399.toInt())
+            c.paintLine64(TileId.RUNESTONE, 32f, 16f, 32f, 48f, 2.4f, 0xFF34D399.toInt())
+            c.paintCircle64(TileId.RUNESTONE, 32f, 32f, 8f, 0xFF10B981.toInt())
+            c.paintCircle64(TileId.RUNESTONE, 32f, 32f, 4.5f, 0xFFA7F3D0.toInt())
+        }
+        run {
+            c.fillCelBands(TileId.VOID_CRYSTAL, 0xFF6B21A8.toInt(), 0xFF9333EA.toInt(), 0xFFD8B4FE.toInt(), 604, period = 4)
+            c.paintLine64(TileId.VOID_CRYSTAL, 12f, 12f, 52f, 52f, 2.8f, 0xFFF5D0FE.toInt())
+            c.paintLine64(TileId.VOID_CRYSTAL, 52f, 12f, 12f, 52f, 2.8f, 0xFF34D399.toInt())
+            c.paintCircle64(TileId.VOID_CRYSTAL, 32f, 32f, 9f, 0xFFFAF5FF.toInt())
         }
 
-        // Void Core overlay glowing corner rune frame (alpha-blended wireframe box)
-        for (y in 0..15) for (x in 0..15) setPx(TileId.VOID_CORE_OVERLAY, x, y, 0x00000000)
-        drawBorder(TileId.VOID_CORE_OVERLAY, 0xEE34D399.toInt(), 0)
-        for (i in 0..2) {
-            setPx(TileId.VOID_CORE_OVERLAY, i, 1, 0xFFA78BFA.toInt())
-            setPx(TileId.VOID_CORE_OVERLAY, 15 - i, 14, 0xFFA78BFA.toInt())
+        // --- Boss Altar Pedestal ---
+        run {
+            c.fillCelBands(TileId.ALTAR_TOP, 0xFF160E28.toInt(), 0xFF211638.toInt(), 0xFF312152.toInt(), 701, period = 4)
+            c.paintBevel64(TileId.ALTAR_TOP, 0xFFC4B5FD.toInt(), 0xFF6D28D9.toInt(), 4)
+            c.paintRect64(TileId.ALTAR_TOP, 12f, 12f, 52f, 52f, 4f, 0xFF34D399.toInt())
+            c.paintRect64(TileId.ALTAR_TOP, 16f, 16f, 48f, 48f, 3f, 0xFF1E1433.toInt())
+            c.paintCircle64(TileId.ALTAR_TOP, 32f, 32f, 10f, 0xFFA855F7.toInt())
+            c.paintCircle64(TileId.ALTAR_TOP, 32f, 32f, 6f, 0xFFF5D0FE.toInt())
+
+            c.fillCelBands(TileId.ALTAR_SIDE, 0xFF171124.toInt(), 0xFF241B38.toInt(), 0xFF33264E.toInt(), 702, period = 4)
+            c.paintBevel64(TileId.ALTAR_SIDE, 0xFFA78BFA.toInt(), 0xFF4C1D95.toInt(), 3)
+            c.paintRect64(TileId.ALTAR_SIDE, 27f, 10f, 37f, 54f, 3f, 0xFF10B981.toInt())
+            c.paintRect64(TileId.ALTAR_SIDE, 29f, 12f, 35f, 52f, 2f, 0xFF6EE7B7.toInt())
         }
 
-        // Mining crack stages 0..9 (tiles 56..65)
+        // --- Chest, Bedrock, Lantern, Farmland ---
+        run {
+            c.paintPlanks64(TileId.CHEST_TOP, 0xFFB07232.toInt(), 0xFF5A3714.toInt(), 710)
+            c.paintBevel64(TileId.CHEST_TOP, 0xFFFDE047.toInt(), 0xFFB45309.toInt(), 4)
+            c.paintPlanks64(TileId.CHEST_SIDE, 0xFF9A6128.toInt(), 0xFF4F3114.toInt(), 711)
+            c.paintBevel64(TileId.CHEST_SIDE, 0xFFB8793A.toInt(), 0xFF3B240E.toInt(), 3)
+            c.paintRect64(TileId.CHEST_SIDE, 0f, 20f, 64f, 25f, 0f, 0xFF3B240E.toInt())
+
+            c.paintPlanks64(TileId.CHEST_FRONT, 0xFF9A6128.toInt(), 0xFF4F3114.toInt(), 711)
+            c.paintBevel64(TileId.CHEST_FRONT, 0xFFB8793A.toInt(), 0xFF3B240E.toInt(), 3)
+            c.paintRect64(TileId.CHEST_FRONT, 0f, 20f, 64f, 25f, 0f, 0xFF3B240E.toInt())
+            // Gold latch clasp
+            c.paintRect64(TileId.CHEST_FRONT, 24f, 16f, 40f, 34f, 3f, 0xFFB45309.toInt())
+            c.paintRect64(TileId.CHEST_FRONT, 26f, 18f, 38f, 32f, 2.5f, 0xFFFBBF24.toInt())
+            c.paintCircle64(TileId.CHEST_FRONT, 32f, 25f, 2.6f, 0xFF4F3114.toInt())
+            c.paintLine64(TileId.CHEST_FRONT, 27f, 20f, 35f, 20f, 1.0f, 0xFFFEF08A.toInt())
+        }
+        c.paintMasonry64(TileId.BEDROCK, 0xFF323642.toInt(), 0xFF181B24.toInt(), 712, rows = 4, cols = 4, gap = 2.0f, radius = 4f)
+        run {
+            c.fillCelBands(TileId.LANTERN, 0xFFF59E0B.toInt(), 0xFFFFD666.toInt(), 0xFFFFFAD6.toInt(), 713, period = 3)
+            c.paintBevel64(TileId.LANTERN, 0xFF64748B.toInt(), 0xFF1E293B.toInt(), 7)
+            c.paintLine64(TileId.LANTERN, 32f, 6f, 32f, 58f, 2.0f, 0xFF334155.toInt())
+            c.paintLine64(TileId.LANTERN, 6f, 32f, 58f, 32f, 2.0f, 0xFF334155.toInt())
+            c.paintCircle64(TileId.LANTERN, 32f, 32f, 10f, 0xFFFFFBEB.toInt())
+        }
+        run {
+            // Sculpted furrowed farmland rows
+            for (y in 0 until T) {
+                val furrow = y % 16
+                for (x in 0 until T) {
+                    val dry = when {
+                        furrow < 3 -> 0xFF3B2414.toInt()
+                        furrow < 7 -> 0xFF563720.toInt()
+                        furrow < 12 -> 0xFF6B472B.toInt()
+                        else -> 0xFF472C19.toInt()
+                    }
+                    val wet = when {
+                        furrow < 3 -> 0xFF1C1009.toInt()
+                        furrow < 7 -> 0xFF2D1B0F.toInt()
+                        furrow < 12 -> 0xFF3D2515.toInt()
+                        else -> 0xFF24150C.toInt()
+                    }
+                    c.setPx64(TileId.FARMLAND, x, y, dry)
+                    c.setPx64(TileId.FARMLAND_WET, x, y, wet)
+                }
+            }
+            c.paintBevel64(TileId.FARMLAND, 0xFF7D5434.toInt(), 0xFF2E1B0E.toInt(), 2)
+            c.paintBevel64(TileId.FARMLAND_WET, 0xFF4D2F1C.toInt(), 0xFF140B06.toInt(), 2)
+        }
+
+        // --- Void Core Overlay (crisp glowing wireframe rune border) ---
+        c.clearTile(TileId.VOID_CORE_OVERLAY, 0x00000000)
+        c.paintBevel64(TileId.VOID_CORE_OVERLAY, 0xEE34D399.toInt(), 0xEE10B981.toInt(), 3)
+        c.paintRect64(TileId.VOID_CORE_OVERLAY, 2f, 2f, 14f, 14f, 2f, 0xEEA78BFA.toInt())
+        c.paintRect64(TileId.VOID_CORE_OVERLAY, 50f, 50f, 62f, 62f, 2f, 0xEEA78BFA.toInt())
+
+        // --- Mining Crack Stages 0..9 (sharp tapering fracture lines) ---
         for (stage in 0..9) {
             val tid = TileId.CRACK_BASE + stage
+            c.clearTile(tid, 0x00000000)
             val r = Random(900 + stage * 13)
-            val branches = 2 + stage * 2
+            val branches = 3 + stage * 2
             for (b in 0 until branches) {
-                var cx = 7 + r.nextInt(-2, 3)
-                var cy = 7 + r.nextInt(-2, 3)
-                val len = 2 + stage
-                for (s in 0 until len) {
-                    setPx(tid, cx, cy, 0xDD111111.toInt())
-                    cx = (cx + r.nextInt(-1, 2)).coerceIn(0, 15)
-                    cy = (cy + r.nextInt(-1, 2)).coerceIn(0, 15)
+                var cx = 32f + (r.nextFloat() - 0.5f) * 14f
+                var cy = 32f + (r.nextFloat() - 0.5f) * 14f
+                var ang = r.nextFloat() * 6.283f
+                val steps = 2 + stage
+                for (s in 0 until steps) {
+                    val len = 4.5f + r.nextFloat() * 4.5f
+                    val nx = (cx + cos(ang) * len).coerceIn(2f, 62f)
+                    val ny = (cy + sin(ang) * len).coerceIn(2f, 62f)
+                    val w = (1.6f + stage * 0.14f) * (1f - s / (steps + 1f) * 0.55f)
+                    c.paintLine64(tid, cx, cy, nx, ny, w, 0xDD111827.toInt())
+                    cx = nx
+                    cy = ny
+                    ang += (r.nextFloat() - 0.5f) * 1.15f
                 }
             }
         }
 
-        // Solid swatches (66..80)
+        // --- Solid Painted Entity/Viewmodel Swatches ---
         val swatches = mapOf(
             TileId.SWATCH_WHITE to 0xFFF8FAFC.toInt(),
             TileId.SWATCH_SKIN to 0xFFF0C4A0.toInt(),
@@ -306,75 +358,79 @@ object ProceduralAtlasGenerator {
             TileId.SWATCH_GLOW_GREEN to 0xFF6EE7B7.toInt(),
         )
         for ((tid, col) in swatches) {
-            fillNoise(tid, col, 6, 1200 + tid)
+            c.fillCelBands(tid, coolShadow(col, 0.14f), col, warmHighlight(col, 0.16f), 1200 + tid, period = 3)
         }
 
-        // Classic One Block expansion tiles (81..112)
-        fillNoise(TileId.SNOW, 0xFFF1F5F9.toInt(), 6, 1301)
-        fillNoise(TileId.PACKED_ICE, 0xCC7DD3FC.toInt(), 12, 1302)
-        drawBorder(TileId.PACKED_ICE, 0xFFE0F2FE.toInt(), 0)
-        for (i in 2..12) setPx(TileId.PACKED_ICE, i, 15 - i, 0xFFFFFFFF.toInt())
-
-        // Spruce, Jungle, Mangrove logs
+        // --- Winter, Biome Woods, Bamboo, Mud, Slime ---
         run {
-            val r = Random(1303)
-            for (y in 0..15) for (x in 0..15) {
-                val ring = maxOf(abs(x - 7.5f), abs(y - 7.5f)).toInt()
-                setPx(TileId.SPRUCE_TOP, x, y, jitter(if (ring >= 7) 0xFF362315.toInt() else 0xFF6B4C32.toInt(), 7, r))
-                setPx(TileId.SPRUCE_SIDE, x, y, jitter(if (x % 4 == 0) 0xFF332012.toInt() else 0xFF4A3321.toInt(), 8, r))
-                setPx(TileId.JUNGLE_TOP, x, y, jitter(if (ring >= 7) 0xFF4F3B22.toInt() else 0xFF9C724A.toInt(), 8, r))
-                setPx(TileId.JUNGLE_SIDE, x, y, jitter(if (y % 4 == 0) 0xFF523F26.toInt() else 0xFF6E5535.toInt(), 8, r))
-                setPx(TileId.MANGROVE_TOP, x, y, jitter(if (ring >= 7) 0xFF4E1E22.toInt() else 0xFF8C3E44.toInt(), 8, r))
-                setPx(TileId.MANGROVE_SIDE, x, y, jitter(if (x % 3 == 0) 0xFF4E1E22.toInt() else 0xFF6E2F34.toInt(), 9, r))
-            }
+            c.fillCelBands(TileId.SNOW, 0xFFD8E4F2.toInt(), 0xFFEDF3FA.toInt(), 0xFFFFFFFF.toInt(), 1301, period = 3)
+            c.paintBevel64(TileId.SNOW, 0xFFFFFFFF.toInt(), 0xFFC7D7EB.toInt(), 3)
         }
-        // Bamboo
-        run {
-            val r = Random(1304)
-            for (y in 0..15) for (x in 0..15) {
-                val node = y % 5 == 0
-                setPx(TileId.BAMBOO, x, y, if (node) 0xFF4D7C0F.toInt() else jitter(0xFF84CC16.toInt(), 12, r))
-            }
-        }
-        fillNoise(TileId.MUD, 0xFF3E363A.toInt(), 10, 1305)
-        fillNoise(TileId.SLIME_BLOCK, 0xCC4ADE80.toInt(), 16, 1306)
-        drawBorder(TileId.SLIME_BLOCK, 0xFF86EFAC.toInt(), 1)
-        for (y in 4..11) for (x in 4..11) setPx(TileId.SLIME_BLOCK, x, y, 0xEE22C55E.toInt())
+        c.paintIce64(TileId.PACKED_ICE, 0xD24AA3E0.toInt(), 0xD27DD3FC.toInt(), 0xE6C4ECFF.toInt(), 0xF2FFFFFF.toInt(), 1302, 0.85f)
 
-        // Water & Lava shimmering translucent/emissive tiles
+        c.paintLogTop64(TileId.SPRUCE_TOP, 0xFF362315.toInt(), 0xFF755437.toInt(), 0xFF563B25.toInt(), 1303)
+        c.paintLogSide64(TileId.SPRUCE_SIDE, 0xFF2E1C10.toInt(), 0xFF523824.toInt(), false, 1304)
+        c.paintLogTop64(TileId.JUNGLE_TOP, 0xFF4F3B22.toInt(), 0xFFA67A50.toInt(), 0xFF805D3B.toInt(), 1305)
+        c.paintLogSide64(TileId.JUNGLE_SIDE, 0xFF4D3B23.toInt(), 0xFF755B38.toInt(), true, 1306)
+        c.paintLogTop64(TileId.MANGROVE_TOP, 0xFF4E1E22.toInt(), 0xFF94434A.toInt(), 0xFF723036.toInt(), 1307)
+        c.paintLogSide64(TileId.MANGROVE_SIDE, 0xFF45191D.toInt(), 0xFF743137.toInt(), false, 1308)
+
         run {
-            val r = Random(1307)
-            for (y in 0..15) for (x in 0..15) {
-                val ripple = (x + y * 2) % 6 == 0
-                setPx(TileId.WATER_TILE, x, y, if (ripple) 0xCCBAE6FD.toInt() else jitter(0xBA0284C7.toInt(), 14, r))
-                val vein = (x * 2 - y + 16) % 7 == 0
-                setPx(TileId.LAVA_TILE, x, y, if (vein) 0xFFFDE047.toInt() else jitter(0xFFF97316.toInt(), 20, r))
+            c.fillCelBands(TileId.BAMBOO, 0xFF639E14.toInt(), 0xFF84CC16.toInt(), 0xFFA6E336.toInt(), 1309, period = 4)
+            for (ny in listOf(16f, 36f, 56f)) {
+                c.paintRect64(TileId.BAMBOO, 0f, ny, 64f, ny + 4.5f, 0f, 0xFF4D7C0F.toInt())
+                c.paintLine64(TileId.BAMBOO, 0f, ny - 1.2f, 64f, ny - 1.2f, 1.0f, 0xFFD9F99D.toInt())
             }
+            c.paintLine64(TileId.BAMBOO, 14f, 0f, 14f, 64f, 2.5f, 0xFFBEF264.toInt())
+        }
+        c.fillCelBands(TileId.MUD, 0xFF2D272B.toInt(), 0xFF3E363A.toInt(), 0xFF52474D.toInt(), 1310, period = 4)
+        c.paintBevel64(TileId.MUD, 0xFF5A4E54.toInt(), 0xFF241F22.toInt(), 2)
+        run {
+            c.fillCelBands(TileId.SLIME_BLOCK, 0xCC22C55E.toInt(), 0xCC4ADE80.toInt(), 0xCC86EFAC.toInt(), 1311, period = 3, alpha = 0.80f)
+            c.paintBevel64(TileId.SLIME_BLOCK, 0xEEBBF7D0.toInt(), 0xEE16A34A.toInt(), 4)
+            c.paintRect64(TileId.SLIME_BLOCK, 16f, 16f, 48f, 48f, 6f, 0xEE16A34A.toInt())
+            c.paintCircle64(TileId.SLIME_BLOCK, 25f, 24f, 5f, 0xEEDCFCE7.toInt())
         }
 
-        // Wheat stages 0..3
+        // --- Water & Lava Fluids ---
+        c.paintFluid64(TileId.WATER_TILE, 0xBC0369A1.toInt(), 0xBC0EA5E9.toInt(), 0xCC7DD3FC.toInt(), 0xE6E0F2FE.toInt(), 1312, 0.78f)
+        c.paintFluid64(TileId.LAVA_TILE, 0xFFB91C1C.toInt(), 0xFFF97316.toInt(), 0xFFFACC15.toInt(), 0xFFFFFBEB.toInt(), 1313, 1.0f)
+
+        // --- Wheat Stages 0..3 (crisp anti-aliased painted stalks) ---
         for (stage in 0..3) {
             val tid = TileId.WHEAT_0 + stage
-            val stemH = 4 + stage * 3
-            val col = when (stage) {
+            c.clearTile(tid, 0x00000000)
+            val stemH = 16f + stage * 13f
+            val baseCol = when (stage) {
                 0 -> 0xFF65A30D.toInt()
                 1 -> 0xFF84CC16.toInt()
                 2 -> 0xFFEAB308.toInt()
-                else -> 0xFFFACC15.toInt()
+                else -> 0xFFF59E0B.toInt()
             }
-            for (y in 0..15) for (x in 0..15) setPx(tid, x, y, 0x00000000)
-            for (sx in listOf(3, 7, 11)) {
-                for (y in (15 - stemH)..15) {
-                    setPx(tid, sx, y, col)
-                    if (stage >= 2 && y <= 15 - stemH + 3) {
-                        setPx(tid, sx + 1, y, 0xFFFEF08A.toInt())
-                    }
+            val tipCol = when (stage) {
+                0 -> 0xFFA3E635.toInt()
+                1 -> 0xFFD9F99D.toInt()
+                2 -> 0xFFFEF08A.toInt()
+                else -> 0xFFFFFAD6.toInt()
+            }
+            for ((sx, sway) in listOf(14f to -4f, 26f to 2f, 38f to -2f, 50f to 4f)) {
+                c.paintLine64(tid, sx, 63f, sx + sway, 63f - stemH, 2.2f, coolShadow(baseCol, 0.16f))
+                c.paintLine64(tid, sx - 0.6f, 63f, sx + sway - 0.6f, 63f - stemH, 1.4f, baseCol)
+                if (stage >= 2) {
+                    val topX = sx + sway
+                    val topY = 63f - stemH
+                    c.paintCircle64(tid, topX, topY + 2f, 4.2f, baseCol)
+                    c.paintCircle64(tid, topX - 1f, topY - 1f, 3.2f, tipCol)
+                } else {
+                    c.paintCircle64(tid, sx + sway, 63f - stemH, 2.5f, tipCol)
                 }
             }
         }
 
-        ProceduralAtlasExtraTiles.paint(canvas)
+        // Preserve seamless fallback blend for grass/stone tinting & paint all extra tiles
+        ProceduralAtlasExtraTiles.paint(c)
+        ProceduralAtlasItemMaterials.paint(c)
 
-        return Bitmap.createBitmap(pixels, ATLAS_SIZE, ATLAS_SIZE, Bitmap.Config.ARGB_8888)
+        return pixels
     }
 }

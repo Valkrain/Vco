@@ -16,9 +16,9 @@ object VoxelMesher {
     const val FLOATS_PER_VERTEX = 11
     const val BYTES_PER_VERTEX = FLOATS_PER_VERTEX * 4
 
-    // Half-texel UV inset avoids atlas bleeding on GL_NEAREST sampling
-    private const val UV_TILE = 1f / 16f
-    private const val UV_INSET = 0.5f / 256f
+    // 1-texel UV inset at 1024x1024 isolates mipmapped linear filtering per 64x64 tile
+    private const val UV_TILE = ProceduralAtlasGenerator.UV_TILE
+    private const val UV_INSET = ProceduralAtlasGenerator.UV_INSET
 
     // Reusable scratch buffers to keep hot-loop GC pressure zero
     private var opaqueScratch = FloatArray(16384 * FLOATS_PER_VERTEX)
