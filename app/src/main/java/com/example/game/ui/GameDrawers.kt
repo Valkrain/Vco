@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
@@ -163,7 +162,7 @@ fun TitleOverlay(
                         hud.phaseIndex + 1,
                         hud.phaseName,
                         hud.blocksMined,
-                        hud.islandTier,
+                        hud.discoveredBiomeCount,
                     )
                 } else {
                     stringResource(R.string.title_subtitle_fresh)
@@ -528,7 +527,7 @@ fun DrawerHost(
                         HudDrawer.CRAFT -> Triple(Icons.Rounded.Construction, R.string.drawer_title_craft, SolarGold)
                         HudDrawer.WORKBENCH -> Triple(Icons.Rounded.Handyman, R.string.drawer_title_workbench, VoidEmerald)
                         HudDrawer.FURNACE -> Triple(Icons.Rounded.LocalFireDepartment, R.string.drawer_title_furnace, SolarGold)
-                        HudDrawer.ISLAND -> Triple(Icons.Rounded.Landscape, R.string.drawer_title_island, VoidEmerald)
+                        HudDrawer.BIOMES -> Triple(Icons.Rounded.Public, R.string.drawer_title_biomes, VoidEmerald)
                         HudDrawer.ALTAR -> Triple(Icons.Rounded.AutoAwesome, R.string.drawer_title_altar, ArcaneAmethyst)
                         HudDrawer.SETTINGS -> Triple(Icons.Rounded.Settings, R.string.drawer_title_settings, CrispIvory)
                         HudDrawer.CHEST -> Triple(Icons.Rounded.Inventory2, R.string.drawer_title_chest, SolarGold)
@@ -567,7 +566,7 @@ fun DrawerHost(
                 HudDrawer.CRAFT -> CraftAndPackContent(hud, slotArray, CraftStation.INVENTORY, onCommand)
                 HudDrawer.WORKBENCH -> CraftAndPackContent(hud, slotArray, CraftStation.WORKBENCH, onCommand)
                 HudDrawer.FURNACE -> FurnaceContent(hud, slotArray, onCommand)
-                HudDrawer.ISLAND -> IslandUpgradesContent(hud, slotArray, onCommand)
+                HudDrawer.BIOMES -> BiomeAtlasContent(hud)
                 HudDrawer.ALTAR -> BossAltarContent(hud, slotArray, onCommand)
                 HudDrawer.SETTINGS -> SettingsContent(
                     hud = hud,

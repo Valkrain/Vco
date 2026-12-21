@@ -340,6 +340,15 @@ object ViewmodelBuilder {
             ItemId.ORB_NETHER -> drawBossOrb(batch, TileId.SWATCH_FIRE, TileId.MAGMA)
             ItemId.ORB_VOID -> drawBossOrb(batch, TileId.SWATCH_VOID, TileId.VOID_CRYSTAL)
 
+            // Random Seed Bag & Biome Seeds
+            ItemId.RANDOM_SEED_BAG -> drawSeedBag(batch)
+            ItemId.BIOME_SEED_PLAINS -> drawBiomeSeed(batch, TileId.SWATCH_GLOW_GREEN, TileId.MOSS)
+            ItemId.BIOME_SEED_DESERT -> drawBiomeSeed(batch, TileId.SWATCH_GOLD, TileId.SANDSTONE)
+            ItemId.BIOME_SEED_TAIGA -> drawBiomeSeed(batch, TileId.SWATCH_DIAMOND, TileId.SPRUCE_LEAVES)
+            ItemId.BIOME_SEED_SWAMP -> drawBiomeSeed(batch, TileId.MUD, TileId.SWATCH_GLOW_GREEN)
+            ItemId.BIOME_SEED_JUNGLE -> drawBiomeSeed(batch, TileId.JUNGLE_LEAVES, TileId.SWATCH_GLOW_GREEN)
+            ItemId.BIOME_SEED_OCEAN -> drawBiomeSeed(batch, TileId.SWATCH_TIDE, TileId.PRISMARINE)
+
             else -> drawFacetedGem(batch, TileId.SWATCH_GOLD, TileId.SWATCH_WHITE, maxOf(enchantGlow, 0.25f))
         }
     }
@@ -614,5 +623,23 @@ object ViewmodelBuilder {
         box(batch, 0f, 0f, 0f, 0.18f, 0.29f, 0.18f, accentTile, 0.55f)
         box(batch, 0f, 0f, 0f, 0.33f, 0.06f, 0.33f, TileId.SWATCH_GOLD, 0.35f)
         box(batch, 0f, 0.17f, 0f, 0.08f, 0.06f, 0.08f, TileId.SWATCH_WHITE, 0.80f)
+    }
+
+    private fun drawSeedBag(batch: DynamicVoxelBatch) {
+        // Burlap pouch body + cinched leather tie + flared top + emerald sprout seal
+        box(batch, 0f, -0.05f, 0f, 0.28f, 0.26f, 0.22f, TileId.SWATCH_WOOD)
+        box(batch, 0f, 0.11f, 0f, 0.18f, 0.06f, 0.16f, TileId.SWATCH_HAIR)
+        box(batch, 0f, 0.18f, 0f, 0.23f, 0.09f, 0.18f, TileId.OAK_PLANKS)
+        box(batch, 0f, -0.03f, -0.12f, 0.09f, 0.12f, 0.04f, TileId.SWATCH_GLOW_GREEN, 0.45f)
+        box(batch, -0.05f, 0.02f, -0.12f, 0.07f, 0.06f, 0.04f, TileId.OAK_LEAVES, 0.25f)
+        box(batch, 0.05f, 0.02f, -0.12f, 0.07f, 0.06f, 0.04f, TileId.OAK_LEAVES, 0.25f)
+    }
+
+    private fun drawBiomeSeed(batch: DynamicVoxelBatch, primaryTile: Int, accentTile: Int) {
+        // Faceted biome seed capsule + inner core + sprout leaf crest
+        box(batch, 0f, -0.02f, 0f, 0.22f, 0.24f, 0.18f, primaryTile, 0.35f)
+        box(batch, 0f, -0.02f, 0f, 0.15f, 0.32f, 0.14f, accentTile, 0.25f)
+        box(batch, 0f, 0.18f, 0f, 0.045f, 0.12f, 0.045f, TileId.SWATCH_HAIR)
+        box(batch, 0.06f, 0.21f, 0f, 0.10f, 0.055f, 0.06f, TileId.SWATCH_GLOW_GREEN, 0.35f)
     }
 }

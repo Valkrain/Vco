@@ -106,7 +106,7 @@ class VoidCraftUiRobolectricTest {
         // Verify 48dp minimum touch targets on HUD action bar, hotbar, pack shortcut, and context pill
         val expectedTags = listOf(
             "btn_open_craft",
-            "btn_open_island",
+            "btn_open_biomes",
             "btn_open_altar",
             "btn_toggle_camera",
             "btn_pause",
@@ -124,7 +124,7 @@ class VoidCraftUiRobolectricTest {
 
         // Verify clicks trigger expected drawer toggles & commands
         composeTestRule.onNodeWithTag("btn_open_craft").performClick()
-        composeTestRule.onNodeWithTag("btn_open_island").performClick()
+        composeTestRule.onNodeWithTag("btn_open_biomes").performClick()
         composeTestRule.onNodeWithTag("btn_open_altar").performClick()
         composeTestRule.onNodeWithTag("btn_toggle_camera").performClick()
         composeTestRule.onNodeWithTag("btn_pause").performClick()
@@ -134,7 +134,7 @@ class VoidCraftUiRobolectricTest {
         composeTestRule.waitForIdle()
 
         assertEquals(
-            listOf(HudDrawer.CRAFT, HudDrawer.ISLAND, HudDrawer.ALTAR, HudDrawer.CRAFT),
+            listOf(HudDrawer.CRAFT, HudDrawer.BIOMES, HudDrawer.ALTAR, HudDrawer.CRAFT),
             drawersToggled,
         )
         assertEquals(1, pauseClicks)
@@ -221,9 +221,9 @@ class VoidCraftUiRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("FURNACE").assertIsDisplayed()
 
-        composeTestRule.runOnIdle { activeDrawer = HudDrawer.ISLAND }
+        composeTestRule.runOnIdle { activeDrawer = HudDrawer.BIOMES }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("ISLAND UPGRADES").assertIsDisplayed()
+        composeTestRule.onNodeWithText("BIOME ATLAS").assertIsDisplayed()
 
         composeTestRule.runOnIdle { activeDrawer = HudDrawer.ALTAR }
         composeTestRule.waitForIdle()
@@ -616,7 +616,8 @@ class VoidCraftUiRobolectricTest {
             sim.worldPersistenceSystem.initNewWorld(WorldMode.CLASSIC, saveNow = false)
             sim.blocksMined = 412
             sim.phaseIndex = 3
-            sim.islandTier = 2
+            sim.discoveredBiomesMask = com.example.game.core.BiomeKind.PLAINS_MEADOW.bitMask or
+                com.example.game.core.BiomeKind.DESERT_OASIS.bitMask
             var capturedSnap: com.example.game.core.SaveSnapshot? = null
             val saveSim = com.example.game.sim.GameSimulation(
                 input = InputState(),
@@ -629,7 +630,7 @@ class VoidCraftUiRobolectricTest {
             saveSim.worldPersistenceSystem.initNewWorld(WorldMode.CLASSIC, saveNow = false)
             saveSim.blocksMined = 412
             saveSim.phaseIndex = 3
-            saveSim.islandTier = 2
+            saveSim.discoveredBiomesMask = sim.discoveredBiomesMask
             saveSim.flushSaveNow()
             val encoded = com.example.game.data.WorldBackupCodec.encode(capturedSnap!!, savedAtMs = 999_000L)
             val legacyFile = java.io.File(tempDir, "voidcraft_save.vcraft.bin")
@@ -750,7 +751,10 @@ class VoidCraftUiRobolectricTest {
             assertFalse("Expected Room save to be populated after folder link", restoredPayload.isNewWorld)
             assertEquals(412, restoredPayload.meta.blocksMined)
             assertEquals(3, restoredPayload.meta.phaseIndex)
-            assertEquals(2, restoredPayload.meta.islandTier)
+            assertEquals(
+                com.example.game.core.BiomeKind.PLAINS_MEADOW.bitMask or com.example.game.core.BiomeKind.DESERT_OASIS.bitMask,
+                restoredPayload.meta.discoveredBiomesMask,
+            )
         } finally {
             tempDir.deleteRecursively()
         }
@@ -765,7 +769,7 @@ class VoidCraftUiRobolectricTest {
                 worldMode = WorldMode.CLASSIC,
                 blocksMined = 95,
                 phaseIndex = 1,
-                islandTier = 1,
+                discoveredBiomeCount = 1,
                 isActive = true,
                 createdAtMs = 100L,
                 lastSavedAtMs = 200L,
@@ -777,7 +781,7 @@ class VoidCraftUiRobolectricTest {
                 worldMode = WorldMode.FORGIVING,
                 blocksMined = 310,
                 phaseIndex = 2,
-                islandTier = 2,
+                discoveredBiomeCount = 3,
                 isActive = false,
                 createdAtMs = 50L,
                 lastSavedAtMs = 150L,
@@ -788,7 +792,7 @@ class VoidCraftUiRobolectricTest {
             worldMode = WorldMode.CLASSIC,
             blocksMined = 600,
             phaseIndex = 4,
-            islandTier = 3,
+            discoveredBiomeCount = 4,
             savedAtMs = 300L,
             slotId = "w_three",
             worldName = "Solar Forge",
@@ -1013,5 +1017,76 @@ class VoidCraftUiRobolectricTest {
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun biomeAtlasDrawerShowsAllSixBiomesAndPreviewBannerReflectsGreenAndRedStates() {
+        val discoveredMask = com.example.game.core.BiomeKind.PLAINS_MEADOW.bitMask or
+            com.example.game.core.BiomeKind.DESERT_OASIS.bitMask
+        val hudWithBiomes = sampleHud().copy(
+            discoveredBiomesMask = discoveredMask,
+            placedBiomeCounts = mapOf(com.example.game.core.BiomeKind.PLAINS_MEADOW to 2),
+        )
+
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                DrawerHost(
+                    drawer = HudDrawer.BIOMES,
+                    hud = hudWithBiomes,
+                    touchSettings = TouchSettings(),
+                    onUpdateTouchSettings = {},
+                    onOpenCustomizeControls = {},
+                    onCommand = {},
+                    onClose = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("biome_atlas_progress").assertIsDisplayed()
+        composeTestRule.onNodeWithText("2 / 6 BIOMES DISCOVERED").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("biome_atlas_card_PLAINS_MEADOW").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("biome_atlas_list")
+            .performScrollToNode(hasTestTag("biome_atlas_card_OCEAN_REEF"))
+        composeTestRule.onNodeWithTag("biome_atlas_card_OCEAN_REEF").assertIsDisplayed()
+        composeTestRule.onNodeWithText("ISLAND UPGRADES").assertDoesNotExist()
+    }
+
+    @Test
+    fun biomePreviewBannerDisplaysReadyAndBlockedReasonsOnHud() {
+        var previewState by mutableStateOf(
+            com.example.game.core.BiomePreviewState(
+                kind = com.example.game.core.BiomeKind.PLAINS_MEADOW,
+                minX = 9, maxX = 17, minY = -4, maxY = 5, minZ = -4, maxZ = 4,
+                facingDx = 1, facingDz = 0,
+                edgeX = 9, edgeY = 0, edgeZ = 0,
+                isValid = true,
+                blockReason = null,
+            ),
+        )
+
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                GameHudOverlay(
+                    hud = sampleHud().copy(biomePreview = previewState),
+                    input = InputState(),
+                    touchSettings = TouchSettings(),
+                    onCommand = {},
+                    onToggleDrawer = {},
+                    onTogglePause = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("biome_preview_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithText("READY TO DEPLOY").assertIsDisplayed()
+
+        composeTestRule.runOnIdle {
+            previewState = previewState.copy(
+                isValid = false,
+                blockReason = UiText.Literal("Blocked by terrain"),
+            )
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Blocked by terrain").assertIsDisplayed()
     }
 }

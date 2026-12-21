@@ -1,6 +1,7 @@
 package com.example.game.sim
 
 import com.example.R
+import com.example.game.core.BiomeRegistry
 import com.example.game.core.BlockRegistry
 import com.example.game.core.CraftStation
 import com.example.game.core.InventoryOps
@@ -172,21 +173,35 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         sim.pushHudSnapshot()
     }
 
-    fun handleIslandUpgrade(tier: Int) {
-        if (tier != sim.islandTier + 1) return
-        val def = ProgressionRegistry.islandUpgrades.find { it.tier == tier } ?: return
-        if (!InventoryOps.deduct(sim.slots, def.costs)) {
-            sim.showToast(R.string.toast_gather_materials, 0xFFEF4444, fallback = "Gather required materials first")
-            return
+    fun handleUseRandomSeedBag(slotIndex: Int = sim.selectedHotbarIndex): Boolean {
+        if (slotIndex !in 0 until 36) return false
+        val bagSlot = sim.slots[slotIndex]
+        if (bagSlot.isEmpty || bagSlot.itemId != ItemId.RANDOM_SEED_BAG) return false
+
+        val (picked, nextStreak) = BiomeRegistry.rollBiomeSeedFromBag(
+            playerPhaseIndex = sim.phaseIndex,
+            discoveredMask = sim.discoveredBiomesMask,
+            duplicateStreak = sim.seedBagDuplicateStreak,
+            rng = sim.rng,
+        )
+        val remaining = bagSlot.count - 1
+        sim.slots[slotIndex] = if (remaining <= 0) InventorySlot() else bagSlot.copy(count = remaining)
+
+        val added = InventoryOps.addItem(sim.slots, picked.seedItemId, 1)
+        if (added < 1) {
+            spawnLootDrop(sim.playerX, sim.playerY + 1.0f, sim.playerZ, picked.seedItemId, 1)
         }
-        sim.islandTier = tier
-        sim.world.applyIslandUpgrade(tier)
+        sim.seedBagDuplicateStreak = nextStreak
         sim.audio.playUpgrade()
-        spawnBlockParticles(0.5f, 1.2f, 0.5f, TileId.SWATCH_GLOW_GREEN, 24, 1f)
-        sim.showToast(R.string.toast_unlocked_upgrade, 0xFF34D399, def.name, fallback = "Unlocked: ${def.name}!")
+        sim.showToast(
+            R.string.toast_unpacked_seed,
+            picked.accentHex,
+            picked.displayName,
+            fallback = "Unpacked: ${picked.displayName} Seed!",
+        )
         sim.saveDirty = true
-        sim.emitSaveSnapshot()
         sim.pushHudSnapshot()
+        return true
     }
 
     fun handleEquipOrUseSlot(slotIndex: Int) {
@@ -212,6 +227,8 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.showToast(R.string.toast_healed_with, 0xFF34D399, def.name, fallback = "Healed with ${def.name}")
             sim.saveDirty = true
             sim.pushHudSnapshot()
+        } else if (def.id == ItemId.RANDOM_SEED_BAG) {
+            handleUseRandomSeedBag(slotIndex)
         } else if (def.id == ItemId.ENDER_EYE) {
             sim.worldInteractionSystem.handleSocketEnderEye()
         } else if (def.category == ItemCategory.ORB) {

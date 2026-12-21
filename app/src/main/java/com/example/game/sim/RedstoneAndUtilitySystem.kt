@@ -608,9 +608,10 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
     fun compassHudState(): CompassHudState {
         val hasCompass = (0 until 9).any { sim.slots[it].itemId == ItemId.COMPASS }
         if (!hasCompass) return CompassHudState(visible = false)
+        val nearestAltar = sim.findNearestAltarCoord()
         val (tx, tz) = when (sim.compassTarget) {
             CompassTarget.CORE -> WorldGrid.CORE_X + 0.5f to WorldGrid.CORE_Z + 0.5f
-            CompassTarget.ALTAR -> WorldGrid.ALTAR_X + 0.5f to WorldGrid.ALTAR_Z + 0.5f
+            CompassTarget.ALTAR -> (nearestAltar?.first ?: WorldGrid.ALTAR_X) + 0.5f to (nearestAltar?.third ?: WorldGrid.ALTAR_Z) + 0.5f
             CompassTarget.PORTAL -> WorldGrid.PORTAL_X + 0.5f to WorldGrid.PORTAL_Z + 0.5f
         }
         val dx = tx - sim.playerX

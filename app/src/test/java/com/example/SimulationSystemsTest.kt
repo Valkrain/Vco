@@ -482,7 +482,8 @@ class SimulationSystemsTest {
             worldMode = WorldMode.CLASSIC,
             blocksMined = -15,
             phaseIndex = 99,
-            islandTier = -4,
+            discoveredBiomesMask = 0xFFFF,
+            seedBagDuplicateStreak = -2,
             dayTime = Float.NaN,
             worldTime = -25f,
             playerX = 999f,
@@ -524,7 +525,8 @@ class SimulationSystemsTest {
 
         assertEquals(0, sim.blocksMined)
         assertEquals(ProgressionRegistry.phases.lastIndex, sim.phaseIndex)
-        assertEquals(0, sim.islandTier)
+        assertEquals(com.example.game.core.BiomeRegistry.ALL_BIOMES_MASK, sim.discoveredBiomesMask)
+        assertEquals(0, sim.seedBagDuplicateStreak)
         assertEquals(0.22f, sim.dayTime, 0.001f)
         assertEquals(0f, sim.worldTime, 0.001f)
         assertEquals(WorldGrid.WORLD_MAX_X.toFloat(), sim.playerX, 0.001f)
@@ -571,21 +573,28 @@ class SimulationSystemsTest {
     fun bossAltarBeaconVisibilityTracksAltarPedestalBlock() {
         val world = WorldGrid()
 
-        // Classic starter world has no Altar Pedestal over the void -> beacon hidden
+        // Classic starter world has no Altar Pedestal -> beacon hidden until player crafts & places one
         world.generateStarterIsland(BlockId.GRASS, WorldMode.CLASSIC)
         assertFalse(VoxelRenderer.shouldRenderAltarBeacon(world))
 
-        // Unlocking Tier 2 builds the Boss Altar bridge + pedestal -> beacon shown
-        world.applyIslandUpgrade(2)
+        // Placing a crafted Altar Pedestal anywhere activates beacon rendering
+        world.setBlock(4, 1, 2, BlockId.ALTAR_PEDESTAL)
         assertTrue(VoxelRenderer.shouldRenderAltarBeacon(world))
 
-        // Removing the pedestal block hides the beacon again
-        world.setBlock(WorldGrid.ALTAR_X, WorldGrid.ALTAR_Y, WorldGrid.ALTAR_Z, BlockId.AIR)
+        // Breaking the pedestal block hides the beacon again
+        world.setBlock(4, 1, 2, BlockId.AIR)
         assertFalse(VoxelRenderer.shouldRenderAltarBeacon(world))
 
-        // Forgiving starter world includes the pedestal at startup -> beacon shown
+        // Forgiving starter world includes distant altar base -> beacon shown
         world.generateStarterIsland(BlockId.GRASS, WorldMode.FORGIVING)
         assertTrue(VoxelRenderer.shouldRenderAltarBeacon(world))
+
+        // Simulation dynamically locates nearest Altar Pedestal
+        val sim = newSim()
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        assertNull(sim.findNearestAltarCoord())
+        sim.world.setBlock(-6, 1, 3, BlockId.ALTAR_PEDESTAL)
+        assertEquals(Triple(-6, 1, 3), sim.findNearestAltarCoord())
     }
 
     // --- 10. Crafting Station Gating ---
@@ -702,5 +711,55 @@ class SimulationSystemsTest {
             hitOverride = RaycastHit(0, 1, -2, 0, 0, 1, 2.0f),
         )
         assertTrue(workbenchOpenRequested)
+    }
+
+    @Test
+    fun randomSeedBagUnpacksToInventoryAndBiomeSeedDeploysViaBridgeSnap() {
+        val sim = newSim()
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.CLASSIC, saveNow = false)
+        for (i in sim.slots.indices) sim.slots[i] = InventorySlot()
+        sim.animals.clear()
+
+        // 1. Place 1 Random Seed Bag in slot 0 and unpack it -> puts 1 specific Biome Seed in inventory (no world blocks yet)
+        sim.slots[0] = InventorySlot(ItemId.RANDOM_SEED_BAG, 1)
+        sim.selectedHotbarIndex = 0
+        sim.worldInteractionSystem.handlePlaceOrUse(0.5f, 2.5f, 0.5f, 1f, 0f, 0f, hitOverride = null)
+
+        assertEquals(0, InventoryOps.countOf(sim.slots, ItemId.RANDOM_SEED_BAG))
+        val unpackedSeedItemId = com.example.game.core.BiomeKind.entries
+            .map { it.seedItemId }
+            .firstOrNull { InventoryOps.countOf(sim.slots, it) > 0 }
+        assertNotNull("Expected unpacked Biome Seed in inventory", unpackedSeedItemId)
+        assertTrue("Opening seed bag should NOT immediately place biome regions", sim.placedBiomes.isEmpty())
+
+        // 2. Build a bridge outward along +X and stand on bridge block (10, 0, 0) aiming +X with Plains Meadow Seed
+        for (x in 1..10) sim.world.setBlock(x, 0, 0, BlockId.OAK_PLANKS)
+        sim.slots[0] = InventorySlot(ItemId.BIOME_SEED_PLAINS, 1)
+        sim.selectedHotbarIndex = 0
+        sim.playerX = 10.5f
+        sim.playerY = 1.0f
+        sim.playerZ = 0.5f
+        sim.yaw = 90f // sin(90)=1 -> lookX=+1, cos(90)=0 -> lookZ=0 (wait: verify look direction sign first!)
+        val (lx, _, lz) = sim.getLookDirection()
+        val facing = com.example.game.core.BiomeRegistry.dominantCardinalFacing(lx, lz)
+        if (facing != (1 to 0)) {
+            // Adjust yaw to point strictly along +X
+            sim.yaw = -90f
+        }
+        sim.worldInteractionSystem.updateRaycastAndActions(0.016f)
+        val preview = sim.biomePreview
+        assertNotNull("Expected active biome preview while holding biome seed", preview)
+        assertTrue("Expected green preview at edge of bridge, got: ${preview?.blockReasonText}", preview!!.isValid)
+
+        // Deploy via right-click/place action
+        val (dx, dy, dz) = sim.getLookDirection()
+        sim.worldInteractionSystem.handlePlaceOrUse(sim.playerX, sim.playerY + 1.5f, sim.playerZ, dx, dy, dz, hitOverride = null)
+
+        assertEquals(0, InventoryOps.countOf(sim.slots, ItemId.BIOME_SEED_PLAINS))
+        assertEquals(1, sim.placedBiomes.size)
+        assertEquals(com.example.game.core.BiomeKind.PLAINS_MEADOW, sim.placedBiomes.single().kind)
+        assertTrue(com.example.game.core.BiomeRegistry.isDiscovered(sim.discoveredBiomesMask, com.example.game.core.BiomeKind.PLAINS_MEADOW))
+        assertTrue("Expected biome water/growth/animals registered", sim.waterSources.isNotEmpty() || sim.growthNodes.isNotEmpty() || sim.animals.isNotEmpty())
+        assertEquals(BlockId.GRASS, sim.world.getBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z))
     }
 }

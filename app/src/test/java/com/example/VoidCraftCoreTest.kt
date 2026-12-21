@@ -27,18 +27,20 @@ class VoidCraftCoreTest {
     fun chunkMappingHandlesNegativeCoordinatesSafely() {
         val grid = WorldGrid()
         val coords = listOf(
+            Triple(-56, -12, -56),
             Triple(-24, -12, -24),
             Triple(-1, -1, -1),
             Triple(0, 0, 0),
             Triple(15, 0, 15),
-            Triple(23, 19, 23),
+            Triple(55, 19, 55),
         )
         for ((x, y, z) in coords) {
             assertTrue("Expected inBounds for ($x,$y,$z)", WorldGrid.inBounds(x, y, z))
             assertTrue(grid.setBlock(x, y, z, BlockId.DIAMOND_ORE))
             assertEquals(BlockId.DIAMOND_ORE, grid.getBlock(x, y, z))
         }
-        assertEquals(BlockId.AIR, grid.getBlock(-25, 0, 0))
+        assertEquals(BlockId.AIR, grid.getBlock(-57, 0, 0))
+        assertEquals(BlockId.AIR, grid.getBlock(56, 0, 0))
         assertEquals(BlockId.AIR, grid.getBlock(0, 20, 0))
     }
 
@@ -46,13 +48,13 @@ class VoidCraftCoreTest {
     fun neighborChunkMarkedDirtyAcrossBoundary() {
         val grid = WorldGrid()
         grid.dirty.fill(false)
-        // wx = -8 maps to chunkX = 1, localX = 0 -> must also dirty chunkX = 0!
-        grid.setBlock(-8, 0, 0, BlockId.STONE)
-        val cx1 = WorldGrid.worldToChunkX(-8)
+        // wx = -40 maps to chunkX = 1, localX = 0 -> must also dirty chunkX = 0!
+        grid.setBlock(-40, 0, 0, BlockId.STONE)
+        val cx1 = WorldGrid.worldToChunkX(-40)
         val cy = WorldGrid.worldToChunkY(0)
         val cz = WorldGrid.worldToChunkZ(0)
         assertEquals(1, cx1)
-        assertEquals(0, WorldGrid.worldToLocalX(-8))
+        assertEquals(0, WorldGrid.worldToLocalX(-40))
         assertTrue(grid.dirty[WorldGrid.chunkIndexFor(cx1, cy, cz)])
         assertTrue(grid.dirty[WorldGrid.chunkIndexFor(cx1 - 1, cy, cz)])
     }
@@ -196,15 +198,24 @@ class VoidCraftCoreTest {
     }
 
     @Test
-    fun allIslandUpgradesPreserveVoidCoreAndPlaceWater() {
-        val grid = WorldGrid()
-        grid.generateStarterIsland(BlockId.EMERALD_ORE, WorldMode.FORGIVING)
-        for (tier in 1..5) {
-            grid.applyIslandUpgrade(tier)
-            assertEquals(BlockId.EMERALD_ORE, grid.getBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z))
+    fun legacy18ChunkRemappingCentersWorldAndAltarIsCraftableAtWorkbench() {
+        // Legacy 3x2x3 chunk (cx=1, cy=0, cz=1) at index 4 contains origin (0,0,0) at local (8, 12, 8).
+        val mappedCenter = WorldGrid.remapLegacy18ChunkIndex(4)
+        assertEquals(WorldGrid.chunkIndexFor(3, 0, 3), mappedCenter)
+        for (oldIdx in 0 until WorldGrid.LEGACY_TOTAL_CHUNKS) {
+            val newIdx = WorldGrid.remapLegacy18ChunkIndex(oldIdx)
+            assertNotNull("Expected valid remap for $oldIdx", newIdx)
+            assertTrue(newIdx!! in 0 until WorldGrid.TOTAL_CHUNKS)
         }
-        assertEquals(BlockId.ALTAR_PEDESTAL, grid.getBlock(WorldGrid.ALTAR_X, WorldGrid.ALTAR_Y, WorldGrid.ALTAR_Z))
-        assertEquals(BlockId.WATER, grid.getBlock(5, 0, 0))
+        assertNull(WorldGrid.remapLegacy18ChunkIndex(-1))
+        assertNull(WorldGrid.remapLegacy18ChunkIndex(18))
+
+        // Boss Altar pedestal recipe is workbench-gated (4 Obsidian + 4 Iron Ingots + 2 Amethyst Shards)
+        val altarRecipe = ProgressionRegistry.recipes.firstOrNull { it.id == "boss_altar" }
+        assertNotNull(altarRecipe)
+        assertEquals(BlockId.ALTAR_PEDESTAL.toInt(), altarRecipe!!.outputItemId)
+        assertEquals(com.example.game.core.CraftStation.WORKBENCH, altarRecipe.requiredStation)
+        assertEquals(10, altarRecipe.totalIngredientCount)
     }
 
     @Test
@@ -2141,5 +2152,203 @@ class VoidCraftCoreTest {
             )
         }
         assertTrue("Expected at least 60 non-block items verified", nonBlockCount >= 60)
+    }
+
+    @Test
+    fun biomeRegistryEnforcesPhaseGatingHardPityRotationAndBridgeSnapValidation() {
+        val biomeRegistry = com.example.game.core.BiomeRegistry
+        val biomeKindEntries = com.example.game.core.BiomeKind.entries
+        assertEquals(6, biomeKindEntries.size)
+
+        // Phase gating: at Phase 0 (cap = 1), Plains/Desert/Snowy Taiga are eligible; Swamp/Jungle/Ocean are excluded
+        val p0Eligible = biomeRegistry.eligibleBiomesForPhase(0)
+        assertTrue(com.example.game.core.BiomeKind.PLAINS_MEADOW in p0Eligible)
+        assertTrue(com.example.game.core.BiomeKind.DESERT_OASIS in p0Eligible)
+        assertTrue(com.example.game.core.BiomeKind.SNOWY_TAIGA in p0Eligible)
+        assertFalse(com.example.game.core.BiomeKind.SWAMP_BOG in p0Eligible)
+        assertFalse(com.example.game.core.BiomeKind.JUNGLE_CANOPY in p0Eligible)
+
+        // Hard pity after 3 consecutive duplicates guarantees an undiscovered eligible biome
+        val discoveredTwo = com.example.game.core.BiomeKind.PLAINS_MEADOW.bitMask or
+            com.example.game.core.BiomeKind.DESERT_OASIS.bitMask
+        val (pityPick, nextStreak) = biomeRegistry.rollBiomeSeedFromBag(
+            playerPhaseIndex = 0,
+            discoveredMask = discoveredTwo,
+            duplicateStreak = biomeRegistry.HARD_PITY_DUPLICATE_LIMIT,
+            rng = Random(77),
+        )
+        assertEquals(com.example.game.core.BiomeKind.SNOWY_TAIGA, pityPick)
+        assertEquals(0, nextStreak)
+
+        // Dominant cardinal facing & 0/90/180/270 rotation keep lz=0 flush against bridgeX/Z + facing
+        assertEquals(1 to 0, biomeRegistry.dominantCardinalFacing(0.9f, 0.2f))
+        assertEquals(0 to -1, biomeRegistry.dominantCardinalFacing(-0.2f, -0.9f))
+        for ((dx, dz) in listOf(0 to -1, 0 to 1, 1 to 0, -1 to 0)) {
+            val edge = biomeRegistry.rotateLocalToWorld(
+                com.example.game.core.BiomeKind.PLAINS_MEADOW,
+                lx = 0,
+                lz = 0,
+                bridgeX = 10,
+                bridgeZ = 10,
+                facingDx = dx,
+                facingDz = dz,
+            )
+            assertEquals((10 + dx) to (10 + dz), edge)
+        }
+
+        // Bridge-snap validation: green in open air, red for core buffer, bounds, existing overlap, and terrain
+        val grid = WorldGrid()
+        grid.generateStarterIsland(BlockId.GRASS, WorldMode.CLASSIC)
+        grid.setBlock(8, 0, 0, BlockId.OAK_PLANKS)
+
+        val validPreview = biomeRegistry.computeBridgeSnapPreview(
+            kind = com.example.game.core.BiomeKind.PLAINS_MEADOW,
+            world = grid,
+            bridgeX = 8,
+            bridgeY = 0,
+            bridgeZ = 0,
+            facingDx = 1,
+            facingDz = 0,
+            existingRegions = emptyList(),
+        )
+        assertTrue(validPreview.isValid)
+        assertEquals(9, validPreview.minX)
+        assertEquals(17, validPreview.maxX)
+        assertEquals(-4, validPreview.minZ)
+        assertEquals(4, validPreview.maxZ)
+
+        // Too close to Void Core (standing at bridgeX=1 aiming West (-1, 0) puts AABB over 0,0,0)
+        val coreBlocked = biomeRegistry.computeBridgeSnapPreview(
+            kind = com.example.game.core.BiomeKind.PLAINS_MEADOW,
+            world = grid,
+            bridgeX = 2,
+            bridgeY = 0,
+            bridgeZ = 0,
+            facingDx = -1,
+            facingDz = 0,
+            existingRegions = emptyList(),
+        )
+        assertFalse(coreBlocked.isValid)
+        assertTrue(coreBlocked.blockReasonText.contains("Void Core"))
+
+        // Existing biome overlap (with 1-block buffer)
+        val overlapBlocked = biomeRegistry.computeBridgeSnapPreview(
+            kind = com.example.game.core.BiomeKind.DESERT_OASIS,
+            world = grid,
+            bridgeX = 8,
+            bridgeY = 0,
+            bridgeZ = 0,
+            facingDx = 1,
+            facingDz = 0,
+            existingRegions = listOf(validPreview.toRegion()),
+        )
+        assertFalse(overlapBlocked.isValid)
+        assertTrue(overlapBlocked.blockReasonText.contains("Overlaps"))
+
+        // Terrain obstruction
+        grid.setBlock(12, 2, 0, BlockId.STONE)
+        val terrainBlocked = biomeRegistry.computeBridgeSnapPreview(
+            kind = com.example.game.core.BiomeKind.PLAINS_MEADOW,
+            world = grid,
+            bridgeX = 8,
+            bridgeY = 0,
+            bridgeZ = 0,
+            facingDx = 1,
+            facingDz = 0,
+            existingRegions = emptyList(),
+        )
+        assertFalse(terrainBlocked.isValid)
+        assertTrue(terrainBlocked.blockReasonText.contains("terrain"))
+
+        // Out of world bounds
+        val boundsBlocked = biomeRegistry.computeBridgeSnapPreview(
+            kind = com.example.game.core.BiomeKind.JUNGLE_CANOPY,
+            world = grid,
+            bridgeX = WorldGrid.WORLD_MAX_X - 2,
+            bridgeY = 0,
+            bridgeZ = 0,
+            facingDx = 1,
+            facingDz = 0,
+            existingRegions = emptyList(),
+        )
+        assertFalse(boundsBlocked.isValid)
+        assertTrue(boundsBlocked.blockReasonText.contains("bounds"))
+    }
+
+    @Test
+    fun allSixBiomeGeneratorsMaintainStrictBiomePurityAndStratifiedMaterials() {
+        val gen = com.example.game.core.BiomeChunkGenerator
+        val reg = com.example.game.core.BiomeRegistry
+        val bridgeX = 12
+        val bridgeY = 2
+        val bridgeZ = 12
+
+        for (kind in com.example.game.core.BiomeKind.entries) {
+            val grid = WorldGrid()
+            val preview = reg.computeBridgeSnapPreview(kind, grid, bridgeX, bridgeY, bridgeZ, 1, 0, emptyList())
+            assertTrue("Expected clear preview for ${kind.displayName}", preview.isValid)
+
+            val report = gen.generate(
+                kind = kind,
+                world = grid,
+                bridgeX = bridgeX,
+                bridgeY = bridgeY,
+                bridgeZ = bridgeZ,
+                facingDx = 1,
+                facingDz = 0,
+                rng = Random(kind.ordinal * 31 + 7),
+            )
+            assertTrue("${kind.displayName} should place blocks", report.placedCount > 80)
+
+            val allowed = reg.allowedBlocksFor(kind)
+            var nonAirCount = 0
+            for (y in preview.minY..preview.maxY) {
+                for (z in preview.minZ..preview.maxZ) {
+                    for (x in preview.minX..preview.maxX) {
+                        val b = grid.getBlock(x, y, z)
+                        if (b != BlockId.AIR) {
+                            nonAirCount++
+                            assertTrue(
+                                "${kind.displayName} placed disallowed block ${BlockRegistry.get(b).name} at ($x,$y,$z)",
+                                b in allowed,
+                            )
+                        }
+                    }
+                }
+            }
+            assertTrue(nonAirCount > 80)
+
+            // Desert Oasis Sand must rest on solid Sandstone/Stone support (never unsupported over void)
+            if (kind == com.example.game.core.BiomeKind.DESERT_OASIS) {
+                for (y in preview.minY..preview.maxY) {
+                    for (z in preview.minZ..preview.maxZ) {
+                        for (x in preview.minX..preview.maxX) {
+                            val b = grid.getBlock(x, y, z)
+                            if (b == BlockId.SAND || b == BlockId.RED_SAND) {
+                                val below = grid.getBlock(x, y - 1, z)
+                                assertTrue(
+                                    "Desert Sand at ($x,$y,$z) lacked support block below (got $below)",
+                                    below != BlockId.AIR,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Contained water pools in Plains/Desert/Swamp/Jungle/Ocean
+            if (kind != com.example.game.core.BiomeKind.SNOWY_TAIGA) {
+                assertTrue("${kind.displayName} should include water sources", report.waterSourceCoords.isNotEmpty())
+                for ((wx, wy, wz) in report.waterSourceCoords) {
+                    assertTrue(
+                        "Water at ($wx,$wy,$wz) in ${kind.displayName} must be bounded underneath",
+                        grid.getBlock(wx, wy - 1, wz) != BlockId.AIR,
+                    )
+                }
+            } else {
+                // Snowy Taiga uses glacial Ice/Blue Ice + Polar Bear synergy
+                assertEquals(listOf(com.example.game.core.AnimalKind.POLAR_BEAR), report.animalSpawns.map { it.first })
+            }
+        }
     }
 }

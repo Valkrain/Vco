@@ -1,5 +1,7 @@
 package com.example.game.data
 
+import com.example.game.core.BiomeRegion
+import com.example.game.core.BiomeRegistry
 import com.example.game.core.BlockId
 import com.example.game.core.BlockStateSave
 import com.example.game.core.BossProgressRecord
@@ -30,7 +32,7 @@ data class BackupSummary(
     val worldMode: WorldMode,
     val blocksMined: Int,
     val phaseIndex: Int,
-    val islandTier: Int,
+    val discoveredBiomeCount: Int,
     val savedAtMs: Long,
     val slotId: String = WorldMetaData.DEFAULT_SLOT_ID,
     val worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
@@ -53,7 +55,8 @@ object WorldBackupCodec {
     const val BACKUP_FILE_NAME = "voidcraft_save.vcraft"
     private const val MAGIC = 0x56435356 // "VCSV"
     private const val FORMAT_VERSION_V1 = 1
-    private const val FORMAT_VERSION = 2
+    private const val FORMAT_VERSION_V2 = 2
+    private const val FORMAT_VERSION = 3
 
     fun backupFileNameForSlot(slotId: String): String {
         val clean = slotId.replace(Regex("[^a-zA-Z0-9_-]"), "_").trim('_').ifBlank { "default" }
@@ -81,7 +84,7 @@ object WorldBackupCodec {
             d.writeUTF(m.worldMode.name)
             d.writeInt(m.blocksMined.coerceAtLeast(0))
             d.writeInt(m.phaseIndex.coerceIn(0, ProgressionRegistry.phases.lastIndex))
-            d.writeInt(m.islandTier.coerceIn(0, 5))
+            d.writeInt(m.discoveredBiomesMask and BiomeRegistry.ALL_BIOMES_MASK)
             d.writeFloat(safeFloat(m.dayTime, 0.22f, 0f, 1f))
             d.writeFloat(safeFloat(m.worldTime, 0f, 0f, Float.MAX_VALUE))
             d.writeFloat(m.playerX)
@@ -200,6 +203,20 @@ object WorldBackupCodec {
             // Format v2 trailer: multi-slot identity
             d.writeUTF(m.slotId.ifBlank { WorldMetaData.DEFAULT_SLOT_ID }.take(48))
             d.writeUTF(m.worldName.ifBlank { WorldMetaData.DEFAULT_WORLD_NAME }.take(32))
+            // Format v3 trailer: biome seed streak & placed biome regions
+            d.writeInt(m.seedBagDuplicateStreak.coerceAtLeast(0))
+            d.writeInt(m.placedBiomes.size)
+            for (region in m.placedBiomes) {
+                d.writeInt(region.kind.ordinal)
+                d.writeInt(region.minX)
+                d.writeInt(region.maxX)
+                d.writeInt(region.minY)
+                d.writeInt(region.maxY)
+                d.writeInt(region.minZ)
+                d.writeInt(region.maxZ)
+                d.writeInt(region.facingDx)
+                d.writeInt(region.facingDz)
+            }
             d.flush()
         }
         return out.toByteArray()
@@ -219,7 +236,12 @@ object WorldBackupCodec {
             val worldMode = runCatching { WorldMode.valueOf(d.readUTF()) }.getOrDefault(WorldMode.FORGIVING)
             val blocksMined = d.readInt().coerceAtLeast(0)
             val phaseIndex = d.readInt().coerceIn(0, ProgressionRegistry.phases.lastIndex)
-            val islandTier = d.readInt().coerceIn(0, 5)
+            val rawTierOrMask = d.readInt()
+            val discoveredBiomesMask = if (version >= FORMAT_VERSION) {
+                rawTierOrMask and BiomeRegistry.ALL_BIOMES_MASK
+            } else {
+                0
+            }
             val dayTime = safeFloat(d.readFloat(), 0.22f, 0f, 1f)
             val worldTime = safeFloat(d.readFloat(), 0f, 0f, Float.MAX_VALUE)
             val playerX = safeFloat(d.readFloat(), 0.5f, WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat())
@@ -259,7 +281,7 @@ object WorldBackupCodec {
                 worldMode = worldMode,
                 blocksMined = blocksMined,
                 phaseIndex = phaseIndex,
-                islandTier = islandTier,
+                discoveredBiomesMask = discoveredBiomesMask,
                 dayTime = dayTime,
                 worldTime = worldTime,
                 playerX = playerX,
@@ -297,14 +319,19 @@ object WorldBackupCodec {
             val chunkArray = Array(WorldGrid.TOTAL_CHUNKS) { ByteArray(WorldGrid.VOXELS_PER_CHUNK) }
             val chunkPairs = ArrayList<Pair<Int, ByteArray>>(WorldGrid.TOTAL_CHUNKS)
             repeat(chunkCount) {
-                val idx = d.readInt()
+                val rawIdx = d.readInt()
                 val size = d.readInt()
                 require(size in 0..WorldGrid.VOXELS_PER_CHUNK * 2) { "Corrupt chunk size: $size" }
                 val buf = ByteArray(size)
                 d.readFully(buf)
-                if (idx in 0 until WorldGrid.TOTAL_CHUNKS && size == WorldGrid.VOXELS_PER_CHUNK) {
-                    chunkArray[idx] = buf
-                    chunkPairs.add(idx to buf)
+                val targetIdx = if (version <= FORMAT_VERSION_V2) {
+                    WorldGrid.remapLegacy18ChunkIndex(rawIdx) ?: -1
+                } else {
+                    rawIdx
+                }
+                if (targetIdx in 0 until WorldGrid.TOTAL_CHUNKS && size == WorldGrid.VOXELS_PER_CHUNK) {
+                    chunkArray[targetIdx] = buf
+                    chunkPairs.add(targetIdx to buf)
                 }
             }
 
@@ -424,7 +451,39 @@ object WorldBackupCodec {
             } else {
                 WorldMetaData.DEFAULT_WORLD_NAME
             }
-            val resolvedMeta = meta.copy(slotId = slotId, worldName = worldName)
+            val duplicateStreak = if (version >= FORMAT_VERSION) {
+                d.readInt().coerceAtLeast(0)
+            } else {
+                0
+            }
+            val placedBiomes = if (version >= FORMAT_VERSION) {
+                val count = d.readInt().coerceIn(0, 512)
+                val list = ArrayList<BiomeRegion>(count)
+                repeat(count) {
+                    val ord = d.readInt()
+                    val minX = d.readInt()
+                    val maxX = d.readInt()
+                    val minY = d.readInt()
+                    val maxY = d.readInt()
+                    val minZ = d.readInt()
+                    val maxZ = d.readInt()
+                    val dx = d.readInt()
+                    val dz = d.readInt()
+                    val kind = BiomeRegistry.fromOrdinalOrNull(ord)
+                    if (kind != null) {
+                        list.add(BiomeRegion(kind, minX, maxX, minY, maxY, minZ, maxZ, dx, dz))
+                    }
+                }
+                list
+            } else {
+                emptyList()
+            }
+            val resolvedMeta = meta.copy(
+                slotId = slotId,
+                worldName = worldName,
+                seedBagDuplicateStreak = duplicateStreak,
+                placedBiomes = placedBiomes,
+            )
 
             val snapshot = SaveSnapshot(
                 meta = resolvedMeta,
@@ -459,7 +518,7 @@ object WorldBackupCodec {
                 worldMode = worldMode,
                 blocksMined = blocksMined,
                 phaseIndex = phaseIndex,
-                islandTier = islandTier,
+                discoveredBiomeCount = BiomeRegistry.discoveredCount(discoveredBiomesMask),
                 savedAtMs = savedAtMs,
                 slotId = slotId,
                 worldName = worldName,

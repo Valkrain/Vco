@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import com.example.game.core.BiomeRegistry
 import com.example.game.core.SaveSnapshot
 
 data class ExternalBackupUiState(
@@ -230,7 +231,7 @@ class ExternalBackupManager(context: Context) {
             worldMode = snapshot.meta.worldMode,
             blocksMined = snapshot.meta.blocksMined,
             phaseIndex = snapshot.meta.phaseIndex,
-            islandTier = snapshot.meta.islandTier,
+            discoveredBiomeCount = BiomeRegistry.discoveredCount(snapshot.meta.discoveredBiomesMask),
             savedAtMs = now,
             slotId = snapshot.meta.slotId,
             worldName = snapshot.meta.worldName,

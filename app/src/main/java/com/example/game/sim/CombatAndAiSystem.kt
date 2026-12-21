@@ -37,9 +37,10 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             sim.showToast(R.string.toast_craft_boss_orb, 0xFFA78BFA, orbName, fallback = "Craft a $orbName first!")
             return
         }
-        val sx = if (sim.islandTier >= 2) WorldGrid.ALTAR_X + 0.5f else 0.5f
-        val sy = if (sim.islandTier >= 2) WorldGrid.ALTAR_Y + 1.2f else 1.5f
-        val sz = if (sim.islandTier >= 2) WorldGrid.ALTAR_Z + 0.5f else -2.2f
+        val altar = sim.findNearestAltarCoord()
+        val sx = if (altar != null) altar.first + 0.5f else 0.5f
+        val sy = if (altar != null) altar.second + 1.2f else 1.5f
+        val sz = if (altar != null) altar.third + 0.5f else -2.2f
         sim.activeBoss = ActiveBossState(bossDef, sx, sy, sz, 180f, bossDef.maxHp)
         sim.audio.playBossHorn()
         sim.screenShake = 0.6f

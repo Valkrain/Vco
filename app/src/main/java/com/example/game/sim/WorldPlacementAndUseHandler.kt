@@ -2,6 +2,8 @@ package com.example.game.sim
 
 import com.example.R
 import com.example.game.core.AnimalKind
+import com.example.game.core.BiomeChunkGenerator
+import com.example.game.core.BiomeRegistry
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
 import com.example.game.core.InventoryOps
@@ -14,6 +16,7 @@ import com.example.game.core.RaycastHit
 import com.example.game.core.RecipeIngredient
 import com.example.game.core.TileId
 import com.example.game.core.ToolType
+import com.example.game.core.UiText
 import com.example.game.core.WorldGrid
 import kotlin.math.sqrt
 
@@ -104,6 +107,16 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
         }
         if (heldDef != null && heldDef.category == ItemCategory.ORB && heldDef.bossTier >= 0) {
             sim.combatAndAiSystem.handleSummonBoss(heldDef.bossTier)
+            return
+        }
+
+        // 2b. Random Seed Bag unpack & Biome Seed deployment
+        if (held.itemId == ItemId.RANDOM_SEED_BAG) {
+            sim.progressionAndLootSystem.handleUseRandomSeedBag(sim.selectedHotbarIndex)
+            return
+        }
+        if (BiomeRegistry.biomeForSeedItem(held.itemId) != null) {
+            tryDeployBiomeSeed()
             return
         }
 
@@ -419,6 +432,82 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 fallback = "Ender Eye socketed (${sim.portalEyesSocketed}/6)!",
             )
         }
+        sim.saveDirty = true
+        sim.emitSaveSnapshot()
+        sim.pushHudSnapshot()
+    }
+
+    private fun tryDeployBiomeSeed() {
+        val held = sim.slots[sim.selectedHotbarIndex]
+        val kind = BiomeRegistry.biomeForSeedItem(held.itemId) ?: return
+        val preview = sim.worldInteractionSystem.computeBiomePreviewNow()
+        if (preview == null) {
+            sim.showToast(
+                R.string.toast_biome_need_bridge,
+                0xFFF59E0B,
+                fallback = "Stand on a bridge block to aim biome placement!",
+            )
+            return
+        }
+        if (!preview.isValid) {
+            sim.showToast(
+                preview.blockReason ?: UiText.Literal("Cannot deploy biome here"),
+                0xFFEF4444,
+            )
+            return
+        }
+        val bridgeX = preview.edgeX - preview.facingDx
+        val bridgeY = preview.edgeY
+        val bridgeZ = preview.edgeZ - preview.facingDz
+
+        val remaining = held.count - 1
+        sim.slots[sim.selectedHotbarIndex] = if (remaining <= 0) InventorySlot() else held.copy(count = remaining)
+
+        val report = BiomeChunkGenerator.generate(
+            kind = kind,
+            world = sim.world,
+            bridgeX = bridgeX,
+            bridgeY = bridgeY,
+            bridgeZ = bridgeZ,
+            facingDx = preview.facingDx,
+            facingDz = preview.facingDz,
+            rng = sim.rng,
+        )
+        for ((wx, wy, wz) in report.waterSourceCoords) {
+            sim.registerWaterSource(wx, wy, wz)
+        }
+        for ((coord, blockId) in report.growthCoords) {
+            val (gx, gy, gz) = coord
+            val packed = GrowthNode.packCoord(gx, gy, gz)
+            sim.growthNodes[packed] = GrowthNode(gx, gy, gz, blockId, 0f)
+        }
+        for ((animalKind, pos) in report.animalSpawns) {
+            if (sim.animals.size < GameSimulation.MAX_ANIMALS) {
+                sim.combatAndAiSystem.spawnAnimal(animalKind, pos.first, pos.second, pos.third)
+            }
+        }
+
+        sim.placedBiomes.add(preview.toRegion())
+        val wasDiscovered = BiomeRegistry.isDiscovered(sim.discoveredBiomesMask, kind)
+        sim.discoveredBiomesMask = BiomeRegistry.markDiscovered(sim.discoveredBiomesMask, kind)
+        if (!wasDiscovered) {
+            sim.seedBagDuplicateStreak = 0
+        }
+        sim.biomePreview = null
+        sim.reconcileWaterFlow(allowResumeExpand = false)
+
+        val centerX = (preview.minX + preview.maxX + 1) * 0.5f
+        val centerY = bridgeY + 1.5f
+        val centerZ = (preview.minZ + preview.maxZ + 1) * 0.5f
+        sim.spawnBlockParticles(centerX, centerY, centerZ, TileId.SWATCH_GLOW_GREEN, 28, 0.9f)
+        sim.audio.playUpgrade()
+        sim.swingProgress = 1f
+        sim.showToast(
+            R.string.toast_biome_deployed,
+            kind.accentHex,
+            kind.displayName,
+            fallback = "Deployed ${kind.displayName}!",
+        )
         sim.saveDirty = true
         sim.emitSaveSnapshot()
         sim.pushHudSnapshot()

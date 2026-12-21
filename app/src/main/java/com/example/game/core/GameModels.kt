@@ -147,7 +147,7 @@ data class WorldSlotSummary(
     val worldMode: WorldMode,
     val blocksMined: Int,
     val phaseIndex: Int,
-    val islandTier: Int,
+    val discoveredBiomeCount: Int = 0,
     val isActive: Boolean,
     val createdAtMs: Long,
     val lastSavedAtMs: Long,
@@ -163,7 +163,9 @@ data class WorldMetaData(
     val worldMode: WorldMode = WorldMode.FORGIVING,
     val blocksMined: Int = 0,
     val phaseIndex: Int = 0,
-    val islandTier: Int = 0,
+    val discoveredBiomesMask: Int = 0,
+    val seedBagDuplicateStreak: Int = 0,
+    val placedBiomes: List<BiomeRegion> = emptyList(),
     val dayTime: Float = 0.22f, // bright morning
     val worldTime: Float = 0f,
     val playerX: Float = 0.5f,
@@ -321,7 +323,6 @@ sealed interface GameCommand {
     data class EnchantHeldTool(val enchant: Int) : GameCommand
     data object RollEnchantHeldTool : GameCommand
     data class StartSmelt(val recipeId: String) : GameCommand
-    data class UpgradeIsland(val tier: Int) : GameCommand
     data class SummonBoss(val bossId: Int) : GameCommand
     data object SocketEnderEye : GameCommand
     data object EnterEndPortal : GameCommand
@@ -379,7 +380,9 @@ data class HudSnapshot(
     val phaseName: String = "Plains",
     val nextPhaseBlocks: Int = 150,
     val phaseStartBlocks: Int = 0,
-    val islandTier: Int = 0,
+    val discoveredBiomesMask: Int = 0,
+    val placedBiomeCounts: Map<BiomeKind, Int> = emptyMap(),
+    val biomePreview: BiomePreviewState? = null,
     val animalCount: Int = 0,
     val coreBlockName: String = "Grass",
     val targetBlockName: String = "",
@@ -435,7 +438,10 @@ data class HudSnapshot(
     val activeSign: SignEditorHud? = null,
     val targetSignPreview: String = "",
     val activeJukeboxTrack: Int = 0,
-)
+) {
+    val discoveredBiomeCount: Int
+        get() = BiomeRegistry.discoveredCount(discoveredBiomesMask)
+}
 
 /** Helper operations shared by both simulation and unit tests. */
 object InventoryOps {

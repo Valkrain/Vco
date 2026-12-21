@@ -2,6 +2,8 @@ package com.example.game.sim
 
 import com.example.R
 import com.example.game.core.AnimalKind
+import com.example.game.core.BiomePreviewState
+import com.example.game.core.BiomeRegistry
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
 import com.example.game.core.ContextActionKind
@@ -17,6 +19,7 @@ import com.example.game.core.ToolType
 import com.example.game.core.TouchInputMath
 import com.example.game.core.UiText
 import com.example.game.core.WorldGrid
+import kotlin.math.floor
 import kotlin.math.sqrt
 
 /**
@@ -42,13 +45,15 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         val (ox, oy, oz) = sim.getEyePosition()
         val (dx, dy, dz) = sim.getLookDirection()
         sim.targetHit = sim.world.raycast(ox, oy, oz, dx, dy, dz, 5.6f)
-        val heldPlace = ItemRegistry.get(sim.slots[sim.selectedHotbarIndex].itemId)?.placeBlockId ?: BlockId.AIR
+        val heldItemId = sim.slots[sim.selectedHotbarIndex].itemId
+        val heldPlace = ItemRegistry.get(heldItemId)?.placeBlockId ?: BlockId.AIR
         sim.bridgePreviewTarget = if (sim.targetHit == null && sim.input.isSneaking && heldPlace != BlockId.AIR) {
             BlockMechanics.findAdjacentAirBridgeTarget(
                 sim.world, ox, oy, oz, dx, dy, dz,
                 sim.playerX, sim.playerY, sim.playerZ, GameSimulation.CROUCH_HEIGHT,
             )
         } else null
+        sim.biomePreview = computeBiomePreviewNow()
 
         val tapNdc = sim.input.pointerTapRay
         if (tapNdc != null) {
@@ -144,7 +149,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 return
             }
             val blockId = sim.world.getBlock(hit.x, hit.y, hit.z)
-            if (blockId == BlockId.AIR || blockId == BlockId.BEDROCK || blockId == BlockId.ALTAR_PEDESTAL ||
+            if (blockId == BlockId.AIR || blockId == BlockId.BEDROCK ||
                 blockId == BlockId.PORTAL_FRAME || blockId == BlockId.PORTAL_VORTEX || blockId == BlockId.DRAGON_EGG
             ) {
                 sim.breakProgress = 0f
@@ -276,15 +281,64 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 )
             }
         }
-        val altarDist = sqrt(
-            (sim.playerX - 0.5f) * (sim.playerX - 0.5f) + (sim.playerZ - (WorldGrid.ALTAR_Z + 0.5f)) * (sim.playerZ - (WorldGrid.ALTAR_Z + 0.5f)),
-        )
+        val nearestAltar = sim.findNearestAltarCoord()
+        val altarDist = if (nearestAltar != null) {
+            val adx = sim.playerX - (nearestAltar.first + 0.5f)
+            val ady = (sim.playerY + 0.5f) - (nearestAltar.second + 0.5f)
+            val adz = sim.playerZ - (nearestAltar.third + 0.5f)
+            sqrt(adx * adx + ady * ady + adz * adz)
+        } else Float.POSITIVE_INFINITY
         if (altarDist < 4.5f && sim.activeBoss == null && sim.activeDragon == null) {
             if (sim.slots.any { ItemRegistry.get(it.itemId)?.bossTier ?: -1 >= 0 }) {
                 return ContextActionPrompt(
                     ContextActionKind.SUMMON_ALTAR,
                     UiText.Resource(R.string.prompt_summon_boss, fallback = "SUMMON BOSS"),
                 )
+            }
+        }
+        return null
+    }
+
+    fun computeBiomePreviewNow(): BiomePreviewState? {
+        val heldId = sim.slots[sim.selectedHotbarIndex].itemId
+        val kind = BiomeRegistry.biomeForSeedItem(heldId) ?: return null
+        val anchor = findStandingBridgeAnchor() ?: return null
+        val (_, _, _) = sim.getEyePosition()
+        val (lookX, _, lookZ) = sim.getLookDirection()
+        val (fdx, fdz) = BiomeRegistry.dominantCardinalFacing(lookX, lookZ)
+        return BiomeRegistry.computeBridgeSnapPreview(
+            kind = kind,
+            world = sim.world,
+            bridgeX = anchor.first,
+            bridgeY = anchor.second,
+            bridgeZ = anchor.third,
+            facingDx = fdx,
+            facingDz = fdz,
+            existingRegions = sim.placedBiomes,
+        )
+    }
+
+    private fun findStandingBridgeAnchor(): Triple<Int, Int, Int>? {
+        val baseY = floor(sim.playerY - 0.12f).toInt()
+        val cx = floor(sim.playerX).toInt()
+        val cz = floor(sim.playerZ).toInt()
+        for (dy in 0 downTo -1) {
+            val ty = baseY + dy
+            if (WorldGrid.inBounds(cx, ty, cz) && BlockRegistry.isSolid(sim.world.getBlock(cx, ty, cz))) {
+                return Triple(cx, ty, cz)
+            }
+        }
+        // Check player's horizontal hitbox corners when sneaking at the very edge of a bridge
+        val r = 0.27f
+        val corners = arrayOf(
+            floor(sim.playerX - r).toInt() to floor(sim.playerZ - r).toInt(),
+            floor(sim.playerX + r).toInt() to floor(sim.playerZ - r).toInt(),
+            floor(sim.playerX - r).toInt() to floor(sim.playerZ + r).toInt(),
+            floor(sim.playerX + r).toInt() to floor(sim.playerZ + r).toInt(),
+        )
+        for ((bx, bz) in corners) {
+            if (WorldGrid.inBounds(bx, baseY, bz) && BlockRegistry.isSolid(sim.world.getBlock(bx, baseY, bz))) {
+                return Triple(bx, baseY, bz)
             }
         }
         return null

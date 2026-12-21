@@ -86,7 +86,14 @@ class WorldSaveDatabaseRobolectricTest {
                 worldMode = WorldMode.CLASSIC,
                 blocksMined = 321,
                 phaseIndex = 2,
-                islandTier = 1,
+                discoveredBiomesMask = com.example.game.core.BiomeKind.PLAINS_MEADOW.bitMask,
+                seedBagDuplicateStreak = 2,
+                placedBiomes = listOf(
+                    com.example.game.core.BiomeRegion(
+                        com.example.game.core.BiomeKind.PLAINS_MEADOW,
+                        minX = 9, maxX = 17, minY = -4, maxY = 5, minZ = -4, maxZ = 4, facingDx = 1, facingDz = 0,
+                    ),
+                ),
                 dayTime = 0.64f,
                 worldTime = 412.5f,
                 playerX = 1.5f,
@@ -179,7 +186,9 @@ class WorldSaveDatabaseRobolectricTest {
                 worldModeName = "INVALID_MODE",
                 blocksMined = -99,
                 phaseIndex = 42,
-                islandTier = 99,
+                discoveredBiomesMask = 0xFFFF,
+                seedBagDuplicateStreak = -5,
+                placedBiomesBlob = "invalid|corrupt|data",
                 dayTime = Float.POSITIVE_INFINITY,
                 worldTime = -10f,
                 playerX = -999f,
@@ -213,7 +222,9 @@ class WorldSaveDatabaseRobolectricTest {
         assertEquals(0, loaded.meta.selectedHotbarIndex)
         assertEquals(0, loaded.meta.blocksMined)
         assertEquals(7, loaded.meta.phaseIndex)
-        assertEquals(5, loaded.meta.islandTier)
+        assertEquals(com.example.game.core.BiomeRegistry.ALL_BIOMES_MASK, loaded.meta.discoveredBiomesMask)
+        assertEquals(0, loaded.meta.seedBagDuplicateStreak)
+        assertTrue(loaded.meta.placedBiomes.isEmpty())
         assertEquals(0.22f, loaded.meta.dayTime, 0.001f)
         assertEquals(0f, loaded.meta.worldTime, 0.001f)
         assertEquals(36f, loaded.meta.maxHealth, 0.001f)
@@ -281,5 +292,129 @@ class WorldSaveDatabaseRobolectricTest {
         assertEquals("Cobalt Drift", fallback.meta.worldName)
         assertEquals(480, fallback.meta.blocksMined)
         assertEquals(1, repository.getAllSlots().size)
+    }
+
+    @Test
+    fun migration11To12RemapsLegacy18ChunksAndPreservesSave() {
+        val rawDbFile = java.io.File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "test_v11_mig.db")
+        rawDbFile.delete()
+        try {
+            val sqDb = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(rawDbFile, null)
+            sqDb.execSQL(
+                """
+                CREATE TABLE `world_meta` (
+                    `id` INTEGER NOT NULL PRIMARY KEY,
+                    `slotId` TEXT NOT NULL,
+                    `worldName` TEXT NOT NULL,
+                    `worldModeName` TEXT NOT NULL,
+                    `blocksMined` INTEGER NOT NULL,
+                    `phaseIndex` INTEGER NOT NULL,
+                    `islandTier` INTEGER NOT NULL,
+                    `dayTime` REAL NOT NULL,
+                    `worldTime` REAL NOT NULL,
+                    `playerX` REAL NOT NULL,
+                    `playerY` REAL NOT NULL,
+                    `playerZ` REAL NOT NULL,
+                    `yaw` REAL NOT NULL,
+                    `pitch` REAL NOT NULL,
+                    `health` REAL NOT NULL,
+                    `maxHealth` REAL NOT NULL,
+                    `hunger` REAL NOT NULL,
+                    `xp` INTEGER NOT NULL,
+                    `level` INTEGER NOT NULL,
+                    `selectedHotbarIndex` INTEGER NOT NULL,
+                    `cameraModeName` TEXT NOT NULL,
+                    `autoJump` INTEGER NOT NULL,
+                    `lookSensitivity` REAL NOT NULL,
+                    `fov` REAL NOT NULL,
+                    `soundEnabled` INTEGER NOT NULL,
+                    `showFps` INTEGER NOT NULL,
+                    `coreBlockId` INTEGER NOT NULL,
+                    `portalUnlocked` INTEGER NOT NULL,
+                    `portalEyesSocketed` INTEGER NOT NULL,
+                    `portalActive` INTEGER NOT NULL,
+                    `dragonDefeatedCount` INTEGER NOT NULL,
+                    `dragonBestTimeMs` INTEGER NOT NULL,
+                    `activeFurnaceRecipeId` TEXT,
+                    `furnaceFuelCharges` INTEGER NOT NULL,
+                    `furnaceElapsed` REAL NOT NULL,
+                    `burnTimer` REAL NOT NULL,
+                    `poisonTimer` REAL NOT NULL,
+                    `slowTimer` REAL NOT NULL,
+                    `lastSavedAt` INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            sqDb.execSQL(
+                """
+                INSERT INTO `world_meta` VALUES (
+                    0, 'w_old', 'Amber Old', 'CLASSIC', 123, 2, 3,
+                    0.5, 42.0, 0.5, 1.0, 0.5, 0.0, 0.0, 20.0, 20.0, 20.0, 10, 1, 0,
+                    'FIRST_PERSON', 1, 0.24, 72.0, 1, 0, 1, 0, 0, 0, 0, 0, NULL, 0, 0.0,
+                    0.0, 0.0, 0.0, 1000
+                )
+                """.trimIndent(),
+            )
+            sqDb.execSQL(
+                """
+                CREATE TABLE `world_slots` (
+                    `slotId` TEXT NOT NULL PRIMARY KEY,
+                    `worldName` TEXT NOT NULL,
+                    `worldModeName` TEXT NOT NULL,
+                    `blocksMined` INTEGER NOT NULL,
+                    `phaseIndex` INTEGER NOT NULL,
+                    `islandTier` INTEGER NOT NULL,
+                    `isActive` INTEGER NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    `lastSavedAt` INTEGER NOT NULL,
+                    `snapshotBlob` BLOB NOT NULL
+                )
+                """.trimIndent(),
+            )
+            sqDb.execSQL(
+                "INSERT INTO `world_slots` VALUES ('w_old', 'Amber Old', 'CLASSIC', 123, 2, 3, 1, 100, 1000, X'0102')",
+            )
+            sqDb.execSQL("CREATE TABLE `world_chunks` (`chunkIndex` INTEGER NOT NULL PRIMARY KEY, `voxels` BLOB NOT NULL)")
+            sqDb.execSQL("INSERT INTO `world_chunks` VALUES (4, X'AA')")
+            sqDb.execSQL("INSERT INTO `world_chunks` VALUES (17, X'BB')")
+            sqDb.close()
+
+            val compatHelper = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(
+                androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(ApplicationProvider.getApplicationContext())
+                    .name(rawDbFile.absolutePath)
+                    .callback(
+                        object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(12) {
+                            override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {}
+                            override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+                        },
+                    )
+                    .build(),
+            )
+            val supportDb = compatHelper.writableDatabase
+            VoidCraftDatabase.MIGRATION_11_12.migrate(supportDb)
+
+            supportDb.query("SELECT slotId, worldName, blocksMined, discoveredBiomesMask, seedBagDuplicateStreak FROM world_meta WHERE id = 0").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("w_old", c.getString(0))
+                assertEquals("Amber Old", c.getString(1))
+                assertEquals(123, c.getInt(2))
+                assertEquals(0, c.getInt(3))
+                assertEquals(0, c.getInt(4))
+            }
+            supportDb.query("SELECT discoveredBiomeCount FROM world_slots WHERE slotId = 'w_old'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(0, c.getInt(0))
+            }
+            val expectedCenter = WorldGrid.remapLegacy18ChunkIndex(4)!!
+            val expectedCorner = WorldGrid.remapLegacy18ChunkIndex(17)!!
+            supportDb.query("SELECT chunkIndex FROM world_chunks ORDER BY chunkIndex").use { c ->
+                val indices = mutableListOf<Int>()
+                while (c.moveToNext()) indices.add(c.getInt(0))
+                assertEquals(listOf(expectedCenter, expectedCorner).sorted(), indices)
+            }
+            supportDb.close()
+        } finally {
+            rawDbFile.delete()
+        }
     }
 }

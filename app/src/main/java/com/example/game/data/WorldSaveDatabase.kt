@@ -11,6 +11,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import com.example.game.core.BiomeRegion
+import com.example.game.core.BiomeRegistry
 import com.example.game.core.BlockId
 import com.example.game.core.BlockStateSave
 import com.example.game.core.BossProgressRecord
@@ -43,7 +45,9 @@ data class WorldMetaEntity(
     val worldModeName: String = WorldMode.FORGIVING.name,
     val blocksMined: Int,
     val phaseIndex: Int,
-    val islandTier: Int,
+    val discoveredBiomesMask: Int = 0,
+    val seedBagDuplicateStreak: Int = 0,
+    val placedBiomesBlob: String = "",
     val dayTime: Float,
     val worldTime: Float = 0f,
     val playerX: Float,
@@ -85,7 +89,7 @@ data class WorldSlotEntity(
     val worldModeName: String,
     val blocksMined: Int,
     val phaseIndex: Int,
-    val islandTier: Int,
+    val discoveredBiomeCount: Int,
     val isActive: Boolean,
     val createdAt: Long,
     val lastSavedAt: Long,
@@ -99,7 +103,7 @@ data class WorldSlotEntity(
             worldModeName == other.worldModeName &&
             blocksMined == other.blocksMined &&
             phaseIndex == other.phaseIndex &&
-            islandTier == other.islandTier &&
+            discoveredBiomeCount == other.discoveredBiomeCount &&
             isActive == other.isActive &&
             createdAt == other.createdAt &&
             lastSavedAt == other.lastSavedAt &&
@@ -401,7 +405,7 @@ interface WorldSaveDao {
         BlockStateEntity::class,
         WorldSlotEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = false,
 )
 abstract class VoidCraftDatabase : RoomDatabase() {
@@ -411,7 +415,7 @@ abstract class VoidCraftDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: VoidCraftDatabase? = null
 
-        private val MIGRATION_10_11 = object : androidx.room.migration.Migration(10, 11) {
+        internal val MIGRATION_10_11 = object : androidx.room.migration.Migration(10, 11) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE world_meta ADD COLUMN slotId TEXT NOT NULL DEFAULT '${WorldMetaData.DEFAULT_SLOT_ID}'",
@@ -439,6 +443,129 @@ abstract class VoidCraftDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_11_12 = object : androidx.room.migration.Migration(11, 12) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `world_meta_new` (
+                        `id` INTEGER NOT NULL,
+                        `slotId` TEXT NOT NULL,
+                        `worldName` TEXT NOT NULL,
+                        `worldModeName` TEXT NOT NULL,
+                        `blocksMined` INTEGER NOT NULL,
+                        `phaseIndex` INTEGER NOT NULL,
+                        `discoveredBiomesMask` INTEGER NOT NULL,
+                        `seedBagDuplicateStreak` INTEGER NOT NULL,
+                        `placedBiomesBlob` TEXT NOT NULL,
+                        `dayTime` REAL NOT NULL,
+                        `worldTime` REAL NOT NULL,
+                        `playerX` REAL NOT NULL,
+                        `playerY` REAL NOT NULL,
+                        `playerZ` REAL NOT NULL,
+                        `yaw` REAL NOT NULL,
+                        `pitch` REAL NOT NULL,
+                        `health` REAL NOT NULL,
+                        `maxHealth` REAL NOT NULL,
+                        `hunger` REAL NOT NULL,
+                        `xp` INTEGER NOT NULL,
+                        `level` INTEGER NOT NULL,
+                        `selectedHotbarIndex` INTEGER NOT NULL,
+                        `cameraModeName` TEXT NOT NULL,
+                        `autoJump` INTEGER NOT NULL,
+                        `lookSensitivity` REAL NOT NULL,
+                        `fov` REAL NOT NULL,
+                        `soundEnabled` INTEGER NOT NULL,
+                        `showFps` INTEGER NOT NULL,
+                        `coreBlockId` INTEGER NOT NULL,
+                        `portalUnlocked` INTEGER NOT NULL,
+                        `portalEyesSocketed` INTEGER NOT NULL,
+                        `portalActive` INTEGER NOT NULL,
+                        `dragonDefeatedCount` INTEGER NOT NULL,
+                        `dragonBestTimeMs` INTEGER NOT NULL,
+                        `activeFurnaceRecipeId` TEXT,
+                        `furnaceFuelCharges` INTEGER NOT NULL,
+                        `furnaceElapsed` REAL NOT NULL,
+                        `burnTimer` REAL NOT NULL,
+                        `poisonTimer` REAL NOT NULL,
+                        `slowTimer` REAL NOT NULL,
+                        `lastSavedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `world_meta_new` (
+                        `id`, `slotId`, `worldName`, `worldModeName`, `blocksMined`, `phaseIndex`,
+                        `discoveredBiomesMask`, `seedBagDuplicateStreak`, `placedBiomesBlob`,
+                        `dayTime`, `worldTime`, `playerX`, `playerY`, `playerZ`, `yaw`, `pitch`,
+                        `health`, `maxHealth`, `hunger`, `xp`, `level`, `selectedHotbarIndex`,
+                        `cameraModeName`, `autoJump`, `lookSensitivity`, `fov`, `soundEnabled`, `showFps`,
+                        `coreBlockId`, `portalUnlocked`, `portalEyesSocketed`, `portalActive`,
+                        `dragonDefeatedCount`, `dragonBestTimeMs`, `activeFurnaceRecipeId`,
+                        `furnaceFuelCharges`, `furnaceElapsed`, `burnTimer`, `poisonTimer`, `slowTimer`,
+                        `lastSavedAt`
+                    )
+                    SELECT
+                        `id`, `slotId`, `worldName`, `worldModeName`, `blocksMined`, `phaseIndex`,
+                        0, 0, '',
+                        `dayTime`, `worldTime`, `playerX`, `playerY`, `playerZ`, `yaw`, `pitch`,
+                        `health`, `maxHealth`, `hunger`, `xp`, `level`, `selectedHotbarIndex`,
+                        `cameraModeName`, `autoJump`, `lookSensitivity`, `fov`, `soundEnabled`, `showFps`,
+                        `coreBlockId`, `portalUnlocked`, `portalEyesSocketed`, `portalActive`,
+                        `dragonDefeatedCount`, `dragonBestTimeMs`, `activeFurnaceRecipeId`,
+                        `furnaceFuelCharges`, `furnaceElapsed`, `burnTimer`, `poisonTimer`, `slowTimer`,
+                        `lastSavedAt`
+                    FROM `world_meta`
+                    """.trimIndent(),
+                )
+                db.execSQL("DROP TABLE `world_meta`")
+                db.execSQL("ALTER TABLE `world_meta_new` RENAME TO `world_meta`")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `world_slots_new` (
+                        `slotId` TEXT NOT NULL,
+                        `worldName` TEXT NOT NULL,
+                        `worldModeName` TEXT NOT NULL,
+                        `blocksMined` INTEGER NOT NULL,
+                        `phaseIndex` INTEGER NOT NULL,
+                        `discoveredBiomeCount` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `lastSavedAt` INTEGER NOT NULL,
+                        `snapshotBlob` BLOB NOT NULL,
+                        PRIMARY KEY(`slotId`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `world_slots_new` (
+                        `slotId`, `worldName`, `worldModeName`, `blocksMined`, `phaseIndex`,
+                        `discoveredBiomeCount`, `isActive`, `createdAt`, `lastSavedAt`, `snapshotBlob`
+                    )
+                    SELECT
+                        `slotId`, `worldName`, `worldModeName`, `blocksMined`, `phaseIndex`,
+                        0, `isActive`, `createdAt`, `lastSavedAt`, `snapshotBlob`
+                    FROM `world_slots`
+                    """.trimIndent(),
+                )
+                db.execSQL("DROP TABLE `world_slots`")
+                db.execSQL("ALTER TABLE `world_slots_new` RENAME TO `world_slots`")
+
+                // Remap legacy 3x2x3 chunk indices (0..17) onto centered 7x2x7 chunk indices (cx+2, cy, cz+2)
+                db.execSQL("DELETE FROM `world_chunks` WHERE `chunkIndex` < 0 OR `chunkIndex` >= 18")
+                db.execSQL(
+                    """
+                    UPDATE `world_chunks`
+                    SET `chunkIndex` = ((`chunkIndex` / 9) * 49) + ((((`chunkIndex` / 3) % 3) + 2) * 7) + ((`chunkIndex` % 3) + 2) + 1000
+                    """.trimIndent(),
+                )
+                db.execSQL("UPDATE `world_chunks` SET `chunkIndex` = `chunkIndex` - 1000")
+            }
+        }
+
         fun getInstance(context: Context): VoidCraftDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -446,7 +573,7 @@ abstract class VoidCraftDatabase : RoomDatabase() {
                     VoidCraftDatabase::class.java,
                     "voidcraft_offline.db",
                 )
-                    .addMigrations(MIGRATION_10_11)
+                    .addMigrations(MIGRATION_10_11, MIGRATION_11_12)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
@@ -473,11 +600,36 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
         worldMode = runCatching { WorldMode.valueOf(worldModeName) }.getOrDefault(WorldMode.FORGIVING),
         blocksMined = blocksMined,
         phaseIndex = phaseIndex,
-        islandTier = islandTier,
+        discoveredBiomeCount = discoveredBiomeCount,
         isActive = isActive,
         createdAtMs = createdAt,
         lastSavedAtMs = lastSavedAt,
     )
+
+    private fun encodePlacedBiomes(regions: List<BiomeRegion>): String =
+        regions.joinToString(";") { r ->
+            "${r.kind.ordinal},${r.minX},${r.maxX},${r.minY},${r.maxY},${r.minZ},${r.maxZ},${r.facingDx},${r.facingDz}"
+        }
+
+    private fun decodePlacedBiomes(blob: String): List<BiomeRegion> {
+        if (blob.isBlank()) return emptyList()
+        val out = ArrayList<BiomeRegion>()
+        for (entry in blob.split(';')) {
+            val parts = entry.split(',')
+            if (parts.size != 9) continue
+            val kind = parts[0].toIntOrNull()?.let { BiomeRegistry.fromOrdinalOrNull(it) } ?: continue
+            val minX = parts[1].toIntOrNull() ?: continue
+            val maxX = parts[2].toIntOrNull() ?: continue
+            val minY = parts[3].toIntOrNull() ?: continue
+            val maxY = parts[4].toIntOrNull() ?: continue
+            val minZ = parts[5].toIntOrNull() ?: continue
+            val maxZ = parts[6].toIntOrNull() ?: continue
+            val dx = parts[7].toIntOrNull() ?: continue
+            val dz = parts[8].toIntOrNull() ?: continue
+            out.add(BiomeRegion(kind, minX, maxX, minY, maxY, minZ, maxZ, dx, dz))
+        }
+        return out
+    }
 
     suspend fun loadWorld(): WorldLoadPayload = withContext(Dispatchers.IO) {
         val metaEntity = dao.getMeta()
@@ -506,7 +658,9 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             worldMode = mode,
             blocksMined = metaEntity.blocksMined.coerceAtLeast(0),
             phaseIndex = metaEntity.phaseIndex.coerceIn(0, 7),
-            islandTier = metaEntity.islandTier.coerceIn(0, 5),
+            discoveredBiomesMask = metaEntity.discoveredBiomesMask and BiomeRegistry.ALL_BIOMES_MASK,
+            seedBagDuplicateStreak = metaEntity.seedBagDuplicateStreak.coerceAtLeast(0),
+            placedBiomes = decodePlacedBiomes(metaEntity.placedBiomesBlob),
             dayTime = safeFloat(metaEntity.dayTime, 0.22f, 0f, 1f),
             worldTime = safeFloat(metaEntity.worldTime, 0f, 0f, Float.MAX_VALUE),
             playerX = safeFloat(metaEntity.playerX, 0.5f, WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat()),
@@ -621,7 +775,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
                     worldModeName = safeMeta.worldMode.name,
                     blocksMined = safeMeta.blocksMined,
                     phaseIndex = safeMeta.phaseIndex,
-                    islandTier = safeMeta.islandTier,
+                    discoveredBiomeCount = BiomeRegistry.discoveredCount(safeMeta.discoveredBiomesMask),
                     isActive = true,
                     createdAt = metaEntity.lastSavedAt.coerceAtLeast(1L),
                     lastSavedAt = metaEntity.lastSavedAt.coerceAtLeast(1L),
@@ -650,7 +804,9 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             worldModeName = normalizedMeta.worldMode.name,
             blocksMined = normalizedMeta.blocksMined.coerceAtLeast(0),
             phaseIndex = normalizedMeta.phaseIndex.coerceIn(0, 7),
-            islandTier = normalizedMeta.islandTier.coerceIn(0, 5),
+            discoveredBiomesMask = normalizedMeta.discoveredBiomesMask and BiomeRegistry.ALL_BIOMES_MASK,
+            seedBagDuplicateStreak = normalizedMeta.seedBagDuplicateStreak.coerceAtLeast(0),
+            placedBiomesBlob = encodePlacedBiomes(normalizedMeta.placedBiomes),
             dayTime = safeFloat(normalizedMeta.dayTime, 0.22f, 0f, 1f),
             worldTime = safeFloat(normalizedMeta.worldTime, 0f, 0f, Float.MAX_VALUE),
             playerX = safeFloat(normalizedMeta.playerX, 0.5f, WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat()),
@@ -691,7 +847,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             worldModeName = metaEntity.worldModeName,
             blocksMined = metaEntity.blocksMined,
             phaseIndex = metaEntity.phaseIndex,
-            islandTier = metaEntity.islandTier,
+            discoveredBiomeCount = BiomeRegistry.discoveredCount(metaEntity.discoveredBiomesMask),
             isActive = makeActive,
             createdAt = createdAt,
             lastSavedAt = now,

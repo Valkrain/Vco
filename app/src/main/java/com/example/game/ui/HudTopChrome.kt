@@ -25,10 +25,10 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Gamepad
-import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Water
@@ -377,11 +377,11 @@ internal fun BoxScope.HudTopChrome(
             onClick = { onToggleDrawer(HudDrawer.CRAFT) },
         )
         HudIconButton(
-            icon = Icons.Rounded.Landscape,
-            contentDesc = stringResource(R.string.hud_cd_island_upgrades),
-            tag = "btn_open_island",
+            icon = Icons.Rounded.Public,
+            contentDesc = stringResource(R.string.hud_cd_biome_atlas),
+            tag = "btn_open_biomes",
             tint = VoidEmerald,
-            onClick = { onToggleDrawer(HudDrawer.ISLAND) },
+            onClick = { onToggleDrawer(HudDrawer.BIOMES) },
         )
         HudIconButton(
             icon = Icons.Rounded.AutoAwesome,

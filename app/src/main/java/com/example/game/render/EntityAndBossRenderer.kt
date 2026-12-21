@@ -43,6 +43,12 @@ internal class EntityAndBossRenderer(
                 d.itemId == ItemId.VOID_SHARD || d.itemId == ItemId.AMETHYST_SHARD -> TileId.SWATCH_VOID
                 d.itemId == ItemId.APPLE -> TileId.SWATCH_FIRE
                 d.itemId == ItemId.IRON_INGOT -> TileId.SWATCH_IRON
+                d.itemId == ItemId.RANDOM_SEED_BAG -> TileId.SWATCH_WOOD
+                d.itemId == ItemId.BIOME_SEED_PLAINS || d.itemId == ItemId.BIOME_SEED_JUNGLE -> TileId.SWATCH_GLOW_GREEN
+                d.itemId == ItemId.BIOME_SEED_DESERT -> TileId.SWATCH_GOLD
+                d.itemId == ItemId.BIOME_SEED_TAIGA -> TileId.SWATCH_DIAMOND
+                d.itemId == ItemId.BIOME_SEED_SWAMP -> TileId.MOSS
+                d.itemId == ItemId.BIOME_SEED_OCEAN -> TileId.SWATCH_TIDE
                 def?.bossTier ?: -1 >= 0 -> TileId.SWATCH_VOID
                 else -> TileId.SWATCH_WOOD
             }
@@ -104,21 +110,24 @@ internal class EntityAndBossRenderer(
         val pulse = 1.035f + sin(sim.worldTime * 3.5f) * 0.015f
         batch.addBox(0.5f, 0.5f, 0.5f, pulse, pulse, pulse, TileId.VOID_CORE_OVERLAY, TileId.VOID_CORE_OVERLAY, TileId.VOID_CORE_OVERLAY, emissive = 1f)
 
-        // Draw floating Trophy Crystal above the Boss Altar for each defeated boss tier
-        for (i in 0..4) {
-            if (sim.bossProgress[i].trophyUnlocked) {
-                val ang = sim.worldTime * 1.1f + i * (2f * PI.toFloat() / 5f)
-                val rx = WorldGrid.ALTAR_X + 0.5f + cos(ang) * 1.4f
-                val rz = WorldGrid.ALTAR_Z + 0.5f + sin(ang) * 1.4f
-                val ry = WorldGrid.ALTAR_Y + 1.55f + sin(sim.worldTime * 2.5f + i) * 0.14f
-                val tTile = when (i) {
-                    0 -> TileId.SWATCH_GLOW_GREEN
-                    1 -> TileId.SWATCH_DIAMOND
-                    2 -> TileId.SWATCH_TIDE
-                    3 -> TileId.SWATCH_FIRE
-                    else -> TileId.SWATCH_VOID
+        // Draw floating Trophy Crystal above the nearest Boss Altar for each defeated boss tier
+        val altarCoord = sim.findNearestAltarCoord()
+        if (altarCoord != null) {
+            for (i in 0..4) {
+                if (sim.bossProgress[i].trophyUnlocked) {
+                    val ang = sim.worldTime * 1.1f + i * (2f * PI.toFloat() / 5f)
+                    val rx = altarCoord.first + 0.5f + cos(ang) * 1.4f
+                    val rz = altarCoord.third + 0.5f + sin(ang) * 1.4f
+                    val ry = altarCoord.second + 1.55f + sin(sim.worldTime * 2.5f + i) * 0.14f
+                    val tTile = when (i) {
+                        0 -> TileId.SWATCH_GLOW_GREEN
+                        1 -> TileId.SWATCH_DIAMOND
+                        2 -> TileId.SWATCH_TIDE
+                        3 -> TileId.SWATCH_FIRE
+                        else -> TileId.SWATCH_VOID
+                    }
+                    batch.addBox(rx, ry, rz, 0.22f, 0.34f, 0.22f, tTile, tTile, tTile, emissive = 1f)
                 }
-                batch.addBox(rx, ry, rz, 0.22f, 0.34f, 0.22f, tTile, tTile, tTile, emissive = 1f)
             }
         }
 

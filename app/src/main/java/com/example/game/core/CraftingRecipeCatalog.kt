@@ -151,6 +151,7 @@ object CraftingRecipeCatalog {
         CraftRecipe("orb_oasis", CraftTab.ALTAR, ItemId.ORB_OASIS, 1, listOf(RecipeIngredient(ItemId.EMERALD, 2), RecipeIngredient(ItemId.DIAMOND, 2), RecipeIngredient(ItemId.RELIC_DUST, 3))),
         CraftRecipe("orb_nether", CraftTab.ALTAR, ItemId.ORB_NETHER, 1, listOf(RecipeIngredient(ItemId.QUARTZ, 4), RecipeIngredient(ItemId.GOLD_INGOT, 4), RecipeIngredient(ItemId.RELIC_DUST, 4))),
         CraftRecipe("orb_void", CraftTab.ALTAR, ItemId.ORB_VOID, 1, listOf(RecipeIngredient(ItemId.AMETHYST_SHARD, 4), RecipeIngredient(ItemId.VOID_SHARD, 3), RecipeIngredient(ItemId.RELIC_DUST, 6))),
+        CraftRecipe("boss_altar", CraftTab.ALTAR, BlockId.ALTAR_PEDESTAL.toInt() and 0xFF, 1, listOf(RecipeIngredient(BlockId.OBSIDIAN.toInt(), 4), RecipeIngredient(ItemId.IRON_INGOT, 4), RecipeIngredient(ItemId.AMETHYST_SHARD, 2)), CraftStation.WORKBENCH),
     )
 
     /** Filters crafting recipes by station tier (INVENTORY = Tier 1 only; WORKBENCH = Tier 1 + Tier 2). */

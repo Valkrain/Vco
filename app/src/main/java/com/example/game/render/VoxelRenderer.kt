@@ -70,9 +70,9 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             }
         }
 
-        /** Renders the purple Boss Altar beacon only when the physical Altar Pedestal exists in-world. */
+        /** Renders the purple Boss Altar beacon whenever at least one Altar Pedestal exists in-world. */
         fun shouldRenderAltarBeacon(world: WorldGrid): Boolean =
-            world.getBlock(WorldGrid.ALTAR_X, WorldGrid.ALTAR_Y, WorldGrid.ALTAR_Z) == BlockId.ALTAR_PEDESTAL
+            world.chunks.any { chunk -> chunk.any { it == BlockId.ALTAR_PEDESTAL } }
     }
 
     internal var worldProgram = 0
@@ -267,8 +267,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glUniform3f(uWorldSunColor, sunColor[0], sunColor[1], sunColor[2])
         GLES30.glUniform3f(uWorldSkyAmbient, skyAmbient[0], skyAmbient[1], skyAmbient[2])
         GLES30.glUniform3f(uWorldFogColor, horizon[0], horizon[1], horizon[2])
-        GLES30.glUniform1f(uWorldFogStart, 22f)
-        GLES30.glUniform1f(uWorldFogEnd, 58f)
+        GLES30.glUniform1f(uWorldFogStart, 36f)
+        GLES30.glUniform1f(uWorldFogEnd, 92f)
         GLES30.glUniform4f(uWorldTint, 1f, 1f, 1f, 1f)
         GLES30.glUniform1f(uWorldAlphaCut, 0.5f)
         GLES30.glUniformMatrix4fv(uWorldMvp, 1, false, vpMatrix, 0)
@@ -367,12 +367,12 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
     private fun updateCameraMatrices(): FloatArray {
         val fovUse = if (sim.input.inTitleDiorama) 64f else sim.fov
-        Matrix.perspectiveM(projMatrix, 0, fovUse, aspect, 0.1f, 110f)
+        Matrix.perspectiveM(projMatrix, 0, fovUse, aspect, 0.1f, 175f)
 
         val camPos = FloatArray(3)
         if (sim.input.inTitleDiorama) {
             val ang = sim.worldTime * 0.22f
-            val rad = 11.5f + sim.islandTier * 1.1f
+            val rad = 12.0f + (sim.placedBiomes.size.coerceAtMost(6) * 0.9f)
             camPos[0] = 0.5f + sin(ang) * rad
             camPos[1] = 5.4f + sin(sim.worldTime * 0.35f) * 0.45f
             camPos[2] = -1.5f + cos(ang) * rad

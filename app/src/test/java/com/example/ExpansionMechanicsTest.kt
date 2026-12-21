@@ -470,7 +470,22 @@ class ExpansionMechanicsTest {
         sim.worldPersistenceSystem.initNewWorld(WorldMode.CLASSIC, saveNow = false)
         sim.blocksMined = 321
         sim.phaseIndex = 4
-        sim.islandTier = 2
+        sim.discoveredBiomesMask = com.example.game.core.BiomeKind.PLAINS_MEADOW.bitMask or
+            com.example.game.core.BiomeKind.DESERT_OASIS.bitMask
+        sim.seedBagDuplicateStreak = 2
+        sim.placedBiomes.add(
+            com.example.game.core.BiomeRegion(
+                kind = com.example.game.core.BiomeKind.PLAINS_MEADOW,
+                minX = 9,
+                maxX = 17,
+                minY = -4,
+                maxY = 5,
+                minZ = -4,
+                maxZ = 4,
+                facingDx = 1,
+                facingDz = 0,
+            ),
+        )
         sim.world.setBlock(3, 1, 2, BlockId.CHEST)
         val chestPacked = GrowthNode.packCoord(3, 1, 2)
         sim.chestInventories[chestPacked] = Array(18) { i ->
@@ -489,7 +504,10 @@ class ExpansionMechanicsTest {
         assertEquals(WorldMode.CLASSIC, decoded.payload.meta.worldMode)
         assertEquals(321, decoded.payload.meta.blocksMined)
         assertEquals(4, decoded.payload.meta.phaseIndex)
-        assertEquals(2, decoded.payload.meta.islandTier)
+        assertEquals(2, decoded.summary.discoveredBiomeCount)
+        assertEquals(sim.discoveredBiomesMask, decoded.payload.meta.discoveredBiomesMask)
+        assertEquals(2, decoded.payload.meta.seedBagDuplicateStreak)
+        assertEquals(1, decoded.payload.meta.placedBiomes.size)
         assertFalse(decoded.payload.isNewWorld)
         assertEquals(1, decoded.payload.animals.size)
         assertEquals("Sky Farm\nNorth", decoded.payload.signTexts.first { it.packedCoord == GrowthNode.packCoord(4, 1, 2) }.text)
@@ -498,6 +516,9 @@ class ExpansionMechanicsTest {
         val restoredSim = newSim()
         restoredSim.worldPersistenceSystem.applyLoadedWorld(decoded.payload)
         assertEquals(321, restoredSim.blocksMined)
+        assertEquals(sim.discoveredBiomesMask, restoredSim.discoveredBiomesMask)
+        assertEquals(2, restoredSim.seedBagDuplicateStreak)
+        assertEquals(1, restoredSim.placedBiomes.size)
         assertEquals(BlockId.CHEST, restoredSim.world.getBlock(3, 1, 2))
         assertEquals(5, restoredSim.chestInventories[chestPacked]!![0].count)
     }
@@ -545,7 +566,7 @@ class ExpansionMechanicsTest {
     }
 
     @Test
-    fun portableBackupCodecSupportsV2MultiSlotAndPerSlotFileNames() {
+    fun portableBackupCodecSupportsV3MultiSlotPerSlotFileNamesAndV2Remap() {
         assertEquals("voidcraft_save.vcraft", WorldBackupCodec.backupFileNameForSlot(com.example.game.core.WorldMetaData.DEFAULT_SLOT_ID))
         assertEquals("voidcraft_w_abc123.vcraft", WorldBackupCodec.backupFileNameForSlot("w_abc123"))
 
@@ -571,5 +592,68 @@ class ExpansionMechanicsTest {
         assertEquals("Astral Forge", decoded.summary.worldName)
         assertEquals("w_abc123", decoded.payload.meta.slotId)
         assertEquals("Astral Forge", decoded.payload.meta.worldName)
+
+        // Synthetic v2 payload with legacy 18 chunks maps chunk 4 -> centered chunk index cleanly
+        val v2Out = java.io.ByteArrayOutputStream()
+        val header = java.io.DataOutputStream(v2Out)
+        header.writeInt(0x56435356)
+        header.writeInt(2)
+        header.writeLong(777L)
+        header.flush()
+        java.util.zip.GZIPOutputStream(v2Out).use { gz ->
+            val d = java.io.DataOutputStream(gz)
+            d.writeUTF(WorldMode.CLASSIC.name)
+            d.writeInt(88) // blocksMined
+            d.writeInt(1) // phaseIndex
+            d.writeInt(2) // legacy islandTier
+            d.writeFloat(0.22f); d.writeFloat(10f)
+            d.writeFloat(0.5f); d.writeFloat(1.05f); d.writeFloat(1.35f)
+            d.writeFloat(0f); d.writeFloat(-18f)
+            d.writeFloat(20f); d.writeFloat(20f); d.writeFloat(20f)
+            d.writeInt(0); d.writeInt(1); d.writeInt(0)
+            d.writeUTF("FIRST_PERSON")
+            d.writeBoolean(true); d.writeFloat(0.24f); d.writeFloat(72f)
+            d.writeBoolean(true); d.writeBoolean(false)
+            d.writeInt(BlockId.GRASS.toInt())
+            d.writeBoolean(false); d.writeInt(0); d.writeBoolean(false)
+            d.writeInt(0); d.writeLong(0L)
+            d.writeUTF(""); d.writeInt(0); d.writeFloat(0f)
+            d.writeFloat(0f); d.writeFloat(0f); d.writeFloat(0f)
+            d.writeInt(18) // legacy 18 chunks
+            for (idx in 0 until 18) {
+                val voxels = ByteArray(WorldGrid.VOXELS_PER_CHUNK)
+                if (idx == 4) {
+                    // Origin (0,0,0) inside legacy 3x2x3 chunk 4 is local (8, 12, 8)
+                    val localIdx = (12 * 16 + 8) * 16 + 8
+                    voxels[localIdx] = BlockId.DIAMOND_ORE
+                }
+                d.writeInt(idx)
+                d.writeInt(voxels.size)
+                d.write(voxels)
+            }
+            d.writeInt(0) // slots
+            d.writeInt(0) // bosses
+            d.writeInt(0) // animals
+            d.writeInt(0) // growth
+            d.writeInt(0) // water
+            d.writeInt(0) // farmland
+            d.writeInt(0) // fire
+            d.writeInt(0) // chest
+            d.writeInt(0) // sign
+            d.writeInt(0) // blockstates
+            d.writeUTF("w_legacy")
+            d.writeUTF("Ancient Vault")
+            d.flush()
+        }
+        val decodedV2 = WorldBackupCodec.decode(v2Out.toByteArray())
+        assertEquals("w_legacy", decodedV2.summary.slotId)
+        assertEquals("Ancient Vault", decodedV2.summary.worldName)
+        assertEquals(0, decodedV2.summary.discoveredBiomeCount)
+        assertEquals(WorldGrid.TOTAL_CHUNKS, decodedV2.snapshot.chunks.size)
+        val restoredGrid = WorldGrid()
+        for ((idx, voxels) in decodedV2.payload.chunks) {
+            voxels.copyInto(restoredGrid.chunks[idx])
+        }
+        assertEquals(BlockId.DIAMOND_ORE, restoredGrid.getBlock(0, 0, 0))
     }
 }

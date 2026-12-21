@@ -46,7 +46,10 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.worldMode = mode
         sim.blocksMined = 0
         sim.phaseIndex = 0
-        sim.islandTier = 0
+        sim.discoveredBiomesMask = 0
+        sim.seedBagDuplicateStreak = 0
+        sim.placedBiomes.clear()
+        sim.biomePreview = null
         sim.dayTime = 0.22f
         sim.coreBlockId = BlockId.GRASS
         sim.portalUnlocked = false
@@ -150,7 +153,11 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.worldMode = m.worldMode
         sim.blocksMined = m.blocksMined.coerceAtLeast(0)
         sim.phaseIndex = m.phaseIndex.coerceIn(0, ProgressionRegistry.phases.lastIndex)
-        sim.islandTier = m.islandTier.coerceIn(0, 5)
+        sim.discoveredBiomesMask = m.discoveredBiomesMask and com.example.game.core.BiomeRegistry.ALL_BIOMES_MASK
+        sim.seedBagDuplicateStreak = m.seedBagDuplicateStreak.coerceAtLeast(0)
+        sim.placedBiomes.clear()
+        sim.placedBiomes.addAll(m.placedBiomes)
+        sim.biomePreview = null
         sim.dayTime = finiteFloat(m.dayTime, 0.22f, 0f, 1f)
         sim.worldTime = finiteFloat(m.worldTime, 0f, 0f, Float.MAX_VALUE)
         sim.playerX = finiteFloat(m.playerX, 0.5f, WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat())
@@ -183,9 +190,16 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.bowCooldown = 0f
 
         sim.world.clear()
+        val isLegacy18Layout = payload.chunks.size == WorldGrid.LEGACY_TOTAL_CHUNKS &&
+            payload.chunks.all { it.first in 0 until WorldGrid.LEGACY_TOTAL_CHUNKS }
         for ((idx, bytes) in payload.chunks) {
-            if (idx in 0 until WorldGrid.TOTAL_CHUNKS && bytes.size == WorldGrid.VOXELS_PER_CHUNK) {
-                bytes.copyInto(sim.world.chunks[idx])
+            val targetIdx = if (isLegacy18Layout) {
+                WorldGrid.remapLegacy18ChunkIndex(idx) ?: continue
+            } else {
+                idx
+            }
+            if (targetIdx in 0 until WorldGrid.TOTAL_CHUNKS && bytes.size == WorldGrid.VOXELS_PER_CHUNK) {
+                bytes.copyInto(sim.world.chunks[targetIdx])
             }
         }
         ensureSolidCoreBlock()
@@ -302,6 +316,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.trackedSculks.clear()
         sim.trackedBookshelves.clear()
         sim.trackedRedstoneBlocks.clear()
+        sim.trackedAltars.clear()
         for (cx in 0 until WorldGrid.CHUNKS_X) {
             val baseX = WorldGrid.chunkOriginX(cx)
             for (cy in 0 until WorldGrid.CHUNKS_Y) {
@@ -323,6 +338,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                                     BlockId.CORAL -> sim.trackedCorals.add(packed)
                                     BlockId.SCULK -> sim.trackedSculks.add(packed)
                                     BlockId.BOOKSHELF -> sim.trackedBookshelves.add(packed)
+                                    BlockId.ALTAR_PEDESTAL -> sim.trackedAltars.add(packed)
                                     BlockId.REDSTONE_WIRE, BlockId.REDSTONE_TORCH, BlockId.LEVER,
                                     BlockId.IRON_DOOR, BlockId.TNT -> sim.trackedRedstoneBlocks.add(packed)
                                 }
@@ -382,7 +398,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             worldMode = sim.worldMode,
             blocksMined = sim.blocksMined,
             phaseIndex = sim.phaseIndex,
-            islandTier = sim.islandTier,
+            discoveredBiomesMask = sim.discoveredBiomesMask,
+            seedBagDuplicateStreak = sim.seedBagDuplicateStreak,
+            placedBiomes = sim.placedBiomes.toList(),
             dayTime = sim.dayTime,
             worldTime = sim.worldTime,
             playerX = sim.playerX,
@@ -451,9 +469,13 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         val signPreview = if (hit != null && sim.world.getBlock(hit.x, hit.y, hit.z) == BlockId.SIGN) {
             sim.redstoneAndUtilitySystem.getSignPreview(hit.x, hit.y, hit.z)
         } else ""
-        val altarDist = sqrt(
-            (sim.playerX - 0.5f) * (sim.playerX - 0.5f) + (sim.playerZ - (WorldGrid.ALTAR_Z + 0.5f)) * (sim.playerZ - (WorldGrid.ALTAR_Z + 0.5f)),
-        )
+        val nearestAltar = sim.findNearestAltarCoord()
+        val altarDist = if (nearestAltar != null) {
+            val adx = sim.playerX - (nearestAltar.first + 0.5f)
+            val ady = (sim.playerY + 0.5f) - (nearestAltar.second + 0.5f)
+            val adz = sim.playerZ - (nearestAltar.third + 0.5f)
+            sqrt(adx * adx + ady * ady + adz * adz)
+        } else Float.POSITIVE_INFINITY
         val portalDist = sqrt(
             (sim.playerX - 0.5f) * (sim.playerX - 0.5f) + (sim.playerZ - (WorldGrid.PORTAL_Z + 0.5f)) * (sim.playerZ - (WorldGrid.PORTAL_Z + 0.5f)),
         )
@@ -473,6 +495,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         val dragonHud = if (dr != null) {
             DragonHud(dr.hp.coerceAtLeast(0f), dr.maxHp, dr.crystals.count { it.alive })
         } else null
+        val countsByBiome = sim.placedBiomes.groupingBy { it.kind }.eachCount()
 
         sim.onHudUpdate(
             HudSnapshot(
@@ -485,7 +508,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 phaseName = curPhase.name,
                 nextPhaseBlocks = nextPhase?.minBlocks ?: (sim.blocksMined + 100),
                 phaseStartBlocks = curPhase.minBlocks,
-                islandTier = sim.islandTier,
+                discoveredBiomesMask = sim.discoveredBiomesMask,
+                placedBiomeCounts = countsByBiome,
+                biomePreview = sim.biomePreview,
                 animalCount = sim.animals.size,
                 coreBlockName = BlockRegistry.get(sim.coreBlockId).name,
                 targetBlockName = targetName,

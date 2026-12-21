@@ -411,6 +411,55 @@ fun PixelItemIcon(
                 drawCircle(highlight, radius = w * 0.08f, center = Offset(w * 0.58f, h * 0.42f))
                 drawCircle(Color(0xFF0F172A), radius = w * 0.055f, center = Offset(w * 0.72f, h * 0.46f))
             }
+            IconStyle.SEED_BAG -> {
+                // Burlap seed pouch + cinched neck + twine cord + emerald sprout emblem
+                val pouch = Path().apply {
+                    moveTo(w * 0.34f, h * 0.30f)
+                    lineTo(w * 0.66f, h * 0.30f)
+                    lineTo(w * 0.80f, h * 0.78f)
+                    lineTo(w * 0.66f, h * 0.86f)
+                    lineTo(w * 0.34f, h * 0.86f)
+                    lineTo(w * 0.20f, h * 0.78f)
+                    close()
+                }
+                drawPath(pouch, primary)
+                // Flared top ruffle
+                drawRect(highlight, Offset(w * 0.30f, h * 0.16f), Size(w * 0.40f, h * 0.14f))
+                // Cinch band
+                drawRect(secondary, Offset(w * 0.30f, h * 0.28f), Size(w * 0.40f, h * 0.08f))
+                // Pouched shading & crisp border
+                drawRect(secondary.copy(alpha = 0.35f), Offset(cx, h * 0.36f), Size(w * 0.22f, h * 0.46f))
+                drawPath(pouch, secondary, style = Stroke(w * 0.04f))
+                // Emerald sprout crest on front
+                drawRect(Color(0xFF4ADE80), Offset(cx - w * 0.04f, h * 0.52f), Size(w * 0.08f, h * 0.20f))
+                drawCircle(Color(0xFF86EFAC), radius = w * 0.10f, center = Offset(w * 0.42f, h * 0.52f))
+                drawCircle(Color(0xFF22C55E), radius = w * 0.10f, center = Offset(w * 0.58f, h * 0.52f))
+            }
+            IconStyle.BIOME_SEED -> {
+                // Faceted biome seed pod matching the biome's primary/secondary palette + leaf crest
+                val pod = Path().apply {
+                    moveTo(cx, h * 0.22f)
+                    lineTo(w * 0.78f, h * 0.48f)
+                    lineTo(w * 0.70f, h * 0.82f)
+                    lineTo(cx, h * 0.90f)
+                    lineTo(w * 0.30f, h * 0.82f)
+                    lineTo(w * 0.22f, h * 0.48f)
+                    close()
+                }
+                drawPath(pod, primary)
+                val core = Path().apply {
+                    moveTo(cx, h * 0.34f)
+                    lineTo(w * 0.64f, h * 0.54f)
+                    lineTo(cx, h * 0.78f)
+                    lineTo(w * 0.36f, h * 0.54f)
+                    close()
+                }
+                drawPath(core, highlight)
+                drawPath(pod, secondary, style = Stroke(w * 0.045f))
+                // Top sprout crest
+                drawLine(secondary, Offset(cx, h * 0.26f), Offset(cx, h * 0.12f), strokeWidth = w * 0.07f)
+                drawCircle(highlight, radius = w * 0.09f, center = Offset(w * 0.60f, h * 0.18f))
+            }
         }
     }
 }

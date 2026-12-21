@@ -78,13 +78,6 @@ data class CraftRecipe(
     val totalIngredientCount: Int get() = ingredients.sumOf { it.count }
 }
 
-data class IslandUpgradeDef(
-    val tier: Int,
-    val name: String,
-    val description: String,
-    val costs: List<RecipeIngredient>,
-)
-
 enum class BossAttackKind { SLAM, CHARGE, VOLLEY, FLAME_RING, TELEPORT_BARRAGE }
 
 data class BossDef(
@@ -315,6 +308,7 @@ object ProgressionRegistry {
     fun chestLootTableForPhase(phaseIndex: Int): List<ChestLootEntry> {
         val dustMax = 1 + phaseIndex.coerceIn(0, 7) / 2
         val shared = listOf(
+            ChestLootEntry(ItemId.RANDOM_SEED_BAG, 1, 1, 0.70f),
             ChestLootEntry(ItemId.APPLE, 2, 3, 0.55f),
             ChestLootEntry(ItemId.RELIC_DUST, 1, dustMax, 0.45f),
             ChestLootEntry(ItemId.BONE_MEAL, 2, 4, 0.40f),
@@ -408,52 +402,6 @@ object ProgressionRegistry {
         }
         return out
     }
-
-    val islandUpgrades: List<IslandUpgradeDef> = listOf(
-        IslandUpgradeDef(
-            tier = 1, name = "Timber Deck",
-            description = "Expands an oak boardwalk around the Void Core with warm sky lanterns.",
-            costs = listOf(
-                RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 8, anyPlanks = true),
-                RecipeIngredient(BlockId.COBBLESTONE.toInt(), 4),
-            ),
-        ),
-        IslandUpgradeDef(
-            tier = 2, name = "Boss Altar Bridge",
-            description = "Raises the north stone bridge and unlocks the glowing Boss Altar pedestal.",
-            costs = listOf(
-                RecipeIngredient(BlockId.COBBLESTONE.toInt(), 12),
-                RecipeIngredient(ItemId.IRON_INGOT, 4),
-            ),
-        ),
-        IslandUpgradeDef(
-            tier = 3, name = "Garden Terrace",
-            description = "Builds an east moss terrace with irrigated farmland, water trench, and sky oak tree.",
-            costs = listOf(
-                RecipeIngredient(BlockId.DIRT.toInt(), 10),
-                RecipeIngredient(BlockId.OAK_LOG.toInt(), 6),
-                RecipeIngredient(ItemId.WHEAT_SEEDS, 2),
-            ),
-        ),
-        IslandUpgradeDef(
-            tier = 4, name = "Smithing Forge",
-            description = "Adds a west deepslate workshop, magma hearth, chimney, and crafting bench.",
-            costs = listOf(
-                RecipeIngredient(BlockId.COBBLESTONE.toInt(), 16),
-                RecipeIngredient(ItemId.IRON_INGOT, 8),
-                RecipeIngredient(ItemId.GOLD_INGOT, 4),
-            ),
-        ),
-        IslandUpgradeDef(
-            tier = 5, name = "Aether Crown",
-            description = "Suspends glowing Void Crystal spires and runestone rings around the island.",
-            costs = listOf(
-                RecipeIngredient(ItemId.DIAMOND, 4),
-                RecipeIngredient(ItemId.EMERALD, 4),
-                RecipeIngredient(ItemId.RELIC_DUST, 6),
-            ),
-        ),
-    )
 
     val bosses: List<BossDef> = listOf(
         BossDef(

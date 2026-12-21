@@ -15,24 +15,29 @@ data class RaycastHit(
 
 /**
  * Bounded floating sky-island voxel volume:
- * X: [-24..23] (48 = 3 chunks), Y: [-12..19] (32 = 2 chunks), Z: [-24..23] (48 = 3 chunks).
+ * X: [-56..55] (112 = 7 chunks), Y: [-12..19] (32 = 2 chunks), Z: [-56..55] (112 = 7 chunks).
  * Uses floorDiv/floorMod so negative world coordinates always map safely.
  */
 class WorldGrid {
     companion object {
         const val CHUNK_SIZE = 16
-        const val CHUNKS_X = 3
+        const val CHUNKS_X = 7
         const val CHUNKS_Y = 2
-        const val CHUNKS_Z = 3
-        const val TOTAL_CHUNKS = CHUNKS_X * CHUNKS_Y * CHUNKS_Z // 18
+        const val CHUNKS_Z = 7
+        const val TOTAL_CHUNKS = CHUNKS_X * CHUNKS_Y * CHUNKS_Z // 98
         const val VOXELS_PER_CHUNK = CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE // 4096
 
-        const val WORLD_MIN_X = -24
-        const val WORLD_MAX_X = 23
+        const val LEGACY_CHUNKS_X = 3
+        const val LEGACY_CHUNKS_Y = 2
+        const val LEGACY_CHUNKS_Z = 3
+        const val LEGACY_TOTAL_CHUNKS = LEGACY_CHUNKS_X * LEGACY_CHUNKS_Y * LEGACY_CHUNKS_Z // 18
+
+        const val WORLD_MIN_X = -56
+        const val WORLD_MAX_X = 55
         const val WORLD_MIN_Y = -12
         const val WORLD_MAX_Y = 19
-        const val WORLD_MIN_Z = -24
-        const val WORLD_MAX_Z = 23
+        const val WORLD_MIN_Z = -56
+        const val WORLD_MAX_Z = 55
 
         const val CORE_X = 0
         const val CORE_Y = 0
@@ -53,6 +58,18 @@ class WorldGrid {
 
         fun chunkIndexFor(cx: Int, cy: Int, cz: Int): Int =
             (cy * CHUNKS_Z + cz) * CHUNKS_X + cx
+
+        /**
+         * Maps legacy 3x2x3 (18-chunk, [-24..23]) chunk indices onto the centered
+         * 7x2x7 (98-chunk, [-56..55]) grid so existing islands remain at (0, 0, 0).
+         */
+        fun remapLegacy18ChunkIndex(oldIndex: Int): Int? {
+            if (oldIndex !in 0 until LEGACY_TOTAL_CHUNKS) return null
+            val cx = oldIndex % LEGACY_CHUNKS_X
+            val cz = (oldIndex / LEGACY_CHUNKS_X) % LEGACY_CHUNKS_Z
+            val cy = oldIndex / (LEGACY_CHUNKS_X * LEGACY_CHUNKS_Z)
+            return chunkIndexFor(cx + 2, cy, cz + 2)
+        }
 
         fun worldToChunkX(wx: Int): Int = Math.floorDiv(wx - WORLD_MIN_X, CHUNK_SIZE)
         fun worldToChunkY(wy: Int): Int = Math.floorDiv(wy - WORLD_MIN_Y, CHUNK_SIZE)
@@ -267,108 +284,6 @@ class WorldGrid {
                     setIfAir(ALTAR_X + sx, 1, ALTAR_Z + sz, BlockId.OBSIDIAN)
                     setIfAir(ALTAR_X + sx, 2, ALTAR_Z + sz, BlockId.OBSIDIAN)
                     setIfAir(ALTAR_X + sx, 3, ALTAR_Z + sz, BlockId.LANTERN)
-                }
-            }
-        }
-    }
-
-    fun applyIslandUpgrade(tier: Int) {
-        when (tier) {
-            1 -> { // Timber Deck: widen oak boardwalk 5x5 + corner lanterns
-                for (x in -2..2) {
-                    for (z in -2..2) {
-                        if (x == 0 && z == 0) continue
-                        val edge = abs(x) == 2 || abs(z) == 2
-                        if (edge) {
-                            setIfAir(x, 0, z, BlockId.OAK_PLANKS)
-                            setIfAir(x, -1, z, BlockId.OAK_LOG)
-                        }
-                    }
-                }
-                for (sx in listOf(-2, 2)) {
-                    for (sz in listOf(-2, 2)) {
-                        setIfAir(sx, 1, sz, BlockId.OAK_LOG)
-                        setIfAir(sx, 2, sz, BlockId.LANTERN)
-                    }
-                }
-            }
-            2 -> { // Boss Altar Bridge + corner altar pillars
-                for (z in -10..-3) {
-                    setIfAir(0, 0, z, BlockId.STONE)
-                    setIfAir(-1, 0, z, BlockId.COBBLESTONE)
-                    setIfAir(1, 0, z, BlockId.COBBLESTONE)
-                    if (z == -6) {
-                        setIfAir(-1, 1, z, BlockId.LANTERN)
-                        setIfAir(1, 1, z, BlockId.LANTERN)
-                    }
-                }
-                for (x in -3..3) {
-                    for (z in -16..-11) {
-                        if (abs(x) <= 2 || z in -15..-12) {
-                            setIfAir(x, 0, z, BlockId.DEEPSLATE)
-                        }
-                    }
-                }
-                buildAltarBase(onlyCorePedestal = false)
-            }
-            3 -> { // Garden Terrace (East +X)
-                for (x in 3..7) {
-                    for (z in -2..2) {
-                        val isCenterWater = (x == 5 && z == 0)
-                        setIfAir(x, 0, z, when {
-                            isCenterWater -> BlockId.WATER
-                            x in 4..6 && z in -1..1 -> BlockId.FARMLAND
-                            else -> BlockId.MOSS
-                        })
-                        setIfAir(x, -1, z, BlockId.DIRT)
-                    }
-                }
-                // Stylized oak tree on east-south corner
-                for (y in 1..4) setIfAir(7, y, 2, BlockId.OAK_LOG)
-                for (dx in -1..1) {
-                    for (dz in -1..1) {
-                        setIfAir(7 + dx, 4, 2 + dz, BlockId.OAK_LEAVES)
-                        if (abs(dx) + abs(dz) <= 1) setIfAir(7 + dx, 5, 2 + dz, BlockId.OAK_LEAVES)
-                    }
-                }
-                setIfAir(6, 1, -2, BlockId.LANTERN)
-            }
-            4 -> { // Smithing Forge (West -X)
-                for (x in -7..-3) {
-                    for (z in -2..2) {
-                        setIfAir(x, 0, z, BlockId.DEEPSLATE)
-                        setIfAir(x, -1, z, BlockId.COBBLESTONE)
-                    }
-                }
-                // Forge back wall & magma hearth
-                for (z in -2..2) {
-                    setIfAir(-7, 1, z, BlockId.COBBLESTONE)
-                    setIfAir(-7, 2, z, BlockId.NETHER_BRICK)
-                }
-                setIfAir(-6, 0, 0, BlockId.MAGMA)
-                setIfAir(-5, 1, 1, BlockId.CRAFT_TABLE)
-                setIfAir(-7, 3, 0, BlockId.NETHER_BRICK)
-                setIfAir(-7, 4, 0, BlockId.NETHER_BRICK)
-                setIfAir(-6, 1, -2, BlockId.GLOWSTONE)
-            }
-            5 -> { // Aether Crown: Floating Void Crystal spires
-                val spireCoords = listOf(
-                    Triple(-9, 3, -9), Triple(9, 3, -9),
-                    Triple(-9, 3, 8), Triple(9, 3, 8),
-                    Triple(0, 5, -19),
-                )
-                for ((sx, sy, sz) in spireCoords) {
-                    setIfAir(sx, sy - 2, sz, BlockId.STARSTONE)
-                    setIfAir(sx, sy - 1, sz, BlockId.RUNESTONE)
-                    setIfAir(sx, sy, sz, BlockId.VOID_CRYSTAL)
-                    setIfAir(sx, sy + 1, sz, BlockId.SOLAR_GLASS)
-                }
-                // Subtle diagonal starstone rim beacons
-                for (x in -4..4 step 8) {
-                    for (z in -4..4 step 8) {
-                        setIfAir(x, -1, z, BlockId.RUNESTONE)
-                        setIfAir(x, 0, z, BlockId.VOID_GLASS)
-                    }
                 }
             }
         }

@@ -48,6 +48,7 @@ import com.example.game.core.HudElementId
 import com.example.game.core.HudSnapshot
 import com.example.game.core.InputState
 import com.example.game.core.TouchSettings
+import com.example.game.core.asString
 import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.CrimsonHeart
 import com.example.ui.theme.CrispIvory
@@ -250,6 +251,37 @@ fun GameHudOverlay(
                 onCommand = onCommand,
                 onToggleDrawer = onToggleDrawer,
             )
+
+            hud.biomePreview?.let { preview ->
+                val badgeColor = if (preview.isValid) VoidEmerald else CrimsonHeart
+                val statusText = if (preview.isValid) {
+                    stringResource(R.string.hud_biome_preview_ready)
+                } else {
+                    preview.blockReason?.asString() ?: stringResource(R.string.preview_blocked_terrain)
+                }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = if (hud.contextPrompt != null) 148.dp else 98.dp)
+                        .background(ObsidianSlatePanel.copy(alpha = 0.94f), RoundedCornerShape(8.dp))
+                        .border(1.5.dp, badgeColor, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .testTag("biome_preview_banner"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "${preview.kind.displayName} (${preview.kind.width}×${preview.kind.width})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = CrispIvory,
+                    )
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = badgeColor,
+                    )
+                }
+            }
 
             // Victory Summary Card after slaying the Ender Void Dragon
             if (hud.showVictoryBanner) {

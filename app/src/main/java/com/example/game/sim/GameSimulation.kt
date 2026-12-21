@@ -3,6 +3,9 @@ package com.example.game.sim
 import androidx.annotation.StringRes
 import com.example.R
 import com.example.game.audio.ProceduralAudioEngine
+import com.example.game.core.BiomeKind
+import com.example.game.core.BiomePreviewState
+import com.example.game.core.BiomeRegion
 import com.example.game.core.BlockDef
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
@@ -177,6 +180,7 @@ class GameSimulation(
     internal val trackedSculks = LinkedHashSet<Int>()
     internal val trackedBookshelves = LinkedHashSet<Int>()
     internal val trackedRedstoneBlocks = LinkedHashSet<Int>()
+    internal val trackedAltars = LinkedHashSet<Int>()
     var compassTarget: CompassTarget = CompassTarget.CORE
     var activeChestCoord: Int? = null
     var activeSignCoord: Int? = null
@@ -226,7 +230,10 @@ class GameSimulation(
     var worldMode: WorldMode = WorldMode.FORGIVING
     var blocksMined = 0
     var phaseIndex = 0
-    var islandTier = 0
+    var discoveredBiomesMask = 0
+    var seedBagDuplicateStreak = 0
+    val placedBiomes = mutableListOf<BiomeRegion>()
+    var biomePreview: BiomePreviewState? = null
     var dayTime = 0.22f
     var health = 20f
     var maxHealth = 20f
@@ -311,6 +318,7 @@ class GameSimulation(
             }
             if (newId == BlockId.SCULK) trackedSculks.add(packed) else if (oldId == BlockId.SCULK) trackedSculks.remove(packed)
             if (newId == BlockId.BOOKSHELF) trackedBookshelves.add(packed) else if (oldId == BlockId.BOOKSHELF) trackedBookshelves.remove(packed)
+            if (newId == BlockId.ALTAR_PEDESTAL) trackedAltars.add(packed) else if (oldId == BlockId.ALTAR_PEDESTAL) trackedAltars.remove(packed)
             val isRedstoneNew = newId == BlockId.REDSTONE_WIRE || newId == BlockId.REDSTONE_TORCH ||
                 newId == BlockId.LEVER || newId == BlockId.IRON_DOOR || newId == BlockId.TNT
             val isRedstoneOld = oldId == BlockId.REDSTONE_WIRE || oldId == BlockId.REDSTONE_TORCH ||
@@ -326,6 +334,7 @@ class GameSimulation(
             trackedSculks.clear()
             trackedBookshelves.clear()
             trackedRedstoneBlocks.clear()
+            trackedAltars.clear()
             poweredCoords.clear()
         }
         initNewWorld(mode = WorldMode.FORGIVING, saveNow = false)
@@ -501,7 +510,6 @@ class GameSimulation(
                 is GameCommand.EnchantHeldTool -> handleEnchantHeldTool(cmd.enchant)
                 GameCommand.RollEnchantHeldTool -> handleRollEnchantHeldTool()
                 is GameCommand.StartSmelt -> handleStartSmelt(cmd.recipeId)
-                is GameCommand.UpgradeIsland -> progressionAndLootSystem.handleIslandUpgrade(cmd.tier)
                 is GameCommand.SummonBoss -> combatAndAiSystem.handleSummonBoss(cmd.bossId)
                 GameCommand.SocketEnderEye -> worldInteractionSystem.handleSocketEnderEye()
                 GameCommand.EnterEndPortal -> handleEnterEndPortal()
@@ -589,6 +597,25 @@ class GameSimulation(
         }
         return true
     }
+    fun findNearestAltarCoord(px: Float = playerX, py: Float = playerY, pz: Float = playerZ): Triple<Int, Int, Int>? {
+        var bestCoord: Triple<Int, Int, Int>? = null
+        var bestDistSq = Float.POSITIVE_INFINITY
+        for (packed in trackedAltars) {
+            val ax = GrowthNode.unpackX(packed)
+            val ay = GrowthNode.unpackY(packed)
+            val az = GrowthNode.unpackZ(packed)
+            val dx = (ax + 0.5f) - px
+            val dy = (ay + 0.5f) - py
+            val dz = (az + 0.5f) - pz
+            val d2 = dx * dx + dy * dy + dz * dz
+            if (d2 < bestDistSq) {
+                bestDistSq = d2
+                bestCoord = Triple(ax, ay, az)
+            }
+        }
+        return bestCoord
+    }
+
     internal fun clearStatusEffects() = physicsSystem.clearStatusEffects()
     internal fun updateStatusEffects(dt: Float) = physicsSystem.updateStatusEffects(dt)
 

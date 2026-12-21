@@ -15,7 +15,7 @@ enum class IconStyle {
     BLOCK_CUBE, INGOT, GEM, STICK, FOOD, PICKAXE, AXE, SHOVEL, SWORD, ARMOR, ORB, RELIC,
     BUCKET, SAPLING, WHEAT, EYE, SHEARS, HOE, ARROW, FLINT_STEEL, STRING, BOW,
     COMPASS, FISHING_ROD, BOWL, STEW, PAPER, BOOK, TORCH, DOOR, STAIRS, SLAB, FENCE, LADDER, SIGN, PAINTING,
-    FISH,
+    FISH, SEED_BAG, BIOME_SEED,
 }
 
 object ItemId {
@@ -74,6 +74,15 @@ object ItemId {
     const val COOKED_COD = 228
     const val RAW_SALMON = 229
     const val COOKED_SALMON = 230
+
+    // Biome Expansion (231..237)
+    const val RANDOM_SEED_BAG = 231
+    const val BIOME_SEED_PLAINS = 232
+    const val BIOME_SEED_DESERT = 233
+    const val BIOME_SEED_TAIGA = 234
+    const val BIOME_SEED_SWAMP = 235
+    const val BIOME_SEED_JUNGLE = 236
+    const val BIOME_SEED_OCEAN = 237
 
     // Tools & Weapons (240..279)
     const val WOOD_PICKAXE = 240
@@ -233,7 +242,7 @@ object ItemRegistry {
     init {
         // Register placeable blocks 1..MAX_ID automatically (excluding non-placeable/protected blocks)
         val skipBlocks = setOf(
-            BlockId.AIR, BlockId.BEDROCK, BlockId.ALTAR_PEDESTAL, BlockId.BONUS_CHEST,
+            BlockId.AIR, BlockId.BEDROCK, BlockId.BONUS_CHEST,
             BlockId.WATER, BlockId.LAVA, BlockId.WHEAT_0, BlockId.WHEAT_1, BlockId.WHEAT_2, BlockId.WHEAT_3,
             BlockId.SAPLING_OAK, BlockId.SAPLING_BIRCH, BlockId.SAPLING_SPRUCE, BlockId.SAPLING_JUNGLE, BlockId.SAPLING_MANGROVE,
             BlockId.SAPLING_ACACIA, BlockId.SAPLING_DARK_OAK, BlockId.SAPLING_CHERRY, BlockId.SAPLING_PALE_OAK,
@@ -254,11 +263,13 @@ object ItemRegistry {
                     else -> IconStyle.BLOCK_CUBE
                 }
                 val isCarvedHelmet = b.id == BlockId.CARVED_PUMPKIN
+                val stackLimit = if (b.id == BlockId.ALTAR_PEDESTAL) 16 else 64
                 reg(
                     ItemDef(
                         id = id,
                         name = b.name,
                         category = ItemCategory.BLOCK,
+                        maxStack = stackLimit,
                         placeBlockId = b.id,
                         armorSlot = if (isCarvedHelmet) ArmorSlot.HELMET else null,
                         armorDefense = if (isCarvedHelmet) 1.0f else 0f,
@@ -393,6 +404,15 @@ object ItemRegistry {
         reg(ItemDef(ItemId.ORB_OASIS, "Tide Orb", ItemCategory.ORB, maxStack = 16, primaryColor = 0xFF2DD4BF.toInt(), secondaryColor = 0xFF115E59.toInt(), iconStyle = IconStyle.ORB, bossTier = 2))
         reg(ItemDef(ItemId.ORB_NETHER, "Cinder Orb", ItemCategory.ORB, maxStack = 16, primaryColor = 0xFFFB923C.toInt(), secondaryColor = 0xFF991B1B.toInt(), iconStyle = IconStyle.ORB, bossTier = 3))
         reg(ItemDef(ItemId.ORB_VOID, "Void Orb", ItemCategory.ORB, maxStack = 16, primaryColor = 0xFFC084FC.toInt(), secondaryColor = 0xFF4C1D95.toInt(), iconStyle = IconStyle.ORB, bossTier = 4))
+
+        // Biome Seed Bags & Overworld Biome Seeds
+        reg(ItemDef(ItemId.RANDOM_SEED_BAG, "Random Seed Bag", ItemCategory.MATERIAL, maxStack = 16, primaryColor = 0xFFC2955B.toInt(), secondaryColor = 0xFF34D399.toInt(), iconStyle = IconStyle.SEED_BAG))
+        reg(ItemDef(ItemId.BIOME_SEED_PLAINS, "Plains Meadow Seed", ItemCategory.MATERIAL, maxStack = 16, primaryColor = 0xFF4ADE80.toInt(), secondaryColor = 0xFF166534.toInt(), iconStyle = IconStyle.BIOME_SEED))
+        reg(ItemDef(ItemId.BIOME_SEED_DESERT, "Desert Oasis Seed", ItemCategory.MATERIAL, maxStack = 16, primaryColor = 0xFFFBBF24.toInt(), secondaryColor = 0xFFB45309.toInt(), iconStyle = IconStyle.BIOME_SEED))
+        reg(ItemDef(ItemId.BIOME_SEED_TAIGA, "Snowy Taiga Seed", ItemCategory.MATERIAL, maxStack = 16, primaryColor = 0xFF7DD3FC.toInt(), secondaryColor = 0xFF0369A1.toInt(), iconStyle = IconStyle.BIOME_SEED))
+        reg(ItemDef(ItemId.BIOME_SEED_SWAMP, "Swamp Bog Seed", ItemCategory.MATERIAL, maxStack = 16, primaryColor = 0xFF34D399.toInt(), secondaryColor = 0xFF3F6212.toInt(), iconStyle = IconStyle.BIOME_SEED))
+        reg(ItemDef(ItemId.BIOME_SEED_JUNGLE, "Jungle Canopy Seed", ItemCategory.MATERIAL, maxStack = 16, primaryColor = 0xFF84CC16.toInt(), secondaryColor = 0xFF14532D.toInt(), iconStyle = IconStyle.BIOME_SEED))
+        reg(ItemDef(ItemId.BIOME_SEED_OCEAN, "Ocean Reef Seed", ItemCategory.MATERIAL, maxStack = 16, primaryColor = 0xFF2DD4BF.toInt(), secondaryColor = 0xFF0F766E.toInt(), iconStyle = IconStyle.BIOME_SEED))
     }
 
     private fun registerToolSet(baseId: Int, tier: ToolTier, primary: Int, secondary: Int) {

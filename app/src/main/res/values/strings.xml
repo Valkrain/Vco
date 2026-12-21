@@ -5,7 +5,7 @@
     <string name="loading_brand">VOIDCRAFT ONE</string>
     <string name="title_brand">VOIDCRAFT ONE</string>
     <string name="title_subtitle_fresh">Offline 3D Classic One Block Survival</string>
-    <string name="title_save_summary">%1$s  ·  P%2$d %3$s  ·  %4$d Breaks  ·  T%5$d</string>
+    <string name="title_save_summary">%1$s  ·  P%2$d %3$s  ·  %4$d Breaks  ·  %5$d/6 Biomes</string>
     <string name="title_continue_world">CONTINUE WORLD</string>
     <string name="title_play">PLAY</string>
     <string name="title_new_world">NEW WORLD</string>
@@ -29,7 +29,7 @@
     <string name="worlds_dialog_title">Saved World Slots</string>
     <string name="worlds_active_badge">ACTIVE</string>
     <string name="worlds_backed_up_badge">BACKED UP</string>
-    <string name="worlds_slot_stats">%1$s · P%2$d %3$s · %4$d Breaks · T%5$d</string>
+    <string name="worlds_slot_stats">%1$s · P%2$d %3$s · %4$d Breaks · %5$d/6 Biomes</string>
     <string name="worlds_play_slot">PLAY</string>
     <string name="worlds_load_slot">LOAD</string>
     <string name="worlds_cd_rename">Rename World</string>
@@ -89,7 +89,7 @@
     <string name="hud_cd_armor">Armor</string>
     <string name="hud_cd_victory">Victory</string>
     <string name="hud_cd_craft_pack">Craft &amp; Pack</string>
-    <string name="hud_cd_island_upgrades">Island Upgrades</string>
+    <string name="hud_cd_biome_atlas">Biome Atlas</string>
     <string name="hud_cd_altar_portal">Altar &amp; Portal</string>
     <string name="hud_cd_toggle_camera">Toggle Camera</string>
     <string name="hud_cd_pause">Pause</string>
@@ -125,7 +125,7 @@
     <string name="drawer_title_craft">CRAFT &amp; PACK</string>
     <string name="drawer_title_workbench">WORKBENCH</string>
     <string name="drawer_title_furnace">FURNACE</string>
-    <string name="drawer_title_island">ISLAND UPGRADES</string>
+    <string name="drawer_title_biomes">BIOME ATLAS</string>
     <string name="drawer_title_altar">ALTAR &amp; PORTAL</string>
     <string name="drawer_title_settings">SETTINGS</string>
     <string name="drawer_title_chest">CHEST STORAGE</string>
@@ -177,12 +177,20 @@
     <string name="furnace_action_cook">COOK</string>
     <string name="furnace_action_smelt">SMELT</string>
 
-    <!-- Island Upgrades Drawer -->
-    <string name="island_cd_unlocked">Unlocked</string>
-    <string name="island_tier_badge">T%1$d</string>
-    <string name="island_status_built">BUILT</string>
-    <string name="island_action_upgrade">UPGRADE</string>
-    <string name="island_action_locked">LOCKED</string>
+    <!-- Biome Atlas Drawer & Bridge-Snap Preview -->
+    <string name="biome_atlas_progress">%1$d / %2$d BIOMES DISCOVERED</string>
+    <string name="biome_atlas_deployed_total">Deployed: %1$d</string>
+    <string name="biome_atlas_intro">Crack Lucky Chests for Random Seed Bags. Unpack a bag into your pack, stand on a bridge edge holding a Biome Seed, aim into open air, and tap Place to deploy.</string>
+    <string name="biome_atlas_card_meta">%1$d×%2$d×%3$d (+%4$d/-%5$d)  ·  Phase %6$d+</string>
+    <string name="biome_atlas_animals">Synergy Animals: %1$s</string>
+    <string name="biome_status_discovered">DISCOVERED</string>
+    <string name="biome_status_uncharted">UNCHARTED</string>
+    <string name="biome_atlas_deployed_count">Deployed: %1$d</string>
+    <string name="hud_biome_preview_ready">READY TO DEPLOY</string>
+    <string name="preview_blocked_bounds">Out of world bounds</string>
+    <string name="preview_blocked_core">Too close to Void Core</string>
+    <string name="preview_blocked_overlap">Overlaps existing chunk</string>
+    <string name="preview_blocked_terrain">Blocked by terrain</string>
 
     <!-- Boss Altar & End Portal Drawer -->
     <string name="altar_tab_boss">BOSS ALTAR</string>
@@ -297,7 +305,9 @@
     <string name="toast_lucky_craft">Lucky! Crafted %1$s (%2$s)!</string>
     <string name="toast_crafted_item">Crafted %1$d× %2$s</string>
     <string name="toast_gather_materials">Gather required materials first</string>
-    <string name="toast_unlocked_upgrade">Unlocked: %1$s!</string>
+    <string name="toast_unpacked_seed">Unpacked: %1$s Seed!</string>
+    <string name="toast_biome_need_bridge">Stand on a bridge block to aim biome placement!</string>
+    <string name="toast_biome_deployed">Deployed %1$s!</string>
     <string name="toast_equipped_armor">Equipped %1$s</string>
     <string name="toast_healed_with">Healed with %1$s</string>
     <string name="toast_lost_to_void">%1$s lost to the Void!</string>

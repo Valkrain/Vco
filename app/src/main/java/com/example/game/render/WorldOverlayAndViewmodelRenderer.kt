@@ -60,7 +60,7 @@ internal class WorldOverlayAndViewmodelRenderer(
             GLES30.glLineWidth(3.0f)
             GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, wireCubeBuf)
             GLES30.glDrawArrays(GLES30.GL_LINES, 0, 24)
-        } else if (!sim.input.inTitleDiorama) {
+        } else if (!sim.input.inTitleDiorama && sim.biomePreview == null) {
             val bridgeTarget = sim.bridgePreviewTarget
             if (bridgeTarget != null) {
                 Matrix.setIdentityM(host.modelMatrix, 0)
@@ -80,6 +80,33 @@ internal class WorldOverlayAndViewmodelRenderer(
             }
         }
 
+        // Green / Red 3D AABB wireframe preview while aiming a Biome Seed off a bridge
+        val biomePreview = sim.biomePreview
+        if (biomePreview != null && !sim.input.inTitleDiorama) {
+            val sx = (biomePreview.maxX - biomePreview.minX + 1).toFloat()
+            val sy = (biomePreview.maxY - biomePreview.minY + 1).toFloat()
+            val sz = (biomePreview.maxZ - biomePreview.minZ + 1).toFloat()
+            Matrix.setIdentityM(host.modelMatrix, 0)
+            Matrix.translateM(
+                host.modelMatrix,
+                0,
+                biomePreview.minX.toFloat(),
+                biomePreview.minY.toFloat(),
+                biomePreview.minZ.toFloat(),
+            )
+            Matrix.scaleM(host.modelMatrix, 0, sx, sy, sz)
+            Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+            GLES30.glUniformMatrix4fv(host.uColMvp, 1, false, host.mvpMatrix, 0)
+            if (biomePreview.isValid) {
+                GLES30.glUniform4f(host.uColColor, 0.20f, 0.92f, 0.45f, 0.92f)
+            } else {
+                GLES30.glUniform4f(host.uColColor, 0.95f, 0.25f, 0.28f, 0.92f)
+            }
+            GLES30.glLineWidth(3.5f)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, wireCubeBuf)
+            GLES30.glDrawArrays(GLES30.GL_LINES, 0, 24)
+        }
+
         // Boss Shockwave Rings
         for (sw in sim.shockwaves) {
             val alpha = (1f - sw.radius / sw.maxRadius).coerceIn(0f, 1f)
@@ -94,11 +121,12 @@ internal class WorldOverlayAndViewmodelRenderer(
             GLES30.glDrawArrays(GLES30.GL_LINES, 0, 72)
         }
 
-        // Subtle glowing ring marking the Boss Altar pedestal beacon when the pedestal exists in-world
-        if (VoxelRenderer.shouldRenderAltarBeacon(sim.world)) {
+        // Subtle glowing ring marking the nearest Boss Altar pedestal beacon when placed in-world
+        val altar = sim.findNearestAltarCoord()
+        if (altar != null) {
             val altarPulse = 1.15f + sin(sim.worldTime * 3f) * 0.14f
             Matrix.setIdentityM(host.modelMatrix, 0)
-            Matrix.translateM(host.modelMatrix, 0, WorldGrid.ALTAR_X + 0.5f, WorldGrid.ALTAR_Y + 1.08f, WorldGrid.ALTAR_Z + 0.5f)
+            Matrix.translateM(host.modelMatrix, 0, altar.first + 0.5f, altar.second + 1.08f, altar.third + 0.5f)
             Matrix.scaleM(host.modelMatrix, 0, altarPulse, 1f, altarPulse)
             Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
             GLES30.glUniformMatrix4fv(host.uColMvp, 1, false, host.mvpMatrix, 0)

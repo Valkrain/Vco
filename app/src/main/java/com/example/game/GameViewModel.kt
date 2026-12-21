@@ -38,7 +38,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 enum class HudDrawer {
-    CRAFT, WORKBENCH, FURNACE, ISLAND, ALTAR, SETTINGS, CHEST, SIGN
+    CRAFT, WORKBENCH, FURNACE, BIOMES, ALTAR, SETTINGS, CHEST, SIGN
 }
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
@@ -81,7 +81,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 worldMode = runCatching { WorldMode.valueOf(entity.worldModeName) }.getOrDefault(WorldMode.FORGIVING),
                 blocksMined = entity.blocksMined,
                 phaseIndex = entity.phaseIndex,
-                islandTier = entity.islandTier,
+                discoveredBiomeCount = entity.discoveredBiomeCount,
                 isActive = entity.isActive,
                 createdAtMs = entity.createdAt,
                 lastSavedAtMs = entity.lastSavedAt,
@@ -215,10 +215,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val activeId = _hud.value.slotId
                 val linked = externalBackupManager.linkFolder(uri, activeSlotId = activeId)
                 val hudSnap = _hud.value
-                val remoteHasProgress = linked.availableBackups.any { it.blocksMined > 0 || it.islandTier > 0 }
+                val remoteHasProgress = linked.availableBackups.any { it.blocksMined > 0 || it.discoveredBiomeCount > 0 }
                 val shouldAutoRestore = linked.hasBackupFile && (
                     !hudSnap.hasExistingSave ||
-                        (hudSnap.blocksMined == 0 && hudSnap.islandTier == 0 && remoteHasProgress)
+                        (hudSnap.blocksMined == 0 && hudSnap.discoveredBiomeCount == 0 && remoteHasProgress)
                     )
                 if (shouldAutoRestore) {
                     val allDecoded = externalBackupManager.readAllBackups().getOrNull().orEmpty()
@@ -249,7 +249,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 _externalBackup.value = state
                 val hudSnap = _hud.value
-                val localHasProgress = hudSnap.hasExistingSave && (hudSnap.blocksMined > 0 || hudSnap.islandTier > 0)
+                val localHasProgress = hudSnap.hasExistingSave &&
+                    (hudSnap.blocksMined > 0 || hudSnap.discoveredBiomeCount > 0 || hudSnap.placedBiomeCounts.isNotEmpty())
                 val activeAlreadyBackedUp = state.availableBackups.any { it.slotId == hudSnap.slotId }
                 if (!activeAlreadyBackedUp && localHasProgress && state.autoMirror) {
                     backupNowToExternalFolder()
