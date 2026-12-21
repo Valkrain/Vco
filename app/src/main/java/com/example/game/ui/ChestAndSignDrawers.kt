@@ -64,6 +64,7 @@ internal fun ChestDrawerContent(
 ) {
     val chestSlots = hud.activeChest?.slots ?: List(18) { InventorySlot() }
     val chestRows = remember { (0 until 18).chunked(6) }
+    var inspectedItem by remember { mutableStateOf<InventorySlot?>(null) }
 
     Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         // Left: 18-slot Chest Storage + bulk transfer buttons
@@ -87,11 +88,15 @@ internal fun ChestDrawerContent(
                 for (rowIndices in chestRows) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (idx in rowIndices) {
+                            val slot = chestSlots.getOrNull(idx)
                             ChestSlotTile(
-                                slot = chestSlots.getOrNull(idx),
+                                slot = slot,
                                 tag = "chest_slot_$idx",
                                 accent = SolarGold,
-                                onClick = { onCommand(GameCommand.ChestTransferSlot(fromChest = true, slotIndex = idx)) },
+                                onClick = {
+                                    slot?.takeIf { !it.isEmpty }?.let { inspectedItem = it }
+                                    onCommand(GameCommand.ChestTransferSlot(fromChest = true, slotIndex = idx))
+                                },
                             )
                         }
                     }
@@ -123,6 +128,12 @@ internal fun ChestDrawerContent(
                     )
                 }
             }
+            ItemInspectorBar(
+                slot = inspectedItem,
+                emptyHint = stringResource(R.string.inspector_empty_chest),
+                cardTag = "chest_item_inspector",
+                nameTag = "chest_item_inspector_name",
+            )
         }
 
         // Right: Player Backpack & Hotbar (tap to deposit into Chest)
@@ -148,11 +159,15 @@ internal fun ChestDrawerContent(
                     items(rows, key = { it.first() }) { rowIndices ->
                         Row(horizontalArrangement = Arrangement.spacedBy(slotGap)) {
                             for (idx in rowIndices) {
+                                val slot = hud.slots.getOrNull(idx)
                                 ChestSlotTile(
-                                    slot = hud.slots.getOrNull(idx),
+                                    slot = slot,
                                     tag = "chest_pack_slot_$idx",
                                     accent = VoidEmerald,
-                                    onClick = { onCommand(GameCommand.ChestTransferSlot(fromChest = false, slotIndex = idx)) },
+                                    onClick = {
+                                        slot?.takeIf { !it.isEmpty }?.let { inspectedItem = it }
+                                        onCommand(GameCommand.ChestTransferSlot(fromChest = false, slotIndex = idx))
+                                    },
                                 )
                             }
                         }

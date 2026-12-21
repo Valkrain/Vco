@@ -3,6 +3,7 @@ package com.example.game.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +31,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -38,9 +45,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import com.example.R
 import com.example.game.HudDrawer
 import com.example.game.core.GameCommand
@@ -76,6 +87,22 @@ internal fun BoxScope.HudStatusAndHotbar(
 ) {
     val hotbarScale = touchSettings.effectiveScale(HudElementId.HOTBAR)
     val hotbarAlpha = touchSettings.effectiveOpacity(HudElementId.HOTBAR)
+    val heldSlot = hud.slots.getOrNull(hud.selectedHotbarIndex)?.takeIf { !it.isEmpty }
+    val heldItemId = heldSlot?.itemId ?: 0
+    val heldEnchant = heldSlot?.enchant ?: ToolEnchant.NONE
+    var revealSeq by remember { mutableIntStateOf(0) }
+    var showHeldName by remember { mutableStateOf(false) }
+
+    LaunchedEffect(hud.selectedHotbarIndex, heldItemId, heldEnchant, revealSeq) {
+        if (heldSlot != null) {
+            showHeldName = true
+            delay(2800L)
+            showHeldName = false
+        } else {
+            showHeldName = false
+        }
+    }
+
     Column(
         modifier = Modifier
             .align(Alignment.BottomCenter)
@@ -122,6 +149,42 @@ internal fun BoxScope.HudStatusAndHotbar(
                         tag = "debuff_slow_badge",
                     )
                 }
+            }
+        }
+        AnimatedVisibility(
+            visible = showHeldName && heldSlot != null,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut(),
+        ) {
+            if (heldSlot != null) {
+                val baseName = ItemRegistry.nameOf(heldSlot.itemId)
+                val isEnchanted = heldSlot.enchant != ToolEnchant.NONE
+                val label = if (isEnchanted) {
+                    stringResource(
+                        R.string.held_item_name_with_enchant,
+                        baseName,
+                        ToolEnchant.displayName(heldSlot.enchant),
+                    )
+                } else {
+                    baseName
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isEnchanted) ArcaneAmethyst else CrispIvory,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .testTag("held_item_name_pill")
+                        .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
+                        .border(
+                            1.dp,
+                            if (isEnchanted) ArcaneAmethyst.copy(alpha = 0.8f) else VoidEmerald.copy(alpha = 0.65f),
+                            RoundedCornerShape(6.dp),
+                        )
+                        .padding(horizontal = 10.dp, vertical = 2.dp),
+                )
             }
         }
         Row(
@@ -200,6 +263,11 @@ internal fun BoxScope.HudStatusAndHotbar(
             for (i in 0 until 9) {
                 val slot = hud.slots.getOrNull(i)
                 val selected = i == hud.selectedHotbarIndex
+                val slotDesc = if (slot != null && !slot.isEmpty) {
+                    stringResource(R.string.craft_slot_item_cd, ItemRegistry.nameOf(slot.itemId), slot.count)
+                } else {
+                    stringResource(R.string.craft_slot_empty)
+                }
                 Box(
                     modifier = Modifier
                         .size(slotPx)
@@ -210,8 +278,12 @@ internal fun BoxScope.HudStatusAndHotbar(
                             if (selected) VoidEmerald else SteelBorder,
                             RoundedCornerShape(6.dp),
                         )
+                        .semantics { contentDescription = slotDesc }
                         .testTag("hotbar_slot_$i")
-                        .clickable { onCommand(GameCommand.SelectHotbar(i)) },
+                        .clickable {
+                            revealSeq++
+                            onCommand(GameCommand.SelectHotbar(i))
+                        },
                 ) {
                     if (slot != null && !slot.isEmpty) {
                         PixelItemIcon(

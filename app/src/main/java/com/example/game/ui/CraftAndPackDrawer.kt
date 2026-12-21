@@ -23,6 +23,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,21 +69,39 @@ internal fun CraftAndPackContent(
     var selectedTab by remember(station) {
         mutableStateOf(if (station == CraftStation.INVENTORY) CraftTab.BLOCKS else CraftTab.TOOLS)
     }
+    var inspectedItem by remember {
+        mutableStateOf(hud.slots.getOrNull(hud.selectedHotbarIndex)?.takeIf { !it.isEmpty })
+    }
+    LaunchedEffect(hud.selectedHotbarIndex) {
+        inspectedItem = hud.slots.getOrNull(hud.selectedHotbarIndex)?.takeIf { !it.isEmpty }
+    }
 
     Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Left: Armor + Backpack + Hotbar
+        // Left: Armor + Inspector + Backpack + Hotbar
         Column(modifier = Modifier.weight(0.95f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.craft_armor_pack_hint), style = MaterialTheme.typography.labelSmall, color = MutedMist)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 ArmorSlot.entries.forEach { armor ->
                     val s = hud.slots.getOrNull(armor.slotIndex)
+                    val desc = if (s != null && !s.isEmpty) {
+                        stringResource(R.string.craft_slot_item_cd, ItemRegistry.nameOf(s.itemId), s.count)
+                    } else {
+                        armor.label
+                    }
                     Box(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(RoundedCornerShape(6.dp))
                             .background(ObsidianSlateDeep)
                             .border(1.dp, ArcaneAmethyst.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-                            .testTag("armor_slot_${armor.name.lowercase()}"),
+                            .semantics { contentDescription = desc }
+                            .testTag("armor_slot_${armor.name.lowercase()}")
+                            .clickable {
+                                inspectedItem = s?.takeIf { !it.isEmpty }
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (s != null && !s.isEmpty) {
@@ -93,6 +112,12 @@ internal fun CraftAndPackContent(
                     }
                 }
             }
+            ItemInspectorBar(
+                slot = inspectedItem,
+                emptyHint = stringResource(R.string.inspector_empty_pack),
+                cardTag = "pack_item_inspector",
+                nameTag = "pack_item_inspector_name",
+            )
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val slotSize = 48.dp
                 val slotGap = 6.dp
@@ -113,7 +138,10 @@ internal fun CraftAndPackContent(
                                     slot = s,
                                     selected = false,
                                     tag = "backpack_slot_$idx",
-                                ) { onCommand(GameCommand.EquipOrUseSlot(idx)) }
+                                ) {
+                                    inspectedItem = s?.takeIf { !it.isEmpty }
+                                    onCommand(GameCommand.EquipOrUseSlot(idx))
+                                }
                             }
                         }
                     }
@@ -129,7 +157,10 @@ internal fun CraftAndPackContent(
                                     slot = s,
                                     selected = col == hud.selectedHotbarIndex,
                                     tag = "pack_hotbar_slot_$col",
-                                ) { onCommand(GameCommand.SelectHotbar(col)) }
+                                ) {
+                                    inspectedItem = s?.takeIf { !it.isEmpty }
+                                    onCommand(GameCommand.SelectHotbar(col))
+                                }
                             }
                         }
                     }

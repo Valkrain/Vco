@@ -155,6 +155,17 @@
     <string name="craft_hotbar_header">HOTBAR</string>
     <string name="craft_slot_empty">Empty slot</string>
     <string name="craft_slot_item_cd">%1$s x%2$d</string>
+    <string name="held_item_name_with_enchant">%1$s · %2$s</string>
+    <string name="inspector_empty_pack">Select a slot to view its name</string>
+    <string name="inspector_empty_chest">Tap any item to inspect &amp; move</string>
+    <string name="inspector_count_suffix">×%1$d</string>
+    <string name="inspector_cat_block">Block</string>
+    <string name="inspector_cat_material">Material</string>
+    <string name="inspector_cat_tool">Tool · %1$s</string>
+    <string name="inspector_cat_weapon">Weapon · %1$d Dmg</string>
+    <string name="inspector_cat_armor">Armor · +%1$d Def</string>
+    <string name="inspector_cat_food">Food · +%1$d HP</string>
+    <string name="inspector_cat_orb">Boss Orb</string>
     <string name="craft_output_qty">%1$s ×%2$d</string>
     <string name="craft_enchant_held">ENCHANT HELD: %1$s</string>
     <string name="craft_enchant_held_with_tag">ENCHANT HELD: %1$s (%2$s)</string>
