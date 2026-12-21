@@ -43,8 +43,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             ItemId.IRON_HELMET, ItemId.IRON_CHEST, ItemId.IRON_LEGS, ItemId.IRON_BOOTS -> TileId.SWATCH_IRON
             ItemId.GOLD_HELMET, ItemId.GOLD_CHEST, ItemId.GOLD_LEGS, ItemId.GOLD_BOOTS -> TileId.SWATCH_GOLD
             ItemId.DIAMOND_HELMET, ItemId.DIAMOND_CHEST, ItemId.DIAMOND_LEGS, ItemId.DIAMOND_BOOTS -> TileId.SWATCH_DIAMOND
-            ItemId.VOID_HELMET, ItemId.VOID_CHEST, ItemId.VOID_LEGS, ItemId.VOID_BOOTS -> TileId.SWATCH_VOID
-            ItemId.DRAGON_HELMET, ItemId.DRAGON_CHEST, ItemId.DRAGON_LEGS, ItemId.DRAGON_BOOTS -> TileId.SWATCH_VOID
+            ItemId.VOID_HELMET, ItemId.VOID_CHEST, ItemId.VOID_LEGS, ItemId.VOID_BOOTS -> TileId.MAT_VOID_CRYSTAL
+            ItemId.DRAGON_HELMET, ItemId.DRAGON_CHEST, ItemId.DRAGON_LEGS, ItemId.DRAGON_BOOTS -> TileId.MAT_DRAGON_SHEEN
             BlockId.CARVED_PUMPKIN.toInt() -> TileId.CARVED_PUMPKIN_FRONT
             else -> fallback
         }
@@ -127,21 +127,45 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     private val atlasLock = Any()
     @Volatile
     private var prewarmedAtlas: Bitmap? = null
+    private var atlasGenerating = false
+    private var atlasUploaded = false
 
     /** Generates the procedural atlas bitmap off the GL thread to avoid blocking first-frame sync. */
     fun prewarmAtlas() {
         val shouldGenerate = synchronized(atlasLock) {
-            prewarmedAtlas == null || prewarmedAtlas?.isRecycled == true
+            if (atlasGenerating || (prewarmedAtlas != null && prewarmedAtlas?.isRecycled == false)) {
+                false
+            } else {
+                atlasGenerating = true
+                true
+            }
         }
         if (!shouldGenerate) return
-        val generated = ProceduralAtlasGenerator.generate()
+        val generated = try {
+            ProceduralAtlasGenerator.generate()
+        } catch (t: Throwable) {
+            synchronized(atlasLock) { atlasGenerating = false }
+            throw t
+        }
         synchronized(atlasLock) {
+            atlasGenerating = false
             val existing = prewarmedAtlas
             if (existing == null || existing.isRecycled) {
                 prewarmedAtlas = generated
             } else {
                 generated.recycle()
             }
+        }
+    }
+
+    private fun ensureAtlasPrewarmedAsync() {
+        val needsStart = synchronized(atlasLock) {
+            !atlasGenerating && (prewarmedAtlas == null || prewarmedAtlas?.isRecycled == true)
+        }
+        if (!needsStart) return
+        Thread({ prewarmAtlas() }, "VoidCraft-AtlasPrewarm").apply {
+            isDaemon = true
+            start()
         }
     }
 
@@ -187,7 +211,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         uColMvp = GLES30.glGetUniformLocation(colorProgram, "uMvp")
         uColColor = GLES30.glGetUniformLocation(colorProgram, "uColor")
 
-        uploadAtlas()
+        initAtlasTexture()
         // Reset chunk VBO ids on EGL context recovery and rebuild all dirty chunks
         for (cb in chunkBuffers) {
             cb.opaqueVbo = 0; cb.opaqueCount = 0
@@ -198,7 +222,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         lastFrameNs = System.nanoTime()
     }
 
-    private fun uploadAtlas() {
+    private fun initAtlasTexture() {
+        atlasUploaded = false
         val ids = IntArray(1)
         GLES30.glGenTextures(1, ids, 0)
         atlasTexId = ids[0]
@@ -207,17 +232,29 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        if (!tryUploadPrewarmedAtlas()) {
+            // Seed a tiny 1x1 texture immediately so GL state stays complete while the 1024x1024 atlas paints off-thread.
+            val placeholder = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, placeholder, 0)
+            placeholder.recycle()
+            ensureAtlasPrewarmedAsync()
+        }
+    }
+
+    private fun tryUploadPrewarmedAtlas(): Boolean {
         val cached = synchronized(atlasLock) {
             val b = prewarmedAtlas
             prewarmedAtlas = null
             if (b != null && !b.isRecycled) b else null
-        }
-        val bmp = cached ?: ProceduralAtlasGenerator.generate()
-        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bmp, 0)
+        } ?: return false
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, atlasTexId)
+        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, cached, 0)
         GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
         // Clamp sampling mipmap pyramid so each 64x64 tile shrinks no smaller than 4x4, preventing cross-tile bleed
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, 4)
-        bmp.recycle()
+        cached.recycle()
+        atlasUploaded = true
+        return true
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -253,8 +290,12 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         // 1. Dynamic Sky Dome
         drawSky(nightFactor)
 
-        // Commit the very first frame immediately so WindowManager SurfaceSyncGroup finishes well under 1000ms.
+        // Commit initial frames with just the sky dome so WindowManager SurfaceSyncGroup finishes well under 1000ms.
         if (framesSinceSurfaceCreated == 1) {
+            return
+        }
+        if (!atlasUploaded && !tryUploadPrewarmedAtlas()) {
+            ensureAtlasPrewarmedAsync()
             return
         }
 

@@ -2,12 +2,9 @@ package com.example.game.render
 
 import android.opengl.GLES30
 import android.opengl.Matrix
-import com.example.game.core.BlockRegistry
 import com.example.game.core.CameraMode
-import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
 import com.example.game.core.TileId
-import com.example.game.core.WorldGrid
 import com.example.game.sim.ActiveBossState
 import com.example.game.sim.ActiveDragonState
 import com.example.game.sim.GameSimulation

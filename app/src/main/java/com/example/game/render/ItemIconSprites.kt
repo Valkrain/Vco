@@ -9,19 +9,15 @@ import com.example.game.render.AtlasPainter.blendOver
 import com.example.game.render.AtlasPainter.coolShadow
 import com.example.game.render.AtlasPainter.lerpColor
 import com.example.game.render.AtlasPainter.polyDist
-import com.example.game.render.AtlasPainter.scaleRgb
 import com.example.game.render.AtlasPainter.sdRoundBox
 import com.example.game.render.AtlasPainter.sdSegment
 import com.example.game.render.AtlasPainter.smoothstep
 import com.example.game.render.AtlasPainter.warmHighlight
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -193,21 +189,21 @@ internal object ItemIconSprites {
         val woodHi = 0xFFC7945B.toInt()
 
         when {
-            def.id == ItemId.LEATHER -> paintLeatherHide(b, base, sec, hi, outline)
             def.id == ItemId.VOID_ELIXIR -> paintElixir(b, base, sec, hi, spec, outline)
             def.id == ItemId.DRAGON_SCALE -> paintDragonScale(b, base, sec, hi, spec)
             def.id == ItemId.RELIC_DUST || def.id == ItemId.GUNPOWDER || def.id == ItemId.BONE_MEAL ->
                 paintDustPile(b, base, sec, hi, spec)
             def.id == ItemId.MELON_SLICE -> paintMelonSlice(b, base, sec, hi)
-            def.id == ItemId.BREAD -> paintBread(b, base, sec, hi, spec)
             def.id == ItemId.RAW_BEEF || def.id == ItemId.COOKED_BEEF ||
                 def.id == ItemId.RAW_PORK || def.id == ItemId.COOKED_PORK ->
                 paintMeatCut(b, base, sec, hi)
             def.id == ItemId.SLIMEBALL || def.id == ItemId.CLAY_BALL || def.id == ItemId.SNOWBALL ->
                 paintOrbLike(b, base, sec, hi, spec, ring = false)
-            def.id == ItemId.FEATHER -> paintFeather(b, base, sec, hi)
             def.id == ItemId.RAW_COPPER || def.id == ItemId.RAW_IRON || def.id == ItemId.RAW_GOLD || def.id == ItemId.COAL ->
                 paintRawOre(b, base, sec, hi, spec)
+            def.iconStyle == IconStyle.BREAD -> paintBread(b, base, sec, hi, spec)
+            def.iconStyle == IconStyle.LEATHER -> paintLeatherHide(b, base, sec, hi, outline)
+            def.iconStyle == IconStyle.FEATHER -> paintFeather(b, base, sec, hi)
             def.iconStyle == IconStyle.PICKAXE -> paintPickaxe(b, base, sh, hi, spec, woodDark, woodMid, woodHi)
             def.iconStyle == IconStyle.AXE -> paintAxe(b, base, sh, hi, spec, woodDark, woodMid, woodHi)
             def.iconStyle == IconStyle.SHOVEL -> paintShovel(b, base, sh, hi, spec, woodDark, woodMid, woodHi)

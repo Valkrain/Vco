@@ -174,7 +174,7 @@ internal fun BoxScope.HudTopChrome(
                         tint = VoidEmerald,
                         modifier = Modifier.size(12.dp),
                     )
-                    Text("${hud.animalCount}", style = MaterialTheme.typography.labelSmall, color = CrispIvory)
+                    Text(stringResource(R.string.common_number, hud.animalCount), style = MaterialTheme.typography.labelSmall, color = CrispIvory)
                 }
             }
             if (hud.gamepadConnected) {

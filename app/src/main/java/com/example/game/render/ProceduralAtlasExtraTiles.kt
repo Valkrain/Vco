@@ -22,7 +22,6 @@ import com.example.game.render.AtlasPainter.paintRect64
 import com.example.game.render.AtlasPainter.paintStone64
 import com.example.game.render.AtlasPainter.warmHighlight
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -663,16 +662,11 @@ internal object ProceduralAtlasExtraTiles {
         c.paintRect64(TileId.REDSTONE_TORCH, 0f, 6f, 64f, 15f, 0f, 0xFFFF2D20.toInt())
         c.paintRect64(TileId.REDSTONE_TORCH, 0f, 0f, 64f, 7f, 0f, 0xFFFFA8A8.toInt())
 
-        // Lever Off / On
+        // Lever Off (slot 226 reserved; world lever renders as 3D sculpted mesh)
         c.paintStone64(TileId.LEVER_OFF, 0xFF7A8088.toInt(), 2250)
         c.paintBevel64(TileId.LEVER_OFF, 0xFFAEB4BC.toInt(), 0xFF474C52.toInt(), 4)
         c.paintLine64(TileId.LEVER_OFF, 24f, 42f, 38f, 16f, 3.2f, 0xFF8C5E34.toInt())
         c.paintCircle64(TileId.LEVER_OFF, 38f, 16f, 4.5f, 0xFF475569.toInt())
-
-        c.paintStone64(TileId.LEVER_ON, 0xFF7A8088.toInt(), 2260)
-        c.paintBevel64(TileId.LEVER_ON, 0xFFEF4444.toInt(), 0xFF7F1D1D.toInt(), 4)
-        c.paintLine64(TileId.LEVER_ON, 38f, 42f, 24f, 16f, 3.2f, 0xFF8C5E34.toInt())
-        c.paintCircle64(TileId.LEVER_ON, 24f, 16f, 4.5f, 0xFFEF4444.toInt())
     }
 
     private fun paintTntCaps(c: AtlasCanvas, tileId: Int, body: Int, rim: Int, fuse: Boolean) {

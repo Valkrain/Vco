@@ -261,7 +261,7 @@ internal fun BossAltarContent(
                                     if (filled) {
                                         PixelItemIcon(ItemId.ENDER_EYE, Modifier.size(28.dp))
                                     } else {
-                                        Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = MutedMist)
+                                        Text(stringResource(R.string.common_number, i + 1), style = MaterialTheme.typography.labelMedium, color = MutedMist)
                                     }
                                 }
                             }

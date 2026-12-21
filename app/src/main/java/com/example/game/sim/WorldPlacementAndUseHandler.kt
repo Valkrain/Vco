@@ -228,7 +228,11 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 BlockId.SIGN -> { sim.redstoneAndUtilitySystem.openSign(hit.x, hit.y, hit.z); return }
                 BlockId.WOOD_DOOR -> { sim.redstoneAndUtilitySystem.toggleWoodDoor(hit.x, hit.y, hit.z); return }
                 BlockId.IRON_DOOR -> {
-                    sim.showToast("Iron Door requires Redstone power!", 0xFF94A3B8)
+                    sim.showToast(
+                        R.string.toast_iron_door_redstone,
+                        0xFF94A3B8,
+                        fallback = "Iron Door requires Redstone power!",
+                    )
                     return
                 }
                 BlockId.LEVER -> { sim.redstoneAndUtilitySystem.toggleLever(hit.x, hit.y, hit.z); return }
@@ -241,7 +245,7 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             sim.spawnLootDrop(hit.x + 0.5f, hit.y + 0.9f, hit.z + 0.5f, ItemId.WHEAT_SEEDS, 2)
             sim.audio.playPlace()
             sim.swingProgress = 1f
-            sim.showToast("Carved Pumpkin!", 0xFFF97316)
+            sim.showToast(R.string.toast_carved_pumpkin, 0xFFF97316, fallback = "Carved Pumpkin!")
             sim.saveDirty = true
             return
         }

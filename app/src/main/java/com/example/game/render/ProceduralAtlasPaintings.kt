@@ -8,7 +8,6 @@ import com.example.game.render.AtlasPainter.paintLine64
 import com.example.game.render.AtlasPainter.paintPoly64
 import com.example.game.render.AtlasPainter.paintRect64
 import com.example.game.render.AtlasPainter.warmHighlight
-import kotlin.math.abs
 
 /**
  * High-resolution (64x64) cel-shaded framed wall paintings for the procedural atlas.
@@ -20,23 +19,7 @@ internal object ProceduralAtlasPaintings {
         val darkOak = 0xFF6B421E.toInt()
         val warmOak = 0xFFA87844.toInt()
 
-        // Main Painting (204): Sunset Mountain Valley
-        paintFramed(c, TileId.PAINTING, darkOak, warmOak) { id ->
-            c.paintRect64(id, 6f, 6f, 58f, 24f, 0f, 0xFF38BDF8.toInt())
-            c.paintRect64(id, 6f, 20f, 58f, 32f, 0f, 0xFFFB923C.toInt())
-            c.paintRect64(id, 6f, 30f, 58f, 40f, 0f, 0xFFFDA4AF.toInt())
-            c.paintCircle64(id, 44f, 20f, 7.5f, 0xFFFEF08A.toInt())
-            c.paintCircle64(id, 43f, 19f, 5.2f, 0xFFFFFFFF.toInt())
-            // Layered mountain silhouettes
-            c.paintPoly64(id, floatArrayOf(6f, 24f, 40f, 58f, 58f, 6f), floatArrayOf(38f, 20f, 35f, 28f, 48f, 48f), 0xFF475569.toInt())
-            c.paintPoly64(id, floatArrayOf(6f, 24f, 26f, 6f), floatArrayOf(38f, 20f, 42f, 42f), 0xFF64748B.toInt())
-            c.paintPoly64(id, floatArrayOf(20f, 24f, 29f), floatArrayOf(23.5f, 20f, 24.5f), 0xFFF1F5F9.toInt())
-            // Meadow foreground
-            c.paintRect64(id, 6f, 44f, 58f, 58f, 0f, 0xFF2E7D32.toInt())
-            c.paintRect64(id, 6f, 44f, 58f, 49f, 0f, 0xFF4CAF50.toInt())
-            c.paintCircle64(id, 18f, 48f, 5.5f, 0xFF15803D.toInt())
-            c.paintCircle64(id, 49f, 47f, 6.5f, 0xFF15803D.toInt())
-        }
+        // Slot 204 reserved (paintings now render directly from PAINTING_0..11)
 
         // 0: Sky Island
         paintFramed(c, TileId.PAINTING_0, darkOak, warmOak) { id ->

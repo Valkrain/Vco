@@ -7,10 +7,10 @@ enum class ToolType {
 enum class ToolTier(val level: Int, val label: String, val speedMult: Float, val durability: Int, val swordDmg: Float) {
     HAND(0, "Hand", 1.0f, 0, 2.0f),
     WOOD(1, "Wood", 2.2f, 64, 4.5f),
-    STONE(2, "Stone", 3.6f, 132, 6.0f),
-    IRON(3, "Iron", 5.2f, 250, 8.0f),
-    COPPER(2, "Copper", 4.6f, 190, 6.5f),
     GOLD(1, "Gold", 10.0f, 36, 4.5f),
+    STONE(2, "Stone", 3.6f, 132, 6.0f),
+    COPPER(2, "Copper", 4.6f, 190, 6.5f),
+    IRON(3, "Iron", 5.2f, 250, 8.0f),
     DIAMOND(4, "Diamond", 7.6f, 520, 11.0f),
     VOID(5, "Void", 10.5f, 999, 15.0f),
     DRAGON(6, "Dragon", 12.0f, 1500, 19.0f),
@@ -24,7 +24,7 @@ enum class RenderStyle {
     CUBE, CROSS_QUAD, CARPET, SLAB, STAIRS, FENCE, TORCH, DOOR, SIGN, WALL_PANEL, WIRE, LEVER
 }
 
-/** Fixed 16x16 grid indices inside the 256x256 procedural RGBA texture atlas (0..255). */
+/** Fixed 16x16 grid indices inside the 1024x1024 procedural RGBA texture atlas (64x64 per tile, 0..255). */
 object TileId {
     const val GRASS_TOP = 0
     const val GRASS_SIDE = 1
@@ -249,12 +249,13 @@ object TileId {
     const val TNT_SIDE = 201
     const val TNT_BOTTOM = 202
     const val BRICK_BLOCK = 203
+    // Slot 204 reserved (painting block and icons now use PAINTING_0..11)
     const val PAINTING = 204
     const val JUKEBOX_TOP = 205
     const val JUKEBOX_SIDE = 206
     const val BROWN_MUSHROOM = 207
 
-    // Interactive utility, painting pool & redstone tiles (208..228)
+    // Interactive utility, painting pool & redstone tiles (208..229)
     const val PAINTING_0 = 208
     const val PAINTING_1 = 209
     const val PAINTING_2 = 210
@@ -273,7 +274,7 @@ object TileId {
     const val REDSTONE_WIRE_ON = 223
     const val REDSTONE_TORCH = 224
     const val LEVER_OFF = 225
-    const val LEVER_ON = 226
+    // Slot 226 reserved (unused LEVER_ON tile removed; world lever uses 3D sculpted mesh)
     const val COPPER_BLOCK = 227
     const val TNT_FLASH = 228
     const val CRAFT_TABLE_SIDE = 229
@@ -297,7 +298,7 @@ object TileId {
     const val COUNT = 244
 }
 
-/** Persistent numeric block IDs stored inside chunk ByteArrays (0..137, unsigned byte 0..255). */
+/** Persistent numeric block IDs stored inside chunk ByteArrays (0..162, unsigned byte 0..255). */
 object BlockId {
     const val AIR: Byte = 0
 

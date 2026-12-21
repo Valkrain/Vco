@@ -15,7 +15,7 @@ enum class IconStyle {
     BLOCK_CUBE, INGOT, GEM, STICK, FOOD, PICKAXE, AXE, SHOVEL, SWORD, ARMOR, ORB, RELIC,
     BUCKET, SAPLING, WHEAT, EYE, SHEARS, HOE, ARROW, FLINT_STEEL, STRING, BOW,
     COMPASS, FISHING_ROD, BOWL, STEW, PAPER, BOOK, TORCH, DOOR, STAIRS, SLAB, FENCE, LADDER, SIGN, PAINTING,
-    FISH, SEED_BAG, BIOME_SEED,
+    LEVER, BREAD, LEATHER, FEATHER, FISH, SEED_BAG, BIOME_SEED,
 }
 
 object ItemId {
@@ -32,7 +32,7 @@ object ItemId {
     const val COOKED_PORK = 187
     const val MUSHROOM_STEW = 188
 
-    // Classic One Block Farming, Buckets, Saplings & Drops (190..220)
+    // Classic One Block Farming, Buckets, Saplings & Drops (190..230)
     const val BUCKET_EMPTY = 190
     const val BUCKET_WATER = 191
     const val BUCKET_LAVA = 192
@@ -247,6 +247,7 @@ object ItemRegistry {
             BlockId.SAPLING_OAK, BlockId.SAPLING_BIRCH, BlockId.SAPLING_SPRUCE, BlockId.SAPLING_JUNGLE, BlockId.SAPLING_MANGROVE,
             BlockId.SAPLING_ACACIA, BlockId.SAPLING_DARK_OAK, BlockId.SAPLING_CHERRY, BlockId.SAPLING_PALE_OAK,
             BlockId.PORTAL_FRAME, BlockId.PORTAL_VORTEX, BlockId.DRAGON_EGG, BlockId.FARMLAND_WET,
+            BlockId.REDSTONE_WIRE,
         )
         for (id in 1..BlockId.MAX_ID) {
             val b = BlockRegistry.get(id.toByte())
@@ -256,7 +257,8 @@ object ItemRegistry {
                     BlockId.WOOD_DOOR, BlockId.IRON_DOOR -> IconStyle.DOOR
                     BlockId.WOOD_STAIRS, BlockId.COBBLE_STAIRS -> IconStyle.STAIRS
                     BlockId.STONE_SLAB -> IconStyle.SLAB
-                    BlockId.FENCE, BlockId.LEVER -> IconStyle.FENCE
+                    BlockId.FENCE -> IconStyle.FENCE
+                    BlockId.LEVER -> IconStyle.LEVER
                     BlockId.LADDER -> IconStyle.LADDER
                     BlockId.SIGN -> IconStyle.SIGN
                     BlockId.PAINTING -> IconStyle.PAINTING
@@ -300,7 +302,7 @@ object ItemRegistry {
         reg(ItemDef(ItemId.APPLE, "Apple", ItemCategory.FOOD, maxStack = 32, healAmount = 4f, hungerAmount = 5f, primaryColor = 0xFFEF4444.toInt(), secondaryColor = 0xFF84CC16.toInt(), iconStyle = IconStyle.FOOD))
         reg(ItemDef(ItemId.GOLDEN_APPLE, "Gold Apple", ItemCategory.FOOD, maxStack = 16, healAmount = 10f, hungerAmount = 8f, primaryColor = 0xFFFBBF24.toInt(), secondaryColor = 0xFFD97706.toInt(), iconStyle = IconStyle.FOOD))
         reg(ItemDef(ItemId.VOID_ELIXIR, "Void Elixir", ItemCategory.FOOD, maxStack = 16, healAmount = 18f, hungerAmount = 10f, primaryColor = 0xFF34D399.toInt(), secondaryColor = 0xFFA78BFA.toInt(), iconStyle = IconStyle.ORB))
-        reg(ItemDef(ItemId.BREAD, "Bread", ItemCategory.FOOD, maxStack = 32, healAmount = 5f, hungerAmount = 6f, primaryColor = 0xFFD99A4E.toInt(), secondaryColor = 0xFF8C5523.toInt(), iconStyle = IconStyle.INGOT))
+        reg(ItemDef(ItemId.BREAD, "Bread", ItemCategory.FOOD, maxStack = 32, healAmount = 5f, hungerAmount = 6f, primaryColor = 0xFFD99A4E.toInt(), secondaryColor = 0xFF8C5523.toInt(), iconStyle = IconStyle.BREAD))
         reg(ItemDef(ItemId.RAW_BEEF, "Beef", ItemCategory.FOOD, maxStack = 32, healAmount = 4f, hungerAmount = 5f, primaryColor = 0xFFDC4C4C.toInt(), secondaryColor = 0xFF7F1D1D.toInt(), iconStyle = IconStyle.FOOD))
         reg(ItemDef(ItemId.RAW_PORK, "Porkchop", ItemCategory.FOOD, maxStack = 32, healAmount = 4f, hungerAmount = 5f, primaryColor = 0xFFF48FB1.toInt(), secondaryColor = 0xFF9D174D.toInt(), iconStyle = IconStyle.FOOD))
         reg(ItemDef(ItemId.COOKED_BEEF, "Cooked Beef", ItemCategory.FOOD, maxStack = 32, healAmount = 8f, hungerAmount = 8f, primaryColor = 0xFF8D4925.toInt(), secondaryColor = 0xFF4A2511.toInt(), iconStyle = IconStyle.FOOD))
@@ -328,8 +330,8 @@ object ItemRegistry {
         reg(ItemDef(ItemId.SAPLING_DARK_OAK, "Dark Oak Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF3A752C.toInt(), secondaryColor = 0xFF3C2D1C.toInt(), iconStyle = IconStyle.SAPLING))
         reg(ItemDef(ItemId.SAPLING_CHERRY, "Cherry Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFFF9A8D4.toInt(), secondaryColor = 0xFF40252C.toInt(), iconStyle = IconStyle.SAPLING))
         reg(ItemDef(ItemId.SAPLING_PALE_OAK, "Pale Oak Sapling", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFFA3ACA0.toInt(), secondaryColor = 0xFF5D5753.toInt(), iconStyle = IconStyle.SAPLING))
-        reg(ItemDef(ItemId.LEATHER, "Leather", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFB4693E.toInt(), secondaryColor = 0xFF6C391D.toInt(), iconStyle = IconStyle.ARMOR))
-        reg(ItemDef(ItemId.FEATHER, "Feather", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFF8FAFC.toInt(), secondaryColor = 0xFF94A3B8.toInt(), iconStyle = IconStyle.STICK))
+        reg(ItemDef(ItemId.LEATHER, "Leather", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFB4693E.toInt(), secondaryColor = 0xFF6C391D.toInt(), iconStyle = IconStyle.LEATHER))
+        reg(ItemDef(ItemId.FEATHER, "Feather", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFF8FAFC.toInt(), secondaryColor = 0xFF94A3B8.toInt(), iconStyle = IconStyle.FEATHER))
         reg(ItemDef(ItemId.SLIMEBALL, "Slimeball", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF4ADE80.toInt(), secondaryColor = 0xFF15803D.toInt(), iconStyle = IconStyle.ORB))
         reg(ItemDef(ItemId.ENDER_EYE, "Ender Eye", ItemCategory.ORB, maxStack = 16, primaryColor = 0xFF14B8A6.toInt(), secondaryColor = 0xFFA78BFA.toInt(), iconStyle = IconStyle.EYE))
         reg(ItemDef(ItemId.DRAGON_SCALE, "Dragon Scale", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFFC084FC.toInt(), secondaryColor = 0xFF3B0764.toInt(), iconStyle = IconStyle.RELIC))

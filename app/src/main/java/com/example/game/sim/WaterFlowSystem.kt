@@ -1,5 +1,6 @@
 package com.example.game.sim
 
+import com.example.R
 import com.example.game.core.BlockId
 
 /**
@@ -130,7 +131,9 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
             }
             if (!anyAdvanced) break
         }
-        if (reactions > 0) sim.showToast("Water + Lava = Cobblestone!", 0xFF38BDF8)
+        if (reactions > 0) {
+            sim.showToast(R.string.toast_water_lava_cobble, 0xFF38BDF8, fallback = "Water + Lava = Cobblestone!")
+        }
         if (changed) sim.saveDirty = true
     }
 }

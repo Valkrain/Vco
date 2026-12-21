@@ -235,17 +235,40 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 )
             }
             when (hitBlock) {
-                BlockId.CHEST -> return ContextActionPrompt(ContextActionKind.OPEN_CHEST, "OPEN CHEST")
-                BlockId.SIGN -> return ContextActionPrompt(ContextActionKind.EDIT_SIGN, "EDIT SIGN")
+                BlockId.CHEST -> return ContextActionPrompt(
+                    ContextActionKind.OPEN_CHEST,
+                    UiText.Resource(R.string.prompt_open_chest, fallback = "OPEN CHEST"),
+                )
+                BlockId.SIGN -> return ContextActionPrompt(
+                    ContextActionKind.EDIT_SIGN,
+                    UiText.Resource(R.string.prompt_edit_sign, fallback = "EDIT SIGN"),
+                )
                 BlockId.WOOD_DOOR -> {
                     val isOpen = sim.redstoneAndUtilitySystem.isDoorOpen(hit.x, hit.y, hit.z)
-                    return ContextActionPrompt(ContextActionKind.TOGGLE_DOOR, if (isOpen) "CLOSE DOOR" else "OPEN DOOR")
+                    return ContextActionPrompt(
+                        ContextActionKind.TOGGLE_DOOR,
+                        if (isOpen) {
+                            UiText.Resource(R.string.prompt_close_door, fallback = "CLOSE DOOR")
+                        } else {
+                            UiText.Resource(R.string.prompt_open_door, fallback = "OPEN DOOR")
+                        },
+                    )
                 }
                 BlockId.LEVER -> {
                     val isOn = ((sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)] ?: 0) and 1) != 0
-                    return ContextActionPrompt(ContextActionKind.TOGGLE_LEVER, if (isOn) "LEVER OFF" else "LEVER ON")
+                    return ContextActionPrompt(
+                        ContextActionKind.TOGGLE_LEVER,
+                        if (isOn) {
+                            UiText.Resource(R.string.prompt_lever_off, fallback = "LEVER OFF")
+                        } else {
+                            UiText.Resource(R.string.prompt_lever_on, fallback = "LEVER ON")
+                        },
+                    )
                 }
-                BlockId.JUKEBOX -> return ContextActionPrompt(ContextActionKind.CYCLE_JUKEBOX, "CYCLE MUSIC")
+                BlockId.JUKEBOX -> return ContextActionPrompt(
+                    ContextActionKind.CYCLE_JUKEBOX,
+                    UiText.Resource(R.string.prompt_cycle_music, fallback = "CYCLE MUSIC"),
+                )
             }
         }
         val nearAnimal = sim.combatAndAiSystem.findAnimalInCone(ox, oy, oz, dx, dy, dz)

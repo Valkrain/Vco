@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,7 +76,6 @@ import com.example.game.core.HudSnapshot
 import com.example.game.core.TouchSettings
 import com.example.game.core.WorldMode
 import com.example.ui.theme.ArcaneAmethyst
-import com.example.ui.theme.CrimsonHeart
 import com.example.ui.theme.CrispIvory
 import com.example.ui.theme.MutedMist
 import com.example.ui.theme.ObsidianSlate

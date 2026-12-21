@@ -103,7 +103,7 @@ object ProgressionRegistry {
     const val END_PHASE_INDEX = 7
     const val END_PORTAL_REQUIRED_EYES = 6
 
-    /** Classic 8-Biome One Block Challenge with authentic 150-500 break quotas (2,350 total). */
+    /** Classic 8-Biome One Block Challenge with 150-500 break quotas (1,850 to reach The End; 2,350 full-endgame milestone). */
     val phases: List<PhaseDef> = listOf(
         PhaseDef(
             index = 0, name = "Plains", subtitle = "Wood, Soil & Animals",

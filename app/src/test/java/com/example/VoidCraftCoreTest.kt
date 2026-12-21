@@ -1068,7 +1068,7 @@ class VoidCraftCoreTest {
             }
             .associate { it.name to it.getInt(null) }
 
-        val deadNames = setOf("TORCH_BODY", "WATER", "CORE_FRAME", "CROP_WHEAT", "SWATCH_MOSS")
+        val deadNames = setOf("TORCH_BODY", "WATER", "CORE_FRAME", "CROP_WHEAT", "SWATCH_MOSS", "LEVER_ON")
         for (dead in deadNames) {
             assertFalse("Dead TileId $dead must be removed", dead in constants.keys)
         }
@@ -1088,14 +1088,15 @@ class VoidCraftCoreTest {
             }
         }
 
-        assertEquals(com.example.game.core.TileId.COUNT, occupied.size)
+        val reservedSlots = setOf(226) // LEVER_ON removed; slot retained so atlas UVs stay stable
+        assertEquals(com.example.game.core.TileId.COUNT, occupied.size + reservedSlots.size)
         assertTrue("Atlas must fit in 16x16 grid (256)", com.example.game.core.TileId.COUNT <= 256)
         assertEquals(16, com.example.game.render.ProceduralAtlasGenerator.GRID)
         assertEquals(64, com.example.game.render.ProceduralAtlasGenerator.TILE_SIZE)
         assertEquals(1024, com.example.game.render.ProceduralAtlasGenerator.ATLAS_SIZE)
         assertEquals(1f / 16f, com.example.game.render.ProceduralAtlasGenerator.UV_TILE, 1e-6f)
         assertEquals(1f / 1024f, com.example.game.render.ProceduralAtlasGenerator.UV_INSET, 1e-6f)
-        assertEquals((0 until com.example.game.core.TileId.COUNT).toSet(), occupied.keys)
+        assertEquals((0 until com.example.game.core.TileId.COUNT).toSet(), occupied.keys + reservedSlots)
 
         // Guard against GLSL ES 3.00 uniform precision mismatch linker errors between vertex & fragment stages
         val uniformRegex = Regex("""uniform\s+(?:highp|mediump|lowp\s+)?\w+\s+(\w+)\s*;""")
@@ -1651,11 +1652,13 @@ class VoidCraftCoreTest {
         val iron = listOf(ItemId.IRON_HELMET, ItemId.IRON_CHEST, ItemId.IRON_LEGS, ItemId.IRON_BOOTS)
         val diamond = listOf(ItemId.DIAMOND_HELMET, ItemId.DIAMOND_CHEST, ItemId.DIAMOND_LEGS, ItemId.DIAMOND_BOOTS)
         val voidArmor = listOf(ItemId.VOID_HELMET, ItemId.VOID_CHEST, ItemId.VOID_LEGS, ItemId.VOID_BOOTS)
+        val dragonArmor = listOf(ItemId.DRAGON_HELMET, ItemId.DRAGON_CHEST, ItemId.DRAGON_LEGS, ItemId.DRAGON_BOOTS)
 
         leather.forEach { assertEquals(TileId.SWATCH_WOOD, VoxelRenderer.armorTileForItem(it, fallback)) }
         iron.forEach { assertEquals(TileId.SWATCH_IRON, VoxelRenderer.armorTileForItem(it, fallback)) }
         diamond.forEach { assertEquals(TileId.SWATCH_DIAMOND, VoxelRenderer.armorTileForItem(it, fallback)) }
-        voidArmor.forEach { assertEquals(TileId.SWATCH_VOID, VoxelRenderer.armorTileForItem(it, fallback)) }
+        voidArmor.forEach { assertEquals(TileId.MAT_VOID_CRYSTAL, VoxelRenderer.armorTileForItem(it, fallback)) }
+        dragonArmor.forEach { assertEquals(TileId.MAT_DRAGON_SHEEN, VoxelRenderer.armorTileForItem(it, fallback)) }
 
         // Stale tool IDs that previously collided with 250..261 must fall back
         listOf(ItemId.IRON_SHOVEL, ItemId.DIAMOND_SWORD, ItemId.VOID_SWORD, ItemId.BOW, 0).forEach {

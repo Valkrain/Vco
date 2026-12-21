@@ -3,7 +3,6 @@ package com.example.game.sim
 import androidx.annotation.StringRes
 import com.example.R
 import com.example.game.audio.ProceduralAudioEngine
-import com.example.game.core.BiomeKind
 import com.example.game.core.BiomePreviewState
 import com.example.game.core.BiomeRegion
 import com.example.game.core.BlockDef

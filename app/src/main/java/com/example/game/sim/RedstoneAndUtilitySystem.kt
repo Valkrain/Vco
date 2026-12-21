@@ -1,5 +1,6 @@
 package com.example.game.sim
 
+import com.example.R
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
 import com.example.game.core.CompassHudState
@@ -98,12 +99,13 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
         if (next == 0) {
             sim.activeJukeboxCoord = null
             sim.audio.stopJukebox()
-            sim.showToast("Jukebox stopped", 0xFF94A3B8)
+            sim.showToast(R.string.toast_jukebox_stopped, 0xFF94A3B8, fallback = "Jukebox stopped")
         } else {
             sim.activeJukeboxCoord = packed
             sim.audio.playJukeboxTrack(next)
             sim.spawnBlockParticles(x + 0.5f, y + 1.15f, z + 0.5f, TileId.SWATCH_GLOW_GREEN, 8, 1f)
-            sim.showToast("Now Playing: ${jukeboxTitle(next)}", 0xFFC084FC)
+            val title = jukeboxTitle(next)
+            sim.showToast(R.string.toast_jukebox_playing, 0xFFC084FC, title, fallback = "Now Playing: $title")
         }
         sim.saveDirty = true
         sim.pushHudSnapshot()
@@ -480,7 +482,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             if (held.durability > 0) {
                 val nd = held.durability - 1
                 sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
-                    sim.showToast("Fishing Rod broke!", 0xFFEF4444)
+                    sim.showToast(R.string.toast_fishing_rod_broke, 0xFFEF4444, fallback = "Fishing Rod broke!")
                     InventorySlot()
                 } else held.copy(durability = nd)
             }
@@ -490,7 +492,8 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             sim.addXp(xp)
             sim.spawnBlockParticles(bx, by + 0.25f, bz, TileId.WATER_TILE, 14, 0.3f)
             sim.audio.playPickup()
-            sim.showToast("Caught ${qty}× ${ItemRegistry.nameOf(itemId)}!", 0xFF38BDF8)
+            val itemName = ItemRegistry.nameOf(itemId)
+            sim.showToast(R.string.toast_fishing_caught, 0xFF38BDF8, qty, itemName, fallback = "Caught ${qty}× $itemName!")
             sim.saveDirty = true
         } else {
             sim.audio.playPickup()
@@ -572,7 +575,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
                 if (b.biteWindowTimer <= 0f) {
                     b.y = wy + 0.85f
                     b.waitTimer = 3.0f + sim.rng.nextFloat() * 5.0f
-                    sim.showToast("Fish slipped away...", 0xFF94A3B8)
+                    sim.showToast(R.string.toast_fishing_slipped, 0xFF94A3B8, fallback = "Fish slipped away...")
                 }
             } else {
                 b.waitTimer -= dt
@@ -582,7 +585,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
                     b.y = wy + 0.58f
                     sim.spawnBlockParticles(b.x, wy + 1.0f, b.z, TileId.WATER_TILE, 16, 0.2f)
                     sim.audio.playSplashChime()
-                    sim.showToast("Bite! REEL IN!", 0xFF22D3EE)
+                    sim.showToast(R.string.toast_fishing_bite, 0xFF22D3EE, fallback = "Bite! REEL IN!")
                 }
             }
         }
@@ -601,7 +604,12 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
         val entries = CompassTarget.entries
         sim.compassTarget = entries[(sim.compassTarget.ordinal + 1) % entries.size]
         sim.audio.playLeverClick()
-        sim.showToast("Compass: ${sim.compassTarget.label}", sim.compassTarget.accentHex)
+        sim.showToast(
+            R.string.toast_compass_target,
+            sim.compassTarget.accentHex,
+            sim.compassTarget.label,
+            fallback = "Compass: ${sim.compassTarget.label}",
+        )
         sim.pushHudSnapshot()
     }
 

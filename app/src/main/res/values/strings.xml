@@ -162,11 +162,11 @@
     <string name="craft_enchant_odds" formatted="false">Odds: Fortune I 45% · Fortune II 27% · Silk Touch 18% · Fortune III 10%</string>
     <string name="craft_roll_enchant">ROLL ENCHANT</string>
     <string name="craft_workbench_required_title">WORKBENCH REQUIRED</string>
-    <string name="craft_workbench_required_body">Craft a Workbench in the Blocks tab, place it in your world, and interact with it to unlock recipes requiring 4 or more ingredients.</string>
+    <string name="craft_workbench_required_body">Craft a Workbench in the Blocks tab (no table needed for your first one), place it in your world, and interact with it to unlock other recipes requiring 4 or more ingredients.</string>
     <string name="craft_go_to_blocks">GO TO BLOCKS</string>
     <string name="craft_action">CRAFT</string>
     <string name="craft_more_at_workbench">%1$d MORE RECIPES AT A WORKBENCH</string>
-    <string name="craft_more_at_workbench_body">Place and interact with a Workbench to craft recipes requiring 4+ ingredients.</string>
+    <string name="craft_more_at_workbench_body">Place and interact with a Workbench to craft other recipes requiring 4+ ingredients.</string>
 
     <!-- Furnace Drawer -->
     <string name="furnace_fuel_status">LIT CHARGES: %1$d   •   PACK FUEL: %2$d</string>
@@ -249,11 +249,19 @@
 
     <!-- Simulation Context Prompts -->
     <string name="prompt_place_on_face">PLACE ON FACE</string>
+    <string name="prompt_open_chest">OPEN CHEST</string>
+    <string name="prompt_edit_sign">EDIT SIGN</string>
+    <string name="prompt_open_door">OPEN DOOR</string>
+    <string name="prompt_close_door">CLOSE DOOR</string>
+    <string name="prompt_lever_on">LEVER ON</string>
+    <string name="prompt_lever_off">LEVER OFF</string>
+    <string name="prompt_cycle_music">CYCLE MUSIC</string>
     <string name="prompt_milk_cow">MILK COW</string>
     <string name="prompt_feed_animal">FEED %1$s</string>
     <string name="prompt_enter_portal">ENTER PORTAL</string>
     <string name="prompt_socket_eye">SOCKET EYE</string>
     <string name="prompt_summon_boss">SUMMON BOSS</string>
+    <string name="common_number">%1$d</string>
 
     <!-- Simulation Gameplay Toasts -->
     <string name="toast_new_world_classic">CLASSIC One Block: Sneak &amp; expand!</string>
@@ -319,4 +327,13 @@
     <string name="toast_crystal_shattered">Void Crystal shattered! (-40 Dragon HP)</string>
     <string name="toast_dragon_slain">ENDER VOID DRAGON SLAIN! Egg monument raised!</string>
     <string name="toast_boss_defeated">%1$s DEFEATED! Trophy earned!</string>
+    <string name="toast_jukebox_stopped">Jukebox stopped</string>
+    <string name="toast_jukebox_playing">Now Playing: %1$s</string>
+    <string name="toast_fishing_rod_broke">Fishing Rod broke!</string>
+    <string name="toast_fishing_caught">Caught %1$d× %2$s!</string>
+    <string name="toast_fishing_slipped">Fish slipped away...</string>
+    <string name="toast_fishing_bite">Bite! REEL IN!</string>
+    <string name="toast_compass_target">Compass: %1$s</string>
+    <string name="toast_iron_door_redstone">Iron Door requires Redstone power!</string>
+    <string name="toast_carved_pumpkin">Carved Pumpkin!</string>
 </resources>

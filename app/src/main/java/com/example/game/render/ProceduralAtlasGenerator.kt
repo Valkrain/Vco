@@ -5,7 +5,6 @@ import com.example.game.core.TileId
 import com.example.game.render.AtlasPainter.T
 import com.example.game.render.AtlasPainter.coolShadow
 import com.example.game.render.AtlasPainter.fillCelBands
-import com.example.game.render.AtlasPainter.lerpColor
 import com.example.game.render.AtlasPainter.paintBevel64
 import com.example.game.render.AtlasPainter.paintCircle64
 import com.example.game.render.AtlasPainter.paintFluid64

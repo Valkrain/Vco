@@ -2,7 +2,6 @@ package com.example.game.sim
 
 import com.example.R
 import com.example.game.core.BlockId
-import com.example.game.core.BlockRegistry
 import com.example.game.core.InventoryOps
 import com.example.game.core.ItemCategory
 import com.example.game.core.ItemRegistry

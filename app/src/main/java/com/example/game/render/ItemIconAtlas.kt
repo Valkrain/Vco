@@ -104,11 +104,10 @@ object ItemIconAtlas {
                 blitTileScaled(atlas, TileId.PAINTING_0, pad = 4, borderCol = 0xFF5A371A.toInt())
             }
             def.placeBlockId != BlockId.AIR && def.iconStyle == IconStyle.FENCE -> {
-                if (def.placeBlockId == BlockId.LEVER) {
-                    blitTileScaled(atlas, TileId.LEVER_OFF, pad = 3, borderCol = 0)
-                } else {
-                    renderFenceFromAtlas(atlas, BlockRegistry.get(def.placeBlockId).sideTile)
-                }
+                renderFenceFromAtlas(atlas, BlockRegistry.get(def.placeBlockId).sideTile)
+            }
+            def.placeBlockId != BlockId.AIR && def.iconStyle == IconStyle.LEVER -> {
+                blitTileScaled(atlas, TileId.LEVER_OFF, pad = 3, borderCol = 0)
             }
             else -> ItemIconSprites.paintItem(def)
         }

@@ -152,7 +152,7 @@ internal fun BoxScope.HudStatusAndHotbar(
                     tint = HungerAmber,
                     modifier = Modifier.size(14.dp),
                 )
-                Text("${hud.hunger.roundToInt()}", style = MaterialTheme.typography.labelMedium, color = CrispIvory)
+                Text(stringResource(R.string.common_number, hud.hunger.roundToInt()), style = MaterialTheme.typography.labelMedium, color = CrispIvory)
             }
             if (hud.armorDefense > 0f) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -162,7 +162,7 @@ internal fun BoxScope.HudStatusAndHotbar(
                         tint = ArmorSilver,
                         modifier = Modifier.size(14.dp),
                     )
-                    Text("${hud.armorDefense.roundToInt()}", style = MaterialTheme.typography.labelMedium, color = ArmorSilver)
+                    Text(stringResource(R.string.common_number, hud.armorDefense.roundToInt()), style = MaterialTheme.typography.labelMedium, color = ArmorSilver)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

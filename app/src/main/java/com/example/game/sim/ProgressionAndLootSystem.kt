@@ -11,7 +11,6 @@ import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
 import com.example.game.core.ProgressionRegistry
 import com.example.game.core.RecipeIngredient
-import com.example.game.core.TileId
 import com.example.game.core.ToolEnchant
 import com.example.game.core.ToolType
 import com.example.game.core.WorldMode
