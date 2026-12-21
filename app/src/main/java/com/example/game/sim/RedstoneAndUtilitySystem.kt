@@ -389,6 +389,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
         val maxZ = floor(cz + TNT_RADIUS).toInt()
         val rSq = TNT_RADIUS * TNT_RADIUS
 
+        val clearedCells = mutableListOf<Triple<Int, Int, Int>>()
         for (y in minY..maxY) for (z in minZ..maxZ) for (x in minX..maxX) {
             if (!WorldGrid.inBounds(x, y, z)) continue
             if (x == WorldGrid.CORE_X && y == WorldGrid.CORE_Y && z == WorldGrid.CORE_Z) continue
@@ -407,6 +408,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             if (bid == BlockId.CHEST) dropChestContentsOnBreak(packed, x, y, z)
             sim.growthNodes.remove(packed)
             sim.world.setBlock(x, y, z, BlockId.AIR)
+            clearedCells.add(Triple(x, y, z))
             if (bid == BlockId.PAINTING) {
                 val variant = sim.blockStates.remove(packed) ?: 0
                 sim.spawnLootDrop(x + 0.5f, y + 0.5f, z + 0.5f, ItemRegistry.paintingItemIdForVariant(variant), 1)
@@ -421,6 +423,11 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
                 }
             }
             pulseNearbySculk(x + 0.5f, y + 0.5f, z + 0.5f)
+        }
+        if (clearedCells.isNotEmpty()) {
+            val brokeUnsupported = sim.worldInteractionSystem.resolveSupportCascade(clearedCells) > 0
+            if (brokeUnsupported) recomputeRedstoneNetwork()
+            sim.reconcileWaterFlow(allowResumeExpand = true)
         }
 
         // Entity damage & knockback within blast radius

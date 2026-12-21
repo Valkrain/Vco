@@ -44,7 +44,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
     fun updateRaycastAndActions(dt: Float) {
         val (ox, oy, oz) = sim.getEyePosition()
         val (dx, dy, dz) = sim.getLookDirection()
-        sim.targetHit = sim.world.raycast(ox, oy, oz, dx, dy, dz, 5.6f)
+        sim.targetHit = sim.world.raycast(ox, oy, oz, dx, dy, dz, 5.6f, includeNonSolid = true)
         val heldItemId = sim.slots[sim.selectedHotbarIndex].itemId
         val heldPlace = ItemRegistry.get(heldItemId)?.placeBlockId ?: BlockId.AIR
         sim.bridgePreviewTarget = if (sim.targetHit == null && sim.input.isSneaking && heldPlace != BlockId.AIR) {
@@ -73,11 +73,11 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 tapDragon != null -> sim.combatAndAiSystem.strikeDragon(tapDragon)
                 animalInteract -> handlePlaceOrUse(
                     ro[0], ro[1], ro[2], rd[0], rd[1], rd[2],
-                    sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f),
+                    sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f, includeNonSolid = true),
                 )
                 tapAnimal != null -> sim.combatAndAiSystem.strikeAnimal(tapAnimal)
                 else -> {
-                    val tapHit = sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f)
+                    val tapHit = sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f, includeNonSolid = true)
                     if (tapHit != null) {
                         sim.targetHit = tapHit
                         handlePlaceOrUse(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], tapHit)
@@ -111,7 +111,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         val mdz: Float
         if (ptrMining) {
             val (ro, rd) = TouchInputMath.unprojectNdcRay(sim.renderInvVp, sim.input.pointerMineNdcX, sim.input.pointerMineNdcY)
-            sim.targetHit = sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f)
+            sim.targetHit = sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f, includeNonSolid = true)
             mox = ro[0]; moy = ro[1]; moz = ro[2]
             mdx = rd[0]; mdy = rd[1]; mdz = rd[2]
         } else {
@@ -167,6 +167,8 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             val sufficient = BlockMechanics.isToolSufficient(def, heldToolType, heldToolTier)
             val speed = when {
                 BlockRegistry.isLeafBlock(blockId) && heldToolType == ToolType.SHEARS -> 12.0f
+                (blockId == BlockId.SHORT_GRASS || blockId == BlockId.FERN || blockId == BlockId.POPPY ||
+                    blockId == BlockId.DANDELION || blockId == BlockId.SEAGRASS) && heldToolType == ToolType.SHEARS -> 12.0f
                 blockId == BlockId.BAMBOO && (heldToolType == ToolType.AXE || heldToolType == ToolType.SWORD) -> heldToolTier.speedMult
                 !sufficient -> 0.42f
                 heldDef != null && heldToolType == def.preferredTool && heldToolType != ToolType.NONE -> heldToolTier.speedMult
@@ -473,13 +475,108 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             if (replaceBlock == BlockId.WATER) {
                 sim.registerWaterSource(bx, by, bz)
             } else if (replaceBlock == BlockId.AIR) {
-                BlockMechanics.applyGravityAbove(sim.world, bx, by, bz)
+                resolveSupportCascade(listOf(Triple(bx, by, bz)))
             }
             sim.reconcileWaterFlow(allowResumeExpand = true)
             sim.redstoneAndUtilitySystem.recomputeRedstoneNetwork()
             sim.redstoneAndUtilitySystem.pulseNearbySculk(bx + 0.5f, by + 0.5f, bz + 0.5f)
         }
         sim.saveDirty = true
+    }
+
+    /**
+     * Convenience wrapper to resolve unsupported blocks above a single vacated cell.
+     */
+    fun breakUnsupportedAbove(bx: Int, startY: Int, bz: Int): Int =
+        resolveSupportCascade(listOf(Triple(bx, startY, bz)))
+
+    /**
+     * Propagates gravity falls and pops any unsupported non-solid blocks (flora, crops, carpets,
+     * fire, redstone wire, torches, redstone torches, signs, levers, ladders, paintings) and
+     * plant columns (sugar cane, cactus, bamboo, kelp) connected to any vacated cell in [initialVacated].
+     * Solid non-gravity blocks and water source blocks stay intact.
+     */
+    fun resolveSupportCascade(initialVacated: List<Triple<Int, Int, Int>>): Int {
+        if (initialVacated.isEmpty()) return 0
+        val queue = ArrayDeque<Triple<Int, Int, Int>>()
+        val inQueue = HashSet<Int>()
+
+        fun enqueue(x: Int, y: Int, z: Int) {
+            if (!WorldGrid.inBounds(x, y, z)) return
+            val key = GrowthNode.packCoord(x, y, z)
+            if (inQueue.add(key)) queue.addLast(Triple(x, y, z))
+        }
+
+        fun enqueueNeighbors(x: Int, y: Int, z: Int) {
+            enqueue(x + 1, y, z)
+            enqueue(x - 1, y, z)
+            enqueue(x, y + 1, z)
+            enqueue(x, y - 1, z)
+            enqueue(x, y, z + 1)
+            enqueue(x, y, z - 1)
+        }
+
+        for ((vx, vy, vz) in initialVacated) {
+            enqueueNeighbors(vx, vy, vz)
+            var cy = vy + 1
+            while (cy <= WorldGrid.WORLD_MAX_Y) {
+                enqueue(vx, cy, vz)
+                cy++
+            }
+        }
+
+        var broken = 0
+        while (queue.isNotEmpty()) {
+            val (x, y, z) = queue.removeFirst()
+            val packed = GrowthNode.packCoord(x, y, z)
+            inQueue.remove(packed)
+            if (!WorldGrid.inBounds(x, y, z)) continue
+            if (x == WorldGrid.CORE_X && y == WorldGrid.CORE_Y && z == WorldGrid.CORE_Z) continue
+
+            val id = sim.world.getBlock(x, y, z)
+            if (id == BlockId.AIR) continue
+
+            if (BlockRegistry.get(id).gravity) {
+                if (!BlockRegistry.isSolid(sim.world.getBlock(x, y - 1, z))) {
+                    val landedY = BlockMechanics.applyGravityAt(sim.world, x, y, z)
+                    if (landedY != y) {
+                        enqueueNeighbors(x, y, z)
+                        if (landedY != Int.MIN_VALUE) enqueueNeighbors(x, landedY, z)
+                    }
+                }
+                continue
+            }
+
+            if (BlockMechanics.isUnsupportedAt(sim.world, x, y, z)) {
+                val def = BlockRegistry.get(id)
+                sim.world.setBlock(x, y, z, BlockId.AIR)
+                sim.growthNodes.remove(packed)
+                sim.signTexts.remove(packed)
+                if (sim.activeSignCoord == packed) sim.activeSignCoord = null
+
+                if (id == BlockId.PAINTING) {
+                    val variant = sim.blockStates.remove(packed) ?: 0
+                    sim.spawnLootDrop(x + 0.5f, y + 0.5f, z + 0.5f, ItemRegistry.paintingItemIdForVariant(variant), 1)
+                } else {
+                    sim.blockStates.remove(packed)
+                    val outcome = BlockMechanics.resolveBlockHarvest(
+                        blockId = id,
+                        toolType = ToolType.NONE,
+                        toolTier = ToolTier.HAND,
+                        enchant = 0,
+                        rng = sim.rng,
+                    )
+                    for ((itemId, qty) in outcome.drops) {
+                        if (qty > 0) sim.spawnLootDrop(x + 0.5f, y + 0.5f, z + 0.5f, itemId, qty)
+                    }
+                    if (outcome.xp > 0) sim.addXp(outcome.xp)
+                }
+                sim.spawnBlockParticles(x + 0.5f, y + 0.5f, z + 0.5f, def.sideTile, 6, def.emissive)
+                broken++
+                enqueueNeighbors(x, y, z)
+            }
+        }
+        return broken
     }
 
     fun tryDrinkMilkBucket(): Boolean = placementHandler.tryDrinkMilkBucket()

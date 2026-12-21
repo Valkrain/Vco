@@ -189,7 +189,19 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 ) ?: return
                 val (ax, ay, az) = airTarget
                 if (!WorldGrid.inBounds(ax, ay, az) || sim.world.getBlock(ax, ay, az) != BlockId.AIR) return
-                sim.world.setBlock(ax, ay, az, heldDef!!.placeBlockId)
+                if (heldDef!!.placeBlockId == BlockId.CACTUS && !BlockMechanics.canPlaceCactus(sim.world, ax, ay, az)) {
+                    sim.showToast(R.string.toast_cactus_placement, 0xFF84CC16, fallback = "Cactus must be placed on Sand or Cactus!")
+                    return
+                }
+                if (heldDef.placeBlockId == BlockId.SUGAR_CANE && !BlockMechanics.canPlaceSugarCane(sim.world, ax, ay, az)) {
+                    sim.showToast(R.string.toast_sugarcane_placement, 0xFF84CC16, fallback = "Sugar Cane needs soil/sand next to Water!")
+                    return
+                }
+                if (heldDef.placeBlockId == BlockId.BAMBOO && !BlockMechanics.canPlaceBamboo(sim.world, ax, ay, az)) {
+                    sim.showToast(R.string.toast_bamboo_placement, 0xFF84CC16, fallback = "Bamboo must be placed on a solid block or Bamboo!")
+                    return
+                }
+                sim.world.setBlock(ax, ay, az, heldDef.placeBlockId)
                 sim.revertFarmlandBelowIfSolid(ax, ay, az, heldDef.placeBlockId)
                 if (BlockRegistry.get(heldDef.placeBlockId).gravity) BlockMechanics.applyGravityAt(sim.world, ax, ay, az)
                 sim.reconcileWaterFlow(allowResumeExpand = false)
@@ -269,9 +281,10 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             return
         }
 
-        val px = hit.x + hit.nx
-        val py = hit.y + hit.ny
-        val pz = hit.z + hit.nz
+        val replaceTarget = hitBlock == BlockId.SHORT_GRASS || hitBlock == BlockId.FERN
+        val px = if (replaceTarget && (holdingPlaceableBlock || held.itemId == ItemId.BUCKET_WATER)) hit.x else hit.x + hit.nx
+        val py = if (replaceTarget && (holdingPlaceableBlock || held.itemId == ItemId.BUCKET_WATER)) hit.y else hit.y + hit.ny
+        val pz = if (replaceTarget && (holdingPlaceableBlock || held.itemId == ItemId.BUCKET_WATER)) hit.z else hit.z + hit.nz
         if (!WorldGrid.inBounds(px, py, pz)) return
 
         when (held.itemId) {
@@ -279,6 +292,7 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 val targetBlock = sim.world.getBlock(px, py, pz)
                 val targetPacked = GrowthNode.packCoord(px, py, pz)
                 val canPour = targetBlock == BlockId.AIR || targetBlock == BlockId.FIRE ||
+                    targetBlock == BlockId.SHORT_GRASS || targetBlock == BlockId.FERN ||
                     (targetBlock == BlockId.WATER && targetPacked in sim.flowingWater && targetPacked !in sim.waterSources)
                 if (canPour) {
                     sim.world.setBlock(px, py, pz, BlockId.WATER)
@@ -365,7 +379,9 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
         if (heldDef == null || heldDef.placeBlockId == BlockId.AIR) return
         if (px == WorldGrid.CORE_X && py == WorldGrid.CORE_Y && pz == WorldGrid.CORE_Z) return
         val existingBlock = sim.world.getBlock(px, py, pz)
-        if (existingBlock != BlockId.AIR && existingBlock != BlockId.WATER && existingBlock != BlockId.FIRE) return
+        if (existingBlock != BlockId.AIR && existingBlock != BlockId.WATER && existingBlock != BlockId.FIRE &&
+            existingBlock != BlockId.SHORT_GRASS && existingBlock != BlockId.FERN
+        ) return
 
         val hw = 0.28f
         val pH = if (sim.input.isSneaking) GameSimulation.CROUCH_HEIGHT else GameSimulation.STAND_HEIGHT - 0.06f
@@ -380,6 +396,10 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
         }
         if (heldDef.placeBlockId == BlockId.SUGAR_CANE && !BlockMechanics.canPlaceSugarCane(sim.world, px, py, pz)) {
             sim.showToast(R.string.toast_sugarcane_placement, 0xFF84CC16, fallback = "Sugar Cane needs soil/sand next to Water!")
+            return
+        }
+        if (heldDef.placeBlockId == BlockId.BAMBOO && !BlockMechanics.canPlaceBamboo(sim.world, px, py, pz)) {
+            sim.showToast(R.string.toast_bamboo_placement, 0xFF84CC16, fallback = "Bamboo must be placed on a solid block or Bamboo!")
             return
         }
 

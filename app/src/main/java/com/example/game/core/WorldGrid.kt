@@ -289,11 +289,12 @@ class WorldGrid {
         }
     }
 
-    /** Exact Amanatides & Woo 3D DDA voxel traversal returning first solid block hit. */
+    /** Exact Amanatides & Woo 3D DDA voxel traversal returning first solid (or targetable non-solid) block hit. */
     fun raycast(
         ox: Float, oy: Float, oz: Float,
         dx: Float, dy: Float, dz: Float,
         maxDist: Float = 5.5f,
+        includeNonSolid: Boolean = false,
     ): RaycastHit? {
         var x = floor(ox).toInt()
         var y = floor(oy).toInt()
@@ -330,8 +331,12 @@ class WorldGrid {
 
         for (step in 0 until 64) {
             if (dist > maxDist) return null
-            if (step > 0 && inBounds(x, y, z) && BlockRegistry.isSolid(getBlock(x, y, z))) {
-                return RaycastHit(x, y, z, nx, ny, nz, dist)
+            if (step > 0 && inBounds(x, y, z)) {
+                val bid = getBlock(x, y, z)
+                val hitMatch = if (includeNonSolid) BlockRegistry.isTargetable(bid) else BlockRegistry.isSolid(bid)
+                if (hitMatch) {
+                    return RaycastHit(x, y, z, nx, ny, nz, dist)
+                }
             }
             if (tMaxX < tMaxY) {
                 if (tMaxX < tMaxZ) {

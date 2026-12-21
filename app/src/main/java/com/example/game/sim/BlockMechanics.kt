@@ -164,6 +164,13 @@ object BlockMechanics {
         return below == BlockId.SAND || below == BlockId.RED_SAND || below == BlockId.CACTUS
     }
 
+    /** Returns true if Bamboo can be placed at (x, y, z): requires a solid block (including Bamboo) directly underneath. */
+    fun canPlaceBamboo(world: WorldGrid, x: Int, y: Int, z: Int): Boolean {
+        if (!WorldGrid.inBounds(x, y, z)) return false
+        val below = world.getBlock(x, y - 1, z)
+        return below == BlockId.BAMBOO || BlockRegistry.isSolid(below)
+    }
+
     /** Returns true if Sugar Cane can be placed at (x, y, z): stacked on Sugar Cane, or on soil/sand adjacent to Water. */
     fun canPlaceSugarCane(world: WorldGrid, x: Int, y: Int, z: Int): Boolean {
         if (!WorldGrid.inBounds(x, y, z)) return false
@@ -383,7 +390,7 @@ object BlockMechanics {
 
         if (BlockRegistry.isLeafBlock(blockId)) {
             return if (toolType == ToolType.SHEARS || silk) {
-                HarvestOutcome(listOf(blockId.toInt() to 1), 0)
+                HarvestOutcome(listOf((blockId.toInt() and 0xFF) to 1), 0)
             } else {
                 val out = mutableListOf<Pair<Int, Int>>()
                 if (rng.nextFloat() < 0.14f) out.add(BlockRegistry.saplingItemForLeaves(blockId) to 1)
@@ -395,16 +402,25 @@ object BlockMechanics {
 
         if (blockId == BlockId.SHORT_GRASS) {
             return if (toolType == ToolType.SHEARS || silk) {
-                HarvestOutcome(listOf(blockId.toInt() to 1), 0)
+                HarvestOutcome(listOf((blockId.toInt() and 0xFF) to 1), 0)
             } else {
                 val out = if (rng.nextFloat() < 0.18f) listOf(ItemId.WHEAT_SEEDS to 1) else emptyList()
                 HarvestOutcome(out, 0)
             }
         }
 
+        if (blockId == BlockId.FERN || blockId == BlockId.POPPY || blockId == BlockId.DANDELION ||
+            blockId == BlockId.RED_MUSHROOM || blockId == BlockId.BROWN_MUSHROOM ||
+            blockId == BlockId.SEAGRASS || blockId == BlockId.KELP
+        ) {
+            if (toolType == ToolType.SHEARS || silk) {
+                return HarvestOutcome(listOf((blockId.toInt() and 0xFF) to 1), 0)
+            }
+        }
+
         if (blockId == BlockId.AMETHYST_CLUSTER) {
             if (silk && toolType == ToolType.PICKAXE) {
-                return HarvestOutcome(listOf(blockId.toInt() to 1), 0)
+                return HarvestOutcome(listOf((blockId.toInt() and 0xFF) to 1), 0)
             }
             if (toolType != ToolType.PICKAXE) {
                 return HarvestOutcome(listOf(ItemId.AMETHYST_SHARD to 2), def.xpDrop / 2)
@@ -434,7 +450,7 @@ object BlockMechanics {
         }
 
         if (silk && def.silkTouchDropsSelf) {
-            return HarvestOutcome(listOf(blockId.toInt() to 1), 0)
+            return HarvestOutcome(listOf((blockId.toInt() and 0xFF) to 1), 0)
         }
 
         if (def.noDropWithoutSilk) {
@@ -483,6 +499,48 @@ object BlockMechanics {
             if (!BlockRegistry.get(id).gravity) break
             applyGravityAt(world, x, cy, z)
             cy++
+        }
+    }
+
+    /** True if any of the 4 horizontal orthogonal neighbor blocks are solid. */
+    fun hasSolidHorizontalNeighbor(world: WorldGrid, x: Int, y: Int, z: Int): Boolean =
+        BlockRegistry.isSolid(world.getBlock(x + 1, y, z)) ||
+            BlockRegistry.isSolid(world.getBlock(x - 1, y, z)) ||
+            BlockRegistry.isSolid(world.getBlock(x, y, z + 1)) ||
+            BlockRegistry.isSolid(world.getBlock(x, y, z - 1))
+
+    /**
+     * Returns true when a block at (x, y, z) has lost its required support.
+     * Only solid non-gravity blocks (excluding cactus/bamboo), water source/fluid blocks,
+     * and protected portal vortex cells remain unsupported.
+     * Floor-or-wall attachments (torches, redstone torches, signs, levers) require either
+     * a solid floor below or at least one adjacent horizontal solid wall block.
+     * Wall-only attachments (paintings, ladders) require at least one adjacent solid wall block.
+     */
+    fun isUnsupportedAt(world: WorldGrid, x: Int, y: Int, z: Int): Boolean {
+        if (!WorldGrid.inBounds(x, y, z)) return false
+        val id = world.getBlock(x, y, z)
+        if (id == BlockId.AIR || id == BlockId.WATER || id == BlockId.LAVA || id == BlockId.PORTAL_VORTEX) {
+            return false
+        }
+        val below = world.getBlock(x, y - 1, z)
+        return when (id) {
+            BlockId.WHEAT_0, BlockId.WHEAT_1, BlockId.WHEAT_2, BlockId.WHEAT_3 ->
+                !(BlockRegistry.isFarmlandBlock(below) || below == BlockId.DIRT || below == BlockId.GRASS)
+            BlockId.CACTUS ->
+                !canPlaceCactus(world, x, y, z)
+            BlockId.SUGAR_CANE ->
+                !(below == BlockId.SUGAR_CANE || BlockRegistry.isSolid(below))
+            BlockId.BAMBOO ->
+                !canPlaceBamboo(world, x, y, z)
+            BlockId.KELP ->
+                !(below == BlockId.KELP || BlockRegistry.isSolid(below))
+            BlockId.TORCH, BlockId.REDSTONE_TORCH, BlockId.SIGN, BlockId.LEVER ->
+                !(BlockRegistry.isSolid(below) || hasSolidHorizontalNeighbor(world, x, y, z))
+            BlockId.PAINTING, BlockId.LADDER ->
+                !hasSolidHorizontalNeighbor(world, x, y, z)
+            else ->
+                !BlockRegistry.isSolid(id) && !BlockRegistry.isSolid(below)
         }
     }
 }

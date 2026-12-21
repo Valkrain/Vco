@@ -873,4 +873,207 @@ class SimulationSystemsTest {
         assertEquals(com.example.game.core.TileId.CRAFT_TABLE_SIDE, wbSide)
         assertTrue(wbSide != com.example.game.core.TileId.OAK_PLANKS)
     }
+
+    @Test
+    fun nonSolidPlantRaycastAndSupportBreakCascades() {
+        val sim = newSim()
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+        sim.world.clear()
+        sim.drops.clear()
+        sim.growthNodes.clear()
+
+        // 1. Raycast: includeNonSolid=true hits wheat/grass/flower while skipping air/water/lava; false skips them
+        sim.world.setBlock(3, 0, 0, BlockId.FARMLAND_WET)
+        sim.world.setBlock(3, 1, 0, BlockId.WHEAT_3)
+        sim.world.setBlock(2, 1, 0, BlockId.WATER)
+        sim.world.setBlock(1, 1, 0, BlockId.LAVA)
+        val hitNonSolid = sim.world.raycast(0.2f, 1.5f, 0.5f, 1f, 0f, 0f, 6f, includeNonSolid = true)
+        assertNotNull("Raycast with includeNonSolid=true must hit wheat while skipping lava/water", hitNonSolid)
+        assertEquals(3, hitNonSolid!!.x)
+        assertEquals(1, hitNonSolid.y)
+        assertEquals(0, hitNonSolid.z)
+        assertNull("Raycast with includeNonSolid=false must skip non-solid wheat and fluids",
+            sim.world.raycast(0.2f, 1.5f, 0.5f, 1f, 0f, 0f, 6f, includeNonSolid = false),
+        )
+
+        // 2. Breaking supporting farmland under ripe wheat harvests wheat + seeds and clears growth node
+        val wheatKey = GrowthNode.packCoord(3, 1, 0)
+        sim.growthNodes[wheatKey] = GrowthNode(3, 1, 0, BlockId.WHEAT_3, 0f)
+        sim.worldInteractionSystem.finishBreakBlock(3, 0, 0, BlockId.FARMLAND_WET)
+        assertEquals(BlockId.AIR, sim.world.getBlock(3, 1, 0))
+        assertFalse(wheatKey in sim.growthNodes)
+        assertTrue("Breaking farmland under ripe wheat must drop wheat", sim.drops.any { it.itemId == ItemId.WHEAT })
+        assertTrue("Breaking farmland under ripe wheat must drop wheat seeds", sim.drops.any { it.itemId == ItemId.WHEAT_SEEDS })
+
+        // 3. Breaking grass under poppy/short grass pops floating flora cleanly
+        sim.drops.clear()
+        sim.world.setBlock(5, 0, 0, BlockId.GRASS)
+        sim.world.setBlock(5, 1, 0, BlockId.POPPY)
+        sim.worldInteractionSystem.finishBreakBlock(5, 0, 0, BlockId.GRASS)
+        assertEquals(BlockId.AIR, sim.world.getBlock(5, 1, 0))
+        assertTrue("Breaking grass under poppy must drop poppy", sim.drops.any { it.itemId == (BlockId.POPPY.toInt() and 0xFF) })
+
+        // 4. Breaking block under stacked sugar cane cascades upward through the entire stalk
+        sim.drops.clear()
+        sim.world.setBlock(7, 0, 0, BlockId.SAND)
+        sim.world.setBlock(7, 1, 0, BlockId.SUGAR_CANE)
+        sim.world.setBlock(7, 2, 0, BlockId.SUGAR_CANE)
+        sim.world.setBlock(7, 3, 0, BlockId.SUGAR_CANE)
+        sim.worldInteractionSystem.finishBreakBlock(7, 0, 0, BlockId.SAND)
+        assertEquals(BlockId.AIR, sim.world.getBlock(7, 1, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(7, 2, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(7, 3, 0))
+        val caneDropped = sim.drops.filter { it.itemId == (BlockId.SUGAR_CANE.toInt() and 0xFF) }.sumOf { it.count }
+        assertEquals(3, caneDropped)
+
+        // 5. Sand falling away from beneath a cactus pops the cactus column
+        sim.drops.clear()
+        sim.world.setBlock(9, 0, 0, BlockId.STONE)
+        sim.world.setBlock(9, 1, 0, BlockId.SAND)
+        sim.world.setBlock(9, 2, 0, BlockId.CACTUS)
+        sim.world.setBlock(9, 3, 0, BlockId.CACTUS)
+        sim.worldInteractionSystem.finishBreakBlock(9, 0, 0, BlockId.STONE)
+        assertEquals(BlockId.AIR, sim.world.getBlock(9, 2, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(9, 3, 0))
+        val cactusDropped = sim.drops.filter { it.itemId == BlockId.CACTUS.toInt() }.sumOf { it.count }
+        assertEquals(2, cactusDropped)
+
+        // 6. Pure support predicate checks: wheat requires soil, solid non-gravity blocks & water stay
+        val w = WorldGrid()
+        w.setBlock(0, 0, 0, BlockId.STONE)
+        w.setBlock(0, 1, 0, BlockId.WHEAT_2)
+        assertTrue(BlockMechanics.isUnsupportedAt(w, 0, 1, 0))
+        w.setBlock(0, 0, 0, BlockId.DIRT)
+        assertFalse(BlockMechanics.isUnsupportedAt(w, 0, 1, 0))
+
+        w.setBlock(4, 1, 0, BlockId.OAK_PLANKS)
+        assertFalse("Solid non-gravity blocks must stay unsupported", BlockMechanics.isUnsupportedAt(w, 4, 1, 0))
+        w.setBlock(4, 1, 1, BlockId.WATER)
+        assertFalse("Water source blocks must stay unsupported", BlockMechanics.isUnsupportedAt(w, 4, 1, 1))
+
+        // Floor-or-wall attachments & wall-only attachments drop when disconnected
+        for (attachBlock in listOf(BlockId.TORCH, BlockId.REDSTONE_TORCH, BlockId.SIGN, BlockId.LEVER, BlockId.PAINTING, BlockId.LADDER)) {
+            w.setBlock(2, 1, 0, attachBlock)
+            assertTrue("Floating $attachBlock with no floor or wall must be unsupported", BlockMechanics.isUnsupportedAt(w, 2, 1, 0))
+        }
+        w.setBlock(1, 1, 0, BlockId.STONE) // add wall neighbor on -X
+        for (attachBlock in listOf(BlockId.TORCH, BlockId.REDSTONE_TORCH, BlockId.SIGN, BlockId.LEVER, BlockId.PAINTING, BlockId.LADDER)) {
+            w.setBlock(2, 1, 0, attachBlock)
+            assertFalse("Wall-mounted $attachBlock attached to solid wall must stay", BlockMechanics.isUnsupportedAt(w, 2, 1, 0))
+        }
+        w.setBlock(1, 1, 0, BlockId.AIR)
+        w.setBlock(2, 0, 0, BlockId.STONE) // floor only
+        for (floorOrWall in listOf(BlockId.TORCH, BlockId.REDSTONE_TORCH, BlockId.SIGN, BlockId.LEVER)) {
+            w.setBlock(2, 1, 0, floorOrWall)
+            assertFalse("Floor-standing $floorOrWall must stay on solid floor", BlockMechanics.isUnsupportedAt(w, 2, 1, 0))
+        }
+        for (wallOnly in listOf(BlockId.PAINTING, BlockId.LADDER)) {
+            w.setBlock(2, 1, 0, wallOnly)
+            assertTrue("Wall-only $wallOnly with no adjacent wall must drop", BlockMechanics.isUnsupportedAt(w, 2, 1, 0))
+        }
+
+        // 7. Breaking a wall drops attached wall-mounted torch, sign (clearing text), and painting (exact variant!)
+        sim.drops.clear()
+        sim.world.setBlock(0, 3, 5, BlockId.STONE)
+        sim.world.setBlock(1, 3, 5, BlockId.TORCH)
+        sim.world.setBlock(-1, 3, 5, BlockId.SIGN)
+        val signKey = GrowthNode.packCoord(-1, 3, 5)
+        sim.signTexts[signKey] = "Hello"
+        sim.world.setBlock(0, 3, 6, BlockId.PAINTING)
+        val paintingKey = GrowthNode.packCoord(0, 3, 6)
+        sim.blockStates[paintingKey] = 4 // Nether Portal variant
+        val expectedPaintingItem = com.example.game.core.ItemRegistry.paintingItemIdForVariant(4)
+        sim.worldInteractionSystem.finishBreakBlock(0, 3, 5, BlockId.STONE)
+        assertEquals(BlockId.AIR, sim.world.getBlock(1, 3, 5))
+        assertEquals(BlockId.AIR, sim.world.getBlock(-1, 3, 5))
+        assertFalse(signKey in sim.signTexts)
+        assertEquals(BlockId.AIR, sim.world.getBlock(0, 3, 6))
+        assertFalse(paintingKey in sim.blockStates)
+        assertTrue(sim.drops.any { it.itemId == (BlockId.TORCH.toInt() and 0xFF) })
+        assertTrue(sim.drops.any { it.itemId == (BlockId.SIGN.toInt() and 0xFF) })
+        assertTrue("Detached painting must drop its exact variant item", sim.drops.any { it.itemId == expectedPaintingItem })
+
+        // 8. Water source block and solid non-gravity block stay when support underneath is removed
+        sim.world.setBlock(-5, 0, 0, BlockId.STONE)
+        sim.world.setBlock(-5, 1, 0, BlockId.WATER)
+        sim.registerWaterSource(-5, 1, 0)
+        sim.worldInteractionSystem.finishBreakBlock(-5, 0, 0, BlockId.STONE)
+        assertEquals(BlockId.WATER, sim.world.getBlock(-5, 1, 0))
+        assertTrue(GrowthNode.packCoord(-5, 1, 0) in sim.waterSources)
+
+        sim.world.setBlock(-7, 0, 0, BlockId.STONE)
+        sim.world.setBlock(-7, 1, 0, BlockId.OAK_PLANKS)
+        sim.worldInteractionSystem.finishBreakBlock(-7, 0, 0, BlockId.STONE)
+        assertEquals(BlockId.OAK_PLANKS, sim.world.getBlock(-7, 1, 0))
+
+        // 9. Torch attached to the side of a falling sand block drops when the sand falls
+        sim.drops.clear()
+        sim.world.setBlock(-12, 0, 0, BlockId.STONE)
+        sim.world.setBlock(-12, 1, 0, BlockId.SAND)
+        sim.world.setBlock(-11, 1, 0, BlockId.TORCH)
+        sim.worldInteractionSystem.finishBreakBlock(-12, 0, 0, BlockId.STONE)
+        assertEquals(BlockId.AIR, sim.world.getBlock(-11, 1, 0))
+        assertTrue(sim.drops.any { it.itemId == (BlockId.TORCH.toInt() and 0xFF) })
+
+        // 10. Destroying flowers/flora with Shears or Silk Touch drops that exact unsigned item ID & can be picked up
+        val flora = listOf(
+            BlockId.SHORT_GRASS, BlockId.FERN, BlockId.POPPY, BlockId.DANDELION,
+            BlockId.RED_MUSHROOM, BlockId.BROWN_MUSHROOM, BlockId.SEAGRASS, BlockId.KELP,
+        )
+        val rng = Random(7)
+        for (flower in flora) {
+            val expectedItemId = flower.toInt() and 0xFF
+            val shearOut = BlockMechanics.resolveBlockHarvest(flower, ToolType.SHEARS, ToolTier.IRON, ToolEnchant.NONE, rng)
+            assertEquals("Shears on $flower must drop self", listOf(expectedItemId to 1), shearOut.drops)
+            val silkOut = BlockMechanics.resolveBlockHarvest(flower, ToolType.PICKAXE, ToolTier.DIAMOND, ToolEnchant.SILK_TOUCH, rng)
+            assertEquals("Silk Touch on $flower must drop self", listOf(expectedItemId to 1), silkOut.drops)
+            assertNotNull("Dropped item $expectedItemId must exist in ItemRegistry", com.example.game.core.ItemRegistry.get(expectedItemId))
+            val testSlots = Array(40) { InventorySlot() }
+            assertEquals(1, InventoryOps.addItem(testSlots, expectedItemId, 1))
+            assertEquals(1, InventoryOps.countOf(testSlots, expectedItemId))
+        }
+
+        // 11. Placing a block directly on SHORT_GRASS replaces it instead of floating above it
+        sim.world.setBlock(11, 0, 0, BlockId.GRASS)
+        sim.world.setBlock(11, 1, 0, BlockId.SHORT_GRASS)
+        sim.world.setBlock(11, 2, 0, BlockId.AIR)
+        sim.playerX = 11.5f; sim.playerY = 1.0f; sim.playerZ = 3.5f
+        sim.slots[0] = InventorySlot(BlockId.OAK_PLANKS.toInt(), 4)
+        sim.selectedHotbarIndex = 0
+        sim.worldInteractionSystem.handlePlaceOrUse(
+            11.5f, 1.5f, 3.5f, 0f, 0f, -1f,
+            RaycastHit(11, 1, 0, 0, 1, 0, 2.5f),
+        )
+        assertEquals(BlockId.OAK_PLANKS, sim.world.getBlock(11, 1, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(11, 2, 0))
+        assertEquals(3, sim.slots[0].count)
+
+        // 12. Bamboo requires a solid block (or bamboo) below; placement over air is blocked, and breaking base drops entire stalk
+        sim.world.setBlock(14, 1, 0, BlockId.STONE) // wall to click side of
+        sim.world.setBlock(15, 0, 0, BlockId.AIR)   // no solid block under target (15, 1, 0)
+        sim.world.setBlock(15, 1, 0, BlockId.AIR)
+        sim.playerX = 15.5f; sim.playerY = 1.0f; sim.playerZ = 3.5f
+        sim.slots[0] = InventorySlot(BlockId.BAMBOO.toInt(), 4)
+        sim.selectedHotbarIndex = 0
+        sim.worldInteractionSystem.handlePlaceOrUse(
+            15.5f, 1.5f, 3.5f, -1f, 0f, -1f,
+            RaycastHit(14, 1, 0, 1, 0, 0, 2.0f),
+        )
+        assertEquals("Bamboo must not be placed without a solid block below", BlockId.AIR, sim.world.getBlock(15, 1, 0))
+        assertEquals(4, sim.slots[0].count)
+
+        sim.drops.clear()
+        sim.world.setBlock(17, 0, 0, BlockId.DIRT)
+        sim.world.setBlock(17, 1, 0, BlockId.BAMBOO)
+        sim.world.setBlock(17, 2, 0, BlockId.BAMBOO)
+        sim.world.setBlock(17, 3, 0, BlockId.BAMBOO)
+        sim.worldInteractionSystem.finishBreakBlock(17, 0, 0, BlockId.DIRT)
+        assertEquals(BlockId.AIR, sim.world.getBlock(17, 1, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(17, 2, 0))
+        assertEquals(BlockId.AIR, sim.world.getBlock(17, 3, 0))
+        assertEquals(3, sim.drops.filter { it.itemId == BlockId.BAMBOO.toInt() }.sumOf { it.count })
+
+        assertTrue(BlockMechanics.isUnsupportedAt(WorldGrid().apply { setBlock(0, 1, 0, BlockId.CACTUS) }, 0, 1, 0))
+        assertTrue(BlockMechanics.isUnsupportedAt(WorldGrid().apply { setBlock(0, 1, 0, BlockId.BAMBOO) }, 0, 1, 0))
+    }
 }

@@ -302,6 +302,7 @@
     <string name="toast_scoop_water_source">Scoop from the water source block!</string>
     <string name="toast_cactus_placement">Cactus must be placed on Sand or Cactus!</string>
     <string name="toast_sugarcane_placement">Sugar Cane needs soil/sand next to Water!</string>
+    <string name="toast_bamboo_placement">Bamboo must be placed on a solid block or Bamboo!</string>
     <string name="toast_portal_locked">Reach Phase 8 (The End) to unlock the End Portal!</string>
     <string name="toast_need_ender_eye">Craft an Ender Eye first!</string>
     <string name="toast_portal_ignited">END PORTAL IGNITED! Enter to face the Dragon!</string>

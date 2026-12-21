@@ -192,12 +192,12 @@ object BlockRegistry {
         register(BlockDef(BlockId.SUGAR_CANE, "Sugar Cane", TileId.SUGAR_CANE, TileId.SUGAR_CANE, TileId.SUGAR_CANE, 0.15f, translucent = true, solid = false, xpDrop = 1, colorRgb = 0xFF8CC45B.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD))
         register(BlockDef(BlockId.MOSS_CARPET, "Moss Carpet", TileId.MOSS, TileId.MOSS, TileId.MOSS, 0.15f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFF5D9E49.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CARPET))
         register(BlockDef(BlockId.WOOL_CARPET, "Wool Carpet", TileId.WOOL_WHITE, TileId.WOOL_WHITE, TileId.WOOL_WHITE, 0.15f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFFEFECE6.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CARPET))
-        register(BlockDef(BlockId.FERN, "Fern", TileId.FERN, TileId.FERN, TileId.FERN, 0.1f, ToolType.SHEARS, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFF4D8E34.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD))
-        register(BlockDef(BlockId.POPPY, "Poppy", TileId.POPPY, TileId.POPPY, TileId.POPPY, 0.1f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFFDC2626.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD))
-        register(BlockDef(BlockId.DANDELION, "Dandelion", TileId.DANDELION, TileId.DANDELION, TileId.DANDELION, 0.1f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFFFACC15.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD))
-        register(BlockDef(BlockId.RED_MUSHROOM, "Red Mushroom", TileId.RED_MUSHROOM, TileId.RED_MUSHROOM, TileId.RED_MUSHROOM, 0.1f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFFDC453E.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD))
-        register(BlockDef(BlockId.SEAGRASS, "Seagrass", TileId.SEAGRASS, TileId.SEAGRASS, TileId.SEAGRASS, 0.1f, ToolType.SHEARS, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFF2EA46E.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD))
-        register(BlockDef(BlockId.KELP, "Kelp", TileId.KELP, TileId.KELP, TileId.KELP, 0.1f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFF3E8E3E.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD))
+        register(BlockDef(BlockId.FERN, "Fern", TileId.FERN, TileId.FERN, TileId.FERN, 0.1f, ToolType.SHEARS, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFF4D8E34.toInt(), sound = SoundKind.GRASS, silkTouchDropsSelf = true, renderStyle = RenderStyle.CROSS_QUAD))
+        register(BlockDef(BlockId.POPPY, "Poppy", TileId.POPPY, TileId.POPPY, TileId.POPPY, 0.1f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFFDC2626.toInt(), sound = SoundKind.GRASS, silkTouchDropsSelf = true, renderStyle = RenderStyle.CROSS_QUAD))
+        register(BlockDef(BlockId.DANDELION, "Dandelion", TileId.DANDELION, TileId.DANDELION, TileId.DANDELION, 0.1f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFFFACC15.toInt(), sound = SoundKind.GRASS, silkTouchDropsSelf = true, renderStyle = RenderStyle.CROSS_QUAD))
+        register(BlockDef(BlockId.RED_MUSHROOM, "Red Mushroom", TileId.RED_MUSHROOM, TileId.RED_MUSHROOM, TileId.RED_MUSHROOM, 0.1f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFFDC453E.toInt(), sound = SoundKind.GRASS, silkTouchDropsSelf = true, renderStyle = RenderStyle.CROSS_QUAD))
+        register(BlockDef(BlockId.SEAGRASS, "Seagrass", TileId.SEAGRASS, TileId.SEAGRASS, TileId.SEAGRASS, 0.1f, ToolType.SHEARS, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFF2EA46E.toInt(), sound = SoundKind.GRASS, silkTouchDropsSelf = true, renderStyle = RenderStyle.CROSS_QUAD))
+        register(BlockDef(BlockId.KELP, "Kelp", TileId.KELP, TileId.KELP, TileId.KELP, 0.1f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFF3E8E3E.toInt(), sound = SoundKind.GRASS, silkTouchDropsSelf = true, renderStyle = RenderStyle.CROSS_QUAD))
 
         // Classic building, utility & decorative blocks (138..156)
         register(BlockDef(BlockId.CHEST, "Chest", TileId.CHEST_TOP, TileId.CHEST_SIDE, TileId.CHEST_TOP, 0.85f, ToolType.AXE, xpDrop = 2, colorRgb = 0xFF9A6633.toInt(), sound = SoundKind.CHEST, frontTile = TileId.CHEST_FRONT))
@@ -218,7 +218,7 @@ object BlockRegistry {
         register(BlockDef(BlockId.PAINTING, "Painting", TileId.PAINTING_0, TileId.PAINTING_0, TileId.OAK_PLANKS, 0.25f, ToolType.AXE, solid = false, xpDrop = 0, colorRgb = 0xFFC08A4E.toInt(), sound = SoundKind.WOOD, frontTile = TileId.PAINTING_0, renderStyle = RenderStyle.WALL_PANEL))
         register(BlockDef(BlockId.JUKEBOX, "Jukebox", TileId.JUKEBOX_TOP, TileId.JUKEBOX_SIDE, TileId.JUKEBOX_SIDE, 1.1f, ToolType.AXE, xpDrop = 4, colorRgb = 0xFF6B3E26.toInt(), sound = SoundKind.WOOD, frontTile = TileId.JUKEBOX_SIDE))
         register(BlockDef(BlockId.TORCH, "Torch", TileId.TORCH, TileId.TORCH, TileId.TORCH, 0.1f, emissive = 1.0f, solid = false, xpDrop = 0, colorRgb = 0xFFFFB703.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.TORCH))
-        register(BlockDef(BlockId.BROWN_MUSHROOM, "Brown Mushroom", TileId.BROWN_MUSHROOM, TileId.BROWN_MUSHROOM, TileId.BROWN_MUSHROOM, 0.1f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFF9C724E.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD))
+        register(BlockDef(BlockId.BROWN_MUSHROOM, "Brown Mushroom", TileId.BROWN_MUSHROOM, TileId.BROWN_MUSHROOM, TileId.BROWN_MUSHROOM, 0.1f, translucent = true, solid = false, xpDrop = 0, colorRgb = 0xFF9C724E.toInt(), sound = SoundKind.GRASS, silkTouchDropsSelf = true, renderStyle = RenderStyle.CROSS_QUAD))
         register(BlockDef(BlockId.CARVED_PUMPKIN, "Carved Pumpkin", TileId.PUMPKIN_TOP, TileId.PUMPKIN_SIDE, TileId.PUMPKIN_TOP, 0.75f, ToolType.AXE, xpDrop = 2, colorRgb = 0xFFEA7B1E.toInt(), sound = SoundKind.WOOD, frontTile = TileId.CARVED_PUMPKIN_FRONT))
         register(BlockDef(BlockId.JACK_O_LANTERN, "Jack-o'-Lantern", TileId.PUMPKIN_TOP, TileId.PUMPKIN_SIDE, TileId.PUMPKIN_TOP, 0.75f, ToolType.AXE, emissive = 1.0f, xpDrop = 3, colorRgb = 0xFFFFB703.toInt(), sound = SoundKind.WOOD, frontTile = TileId.JACK_O_LANTERN_FRONT))
         register(BlockDef(BlockId.REDSTONE_WIRE, "Redstone Wire", TileId.REDSTONE_WIRE_OFF, TileId.REDSTONE_WIRE_OFF, TileId.REDSTONE_WIRE_OFF, 0.05f, translucent = true, solid = false, dropItemId = ItemId.REDSTONE, xpDrop = 0, colorRgb = 0xFFDC2626.toInt(), sound = SoundKind.SAND, renderStyle = RenderStyle.WIRE))
@@ -234,6 +234,10 @@ object BlockRegistry {
     fun get(id: Byte): BlockDef = defs[id.toInt() and 0xFF] ?: defs[0]!!
 
     fun isSolid(id: Byte): Boolean = id != BlockId.AIR && get(id).solid
+
+    /** True for blocks players can aim at and mine directly (excludes air and fluids). */
+    fun isTargetable(id: Byte): Boolean =
+        id != BlockId.AIR && id != BlockId.WATER && id != BlockId.LAVA
 
     /** Only full non-translucent cubes occlude adjacent faces during chunk meshing. */
     fun isOpaque(id: Byte): Boolean {
