@@ -99,6 +99,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         sim.furnaceFuelCharges = (sim.furnaceFuelCharges - 1).coerceAtLeast(0)
         sim.activeFurnaceRecipeId = recipe.id
         sim.furnaceElapsed = 0f
+        sim.syncFurnaceLighting()
         sim.audio.playPlace()
         sim.saveDirty = true
         sim.pushHudSnapshot()
@@ -111,12 +112,14 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         if (recipe == null) {
             sim.activeFurnaceRecipeId = null
             sim.furnaceElapsed = 0f
+            sim.syncFurnaceLighting()
             return
         }
         sim.furnaceElapsed += dt
         if (sim.furnaceElapsed >= recipe.cookSeconds) {
             sim.activeFurnaceRecipeId = null
             sim.furnaceElapsed = 0f
+            sim.syncFurnaceLighting()
             val added = InventoryOps.addItem(sim.slots, recipe.outputItemId, 1)
             if (added < 1) {
                 spawnLootDrop(sim.playerX, sim.playerY + 1.0f, sim.playerZ, recipe.outputItemId, 1)

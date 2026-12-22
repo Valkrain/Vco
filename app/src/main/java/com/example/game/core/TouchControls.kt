@@ -14,7 +14,7 @@ enum class ControlMode(val label: String, val subtitle: String) {
     ),
     DPAD_TAP(
         label = "D-Pad & Tap",
-        subtitle = "Classic 4-way arrows + center sneak + direct tap-to-interact",
+        subtitle = "Classic 4-way arrows + direct tap-to-interact",
     ),
 }
 

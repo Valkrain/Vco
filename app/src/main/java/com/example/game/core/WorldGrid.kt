@@ -102,6 +102,10 @@ class WorldGrid {
     }
 
     val chunks: Array<ByteArray> = Array(TOTAL_CHUNKS) { ByteArray(VOXELS_PER_CHUNK) }
+    /** High nibble = sky light (0..15), low nibble = block light (0..15). */
+    val lightChunks: Array<ByteArray> = Array(TOTAL_CHUNKS) { ByteArray(VOXELS_PER_CHUNK) }
+    var lightInitialized: Boolean = false
+    var furnacesLit: Boolean = false
     val dirty: BooleanArray = BooleanArray(TOTAL_CHUNKS) { true }
     var onBlockChanged: ((wx: Int, wy: Int, wz: Int, oldId: Byte, newId: Byte) -> Unit)? = null
     var onCleared: (() -> Unit)? = null
@@ -109,11 +113,44 @@ class WorldGrid {
 
     fun getBlockState(wx: Int, wy: Int, wz: Int): Int = blockStateLookup?.invoke(wx, wy, wz) ?: 0
 
+    fun getSkyLightRaw(wx: Int, wy: Int, wz: Int): Int {
+        if (!inBounds(wx, wy, wz)) return if (wy > WORLD_MAX_Y) 15 else 0
+        val ci = chunkIndexFor(worldToChunkX(wx), worldToChunkY(wy), worldToChunkZ(wz))
+        val vi = voxelIndex(worldToLocalX(wx), worldToLocalY(wy), worldToLocalZ(wz))
+        return (lightChunks[ci][vi].toInt() ushr 4) and 0x0F
+    }
+
+    fun setSkyLightRaw(wx: Int, wy: Int, wz: Int, level: Int) {
+        if (!inBounds(wx, wy, wz)) return
+        val ci = chunkIndexFor(worldToChunkX(wx), worldToChunkY(wy), worldToChunkZ(wz))
+        val vi = voxelIndex(worldToLocalX(wx), worldToLocalY(wy), worldToLocalZ(wz))
+        val cur = lightChunks[ci][vi].toInt() and 0x0F
+        lightChunks[ci][vi] = (((level.coerceIn(0, 15)) shl 4) or cur).toByte()
+    }
+
+    fun getBlockLightRaw(wx: Int, wy: Int, wz: Int): Int {
+        if (!inBounds(wx, wy, wz)) return 0
+        val ci = chunkIndexFor(worldToChunkX(wx), worldToChunkY(wy), worldToChunkZ(wz))
+        val vi = voxelIndex(worldToLocalX(wx), worldToLocalY(wy), worldToLocalZ(wz))
+        return lightChunks[ci][vi].toInt() and 0x0F
+    }
+
+    fun setBlockLightRaw(wx: Int, wy: Int, wz: Int, level: Int) {
+        if (!inBounds(wx, wy, wz)) return
+        val ci = chunkIndexFor(worldToChunkX(wx), worldToChunkY(wy), worldToChunkZ(wz))
+        val vi = voxelIndex(worldToLocalX(wx), worldToLocalY(wy), worldToLocalZ(wz))
+        val cur = lightChunks[ci][vi].toInt() and 0xF0
+        lightChunks[ci][vi] = (cur or level.coerceIn(0, 15)).toByte()
+    }
+
     fun clear() {
         for (i in 0 until TOTAL_CHUNKS) {
             chunks[i].fill(BlockId.AIR)
+            lightChunks[i].fill(0)
             dirty[i] = true
         }
+        lightInitialized = false
+        furnacesLit = false
         onCleared?.invoke()
     }
 

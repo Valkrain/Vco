@@ -4,6 +4,8 @@ import android.opengl.GLES30
 import android.opengl.Matrix
 import com.example.game.core.ItemRegistry
 import com.example.game.core.TileId
+import com.example.game.core.VoxelLightEngine
+import com.example.game.core.VoxelLightProps
 import com.example.game.core.WorldGrid
 import com.example.game.sim.GameSimulation
 import java.nio.ByteBuffer
@@ -34,7 +36,9 @@ internal class WorldOverlayAndViewmodelRenderer(
         val hit = sim.targetHit
         if (hit != null && sim.breakProgress > 0.02f && !sim.input.inTitleDiorama) {
             val stage = (sim.breakProgress * 9.9f).toInt().coerceIn(0, 9)
+            val (cSky, cBlk) = VoxelLightEngine.sampleEntityLight(sim.world, sim.playerX, sim.playerY + 1.0f, sim.playerZ)
             host.entityBatch.reset()
+            host.entityBatch.setLight(cSky, cBlk)
             host.entityBatch.addBox(
                 hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f,
                 1.015f, 1.015f, 1.015f,
@@ -190,7 +194,17 @@ internal class WorldOverlayAndViewmodelRenderer(
         val heldSlot = sim.slots[sim.selectedHotbarIndex]
         val heldDef = ItemRegistry.get(heldSlot.itemId)
         val enchantGlow = if (heldSlot.enchant != 0) 0.55f else 0f
-        ViewmodelBuilder.buildHeldItem(viewmodelBatch, heldDef, enchantGlow, includeHand = true)
+        val (ex, ey, ez) = sim.getEyePosition()
+        val (eyeSky, eyeBlk) = VoxelLightEngine.sampleEntityLight(sim.world, ex, ey, ez)
+        val heldGlow = VoxelLightProps.heldItemLightLevel(heldSlot.itemId) * 0.85f
+        ViewmodelBuilder.buildHeldItem(
+            viewmodelBatch,
+            heldDef,
+            enchantGlow,
+            includeHand = true,
+            skyLight = eyeSky,
+            blockLight = maxOf(eyeBlk, heldGlow),
+        )
 
         val bobX = sin(sim.walkBobPhase) * 0.035f * sim.walkAmount
         val bobY = abs(cos(sim.walkBobPhase)) * 0.03f * sim.walkAmount

@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddBox
-import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.DirectionsRun
@@ -96,8 +95,6 @@ internal fun BoxScope.HudTouchControls(
             ClassicDPad(
                 input = input,
                 scale = moveScale,
-                isSneaking = hud.isSneaking,
-                toggleCrouch = touchSettings.toggleCrouch,
                 onCommand = onCommand,
             )
         } else {
@@ -109,70 +106,70 @@ internal fun BoxScope.HudTouchControls(
         }
     }
 
-    // Dedicated Sneak button (visible in Joystick modes; D-Pad has built-in center Sneak)
-    if (touchSettings.controlMode != ControlMode.DPAD_TAP) {
-        val sneakScale = touchSettings.effectiveScale(HudElementId.SNEAK)
-        val sneakAlpha = touchSettings.effectiveOpacity(HudElementId.SNEAK)
-        Box(
-            modifier = Modifier
-                .align(moveAlign)
-                .padding(
-                    bottom = 10.dp,
-                    start = if (touchSettings.leftyMode) 0.dp else 30.dp,
-                    end = if (touchSettings.leftyMode) 30.dp else 0.dp,
-                )
-                .offset { hudOffset(HudElementId.SNEAK) }
-                .alpha(sneakAlpha)
-                .size(
-                    width = (88f * sneakScale).coerceAtLeast(48f).dp,
-                    height = (48f * sneakScale).coerceAtLeast(48f).dp,
-                )
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (hud.isSneaking) VoidEmerald.copy(alpha = 0.28f) else ObsidianSlatePanel)
-                .border(1.5.dp, if (hud.isSneaking) VoidEmerald else SteelBorder, RoundedCornerShape(8.dp))
-                .testTag("btn_sneak")
-                .pointerInput(touchSettings.toggleCrouch) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = true)
-                        if (touchSettings.toggleCrouch) {
-                            onCommand(GameCommand.ToggleSneak)
+    // Dedicated Sneak/Crouch button anchored in the upper-left safe zone (upper-right in Lefty Mode),
+    // far above the movement joystick so players cannot accidentally toggle crouch near a void edge.
+    val sneakAlign = if (touchSettings.leftyMode) Alignment.TopEnd else Alignment.TopStart
+    val sneakScale = touchSettings.effectiveScale(HudElementId.SNEAK)
+    val sneakAlpha = touchSettings.effectiveOpacity(HudElementId.SNEAK)
+    Box(
+        modifier = Modifier
+            .align(sneakAlign)
+            .padding(
+                top = 76.dp,
+                start = if (touchSettings.leftyMode) 0.dp else 14.dp,
+                end = if (touchSettings.leftyMode) 14.dp else 0.dp,
+            )
+            .offset { hudOffset(HudElementId.SNEAK) }
+            .alpha(sneakAlpha)
+            .size(
+                width = (88f * sneakScale).coerceAtLeast(48f).dp,
+                height = (48f * sneakScale).coerceAtLeast(48f).dp,
+            )
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (hud.isSneaking) VoidEmerald.copy(alpha = 0.28f) else ObsidianSlatePanel)
+            .border(1.5.dp, if (hud.isSneaking) VoidEmerald else SteelBorder, RoundedCornerShape(8.dp))
+            .testTag("btn_sneak")
+            .pointerInput(touchSettings.toggleCrouch) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = true)
+                    if (touchSettings.toggleCrouch) {
+                        onCommand(GameCommand.ToggleSneak)
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            if (ev.changes.none { it.pressed }) break
+                        }
+                    } else {
+                        onCommand(GameCommand.SetSneak(true))
+                        try {
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 if (ev.changes.none { it.pressed }) break
                             }
-                        } else {
-                            onCommand(GameCommand.SetSneak(true))
-                            try {
-                                while (true) {
-                                    val ev = awaitPointerEvent()
-                                    if (ev.changes.none { it.pressed }) break
-                                }
-                            } finally {
-                                onCommand(GameCommand.SetSneak(false))
-                            }
+                        } finally {
+                            onCommand(GameCommand.SetSneak(false))
                         }
                     }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(if (hud.isSneaking) R.string.hud_btn_sneak_on else R.string.hud_btn_sneak),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (hud.isSneaking) VoidEmerald else CrispIvory,
-            )
-        }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(if (hud.isSneaking) R.string.hud_btn_sneak_on else R.string.hud_btn_sneak),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (hud.isSneaking) VoidEmerald else CrispIvory,
+        )
     }
 
-    // Dedicated Sprint Toggle button (shown above move pad)
+    // Dedicated Sprint Toggle button (positioned beside upper edge of move pad to leave upper-left clear for Crouch)
     val sprintScale = touchSettings.effectiveScale(HudElementId.SPRINT)
     val sprintAlpha = touchSettings.effectiveOpacity(HudElementId.SPRINT)
     Box(
         modifier = Modifier
             .align(moveAlign)
             .padding(
-                bottom = 188.dp,
-                start = if (touchSettings.leftyMode) 0.dp else 28.dp,
-                end = if (touchSettings.leftyMode) 28.dp else 0.dp,
+                bottom = 144.dp,
+                start = if (touchSettings.leftyMode) 0.dp else 140.dp,
+                end = if (touchSettings.leftyMode) 140.dp else 0.dp,
             )
             .offset { hudOffset(HudElementId.SPRINT) }
             .alpha(sprintAlpha),
@@ -457,15 +454,14 @@ private fun AnalogJoystick(
 }
 
 /**
- * Classic Bedrock 4-Way Directional Arrow Pad with diagonal sliding,
- * double-tap forward sprint, and integrated center Sneak/Crouch button.
+ * Classic Bedrock 4-Way Directional Arrow Pad with diagonal sliding and
+ * double-tap forward sprint. Center hub is intentionally neutral so accidental
+ * presses never toggle crouch near a void edge.
  */
 @Composable
 private fun ClassicDPad(
     input: InputState,
     scale: Float,
-    isSneaking: Boolean,
-    toggleCrouch: Boolean,
     onCommand: (GameCommand) -> Unit,
 ) {
     val cell = (46f * scale).coerceAtLeast(48f).dp
@@ -476,37 +472,13 @@ private fun ClassicDPad(
         modifier = Modifier
             .size(cell * 3)
             .testTag("classic_dpad")
-            .pointerInput(toggleCrouch) {
+            .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = true)
                     val pid = down.id
                     val cx = size.width / 2f
                     val cy = size.height / 2f
                     val half = (size.width / 2f).coerceAtLeast(1f)
-                    val centerRadius = size.width / 6.2f
-
-                    val distFromCenter = (down.position - Offset(cx, cy)).getDistance()
-                    if (distFromCenter < centerRadius) {
-                        // Central Sneak/Crouch button
-                        if (toggleCrouch) {
-                            onCommand(GameCommand.ToggleSneak)
-                            while (true) {
-                                val ev = awaitPointerEvent()
-                                if (ev.changes.none { it.id == pid && it.pressed }) break
-                            }
-                        } else {
-                            onCommand(GameCommand.SetSneak(true))
-                            try {
-                                while (true) {
-                                    val ev = awaitPointerEvent()
-                                    if (ev.changes.none { it.id == pid && it.pressed }) break
-                                }
-                            } finally {
-                                onCommand(GameCommand.SetSneak(false))
-                            }
-                        }
-                        return@awaitEachGesture
-                    }
 
                     fun applyDir(pos: Offset, isInitialTap: Boolean) {
                         val nx = ((pos.x - cx) / half).coerceIn(-1f, 1f)
@@ -549,23 +521,15 @@ private fun ClassicDPad(
         DPadButton(Icons.Rounded.KeyboardArrowLeft, activeDir.first < -0.3f, Modifier.size(cell).align(Alignment.CenterStart))
         // Right
         DPadButton(Icons.Rounded.KeyboardArrowRight, activeDir.first > 0.3f, Modifier.size(cell).align(Alignment.CenterEnd))
-        // Center Sneak / Crouch
+        // Neutral center hub (prevents accidental crouch near edges)
         Box(
             modifier = Modifier
-                .size(cell)
+                .size(cell * 0.72f)
                 .align(Alignment.Center)
                 .clip(RoundedCornerShape(8.dp))
-                .background(if (isSneaking) VoidEmerald.copy(alpha = 0.38f) else ObsidianSlatePanel)
-                .border(1.5.dp, if (isSneaking) VoidEmerald else SteelBorder, RoundedCornerShape(8.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Rounded.ArrowDownward,
-                contentDescription = stringResource(R.string.hud_cd_sneak),
-                tint = if (isSneaking) VoidEmerald else CrispIvory,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+                .background(ObsidianSlatePanel.copy(alpha = 0.48f))
+                .border(1.dp, SteelBorder.copy(alpha = 0.45f), RoundedCornerShape(8.dp)),
+        )
     }
 }
 

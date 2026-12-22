@@ -26,8 +26,11 @@ object ViewmodelBuilder {
         heldDef: ItemDef?,
         enchantGlow: Float = 0f,
         includeHand: Boolean = true,
+        skyLight: Float = 1f,
+        blockLight: Float = 0f,
     ) {
         batch.reset()
+        batch.setLight(skyLight, blockLight)
         val grip = when {
             heldDef == null -> GripStyle.UNARMED
             heldDef.id in ItemId.PAINTING_POOL_START until (ItemId.PAINTING_POOL_START + ItemId.PAINTING_POOL_COUNT) -> {

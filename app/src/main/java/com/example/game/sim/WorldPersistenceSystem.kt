@@ -53,6 +53,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.pendingBiomeRolls.clear()
         sim.biomePreview = null
         sim.dayTime = 0.22f
+        sim.dayCount = 0
         sim.coreBlockId = BlockId.GRASS
         sim.portalUnlocked = false
         sim.portalEyesSocketed = 0
@@ -61,6 +62,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.dragonBestTimeMs = 0L
         sim.showVictoryBanner = false
         sim.world.generateStarterIsland(sim.coreBlockId, mode)
+        sim.world.furnacesLit = false
+        com.example.game.core.VoxelLightEngine.recomputeAll(sim.world, furnaceLit = false)
 
         for (i in sim.slots.indices) sim.slots[i] = InventorySlot()
         InventoryOps.addItem(sim.slots, ItemId.WOOD_PICKAXE, 1)
@@ -167,6 +170,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.biomePreview = null
         sim.dayTime = finiteFloat(m.dayTime, 0.22f, 0f, 1f)
         sim.worldTime = finiteFloat(m.worldTime, 0f, 0f, Float.MAX_VALUE)
+        // Derive lunar cycle position smoothly from elapsed world time without a DB schema migration
+        sim.dayCount = (sim.worldTime * 0.0022f).toInt().coerceAtLeast(0)
         sim.playerX = finiteFloat(m.playerX, 0.5f, WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat())
         sim.playerY = finiteFloat(m.playerY, 1.05f, 1.0f, WorldGrid.WORLD_MAX_Y - 1f)
         sim.playerZ = finiteFloat(m.playerZ, 1.35f, WorldGrid.WORLD_MIN_Z + 1f, WorldGrid.WORLD_MAX_Z.toFloat())
@@ -358,6 +363,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.trackedBookshelves.clear()
         sim.trackedRedstoneBlocks.clear()
         sim.trackedAltars.clear()
+        sim.trackedFurnaces.clear()
         sim.composterTimers.clear()
         for (cx in 0 until WorldGrid.CHUNKS_X) {
             val baseX = WorldGrid.chunkOriginX(cx)
@@ -381,6 +387,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                                     BlockId.SCULK -> sim.trackedSculks.add(packed)
                                     BlockId.BOOKSHELF -> sim.trackedBookshelves.add(packed)
                                     BlockId.ALTAR_PEDESTAL -> sim.trackedAltars.add(packed)
+                                    BlockId.FURNACE -> sim.trackedFurnaces.add(packed)
                                     BlockId.COMPOSTER -> sim.composterSystem.hydrateTimerIfComposting(packed)
                                     BlockId.REDSTONE_WIRE, BlockId.REDSTONE_TORCH, BlockId.LEVER,
                                     BlockId.IRON_DOOR, BlockId.TNT -> sim.trackedRedstoneBlocks.add(packed)
@@ -398,6 +405,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 }
             }
         }
+        val furnaceLit = sim.activeFurnaceRecipeId != null
+        sim.world.furnacesLit = furnaceLit
+        com.example.game.core.VoxelLightEngine.recomputeAll(sim.world, furnaceLit = furnaceLit)
     }
 
     /** Guarantees the repeatable One Block core at (0,0,0) is always solid so saves cannot trap players in a void loop. */

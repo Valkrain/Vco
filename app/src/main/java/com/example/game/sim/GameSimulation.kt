@@ -206,6 +206,7 @@ class GameSimulation(
     internal val trackedBookshelves = LinkedHashSet<Int>()
     internal val trackedRedstoneBlocks = LinkedHashSet<Int>()
     internal val trackedAltars = LinkedHashSet<Int>()
+    internal val trackedFurnaces = LinkedHashSet<Int>()
     var compassTarget: CompassTarget = CompassTarget.CORE
     var activeChestCoord: Int? = null
     var activeSignCoord: Int? = null
@@ -270,6 +271,10 @@ class GameSimulation(
         return current
     }
     var dayTime = 0.22f
+    var dayCount = 0
+    var moonPhase: Int
+        get() = com.example.game.core.VoxelLightEngine.moonPhaseFromDayCount(dayCount)
+        set(value) { dayCount = ((value % 8) + 8) % 8 }
     var health = 20f
     var maxHealth = 20f
     var hunger = 20f
@@ -355,6 +360,7 @@ class GameSimulation(
             if (newId == BlockId.SCULK) trackedSculks.add(packed) else if (oldId == BlockId.SCULK) trackedSculks.remove(packed)
             if (newId == BlockId.BOOKSHELF) trackedBookshelves.add(packed) else if (oldId == BlockId.BOOKSHELF) trackedBookshelves.remove(packed)
             if (newId == BlockId.ALTAR_PEDESTAL) trackedAltars.add(packed) else if (oldId == BlockId.ALTAR_PEDESTAL) trackedAltars.remove(packed)
+            if (newId == BlockId.FURNACE) trackedFurnaces.add(packed) else if (oldId == BlockId.FURNACE) trackedFurnaces.remove(packed)
             val isRedstoneNew = newId == BlockId.REDSTONE_WIRE || newId == BlockId.REDSTONE_TORCH ||
                 newId == BlockId.LEVER || newId == BlockId.IRON_DOOR || newId == BlockId.TNT
             val isRedstoneOld = oldId == BlockId.REDSTONE_WIRE || oldId == BlockId.REDSTONE_TORCH ||
@@ -363,6 +369,9 @@ class GameSimulation(
             if (oldId == BlockId.COMPOSTER && newId != BlockId.COMPOSTER) {
                 composterTimers.remove(packed)
             }
+            com.example.game.core.VoxelLightEngine.onBlockChanged(
+                world, wx, wy, wz, oldId, newId, furnaceLit = activeFurnaceRecipeId != null,
+            )
         }
         world.onCleared = {
             farmlandTiles.clear()
@@ -375,6 +384,7 @@ class GameSimulation(
             trackedBookshelves.clear()
             trackedRedstoneBlocks.clear()
             trackedAltars.clear()
+            trackedFurnaces.clear()
             poweredCoords.clear()
         }
         initNewWorld(mode = WorldMode.FORGIVING, saveNow = false)
@@ -395,7 +405,11 @@ class GameSimulation(
             if (toastTimer <= 0f) currentToast = null
         }
 
+        val prevDayTime = dayTime
         dayTime = (dayTime + dt * 0.0022f) % 1f
+        if (dayTime < prevDayTime) {
+            dayCount++
+        }
         val targetBossBlend = if (activeBoss != null) 1f else 0f
         bossSkyBlend += (targetBossBlend - bossSkyBlend) * (dt * 2.5f).coerceAtMost(1f)
         val targetEndBlend = if (activeDragon != null) 1f else 0f
@@ -664,6 +678,21 @@ class GameSimulation(
     internal fun handleRollEnchantHeldTool() = progressionAndLootSystem.handleRollEnchantHeldTool()
     internal fun handleStartSmelt(recipeId: String): Boolean = progressionAndLootSystem.handleStartSmelt(recipeId)
     internal fun updateFurnace(dt: Float) = progressionAndLootSystem.updateFurnace(dt)
+
+    /** Refreshes block light at all placed furnaces whenever smelting starts or stops. */
+    fun syncFurnaceLighting() {
+        val lit = activeFurnaceRecipeId != null
+        if (world.furnacesLit == lit) return
+        val oldEm = com.example.game.core.VoxelLightProps.emissionFor(BlockId.FURNACE, furnaceLit = world.furnacesLit)
+        val newEm = com.example.game.core.VoxelLightProps.emissionFor(BlockId.FURNACE, furnaceLit = lit)
+        world.furnacesLit = lit
+        for (packed in trackedFurnaces) {
+            val fx = GrowthNode.unpackX(packed)
+            val fy = GrowthNode.unpackY(packed)
+            val fz = GrowthNode.unpackZ(packed)
+            com.example.game.core.VoxelLightEngine.refreshSourceAt(world, fx, fy, fz, oldEm, newEm)
+        }
+    }
     internal fun addXp(amount: Int) = progressionAndLootSystem.addXp(amount)
     internal fun spawnLootDrop(x: Float, y: Float, z: Float, itemId: Int, count: Int) =
         progressionAndLootSystem.spawnLootDrop(x, y, z, itemId, count)

@@ -27,6 +27,7 @@ import com.example.game.core.ChestSessionHud
 import com.example.game.core.CompassHudState
 import com.example.game.core.ContextActionKind
 import com.example.game.core.ContextActionPrompt
+import com.example.game.core.ControlMode
 import com.example.game.core.FishingHudState
 import com.example.game.core.FishingStateKind
 import com.example.game.core.GameCommand
@@ -1130,6 +1131,67 @@ class VoidCraftUiRobolectricTest {
         assertTrue(
             "Tapping Composter craft button must dispatch Craft(\"composter\", WORKBENCH)",
             GameCommand.Craft("composter", com.example.game.core.CraftStation.WORKBENCH) in commands,
+        )
+    }
+
+    @Test
+    fun crouchButtonIsRelocatedAboveJoystickAcrossModesAndMirrorsInLeftyMode() {
+        val commands = mutableListOf<GameCommand>()
+        var touchSettings by mutableStateOf(TouchSettings(controlMode = ControlMode.JOYSTICK_CROSSHAIR))
+
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                GameHudOverlay(
+                    hud = sampleHud(),
+                    input = InputState(),
+                    touchSettings = touchSettings,
+                    onCommand = { commands.add(it) },
+                    onToggleDrawer = {},
+                    onTogglePause = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val sneakNode = composeTestRule.onNodeWithTag("btn_sneak")
+        val stickNode = composeTestRule.onNodeWithTag("virtual_joystick")
+        sneakNode.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        stickNode.assertIsDisplayed()
+
+        val sneakBounds = sneakNode.fetchSemanticsNode().boundsInRoot
+        val stickBounds = stickNode.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Crouch button (${sneakBounds.bottom}) must sit well above joystick (${stickBounds.top})",
+            sneakBounds.bottom < stickBounds.top,
+        )
+        assertTrue(
+            "Crouch button must sit in the upper-left quadrant",
+            sneakBounds.left < stickBounds.right,
+        )
+
+        // Tap toggles sneak cleanly
+        sneakNode.performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(GameCommand.ToggleSneak in commands)
+
+        // Dedicated Crouch button also remains visible in D-Pad & Tap mode (no center sneak inside D-Pad)
+        commands.clear()
+        composeTestRule.runOnIdle {
+            touchSettings = touchSettings.copy(controlMode = ControlMode.DPAD_TAP)
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("btn_sneak").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("classic_dpad").assertIsDisplayed()
+
+        // Mirrors to upper-right side in Lefty Mode
+        composeTestRule.runOnIdle {
+            touchSettings = TouchSettings(controlMode = ControlMode.JOYSTICK_CROSSHAIR, leftyMode = true)
+        }
+        composeTestRule.waitForIdle()
+        val leftySneak = composeTestRule.onNodeWithTag("btn_sneak").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Crouch button must mirror right in Lefty Mode (${leftySneak.left} > ${sneakBounds.left})",
+            leftySneak.left > sneakBounds.left,
         )
     }
 }

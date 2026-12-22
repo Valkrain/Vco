@@ -147,14 +147,15 @@ fun TouchCustomizeOverlay(
                 }
             }
 
-            // Sneak
+            // Sneak (anchored upper-left high above movement pad; mirrors to upper-right in Lefty Mode)
+            val sneakAlign = if (settings.leftyMode) Alignment.TopEnd else Alignment.TopStart
             DraggablePreviewItem(
                 id = HudElementId.SNEAK,
                 selected = selected == HudElementId.SNEAK,
                 settings = settings,
                 modifier = Modifier
-                    .align(moveAlign)
-                    .padding(bottom = 10.dp, start = if (settings.leftyMode) 0.dp else 30.dp, end = if (settings.leftyMode) 30.dp else 0.dp),
+                    .align(sneakAlign)
+                    .padding(top = 76.dp, start = if (settings.leftyMode) 0.dp else 14.dp, end = if (settings.leftyMode) 14.dp else 0.dp),
                 onSelect = { selected = HudElementId.SNEAK },
                 onDragDp = { dx, dy -> updatePlacement(HudElementId.SNEAK) { it.copy(offsetX = it.offsetX + dx, offsetY = it.offsetY + dy) } },
             ) { scale, alpha ->
@@ -179,7 +180,7 @@ fun TouchCustomizeOverlay(
                 settings = settings,
                 modifier = Modifier
                     .align(moveAlign)
-                    .padding(bottom = 188.dp, start = if (settings.leftyMode) 0.dp else 28.dp, end = if (settings.leftyMode) 28.dp else 0.dp),
+                    .padding(bottom = 144.dp, start = if (settings.leftyMode) 0.dp else 140.dp, end = if (settings.leftyMode) 140.dp else 0.dp),
                 onSelect = { selected = HudElementId.SPRINT },
                 onDragDp = { dx, dy -> updatePlacement(HudElementId.SPRINT) { it.copy(offsetX = it.offsetX + dx, offsetY = it.offsetY + dy) } },
             ) { scale, alpha ->

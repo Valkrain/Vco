@@ -22,15 +22,17 @@ object BlockMechanics {
     const val WATER_FLOW_RADIUS = 8
     const val WATER_SPREAD_INTERVAL = 0.50f
     const val MAX_WATER_WAVE = 48
+    const val WATER_SOURCE_CONVERT_NEIGHBORS = 2
     const val LAVA_FLOW_RADIUS = 4
     const val LAVA_SPREAD_INTERVAL = 1.0f
     const val MAX_LAVA_WAVE = 48
+    const val LAVA_SOURCE_CONVERT_NEIGHBORS = 3
     const val STEP_HEIGHT = 0.55f
     const val WHEAT_GROW_INTERVAL = 90f
     const val COLUMN_GROW_INTERVAL = 110f
     const val SAPLING_GROW_INTERVAL = 150f
 
-    private val CARDINAL_OFFSETS = arrayOf(
+    internal val CARDINAL_OFFSETS = arrayOf(
         intArrayOf(1, 0),
         intArrayOf(-1, 0),
         intArrayOf(0, 1),

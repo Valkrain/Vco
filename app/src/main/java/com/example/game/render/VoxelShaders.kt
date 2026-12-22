@@ -13,6 +13,8 @@ layout(location = 2) in vec2 aUv;
 layout(location = 3) in float aAo;
 layout(location = 4) in float aEmissive;
 layout(location = 5) in float aLight;
+layout(location = 6) in float aSkyLight;
+layout(location = 7) in float aBlockLight;
 
 uniform mat4 uMvp;
 uniform vec3 uCamPos;
@@ -20,9 +22,12 @@ uniform vec3 uCamPos;
 out vec2 vUv;
 out vec3 vNormal;
 out vec3 vViewDir;
+out vec3 vWorldPos;
 out float vAo;
 out float vEmissive;
 out float vLight;
+out float vSkyLight;
+out float vBlockLight;
 out float vDist;
 
 void main() {
@@ -31,9 +36,12 @@ void main() {
     vUv = aUv;
     vNormal = aNormal;
     vViewDir = toCam;
+    vWorldPos = aPos;
     vAo = aAo;
     vEmissive = aEmissive;
     vLight = aLight;
+    vSkyLight = aSkyLight;
+    vBlockLight = aBlockLight;
     vDist = length(toCam);
 }
 """
@@ -47,6 +55,9 @@ in highp vec3 vViewDir;
 in float vAo;
 in float vEmissive;
 in float vLight;
+in highp vec3 vWorldPos;
+in float vSkyLight;
+in float vBlockLight;
 in float vDist;
 
 uniform sampler2D uAtlas;
@@ -60,6 +71,8 @@ uniform float uFogStart;
 uniform float uFogEnd;
 uniform vec4 uTintColor;
 uniform float uAlphaCutoff;
+uniform float uDayBrightness;
+uniform float uTime;
 
 out vec4 fragColor;
 
@@ -104,19 +117,45 @@ void main() {
     float hiBand = smoothstep(0.56, 0.72, ndl);
     float celFactor = mix(0.08, 0.56, shadowBand) + hiBand * 0.44;
 
+    // Dual-channel voxel lightmap curves (deep dark nights & caves where torches are essential)
+    float skyL = clamp(vSkyLight, 0.0, 1.0);
+    float blkL = clamp(vBlockLight, 0.0, 1.0);
+    float skyCurve = pow(skyL, 1.35);
+    float blkCurve = pow(blkL, 1.25);
+    float dayBright = clamp(uDayBrightness, 0.0, 1.0);
+
     // Warm sun highlight tint and cool slate/indigo shadow tint
     vec3 warmTint = vec3(1.06, 0.99, 0.87);
     vec3 coolTint = vec3(0.76, 0.83, 1.00);
     float hemi = 0.5 + 0.5 * n.y;
-    vec3 ambient = uSkyAmbient * mix(coolTint, vec3(1.02, 1.01, 0.99), hemi) * (0.64 + 0.36 * hemi);
-    vec3 sunLit = uSunColor * warmTint * (celFactor * 0.72);
+    float skyScale = mix(0.24, 1.0, dayBright);
+    vec3 ambient = uSkyAmbient * mix(coolTint, vec3(1.02, 1.01, 0.99), hemi) * (0.64 + 0.36 * hemi) * skyCurve * skyScale;
 
-    // Subtle grazing-angle hemisphere rim lift (cubic avoids pow(0.0, 3.0) NaN on some GPUs)
+    // Direct cel-shaded sun only lands where sky light actually reaches (blocked inside caves & overhangs)
+    float sunVis = smoothstep(0.32, 0.88, skyL) * smoothstep(0.06, 0.38, dayBright);
+    vec3 sunLit = uSunColor * warmTint * (celFactor * 0.74 * sunVis);
+
+    // Faint cool moonlit rim on outdoor night surfaces so silhouettes remain legible
+    vec3 moonDir = -l;
+    float moonNdl = max(dot(n, moonDir), 0.0);
+    float moonVis = smoothstep(0.35, 0.90, skyL) * (1.0 - dayBright);
+    vec3 moonLit = vec3(0.06, 0.085, 0.145) * (0.25 + 0.75 * smoothstep(0.08, 0.45, moonNdl)) * moonVis;
+
+    // Subtle grazing-angle hemisphere rim lift scaled by sky openness
     float rimBase = clamp(1.0 - max(dot(n, v), 0.0), 0.0, 1.0);
-    float rim = (rimBase * rimBase * rimBase) * (0.35 + 0.65 * hemi) * 0.14;
-    vec3 diffuse = ambient + sunLit + uSkyAmbient * rim;
+    float rim = (rimBase * rimBase * rimBase) * (0.35 + 0.65 * hemi) * 0.14 * skyCurve * mix(0.35, 1.0, dayBright);
+    vec3 skyTotal = ambient + sunLit + moonLit + uSkyAmbient * rim;
 
-    vec3 lit = diffuse * mix(0.84, 1.02, vAo) * vLight;
+    // Warm radial block light (torches, lava, lanterns, glowstone, active furnaces) with subtle organic flicker
+    float flicker = 0.94 + 0.06 * sin(uTime * 6.5 + vWorldPos.x * 1.7 + vWorldPos.z * 2.3 + vWorldPos.y * 1.1);
+    vec3 blockLightCol = vec3(1.06, 0.76, 0.44) * blkCurve * flicker * 1.05;
+
+    // Near-black indigo minimum visibility floor so sealed caves stay dramatic without pure #000000 clipping
+    vec3 minFloor = vec3(0.035, 0.042, 0.065);
+    float skyLum = clamp(dot(skyTotal, vec3(0.333)), 0.0, 1.0);
+    vec3 diffuse = max(minFloor, skyTotal + blockLightCol * (1.0 - 0.36 * skyLum));
+
+    vec3 lit = diffuse * mix(0.80, 1.02, vAo) * vLight;
     vec3 finalRgb = tex.rgb * mix(lit, vec3(1.18), vEmissive) * uTintColor.rgb;
 
     float fogFactor = clamp((vDist - uFogStart) / max(uFogEnd - uFogStart, 1.0), 0.0, 1.0);
@@ -149,6 +188,11 @@ uniform vec3 uHorizonColor;
 uniform vec3 uSunDir;
 uniform float uNightFactor;
 uniform float uTime;
+uniform sampler2D uSunTex;
+uniform sampler2D uMoonTex;
+uniform float uMoonPhaseAngle;
+uniform float uBossDim;
+uniform float uEndDim;
 
 out vec4 fragColor;
 
@@ -156,6 +200,17 @@ float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
     p += dot(p, p + 45.32);
     return fract(p.x * p.y);
+}
+
+vec2 projectBillboardUv(vec3 dir, vec3 centerDir, float angularHalfSize) {
+    float facing = dot(dir, centerDir);
+    if (facing <= 0.25) return vec2(2.0);
+    vec3 refUp = abs(centerDir.y) > 0.96 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+    vec3 right = normalize(cross(refUp, centerDir));
+    vec3 up = cross(centerDir, right);
+    float px = dot(dir, right) / facing;
+    float py = dot(dir, up) / facing;
+    return vec2(px, py) / angularHalfSize;
 }
 
 void main() {
@@ -169,26 +224,69 @@ void main() {
         col = mix(uHorizonColor, uZenithColor * 0.45, clamp(-dir.y * 2.2, 0.0, 1.0));
     }
 
-    // Sun disc + glow
-    float sunDot = dot(dir, normalize(uSunDir));
-    float sunGlow = pow(max(sunDot, 0.0), 28.0) * (1.0 - uNightFactor * 0.8);
-    float sunDisc = smoothstep(0.9945, 0.997, sunDot) * (1.0 - uNightFactor);
-    col += vec3(1.0, 0.86, 0.58) * sunGlow * 0.55;
-    col = mix(col, vec3(1.0, 0.98, 0.85), sunDisc);
+    vec3 sunD = normalize(uSunDir);
+    vec3 moonD = -sunD;
+    float horizonClip = smoothstep(-0.04, 0.07, dir.y);
+    float endFade = 1.0 - clamp(uEndDim, 0.0, 1.0) * 0.92;
+    float bossTint = clamp(uBossDim, 0.0, 1.0);
 
-    // Moon disc at night
-    float moonDot = dot(dir, -normalize(uSunDir));
-    float moonDisc = smoothstep(0.995, 0.9975, moonDot) * uNightFactor;
-    col = mix(col, vec3(0.84, 0.9, 1.0), moonDisc);
+    // Soft atmospheric solar glow behind the cel-shaded sun artwork
+    float sunDot = dot(dir, sunD);
+    float sunHorizon = smoothstep(-0.12, 0.14, sunD.y);
+    float sunGlow = pow(max(sunDot, 0.0), 22.0) * sunHorizon * endFade * (1.0 - uNightFactor * 0.65);
+    vec3 glowCol = mix(vec3(1.0, 0.85, 0.54), vec3(1.0, 0.42, 0.56), bossTint * 0.65);
+    col += glowCol * sunGlow * 0.52;
 
-    // Crisp twinkling pixel stars at night
-    if (uNightFactor > 0.08 && dir.y > 0.03) {
-        vec2 starUv = floor(dir.xz / (dir.y + 0.25) * 42.0);
+    // Crisp twinkling pixel stars at night (drawn behind sun/moon discs)
+    if (uNightFactor > 0.06 && dir.y > 0.03) {
+        vec2 starUv = floor(dir.xz / (dir.y + 0.25) * 44.0);
         float s = hash21(starUv);
-        if (s > 0.985) {
-            float twinkle = 0.55 + 0.45 * sin(uTime * 3.0 + s * 100.0);
-            col += vec3(0.9, 0.94, 1.0) * twinkle * uNightFactor;
+        if (s > 0.983) {
+            float twinkle = 0.52 + 0.48 * sin(uTime * 3.0 + s * 100.0);
+            float starAlpha = smoothstep(0.03, 0.22, dir.y) * uNightFactor;
+            col += vec3(0.90, 0.94, 1.0) * twinkle * starAlpha;
         }
+    }
+
+    // Cel-shaded painted Sun sprite with stylized corona & rays
+    vec2 sProj = projectBillboardUv(dir, sunD, 0.18);
+    if (abs(sProj.x) <= 1.0 && abs(sProj.y) <= 1.0) {
+        vec2 suv = vec2(sProj.x * 0.5 + 0.5, 0.5 - sProj.y * 0.5);
+        vec4 sTex = texture(uSunTex, suv);
+        vec3 sRgb = mix(sTex.rgb, sTex.rgb * vec3(1.08, 0.62, 0.72), bossTint * 0.60);
+        float sAlpha = sTex.a * horizonClip * sunHorizon * endFade;
+        col = mix(col, sRgb, sAlpha);
+    }
+
+    // Cel-shaded painted cratered Moon sprite with live 8-phase spherical terminator shading
+    float moonHorizon = smoothstep(-0.12, 0.14, moonD.y);
+    float moonGlow = pow(max(dot(dir, moonD), 0.0), 36.0) * moonHorizon * endFade * (0.35 + 0.65 * (0.5 + 0.5 * cos(uMoonPhaseAngle)));
+    col += vec3(0.46, 0.62, 0.92) * moonGlow * 0.22;
+
+    vec2 mProj = projectBillboardUv(dir, moonD, 0.135);
+    if (abs(mProj.x) <= 1.0 && abs(mProj.y) <= 1.0) {
+        vec2 muv = vec2(mProj.x * 0.5 + 0.5, 0.5 - mProj.y * 0.5);
+        vec4 mTex = texture(uMoonTex, muv);
+        // Normalize coordinates onto the painted lunar disc (discR = 0.60 in CelestialArtGenerator)
+        vec2 sphereXY = vec2(mProj.x, mProj.y) / 0.60;
+        float r2 = dot(sphereXY, sphereXY);
+        float phaseGlowScale = 0.25 + 0.75 * (0.5 + 0.5 * cos(uMoonPhaseAngle));
+        vec3 mRgb = mTex.rgb;
+        float mAlpha = mTex.a * horizonClip * moonHorizon * endFade;
+
+        if (r2 <= 1.0) {
+            float sz = sqrt(max(1.0 - r2, 0.0));
+            vec3 surfN = normalize(vec3(sphereXY, sz));
+            vec3 phaseLight = normalize(vec3(sin(uMoonPhaseAngle), 0.08, cos(uMoonPhaseAngle)));
+            float ndl = dot(surfN, phaseLight);
+            float litBand = smoothstep(-0.08, 0.18, ndl);
+            vec3 earthshine = col * 0.35 + vec3(0.055, 0.08, 0.14);
+            mRgb = mix(earthshine, mTex.rgb * 1.06, litBand);
+            mRgb = mix(mRgb, mRgb * vec3(1.12, 0.72, 0.88), bossTint * 0.55);
+        } else {
+            mAlpha *= phaseGlowScale;
+        }
+        col = mix(col, mRgb, mAlpha);
     }
 
     fragColor = vec4(col, 1.0);

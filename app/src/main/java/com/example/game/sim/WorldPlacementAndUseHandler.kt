@@ -652,6 +652,8 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
         }
         sim.biomePreview = null
         sim.reconcileWaterFlow(allowResumeExpand = false)
+        com.example.game.core.VoxelLightEngine.recomputeAll(sim.world, furnaceLit = sim.activeFurnaceRecipeId != null)
+        sim.world.markAllDirty()
 
         val centerX = (preview.minX + preview.maxX + 1) * 0.5f
         val centerY = preview.edgeY + 1.5f

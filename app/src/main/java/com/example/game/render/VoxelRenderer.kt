@@ -21,6 +21,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 class ChunkGpuBuffer {
     var opaqueVbo = 0
@@ -80,6 +81,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     internal var colorProgram = 0
     internal var atlasTexId = 0
     internal var normalAtlasTexId = 0
+    private var sunTexId = 0
+    private var moonTexId = 0
 
     // Uniform locations cached once per EGL context
     internal var uWorldMvp = 0
@@ -95,6 +98,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     internal var uWorldFogEnd = 0
     internal var uWorldTint = 0
     internal var uWorldAlphaCut = 0
+    private var uWorldDayBright = 0
+    private var uWorldTime = 0
 
     private var uSkyInvVp = 0
     private var uSkyZenith = 0
@@ -102,6 +107,11 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     private var uSkySunDir = 0
     private var uSkyNight = 0
     private var uSkyTime = 0
+    private var uSkySunTex = 0
+    private var uSkyMoonTex = 0
+    private var uSkyMoonPhase = 0
+    private var uSkyBossDim = 0
+    private var uSkyEndDim = 0
 
     internal var uColMvp = 0
     internal var uColColor = 0
@@ -187,6 +197,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     private val horizon = FloatArray(3)
     private val sunColor = FloatArray(3)
     private val skyAmbient = FloatArray(3)
+    private var curDayBrightness = 1f
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -214,6 +225,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         uWorldFogEnd = GLES30.glGetUniformLocation(worldProgram, "uFogEnd")
         uWorldTint = GLES30.glGetUniformLocation(worldProgram, "uTintColor")
         uWorldAlphaCut = GLES30.glGetUniformLocation(worldProgram, "uAlphaCutoff")
+        uWorldDayBright = GLES30.glGetUniformLocation(worldProgram, "uDayBrightness")
+        uWorldTime = GLES30.glGetUniformLocation(worldProgram, "uTime")
 
         uSkyInvVp = GLES30.glGetUniformLocation(skyProgram, "uInvViewProj")
         uSkyZenith = GLES30.glGetUniformLocation(skyProgram, "uZenithColor")
@@ -221,11 +234,17 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         uSkySunDir = GLES30.glGetUniformLocation(skyProgram, "uSunDir")
         uSkyNight = GLES30.glGetUniformLocation(skyProgram, "uNightFactor")
         uSkyTime = GLES30.glGetUniformLocation(skyProgram, "uTime")
+        uSkySunTex = GLES30.glGetUniformLocation(skyProgram, "uSunTex")
+        uSkyMoonTex = GLES30.glGetUniformLocation(skyProgram, "uMoonTex")
+        uSkyMoonPhase = GLES30.glGetUniformLocation(skyProgram, "uMoonPhaseAngle")
+        uSkyBossDim = GLES30.glGetUniformLocation(skyProgram, "uBossDim")
+        uSkyEndDim = GLES30.glGetUniformLocation(skyProgram, "uEndDim")
 
         uColMvp = GLES30.glGetUniformLocation(colorProgram, "uMvp")
         uColColor = GLES30.glGetUniformLocation(colorProgram, "uColor")
 
         initAtlasTexture()
+        initCelestialTextures()
         // Reset chunk VBO ids on EGL context recovery and rebuild all dirty chunks
         for (cb in chunkBuffers) {
             cb.opaqueVbo = 0; cb.opaqueCount = 0
@@ -286,6 +305,27 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         cached.normal.recycle()
         atlasUploaded = true
         return true
+    }
+
+    private fun initCelestialTextures() {
+        val ids = IntArray(2)
+        GLES30.glGenTextures(2, ids, 0)
+        sunTexId = ids[0]
+        moonTexId = ids[1]
+        uploadCelestialTexture(sunTexId, CelestialArtGenerator.generateSunPixels())
+        uploadCelestialTexture(moonTexId, CelestialArtGenerator.generateMoonPixels())
+    }
+
+    private fun uploadCelestialTexture(texId: Int, pixels: IntArray) {
+        val size = CelestialArtGenerator.TEX_SIZE
+        val bmp = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bmp, 0)
+        bmp.recycle()
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -351,6 +391,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glUniform1f(uWorldFogEnd, 92f)
         GLES30.glUniform4f(uWorldTint, 1f, 1f, 1f, 1f)
         GLES30.glUniform1f(uWorldAlphaCut, 0.5f)
+        GLES30.glUniform1f(uWorldDayBright, curDayBrightness)
+        GLES30.glUniform1f(uWorldTime, sim.worldTime)
         GLES30.glUniformMatrix4fv(uWorldMvp, 1, false, vpMatrix, 0)
 
         // 3. Drifting clouds overhead
@@ -391,29 +433,36 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         sunDir[0] = cos(angle) * 0.65f
         sunDir[1] = sin(angle)
         sunDir[2] = -0.35f
+        val sLen = sqrt(sunDir[0] * sunDir[0] + sunDir[1] * sunDir[1] + sunDir[2] * sunDir[2]).coerceAtLeast(1e-5f)
+        sunDir[0] /= sLen
+        sunDir[1] /= sLen
+        sunDir[2] /= sLen
         val sunElev = sunDir[1]
 
-        val dayW = ((sunElev + 0.12f) / 0.5f).coerceIn(0f, 1f)
+        val rawDayW = ((sunElev + 0.10f) / 0.44f).coerceIn(0f, 1f)
+        // Keep the title diorama well-lit even if the saved world happens to be at midnight
+        val dayW = if (sim.input.inTitleDiorama) maxOf(rawDayW, 0.72f) else rawDayW
+        curDayBrightness = if (sim.input.inTitleDiorama) maxOf(rawDayW, 0.80f) else rawDayW
         val nightW = 1f - dayW
         val duskW = (1f - abs(sunElev - 0.05f) / 0.28f).coerceIn(0f, 1f)
 
         // Zenith color blend
-        zenith[0] = lerp3(0.05f, 0.23f, dayW) + duskW * 0.12f
-        zenith[1] = lerp3(0.08f, 0.52f, dayW) - duskW * 0.08f
-        zenith[2] = lerp3(0.18f, 0.80f, dayW) - duskW * 0.10f
+        zenith[0] = lerp3(0.03f, 0.23f, dayW) + duskW * 0.12f
+        zenith[1] = lerp3(0.05f, 0.52f, dayW) - duskW * 0.08f
+        zenith[2] = lerp3(0.13f, 0.80f, dayW) - duskW * 0.10f
 
         // Horizon color blend
-        horizon[0] = lerp3(0.14f, 0.84f, dayW) + duskW * 0.22f
-        horizon[1] = lerp3(0.19f, 0.92f, dayW) - duskW * 0.24f
-        horizon[2] = lerp3(0.32f, 0.99f, dayW) - duskW * 0.35f
+        horizon[0] = lerp3(0.08f, 0.84f, dayW) + duskW * 0.22f
+        horizon[1] = lerp3(0.11f, 0.92f, dayW) - duskW * 0.24f
+        horizon[2] = lerp3(0.22f, 0.99f, dayW) - duskW * 0.35f
 
-        sunColor[0] = lerp3(0.45f, 1.0f, dayW)
-        sunColor[1] = lerp3(0.54f, 0.94f, dayW) - duskW * 0.18f
-        sunColor[2] = lerp3(0.80f, 0.82f, dayW) - duskW * 0.32f
+        sunColor[0] = lerp3(0.42f, 1.0f, dayW)
+        sunColor[1] = lerp3(0.50f, 0.94f, dayW) - duskW * 0.18f
+        sunColor[2] = lerp3(0.76f, 0.82f, dayW) - duskW * 0.32f
 
-        skyAmbient[0] = lerp3(0.28f, 0.56f, dayW)
-        skyAmbient[1] = lerp3(0.32f, 0.62f, dayW)
-        skyAmbient[2] = lerp3(0.48f, 0.72f, dayW)
+        skyAmbient[0] = lerp3(0.32f, 0.58f, dayW)
+        skyAmbient[1] = lerp3(0.40f, 0.64f, dayW)
+        skyAmbient[2] = lerp3(0.64f, 0.74f, dayW)
 
         // Dramatic arcane tint during Boss Waves
         val b = sim.bossSkyBlend
@@ -494,6 +543,16 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glUniform3f(uSkySunDir, sunDir[0], sunDir[1], sunDir[2])
         GLES30.glUniform1f(uSkyNight, nightFactor)
         GLES30.glUniform1f(uSkyTime, sim.worldTime)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, sunTexId)
+        GLES30.glUniform1i(uSkySunTex, 2)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, moonTexId)
+        GLES30.glUniform1i(uSkyMoonTex, 3)
+        GLES30.glUniform1f(uSkyMoonPhase, CelestialArtGenerator.phaseAngleRadians(sim.moonPhase))
+        GLES30.glUniform1f(uSkyBossDim, sim.bossSkyBlend)
+        GLES30.glUniform1f(uSkyEndDim, sim.endSkyBlend)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
 
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
@@ -505,6 +564,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
     private fun drawClouds() {
         cloudBatch.reset()
+        // Clouds follow live sky brightness & sunset tint instead of glowing bright white at night
+        cloudBatch.setLight(1f, 0f)
         val drift = (sim.worldTime * 0.65f) % 64f
         val baseColors = arrayOf(
             floatArrayOf(-18f, 15.5f, -14f, 8f, 4f),
@@ -515,7 +576,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         )
         for (c in baseColors) {
             val x = ((c[0] + drift + 32f) % 64f) - 32f
-            cloudBatch.addBox(x, c[1], c[2], c[3], 0.9f, c[4], TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, emissive = 0.28f)
+            cloudBatch.addBox(x, c[1], c[2], c[3], 0.9f, c[4], TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, emissive = 0f)
         }
         drawBatch(cloudBatch)
     }
@@ -580,6 +641,10 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glVertexAttribPointer(4, 1, GLES30.GL_FLOAT, false, stride, 36)
         GLES30.glEnableVertexAttribArray(5)
         GLES30.glVertexAttribPointer(5, 1, GLES30.GL_FLOAT, false, stride, 40)
+        GLES30.glEnableVertexAttribArray(6)
+        GLES30.glVertexAttribPointer(6, 1, GLES30.GL_FLOAT, false, stride, 44)
+        GLES30.glEnableVertexAttribArray(7)
+        GLES30.glVertexAttribPointer(7, 1, GLES30.GL_FLOAT, false, stride, 48)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, vertexCount)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     }
@@ -608,6 +673,12 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         buf.position(10)
         GLES30.glEnableVertexAttribArray(5)
         GLES30.glVertexAttribPointer(5, 1, GLES30.GL_FLOAT, false, stride, buf)
+        buf.position(11)
+        GLES30.glEnableVertexAttribArray(6)
+        GLES30.glVertexAttribPointer(6, 1, GLES30.GL_FLOAT, false, stride, buf)
+        buf.position(12)
+        GLES30.glEnableVertexAttribArray(7)
+        GLES30.glVertexAttribPointer(7, 1, GLES30.GL_FLOAT, false, stride, buf)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, vc)
         buf.position(0)
     }

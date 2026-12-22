@@ -3,6 +3,7 @@ package com.example.game.sim
 import com.example.R
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
+import com.example.game.core.WorldGrid
 
 /**
  * Manages player-placed water & lava sources, 3D gravity-first waterfalls/lavafalls and
@@ -23,6 +24,13 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
         sim.flowingWater.remove(packed)
         sim.waterSources.add(packed)
         sim.sourceWave[packed] = 0
+        promoteFlowingSources(
+            fluidId = BlockId.WATER,
+            sources = sim.waterSources,
+            flowing = sim.flowingWater,
+            sourceWaves = sim.sourceWave,
+            minAdjacentSources = BlockMechanics.WATER_SOURCE_CONVERT_NEIGHBORS,
+        )
         waterSpreadTimer = 0f
     }
 
@@ -31,7 +39,64 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
         sim.flowingLava.remove(packed)
         sim.lavaSources.add(packed)
         sim.lavaSourceWave[packed] = 0
+        promoteFlowingSources(
+            fluidId = BlockId.LAVA,
+            sources = sim.lavaSources,
+            flowing = sim.flowingLava,
+            sourceWaves = sim.lavaSourceWave,
+            minAdjacentSources = BlockMechanics.LAVA_SOURCE_CONVERT_NEIGHBORS,
+        )
         lavaSpreadTimer = 0f
+    }
+
+    /**
+     * Converts non-source fluid blocks directly touching at least [minAdjacentSources] live
+     * horizontal cardinal source blocks of the same fluid into source blocks (repeating until settled).
+     */
+    private fun promoteFlowingSources(
+        fluidId: Byte,
+        sources: LinkedHashSet<Int>,
+        flowing: LinkedHashSet<Int>,
+        sourceWaves: HashMap<Int, Int>,
+        minAdjacentSources: Int,
+    ): Int {
+        if (flowing.isEmpty() || sources.size < minAdjacentSources) return 0
+        var totalPromoted = 0
+        var promotedAny: Boolean
+        do {
+            promotedAny = false
+            val toPromote = ArrayList<Int>()
+            for (p in flowing) {
+                val x = GrowthNode.unpackX(p)
+                val y = GrowthNode.unpackY(p)
+                val z = GrowthNode.unpackZ(p)
+                if (sim.world.getBlock(x, y, z) != fluidId) continue
+                var adjSources = 0
+                for (off in BlockMechanics.CARDINAL_OFFSETS) {
+                    val nx = x + off[0]
+                    val nz = z + off[1]
+                    if (!WorldGrid.inBounds(nx, y, nz)) continue
+                    val np = GrowthNode.packCoord(nx, y, nz)
+                    if (np in sources && sim.world.getBlock(nx, y, nz) == fluidId) {
+                        adjSources++
+                        if (adjSources >= minAdjacentSources) break
+                    }
+                }
+                if (adjSources >= minAdjacentSources) {
+                    toPromote.add(p)
+                }
+            }
+            if (toPromote.isNotEmpty()) {
+                for (p in toPromote) {
+                    flowing.remove(p)
+                    sources.add(p)
+                    sourceWaves[p] = 0
+                }
+                totalPromoted += toPromote.size
+                promotedAny = true
+            }
+        } while (promotedAny && flowing.isNotEmpty())
+        return totalPromoted
     }
 
     /**
@@ -47,6 +112,7 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
             sourceWaves = sim.sourceWave,
             flowRadius = BlockMechanics.WATER_FLOW_RADIUS,
             maxWave = BlockMechanics.MAX_WATER_WAVE,
+            minAdjacentSources = BlockMechanics.WATER_SOURCE_CONVERT_NEIGHBORS,
             isPassable = BlockMechanics::isWaterPassable,
             allowResumeExpand = allowResumeExpand,
         )
@@ -59,6 +125,7 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
             sourceWaves = sim.lavaSourceWave,
             flowRadius = BlockMechanics.LAVA_FLOW_RADIUS,
             maxWave = BlockMechanics.MAX_LAVA_WAVE,
+            minAdjacentSources = BlockMechanics.LAVA_SOURCE_CONVERT_NEIGHBORS,
             isPassable = BlockMechanics::isLavaPassable,
             allowResumeExpand = allowResumeExpand,
         )
@@ -72,6 +139,7 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
         sourceWaves: HashMap<Int, Int>,
         flowRadius: Int,
         maxWave: Int,
+        minAdjacentSources: Int,
         isPassable: (Byte) -> Boolean,
         allowResumeExpand: Boolean,
     ): Boolean {
@@ -94,6 +162,10 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
         }
 
         var anyRearmed = false
+        if (promoteFlowingSources(fluidId, sources, flowing, sourceWaves, minAdjacentSources) > 0) {
+            anyRearmed = true
+            sim.saveDirty = true
+        }
         val supported = HashSet<Int>()
         for (src in sources) {
             val sx = GrowthNode.unpackX(src)
@@ -151,6 +223,7 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
             sourceWaves = sim.sourceWave,
             flowRadius = BlockMechanics.WATER_FLOW_RADIUS,
             maxWave = BlockMechanics.MAX_WATER_WAVE,
+            minAdjacentSources = BlockMechanics.WATER_SOURCE_CONVERT_NEIGHBORS,
             spreadInterval = BlockMechanics.WATER_SPREAD_INTERVAL,
             isPassable = BlockMechanics::isWaterPassable,
             getTimer = { waterSpreadTimer },
@@ -164,6 +237,7 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
             sourceWaves = sim.lavaSourceWave,
             flowRadius = BlockMechanics.LAVA_FLOW_RADIUS,
             maxWave = BlockMechanics.MAX_LAVA_WAVE,
+            minAdjacentSources = BlockMechanics.LAVA_SOURCE_CONVERT_NEIGHBORS,
             spreadInterval = BlockMechanics.LAVA_SPREAD_INTERVAL,
             isPassable = BlockMechanics::isLavaPassable,
             getTimer = { lavaSpreadTimer },
@@ -179,6 +253,7 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
         sourceWaves: HashMap<Int, Int>,
         flowRadius: Int,
         maxWave: Int,
+        minAdjacentSources: Int,
         spreadInterval: Float,
         isPassable: (Byte) -> Boolean,
         getTimer: () -> Float,
@@ -186,7 +261,13 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
     ) {
         if (sources.isEmpty()) return
         val hasPending = sources.any { (sourceWaves[it] ?: maxWave) < maxWave }
-        if (!hasPending) return
+        if (!hasPending) {
+            if (promoteFlowingSources(fluidId, sources, flowing, sourceWaves, minAdjacentSources) > 0) {
+                sim.saveDirty = true
+            } else {
+                return
+            }
+        }
 
         var timer = getTimer() + dt
         var reactions = 0
@@ -242,6 +323,10 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
                 sourceWaves[src] = if (hasNextRingCandidate) nextWave else maxWave
                 if (hasNextRingCandidate) anyAdvanced = true
             }
+            if (promoteFlowingSources(fluidId, sources, flowing, sourceWaves, minAdjacentSources) > 0) {
+                changed = true
+                anyAdvanced = true
+            }
             if (!anyAdvanced) break
         }
         setTimer(timer)
@@ -257,6 +342,7 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
                     sourceWaves = sim.lavaSourceWave,
                     flowRadius = BlockMechanics.LAVA_FLOW_RADIUS,
                     maxWave = BlockMechanics.MAX_LAVA_WAVE,
+                    minAdjacentSources = BlockMechanics.LAVA_SOURCE_CONVERT_NEIGHBORS,
                     isPassable = BlockMechanics::isLavaPassable,
                     allowResumeExpand = false,
                 )

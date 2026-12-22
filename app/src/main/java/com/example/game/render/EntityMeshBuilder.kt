@@ -9,7 +9,7 @@ import kotlin.math.sin
 
 /**
  * Reusable dynamic vertex emitter for articulated voxel models (player, bosses, loot cubes, particles, clouds, tools).
- * Uses identical 11-float vertex layout as VoxelMesher so the same world shader renders everything seamlessly.
+ * Uses identical 13-float vertex layout as VoxelMesher so the same world shader renders everything seamlessly.
  */
 class DynamicVoxelBatch(maxVertices: Int = 6000) {
     private val data = FloatArray(maxVertices * VoxelMesher.FLOATS_PER_VERTEX)
@@ -18,10 +18,22 @@ class DynamicVoxelBatch(maxVertices: Int = 6000) {
         .asFloatBuffer()
     private var floatCount = 0
 
+    var curSkyLight: Float = 1f
+        private set
+    var curBlockLight: Float = 0f
+        private set
+
     val vertexCount: Int get() = floatCount / VoxelMesher.FLOATS_PER_VERTEX
+
+    fun setLight(sky: Float, block: Float) {
+        curSkyLight = sky.coerceIn(0f, 1f)
+        curBlockLight = block.coerceIn(0f, 1f)
+    }
 
     fun reset() {
         floatCount = 0
+        curSkyLight = 1f
+        curBlockLight = 0f
     }
 
     fun upload(): FloatBuffer {
@@ -242,7 +254,9 @@ class DynamicVoxelBatch(maxVertices: Int = 6000) {
         data[i + 8] = 1.0f // AO
         data[i + 9] = emissive
         data[i + 10] = light
-        floatCount = i + 11
+        data[i + 11] = curSkyLight
+        data[i + 12] = curBlockLight
+        floatCount = i + 13
     }
 }
 

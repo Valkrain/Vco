@@ -237,4 +237,117 @@ class LavaFlowAndCobbleGeneratorTest {
         simLegacy.updateWaterFlow(1.05f)
         assertEquals(BlockId.LAVA, simLegacy.world.getBlock(2, 1, 10))
     }
+
+    @Test
+    fun flowingWaterAdjacentToTwoOrMoreSourcesBecomesSource() {
+        val sim = newSim()
+        sim.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+
+        // Build enclosed 2x2 pool at Y=2 (Z=14..15, X=0..1)
+        for (x in -1..2) {
+            for (z in 13..16) {
+                sim.world.setBlock(x, 1, z, BlockId.STONE)
+                val isBorder = x == -1 || x == 2 || z == 13 || z == 16
+                sim.world.setBlock(x, 2, z, if (isBorder) BlockId.STONE else BlockId.AIR)
+            }
+        }
+        sim.playerX = 0.5f
+        sim.playerY = 4.0f
+        sim.playerZ = 14.5f
+
+        // Place first source at (0, 2, 14) and let it flow into (1, 2, 14) and (0, 2, 15)
+        sim.world.setBlock(0, 2, 14, BlockId.WATER)
+        sim.registerWaterSource(0, 2, 14)
+        sim.updateWaterFlow(0.55f)
+        assertTrue(GrowthNode.packCoord(1, 2, 14) in sim.flowingWater)
+        assertTrue(GrowthNode.packCoord(0, 2, 15) in sim.flowingWater)
+
+        // Pour second source at opposite diagonal corner (1, 2, 15) -> both flowing corners promote immediately
+        sim.slots[0] = InventorySlot(ItemId.BUCKET_WATER, 1)
+        sim.selectedHotbarIndex = 0
+        sim.handlePlaceOrUse(1.5f, 4f, 15.5f, 0f, -1f, 0f, RaycastHit(1, 1, 15, 0, 1, 0, 2f))
+        for (x in 0..1) for (z in 14..15) {
+            val p = GrowthNode.packCoord(x, 2, z)
+            assertTrue("($x,2,$z) should be a water source", p in sim.waterSources)
+            assertFalse("($x,2,$z) should no longer be flowing water", p in sim.flowingWater)
+        }
+
+        // Scoop (1, 2, 14) -> succeeds, then refills and converts back into a source on next water wave
+        sim.slots[0] = InventorySlot(ItemId.BUCKET_EMPTY, 1)
+        sim.handlePlaceOrUse(1.5f, 4f, 14.5f, 0f, -1f, 0f, RaycastHit(1, 1, 14, 0, 1, 0, 2f))
+        assertEquals(ItemId.BUCKET_WATER, sim.slots[0].itemId)
+        assertEquals(BlockId.AIR, sim.world.getBlock(1, 2, 14))
+
+        sim.updateWaterFlow(0.55f)
+        assertEquals(BlockId.WATER, sim.world.getBlock(1, 2, 14))
+        assertTrue(GrowthNode.packCoord(1, 2, 14) in sim.waterSources)
+        assertFalse(GrowthNode.packCoord(1, 2, 14) in sim.flowingWater)
+
+        // Vertical water column between two stacked sources must NOT promote the middle falling tile
+        val vx = 10
+        val vz = 14
+        sim.world.setBlock(vx, 0, vz, BlockId.STONE)
+        for (y in 1..4) sim.world.setBlock(vx, y, vz, BlockId.AIR)
+        sim.world.setBlock(vx, 3, vz, BlockId.WATER)
+        sim.registerWaterSource(vx, 3, vz)
+        sim.world.setBlock(vx, 1, vz, BlockId.WATER)
+        sim.registerWaterSource(vx, 1, vz)
+        sim.updateWaterFlow(0.55f)
+        assertEquals(BlockId.WATER, sim.world.getBlock(vx, 2, vz))
+        assertTrue(GrowthNode.packCoord(vx, 2, vz) in sim.flowingWater)
+        assertFalse(GrowthNode.packCoord(vx, 2, vz) in sim.waterSources)
+    }
+
+    @Test
+    fun flowingLavaRequiresThreeOrMoreAdjacentSourcesToBecomeSource() {
+        val sim = newSim()
+        sim.initNewWorld(WorldMode.FORGIVING, saveNow = false)
+
+        // Build enclosed cross-shaped basin centered at (1, 2, 20)
+        for (x in -1..3) {
+            for (z in 18..22) {
+                sim.world.setBlock(x, 1, z, BlockId.STONE)
+                sim.world.setBlock(x, 2, z, BlockId.STONE)
+            }
+        }
+        val center = GrowthNode.packCoord(1, 2, 20)
+        val west = GrowthNode.packCoord(0, 2, 20)
+        val east = GrowthNode.packCoord(2, 2, 20)
+        val north = GrowthNode.packCoord(1, 2, 19)
+        val south = GrowthNode.packCoord(1, 2, 21)
+        for (p in listOf(center, west, east, north, south)) {
+            sim.world.setBlock(GrowthNode.unpackX(p), GrowthNode.unpackY(p), GrowthNode.unpackZ(p), BlockId.AIR)
+        }
+        sim.playerX = 1.5f
+        sim.playerY = 4.0f
+        sim.playerZ = 20.5f
+
+        // Two opposite lava sources (West & East) -> center fills as flowing lava, must NOT promote
+        sim.world.setBlock(0, 2, 20, BlockId.LAVA)
+        sim.registerLavaSource(0, 2, 20)
+        sim.world.setBlock(2, 2, 20, BlockId.LAVA)
+        sim.registerLavaSource(2, 2, 20)
+        sim.updateWaterFlow(1.05f)
+        assertEquals(BlockId.LAVA, sim.world.getBlock(1, 2, 20))
+        assertTrue(center in sim.flowingLava)
+        assertFalse("2 adjacent lava sources must not convert flowing lava", center in sim.lavaSources)
+
+        // Add a third lava source (North) -> center now touches 3 sources and promotes immediately
+        sim.world.setBlock(1, 2, 19, BlockId.LAVA)
+        sim.registerLavaSource(1, 2, 19)
+        assertTrue("3 adjacent lava sources must convert flowing lava to source", center in sim.lavaSources)
+        assertFalse(center in sim.flowingLava)
+
+        // Verify the promoted lava center can be scooped into a bucket and regenerates as a source
+        sim.slots[0] = InventorySlot(ItemId.BUCKET_EMPTY, 1)
+        sim.selectedHotbarIndex = 0
+        sim.handlePlaceOrUse(1.5f, 4f, 20.5f, 0f, -1f, 0f, RaycastHit(1, 1, 20, 0, 1, 0, 2f))
+        assertEquals(ItemId.BUCKET_LAVA, sim.slots[0].itemId)
+        assertEquals(BlockId.AIR, sim.world.getBlock(1, 2, 20))
+
+        sim.updateWaterFlow(1.05f)
+        assertEquals(BlockId.LAVA, sim.world.getBlock(1, 2, 20))
+        assertTrue(center in sim.lavaSources)
+        assertFalse(center in sim.flowingLava)
+    }
 }

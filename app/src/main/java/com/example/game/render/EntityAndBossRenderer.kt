@@ -5,6 +5,8 @@ import android.opengl.Matrix
 import com.example.game.core.CameraMode
 import com.example.game.core.ItemRegistry
 import com.example.game.core.TileId
+import com.example.game.core.VoxelLightEngine
+import com.example.game.core.VoxelLightProps
 import com.example.game.sim.ActiveBossState
 import com.example.game.sim.ActiveDragonState
 import com.example.game.sim.GameSimulation
@@ -33,6 +35,8 @@ internal class EntityAndBossRenderer(
         // Particles
         for (p in sim.particles) {
             val scale = (p.life / p.maxLife).coerceIn(0.2f, 1f) * p.size
+            val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, p.x, p.y, p.z)
+            batch.setLight(sl, bl)
             batch.addBox(p.x, p.y, p.z, scale, scale, scale, p.tileId, p.tileId, p.tileId, emissive = p.emissive)
         }
 
@@ -41,6 +45,8 @@ internal class EntityAndBossRenderer(
             if (!p.fromPlayer || p.isSnowball) {
                 val sz = if (p.isSnowball) 0.24f else 0.36f
                 val em = if (p.isSnowball) 0.20f else 1.0f
+                val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, p.x, p.y, p.z)
+                batch.setLight(sl, bl)
                 batch.addBox(p.x, p.y, p.z, sz, sz, sz, p.tileId, p.tileId, p.tileId, emissive = em)
             }
         }
@@ -52,6 +58,8 @@ internal class EntityAndBossRenderer(
             val sideTile = if (flashOn) TileId.TNT_FLASH else TileId.TNT_SIDE
             val botTile = if (flashOn) TileId.TNT_FLASH else TileId.TNT_BOTTOM
             val em = if (flashOn) 0.95f else 0.15f
+            val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, tnt.x, tnt.y, tnt.z)
+            batch.setLight(sl, bl)
             batch.addBox(tnt.x, tnt.y, tnt.z, 0.94f, 0.94f, 0.94f, topTile, sideTile, botTile, emissive = em)
         }
 
@@ -62,6 +70,8 @@ internal class EntityAndBossRenderer(
             val bx = bobber.x
             val by = bobber.y + sinkOffset
             val bz = bobber.z
+            val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, bx, by, bz)
+            batch.setLight(sl, bl)
             batch.addBox(bx, by + 0.06f, bz, 0.16f, 0.10f, 0.16f, TileId.CORAL, TileId.CORAL, TileId.CORAL, emissive = if (bobber.biteWindowTimer > 0f) 0.8f else 0.2f)
             batch.addBox(bx, by - 0.03f, bz, 0.16f, 0.08f, 0.16f, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, emissive = 0.2f)
             val hx = sim.playerX + 0.25f
@@ -81,6 +91,7 @@ internal class EntityAndBossRenderer(
         }
 
         // Void Core glowing floating mini rune frame around (0,0,0)
+        batch.setLight(1f, 1f)
         val pulse = 1.035f + sin(sim.worldTime * 3.5f) * 0.015f
         batch.addBox(0.5f, 0.5f, 0.5f, pulse, pulse, pulse, TileId.VOID_CORE_OVERLAY, TileId.VOID_CORE_OVERLAY, TileId.VOID_CORE_OVERLAY, emissive = 1f)
 
@@ -143,6 +154,8 @@ internal class EntityAndBossRenderer(
     private fun drawPassiveAnimal(a: PassiveAnimalEntityState) {
         val batch = host.entityBatch
         batch.reset()
+        val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, a.x, a.y + 0.6f, a.z)
+        batch.setLight(sl, bl)
         AnimalRigRenderer.buildAnimal(batch, a, sim.worldTime)
 
         Matrix.setIdentityM(host.modelMatrix, 0)
@@ -174,6 +187,8 @@ internal class EntityAndBossRenderer(
 
         // Draw Articulated Flapping Ender Void Dragon
         batch.reset()
+        val (dSky, dBlk) = VoxelLightEngine.sampleEntityLight(sim.world, d.x, d.y, d.z)
+        batch.setLight(maxOf(dSky, 0.45f), dBlk)
         val s = TileId.DRAGON_SCALE
         val glow = TileId.SWATCH_VOID
         val flap = sin(d.wingPhase) * 0.9f
@@ -215,6 +230,10 @@ internal class EntityAndBossRenderer(
     private fun drawPlayerAvatar() {
         val batch = host.entityBatch
         batch.reset()
+        val heldSlot = sim.slots[sim.selectedHotbarIndex]
+        val heldGlow = VoxelLightProps.heldItemLightLevel(heldSlot.itemId) * 0.85f
+        val (pSky, pBlk) = VoxelLightEngine.sampleEntityLight(sim.world, sim.playerX, sim.playerY + 1.0f, sim.playerZ)
+        batch.setLight(pSky, maxOf(pBlk, heldGlow * 0.55f))
         val helmTile = VoxelRenderer.armorTileForItem(sim.slots[36].itemId, TileId.SWATCH_HAIR)
         val chestTile = VoxelRenderer.armorTileForItem(sim.slots[37].itemId, TileId.SWATCH_TUNIC)
         val legsTile = VoxelRenderer.armorTileForItem(sim.slots[38].itemId, TileId.SWATCH_PANTS)
@@ -241,11 +260,17 @@ internal class EntityAndBossRenderer(
         host.drawBatch(batch)
 
         // Real equipped sculpted 3D item/weapon/block attached to the swinging right hand
-        val heldSlot = sim.slots[sim.selectedHotbarIndex]
         val heldDef = ItemRegistry.get(heldSlot.itemId)
         if (heldDef != null) {
             val enchantGlow = if (heldSlot.enchant != 0) 0.55f else 0f
-            ViewmodelBuilder.buildHeldItem(heldItemBatch, heldDef, enchantGlow, includeHand = false)
+            ViewmodelBuilder.buildHeldItem(
+                heldItemBatch,
+                heldDef,
+                enchantGlow,
+                includeHand = false,
+                skyLight = pSky,
+                blockLight = maxOf(pBlk, heldGlow),
+            )
             Matrix.setIdentityM(host.modelMatrix, 0)
             Matrix.translateM(host.modelMatrix, 0, sim.playerX, sim.playerY, sim.playerZ)
             Matrix.rotateM(host.modelMatrix, 0, -sim.yaw, 0f, 1f, 0f)
@@ -267,7 +292,15 @@ internal class EntityAndBossRenderer(
             val bob = sin(sim.worldTime * 4f + d.age * 2f) * 0.08f
             val spinDeg = sim.worldTime * 85f + d.age * 110f
             val em = VoxelRenderer.lootEmissiveForItem(d.itemId)
-            ViewmodelBuilder.buildHeldItem(heldItemBatch, def, enchantGlow = em, includeHand = false)
+            val (dSky, dBlk) = VoxelLightEngine.sampleEntityLight(sim.world, d.x, d.y + 0.25f, d.z)
+            ViewmodelBuilder.buildHeldItem(
+                heldItemBatch,
+                def,
+                enchantGlow = em,
+                includeHand = false,
+                skyLight = dSky,
+                blockLight = dBlk,
+            )
             Matrix.setIdentityM(host.modelMatrix, 0)
             Matrix.translateM(host.modelMatrix, 0, d.x, d.y + bob, d.z)
             Matrix.rotateM(host.modelMatrix, 0, spinDeg, 0f, 1f, 0f)
@@ -283,6 +316,8 @@ internal class EntityAndBossRenderer(
     private fun drawArrowProjectile(p: Projectile) {
         val batch = host.entityBatch
         batch.reset()
+        val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, p.x, p.y, p.z)
+        batch.setLight(sl, bl)
         // Wooden shaft, stone tip pointing toward -Z, pale feather fletching at +Z
         batch.addBox(0f, 0f, 0f, 0.06f, 0.06f, 0.68f, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, emissive = 0.08f)
         batch.addBox(0f, 0f, -0.36f, 0.09f, 0.09f, 0.12f, TileId.SWATCH_STONE, TileId.SWATCH_STONE, TileId.SWATCH_STONE, emissive = 0.08f)
@@ -304,6 +339,8 @@ internal class EntityAndBossRenderer(
     private fun drawBossModel(boss: ActiveBossState) {
         val batch = host.entityBatch
         batch.reset()
+        val (bSky, bBlk) = VoxelLightEngine.sampleEntityLight(sim.world, boss.x, boss.y + 1.0f, boss.z)
+        batch.setLight(bSky, bBlk)
         val p = boss.def.primaryTile
         val a = boss.def.accentTile
         val s = boss.def.scale
