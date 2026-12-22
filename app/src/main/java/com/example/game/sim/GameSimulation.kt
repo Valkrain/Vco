@@ -76,6 +76,8 @@ class GameSimulation(
         const val SNEAK_EDGE_OVERHANG = 0.29f
         const val WATER_FLOW_RADIUS = BlockMechanics.WATER_FLOW_RADIUS
         const val WATER_SPREAD_INTERVAL = BlockMechanics.WATER_SPREAD_INTERVAL
+        const val LAVA_FLOW_RADIUS = BlockMechanics.LAVA_FLOW_RADIUS
+        const val LAVA_SPREAD_INTERVAL = BlockMechanics.LAVA_SPREAD_INTERVAL
 
         fun isInteractiveBlock(blockId: Byte): Boolean = BlockMechanics.isInteractiveBlock(blockId)
 
@@ -104,6 +106,8 @@ class GameSimulation(
 
         fun isWaterPassable(blockId: Byte): Boolean = BlockMechanics.isWaterPassable(blockId)
 
+        fun isLavaPassable(blockId: Byte): Boolean = BlockMechanics.isLavaPassable(blockId)
+
         fun canPlaceCactus(world: WorldGrid, x: Int, y: Int, z: Int): Boolean =
             BlockMechanics.canPlaceCactus(world, x, y, z)
 
@@ -130,6 +134,19 @@ class GameSimulation(
             sourceX: Int, sourceY: Int, sourceZ: Int,
             maxRadius: Int = WATER_FLOW_RADIUS,
         ): Int = BlockMechanics.applyWaterFlow(world, sourceX, sourceY, sourceZ, maxRadius)
+
+        fun computeLavaFlowArea(
+            world: WorldGrid,
+            sourceX: Int, sourceY: Int, sourceZ: Int,
+            maxRadius: Int = LAVA_FLOW_RADIUS,
+            maxRing: Int = Int.MAX_VALUE,
+        ): Set<Int> = BlockMechanics.computeLavaFlowArea(world, sourceX, sourceY, sourceZ, maxRadius, maxRing)
+
+        fun applyLavaFlow(
+            world: WorldGrid,
+            sourceX: Int, sourceY: Int, sourceZ: Int,
+            maxRadius: Int = LAVA_FLOW_RADIUS,
+        ): Int = BlockMechanics.applyLavaFlow(world, sourceX, sourceY, sourceZ, maxRadius)
 
         fun isToolSufficient(def: BlockDef, toolType: ToolType, toolTier: ToolTier): Boolean =
             BlockMechanics.isToolSufficient(def, toolType, toolTier)
@@ -167,6 +184,10 @@ class GameSimulation(
     val waterSources = LinkedHashSet<Int>()
     val flowingWater = LinkedHashSet<Int>()
     internal val sourceWave = HashMap<Int, Int>()
+
+    val lavaSources = LinkedHashSet<Int>()
+    val flowingLava = LinkedHashSet<Int>()
+    internal val lavaSourceWave = HashMap<Int, Int>()
 
     internal val farmlandTiles = LinkedHashSet<Int>()
     internal val dryFarmlandTimers = HashMap<Int, Float>()
@@ -668,6 +689,7 @@ class GameSimulation(
     internal fun updateGrowthNodes(dt: Float) = farmingAndFireSystem.updateGrowthNodes(dt)
 
     internal fun registerWaterSource(x: Int, y: Int, z: Int) = waterFlowSystem.registerWaterSource(x, y, z)
+    internal fun registerLavaSource(x: Int, y: Int, z: Int) = waterFlowSystem.registerLavaSource(x, y, z)
     internal fun reconcileWaterFlow(allowResumeExpand: Boolean = false) =
         waterFlowSystem.reconcileWaterFlow(allowResumeExpand)
     internal fun updateWaterFlow(dt: Float) = waterFlowSystem.updateWaterFlow(dt)

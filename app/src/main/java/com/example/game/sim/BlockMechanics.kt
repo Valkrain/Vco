@@ -22,6 +22,9 @@ object BlockMechanics {
     const val WATER_FLOW_RADIUS = 8
     const val WATER_SPREAD_INTERVAL = 0.50f
     const val MAX_WATER_WAVE = 48
+    const val LAVA_FLOW_RADIUS = 4
+    const val LAVA_SPREAD_INTERVAL = 1.0f
+    const val MAX_LAVA_WAVE = 48
     const val STEP_HEIGHT = 0.55f
     const val WHEAT_GROW_INTERVAL = 90f
     const val COLUMN_GROW_INTERVAL = 110f
@@ -249,6 +252,10 @@ object BlockMechanics {
         blockId == BlockId.AIR || blockId == BlockId.WATER || blockId == BlockId.FIRE ||
             blockId == BlockId.SEAGRASS || blockId == BlockId.KELP
 
+    /** Returns true if flowing lava can enter and pass through this block type. */
+    fun isLavaPassable(blockId: Byte): Boolean =
+        blockId == BlockId.AIR || blockId == BlockId.LAVA || blockId == BlockId.FIRE
+
     /** Returns true if Cactus can be placed at (x, y, z): requires Sand, Red Sand, or Cactus directly underneath. */
     fun canPlaceCactus(world: WorldGrid, x: Int, y: Int, z: Int): Boolean {
         if (!WorldGrid.inBounds(x, y, z)) return false
@@ -340,20 +347,21 @@ object BlockMechanics {
     )
 
     /**
-     * Gravity-first 3D water flow BFS:
-     * - Whenever `(x, y - 1, z)` is passable within bounds, water cascades straight downward
+     * Gravity-first 3D fluid flow BFS shared by water and lava:
+     * - Whenever `(x, y - 1, z)` is passable within bounds, fluid cascades straight downward
      *   without spreading mid-air horizontally, resetting its horizontal origin upon landing.
      * - Whenever supported directly below by a non-passable block (above `WORLD_MIN_Y`),
-     *   water spreads 4-directionally up to a circular radius of [maxRadius] tiles.
+     *   fluid spreads 4-directionally up to a circular radius of [maxRadius] tiles.
      * Returns a map of reachable packed coordinates to their BFS wave step distance.
      */
-    fun computeWaterFlowSteps(
+    fun computeFluidFlowSteps(
         world: WorldGrid,
         sourceX: Int,
         sourceY: Int,
         sourceZ: Int,
-        maxRadius: Int = WATER_FLOW_RADIUS,
+        maxRadius: Int,
         maxSteps: Int = Int.MAX_VALUE,
+        isPassable: (Byte) -> Boolean,
     ): Map<Int, Int> {
         val result = LinkedHashMap<Int, Int>()
         if (!WorldGrid.inBounds(sourceX, sourceY, sourceZ)) return result
@@ -371,7 +379,7 @@ object BlockMechanics {
             val cz = GrowthNode.unpackZ(cur.packed)
 
             val belowY = cy - 1
-            val canFlowDown = belowY >= WorldGrid.WORLD_MIN_Y && isWaterPassable(world.getBlock(cx, belowY, cz))
+            val canFlowDown = belowY >= WorldGrid.WORLD_MIN_Y && isPassable(world.getBlock(cx, belowY, cz))
             if (canFlowDown) {
                 val dp = GrowthNode.packCoord(cx, belowY, cz)
                 val nextStep = cur.step + 1
@@ -395,7 +403,7 @@ object BlockMechanics {
                 if (dx * dx + dz * dz > maxDistSq) continue
                 val np = GrowthNode.packCoord(nx, cy, nz)
                 if (np in result) continue
-                if (!isWaterPassable(world.getBlock(nx, cy, nz))) continue
+                if (!isPassable(world.getBlock(nx, cy, nz))) continue
                 val nextStep = cur.step + 1
                 result[np] = nextStep
                 queue.add(WaterFloodNode(np, cur.ox, cur.oz, nextStep))
@@ -403,6 +411,15 @@ object BlockMechanics {
         }
         return result
     }
+
+    fun computeWaterFlowSteps(
+        world: WorldGrid,
+        sourceX: Int,
+        sourceY: Int,
+        sourceZ: Int,
+        maxRadius: Int = WATER_FLOW_RADIUS,
+        maxSteps: Int = Int.MAX_VALUE,
+    ): Map<Int, Int> = computeFluidFlowSteps(world, sourceX, sourceY, sourceZ, maxRadius, maxSteps, ::isWaterPassable)
 
     fun computeWaterFlowArea(
         world: WorldGrid,
@@ -413,7 +430,7 @@ object BlockMechanics {
         maxRing: Int = Int.MAX_VALUE,
     ): Set<Int> = computeWaterFlowSteps(world, sourceX, sourceY, sourceZ, maxRadius, maxRing).keys
 
-    /** Immediately floods all reachable tiles (including downward waterfalls and supported platforms). */
+    /** Immediately floods all reachable water tiles (including downward waterfalls and supported platforms). */
     fun applyWaterFlow(
         world: WorldGrid,
         sourceX: Int,
@@ -433,6 +450,50 @@ object BlockMechanics {
             if (existing == BlockId.AIR || existing == BlockId.FIRE) {
                 world.setBlock(x, y, z, BlockId.WATER)
                 applyFluidReaction(world, x, y, z, BlockId.WATER)
+                placed++
+            }
+        }
+        return placed
+    }
+
+    fun computeLavaFlowSteps(
+        world: WorldGrid,
+        sourceX: Int,
+        sourceY: Int,
+        sourceZ: Int,
+        maxRadius: Int = LAVA_FLOW_RADIUS,
+        maxSteps: Int = Int.MAX_VALUE,
+    ): Map<Int, Int> = computeFluidFlowSteps(world, sourceX, sourceY, sourceZ, maxRadius, maxSteps, ::isLavaPassable)
+
+    fun computeLavaFlowArea(
+        world: WorldGrid,
+        sourceX: Int,
+        sourceY: Int,
+        sourceZ: Int,
+        maxRadius: Int = LAVA_FLOW_RADIUS,
+        maxRing: Int = Int.MAX_VALUE,
+    ): Set<Int> = computeLavaFlowSteps(world, sourceX, sourceY, sourceZ, maxRadius, maxRing).keys
+
+    /** Immediately floods all reachable lava tiles (downward cascades + radius-4 horizontal spread). */
+    fun applyLavaFlow(
+        world: WorldGrid,
+        sourceX: Int,
+        sourceY: Int,
+        sourceZ: Int,
+        maxRadius: Int = LAVA_FLOW_RADIUS,
+    ): Int {
+        val area = computeLavaFlowArea(world, sourceX, sourceY, sourceZ, maxRadius, Int.MAX_VALUE)
+        val sourcePacked = GrowthNode.packCoord(sourceX, sourceY, sourceZ)
+        var placed = 0
+        for (packed in area) {
+            if (packed == sourcePacked) continue
+            val x = GrowthNode.unpackX(packed)
+            val y = GrowthNode.unpackY(packed)
+            val z = GrowthNode.unpackZ(packed)
+            val existing = world.getBlock(x, y, z)
+            if (existing == BlockId.AIR || existing == BlockId.FIRE) {
+                world.setBlock(x, y, z, BlockId.LAVA)
+                applyFluidReaction(world, x, y, z, BlockId.LAVA)
                 placed++
             }
         }

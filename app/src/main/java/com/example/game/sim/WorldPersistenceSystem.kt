@@ -85,6 +85,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.waterSources.clear()
         sim.flowingWater.clear()
         sim.sourceWave.clear()
+        sim.lavaSources.clear()
+        sim.flowingLava.clear()
+        sim.lavaSourceWave.clear()
         sim.waterFlowSystem.resetTimer()
         sim.dryFarmlandTimers.clear()
         sim.chestInventories.clear()
@@ -210,17 +213,30 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.waterSources.clear()
         sim.flowingWater.clear()
         sim.sourceWave.clear()
+        sim.lavaSources.clear()
+        sim.flowingLava.clear()
+        sim.lavaSourceWave.clear()
         sim.waterFlowSystem.resetTimer()
         for (wf in payload.waterFlow) {
             val wx = GrowthNode.unpackX(wf.packedCoord)
             val wy = GrowthNode.unpackY(wf.packedCoord)
             val wz = GrowthNode.unpackZ(wf.packedCoord)
             if (!WorldGrid.inBounds(wx, wy, wz)) continue
-            if (wf.isSource) {
-                sim.waterSources.add(wf.packedCoord)
-                sim.sourceWave[wf.packedCoord] = wf.wave.coerceIn(0, BlockMechanics.MAX_WATER_WAVE)
+            val blockAt = sim.world.getBlock(wx, wy, wz)
+            if (blockAt == BlockId.LAVA) {
+                if (wf.isSource) {
+                    sim.lavaSources.add(wf.packedCoord)
+                    sim.lavaSourceWave[wf.packedCoord] = wf.wave.coerceIn(0, BlockMechanics.MAX_LAVA_WAVE)
+                } else {
+                    sim.flowingLava.add(wf.packedCoord)
+                }
             } else {
-                sim.flowingWater.add(wf.packedCoord)
+                if (wf.isSource) {
+                    sim.waterSources.add(wf.packedCoord)
+                    sim.sourceWave[wf.packedCoord] = wf.wave.coerceIn(0, BlockMechanics.MAX_WATER_WAVE)
+                } else {
+                    sim.flowingWater.add(wf.packedCoord)
+                }
             }
         }
 
@@ -364,6 +380,13 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                                     BlockId.ALTAR_PEDESTAL -> sim.trackedAltars.add(packed)
                                     BlockId.REDSTONE_WIRE, BlockId.REDSTONE_TORCH, BlockId.LEVER,
                                     BlockId.IRON_DOOR, BlockId.TNT -> sim.trackedRedstoneBlocks.add(packed)
+                                    BlockId.LAVA -> {
+                                        // Upgrade legacy saves with pre-placed lava blocks into active lava sources
+                                        if (packed !in sim.lavaSources && packed !in sim.flowingLava) {
+                                            sim.lavaSources.add(packed)
+                                            sim.lavaSourceWave[packed] = 0
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -398,12 +421,22 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         val growthCopies = sim.growthNodes.values.map {
             GrowthNodeSave(it.packedCoord(), it.blockId.toInt(), it.age, it.failedRolls)
         }
-        val waterFlowCopies = ArrayList<WaterFlowSave>(sim.waterSources.size + sim.flowingWater.size)
+        val waterFlowCopies = ArrayList<WaterFlowSave>(
+            sim.waterSources.size + sim.flowingWater.size + sim.lavaSources.size + sim.flowingLava.size,
+        )
         for (src in sim.waterSources) {
             waterFlowCopies.add(WaterFlowSave(src, isSource = true, wave = sim.sourceWave[src] ?: 0))
         }
         for (flw in sim.flowingWater) {
             if (flw !in sim.waterSources) {
+                waterFlowCopies.add(WaterFlowSave(flw, isSource = false, wave = 0))
+            }
+        }
+        for (src in sim.lavaSources) {
+            waterFlowCopies.add(WaterFlowSave(src, isSource = true, wave = sim.lavaSourceWave[src] ?: 0))
+        }
+        for (flw in sim.flowingLava) {
+            if (flw !in sim.lavaSources) {
                 waterFlowCopies.add(WaterFlowSave(flw, isSource = false, wave = 0))
             }
         }

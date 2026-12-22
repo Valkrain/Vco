@@ -304,6 +304,7 @@
     <string name="toast_water_lava_cobble">Water + Lava = Cobblestone!</string>
     <string name="toast_lava_water_cobble">Lava + Water = Cobblestone!</string>
     <string name="toast_scoop_water_source">Scoop from the water source block!</string>
+    <string name="toast_scoop_lava_source">Scoop from the lava source block!</string>
     <string name="toast_cactus_placement">Cactus must be placed on Sand or Cactus!</string>
     <string name="toast_sugarcane_placement">Sugar Cane needs soil/sand next to Water!</string>
     <string name="toast_bamboo_placement">Bamboo must be placed on a solid block or Bamboo!</string>

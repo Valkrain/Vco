@@ -350,9 +350,10 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
         }
 
         val replaceTarget = hitBlock == BlockId.SHORT_GRASS || hitBlock == BlockId.FERN
-        val px = if (replaceTarget && (holdingPlaceableBlock || held.itemId == ItemId.BUCKET_WATER)) hit.x else hit.x + hit.nx
-        val py = if (replaceTarget && (holdingPlaceableBlock || held.itemId == ItemId.BUCKET_WATER)) hit.y else hit.y + hit.ny
-        val pz = if (replaceTarget && (holdingPlaceableBlock || held.itemId == ItemId.BUCKET_WATER)) hit.z else hit.z + hit.nz
+        val canReplaceFlora = holdingPlaceableBlock || held.itemId == ItemId.BUCKET_WATER || held.itemId == ItemId.BUCKET_LAVA
+        val px = if (replaceTarget && canReplaceFlora) hit.x else hit.x + hit.nx
+        val py = if (replaceTarget && canReplaceFlora) hit.y else hit.y + hit.ny
+        val pz = if (replaceTarget && canReplaceFlora) hit.z else hit.z + hit.nz
         if (!WorldGrid.inBounds(px, py, pz)) return
 
         when (held.itemId) {
@@ -366,6 +367,9 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     sim.world.setBlock(px, py, pz, BlockId.WATER)
                     sim.registerWaterSource(px, py, pz)
                     val cobble = BlockMechanics.applyFluidReaction(sim.world, px, py, pz, BlockId.WATER)
+                    if (cobble > 0) {
+                        sim.reconcileWaterFlow(allowResumeExpand = false)
+                    }
                     sim.slots[sim.selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_EMPTY, 1)
                     sim.audio.playPlace()
                     if (cobble > 0) {
@@ -376,9 +380,17 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 return
             }
             ItemId.BUCKET_LAVA -> {
-                if (sim.world.getBlock(px, py, pz) == BlockId.AIR) {
+                val targetBlock = sim.world.getBlock(px, py, pz)
+                val targetPacked = GrowthNode.packCoord(px, py, pz)
+                val canPour = targetBlock == BlockId.AIR || targetBlock == BlockId.FIRE ||
+                    targetBlock == BlockId.SHORT_GRASS || targetBlock == BlockId.FERN ||
+                    (targetBlock == BlockId.LAVA && targetPacked in sim.flowingLava && targetPacked !in sim.lavaSources)
+                if (canPour) {
                     sim.world.setBlock(px, py, pz, BlockId.LAVA)
                     val cobble = BlockMechanics.applyFluidReaction(sim.world, px, py, pz, BlockId.LAVA)
+                    if (sim.world.getBlock(px, py, pz) == BlockId.LAVA) {
+                        sim.registerLavaSource(px, py, pz)
+                    }
                     sim.reconcileWaterFlow(allowResumeExpand = false)
                     sim.slots[sim.selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_EMPTY, 1)
                     sim.audio.playPlace()
@@ -405,7 +417,15 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     sim.audio.playPickup()
                     sim.saveDirty = true
                 } else if (targetBlock == BlockId.LAVA) {
+                    val targetPacked = GrowthNode.packCoord(px, py, pz)
+                    if (targetPacked in sim.flowingLava && targetPacked !in sim.lavaSources) {
+                        sim.showToast(R.string.toast_scoop_lava_source, 0xFFFB923C, fallback = "Scoop from the lava source block!")
+                        return
+                    }
                     sim.world.setBlock(px, py, pz, BlockId.AIR)
+                    sim.lavaSources.remove(targetPacked)
+                    sim.lavaSourceWave.remove(targetPacked)
+                    sim.reconcileWaterFlow(allowResumeExpand = false)
                     sim.slots[sim.selectedHotbarIndex] = InventorySlot(ItemId.BUCKET_LAVA, 1)
                     sim.audio.playPickup()
                     sim.saveDirty = true
@@ -447,8 +467,8 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
         if (heldDef == null || heldDef.placeBlockId == BlockId.AIR) return
         if (px == WorldGrid.CORE_X && py == WorldGrid.CORE_Y && pz == WorldGrid.CORE_Z) return
         val existingBlock = sim.world.getBlock(px, py, pz)
-        if (existingBlock != BlockId.AIR && existingBlock != BlockId.WATER && existingBlock != BlockId.FIRE &&
-            existingBlock != BlockId.SHORT_GRASS && existingBlock != BlockId.FERN
+        if (existingBlock != BlockId.AIR && existingBlock != BlockId.WATER && existingBlock != BlockId.LAVA &&
+            existingBlock != BlockId.FIRE && existingBlock != BlockId.SHORT_GRASS && existingBlock != BlockId.FERN
         ) return
 
         val hw = 0.28f
