@@ -299,7 +299,8 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             }
         }
         val portalDist = sqrt(
-            (sim.playerX - 0.5f) * (sim.playerX - 0.5f) + (sim.playerZ - (WorldGrid.PORTAL_Z + 0.5f)) * (sim.playerZ - (WorldGrid.PORTAL_Z + 0.5f)),
+            (sim.playerX - (sim.world.portalX + 0.5f)) * (sim.playerX - (sim.world.portalX + 0.5f)) +
+                (sim.playerZ - (sim.world.portalZ + 0.5f)) * (sim.playerZ - (sim.world.portalZ + 0.5f)),
         )
         if (sim.portalUnlocked && portalDist < 4.5f) {
             if (sim.portalActive && sim.activeDragon == null) {
@@ -488,7 +489,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         val inQueue = HashSet<Int>()
 
         fun enqueue(x: Int, y: Int, z: Int) {
-            if (!WorldGrid.inBounds(x, y, z)) return
+            if (!sim.world.inBounds(x, y, z)) return
             val key = GrowthNode.packCoord(x, y, z)
             if (inQueue.add(key)) queue.addLast(Triple(x, y, z))
         }
@@ -505,7 +506,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         for ((vx, vy, vz) in initialVacated) {
             enqueueNeighbors(vx, vy, vz)
             var cy = vy + 1
-            while (cy <= WorldGrid.WORLD_MAX_Y) {
+            while (cy <= sim.world.maxY) {
                 enqueue(vx, cy, vz)
                 cy++
             }
@@ -516,7 +517,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             val (x, y, z) = queue.removeFirst()
             val packed = GrowthNode.packCoord(x, y, z)
             inQueue.remove(packed)
-            if (!WorldGrid.inBounds(x, y, z)) continue
+            if (!sim.world.inBounds(x, y, z)) continue
             if (x == WorldGrid.CORE_X && y == WorldGrid.CORE_Y && z == WorldGrid.CORE_Z) continue
 
             val id = sim.world.getBlock(x, y, z)

@@ -21,6 +21,9 @@
     <string name="title_mode_forgiving_name">FORGIVING SKY</string>
     <string name="title_mode_forgiving_badge">SAFE RIM</string>
     <string name="title_mode_forgiving_desc">Starts on a 3×3 safety rim around the core. Void falls rescue you for -3 HP and automatically return dropped loot.</string>
+    <string name="title_mode_traditional_name">TRADITIONAL SURVIVAL</string>
+    <string name="title_mode_traditional_badge">160×160 · 64 DEEP</string>
+    <string name="title_mode_traditional_desc">Full generated world with 6 connected biomes, elevation, ocean water level, winding caves, ore veins, lava lakes, abandoned mineshafts, a Void Altar, and a deep End Portal shrine.</string>
     <string name="action_cancel">CANCEL</string>
     <string name="action_close">CLOSE</string>
     <string name="action_save">SAVE</string>
@@ -42,6 +45,11 @@
     <string name="worlds_name_label">World Name (optional)</string>
     <string name="worlds_name_hint">Blank = random Adjective Verb</string>
     <string name="worlds_cd_shuffle_name">Generate random world name</string>
+    <string name="worlds_seed_label">World Seed (optional)</string>
+    <string name="worlds_seed_hint">Blank = random seed</string>
+    <string name="worlds_seed_helper">Leave blank for a random seed, or type any number or phrase.</string>
+    <string name="worlds_cd_shuffle_seed">Generate random world seed</string>
+    <string name="worlds_seed_badge">SEED %1$d</string>
     <string name="worlds_non_destructive_note">Each new world gets its own slot &amp; backup file — existing saves are never overwritten.</string>
     <string name="worlds_external_only_header">Backups in External Folder</string>
     <string name="worlds_restore_external">RESTORE</string>
@@ -77,6 +85,7 @@
     <string name="hud_fraction">%1$d/%2$d</string>
     <string name="hud_mode_classic">CLASSIC</string>
     <string name="hud_mode_forgiving">FORGIVING</string>
+    <string name="hud_mode_traditional">TRADITIONAL</string>
     <string name="hud_mode_sky">SKY</string>
     <string name="hud_pad_short">PAD</string>
     <string name="hud_fps_coords">%1$d FPS · %2$s · %3$s</string>
@@ -285,6 +294,7 @@
     <!-- Simulation Gameplay Toasts -->
     <string name="toast_new_world_classic">CLASSIC One Block: Sneak &amp; expand!</string>
     <string name="toast_new_world_forgiving">Forgiving Skyblock ready!</string>
+    <string name="toast_new_world_traditional">Traditional world ready! Seed %1$d</string>
     <string name="toast_low_ceiling">Low ceiling — stay crouched</string>
     <string name="toast_tool_broke">%1$s broke!</string>
     <string name="toast_ignited_fire">Ignited Fire!</string>

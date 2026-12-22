@@ -80,6 +80,20 @@ data class WorldMetaEntity(
     val poisonTimer: Float = 0f,
     val slowTimer: Float = 0f,
     val lastSavedAt: Long,
+    val worldSeed: Long = 0L,
+    val chunksX: Int = WorldGrid.CHUNKS_X,
+    val chunksY: Int = WorldGrid.CHUNKS_Y,
+    val chunksZ: Int = WorldGrid.CHUNKS_Z,
+    val seaLevel: Int = WorldGrid.NO_SEA_LEVEL,
+    val altarX: Int = WorldGrid.ALTAR_X,
+    val altarY: Int = WorldGrid.ALTAR_Y,
+    val altarZ: Int = WorldGrid.ALTAR_Z,
+    val portalX: Int = WorldGrid.PORTAL_X,
+    val portalY: Int = WorldGrid.PORTAL_Y,
+    val portalZ: Int = WorldGrid.PORTAL_Z,
+    val spawnX: Float = 0.5f,
+    val spawnY: Float = 1.05f,
+    val spawnZ: Float = 1.35f,
 )
 
 @Entity(tableName = "world_slots")
@@ -94,6 +108,7 @@ data class WorldSlotEntity(
     val createdAt: Long,
     val lastSavedAt: Long,
     val snapshotBlob: ByteArray,
+    val worldSeed: Long = 0L,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -411,7 +426,7 @@ interface WorldSaveDao {
         BlockStateEntity::class,
         WorldSlotEntity::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = false,
 )
 abstract class VoidCraftDatabase : RoomDatabase() {
@@ -588,6 +603,26 @@ abstract class VoidCraftDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_14_15 = object : androidx.room.migration.Migration(14, 15) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `worldSeed` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `chunksX` INTEGER NOT NULL DEFAULT ${WorldGrid.CHUNKS_X}")
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `chunksY` INTEGER NOT NULL DEFAULT ${WorldGrid.CHUNKS_Y}")
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `chunksZ` INTEGER NOT NULL DEFAULT ${WorldGrid.CHUNKS_Z}")
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `seaLevel` INTEGER NOT NULL DEFAULT ${WorldGrid.NO_SEA_LEVEL}")
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `altarX` INTEGER NOT NULL DEFAULT ${WorldGrid.ALTAR_X}")
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `altarY` INTEGER NOT NULL DEFAULT ${WorldGrid.ALTAR_Y}")
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `altarZ` INTEGER NOT NULL DEFAULT ${WorldGrid.ALTAR_Z}")
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `portalX` INTEGER NOT NULL DEFAULT ${WorldGrid.PORTAL_X}")
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `portalY` INTEGER NOT NULL DEFAULT ${WorldGrid.PORTAL_Y}")
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `portalZ` INTEGER NOT NULL DEFAULT ${WorldGrid.PORTAL_Z}")
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `spawnX` REAL NOT NULL DEFAULT 0.5")
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `spawnY` REAL NOT NULL DEFAULT 1.05")
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `spawnZ` REAL NOT NULL DEFAULT 1.35")
+                db.execSQL("ALTER TABLE `world_slots` ADD COLUMN `worldSeed` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): VoidCraftDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -595,7 +630,13 @@ abstract class VoidCraftDatabase : RoomDatabase() {
                     VoidCraftDatabase::class.java,
                     "voidcraft_offline.db",
                 )
-                    .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+                    .addMigrations(
+                        MIGRATION_10_11,
+                        MIGRATION_11_12,
+                        MIGRATION_12_13,
+                        MIGRATION_13_14,
+                        MIGRATION_14_15,
+                    )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
@@ -626,6 +667,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
         isActive = isActive,
         createdAtMs = createdAt,
         lastSavedAtMs = lastSavedAt,
+        worldSeed = worldSeed,
     )
 
     private fun encodePlacedBiomes(regions: List<BiomeRegion>): String =
@@ -674,10 +716,35 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
         val mode = runCatching { WorldMode.valueOf(metaEntity.worldModeName) }
             .getOrDefault(WorldMode.FORGIVING)
         val safeMaxHealth = safeFloat(metaEntity.maxHealth, 20f, 20f, 36f)
+        val isTraditional = (mode == WorldMode.TRADITIONAL)
+        val cxCount = if (metaEntity.chunksX > 0) metaEntity.chunksX else if (isTraditional) WorldGrid.TRADITIONAL_CHUNKS_X else WorldGrid.CHUNKS_X
+        val cyCount = if (metaEntity.chunksY > 0) metaEntity.chunksY else if (isTraditional) WorldGrid.TRADITIONAL_CHUNKS_Y else WorldGrid.CHUNKS_Y
+        val czCount = if (metaEntity.chunksZ > 0) metaEntity.chunksZ else if (isTraditional) WorldGrid.TRADITIONAL_CHUNKS_Z else WorldGrid.CHUNKS_Z
+        val expectedChunks = cxCount * cyCount * czCount
+        val minX = if (isTraditional) WorldGrid.TRADITIONAL_MIN_X else WorldGrid.WORLD_MIN_X
+        val maxX = if (isTraditional) WorldGrid.TRADITIONAL_MAX_X else WorldGrid.WORLD_MAX_X
+        val minY = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Y else 1
+        val maxY = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Y else WorldGrid.WORLD_MAX_Y
+        val minZ = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Z else WorldGrid.WORLD_MIN_Z
+        val maxZ = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Z else WorldGrid.WORLD_MAX_Z
         val safeMeta = WorldMetaData(
             slotId = metaEntity.slotId.ifBlank { WorldMetaData.DEFAULT_SLOT_ID },
             worldName = metaEntity.worldName.ifBlank { WorldMetaData.DEFAULT_WORLD_NAME },
             worldMode = mode,
+            worldSeed = metaEntity.worldSeed,
+            chunksX = cxCount,
+            chunksY = cyCount,
+            chunksZ = czCount,
+            seaLevel = metaEntity.seaLevel,
+            altarX = metaEntity.altarX,
+            altarY = metaEntity.altarY,
+            altarZ = metaEntity.altarZ,
+            portalX = metaEntity.portalX,
+            portalY = metaEntity.portalY,
+            portalZ = metaEntity.portalZ,
+            spawnX = safeFloat(metaEntity.spawnX, 0.5f, minX.toFloat(), maxX.toFloat()),
+            spawnY = safeFloat(metaEntity.spawnY, 1.05f, minY.toFloat(), maxY.toFloat()),
+            spawnZ = safeFloat(metaEntity.spawnZ, 1.35f, minZ.toFloat(), maxZ.toFloat()),
             blocksMined = metaEntity.blocksMined.coerceAtLeast(0),
             phaseIndex = metaEntity.phaseIndex.coerceIn(0, 7),
             discoveredBiomesMask = metaEntity.discoveredBiomesMask and BiomeRegistry.ALL_BIOMES_MASK,
@@ -685,9 +752,9 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             placedBiomes = decodePlacedBiomes(metaEntity.placedBiomesBlob),
             dayTime = safeFloat(metaEntity.dayTime, 0.22f, 0f, 1f),
             worldTime = safeFloat(metaEntity.worldTime, 0f, 0f, Float.MAX_VALUE),
-            playerX = safeFloat(metaEntity.playerX, 0.5f, WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat()),
-            playerY = safeFloat(metaEntity.playerY, 1.05f, 1.0f, WorldGrid.WORLD_MAX_Y - 1f),
-            playerZ = safeFloat(metaEntity.playerZ, 1.35f, WorldGrid.WORLD_MIN_Z + 1f, WorldGrid.WORLD_MAX_Z.toFloat()),
+            playerX = safeFloat(metaEntity.playerX, 0.5f, minX + 1f, maxX.toFloat()),
+            playerY = safeFloat(metaEntity.playerY, 1.05f, minY.toFloat(), maxY - 1f),
+            playerZ = safeFloat(metaEntity.playerZ, 1.35f, minZ + 1f, maxZ.toFloat()),
             yaw = if (metaEntity.yaw.isFinite()) metaEntity.yaw % 360f else 0f,
             pitch = safeFloat(metaEntity.pitch, -18f, -89f, 89f),
             health = safeFloat(metaEntity.health, safeMaxHealth, 1f, safeMaxHealth),
@@ -716,7 +783,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             slowTimer = safeFloat(metaEntity.slowTimer, 0f, 0f, 30f),
         )
         val chunks = dao.getAllChunks()
-            .filter { it.chunkIndex in 0 until WorldGrid.TOTAL_CHUNKS && it.voxels.size == WorldGrid.VOXELS_PER_CHUNK }
+            .filter { it.chunkIndex in 0 until expectedChunks && it.voxels.size == WorldGrid.VOXELS_PER_CHUNK }
             .map { it.chunkIndex to it.voxels }
         val slots = dao.getAllSlots()
             .filter { it.slotIndex in 0 until 40 }
@@ -825,6 +892,13 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
         val normalizedMeta = m.copy(slotId = slotId, worldName = worldName)
         val normalizedSnapshot = snapshot.copy(meta = normalizedMeta)
 
+        val isTraditional = (normalizedMeta.worldMode == WorldMode.TRADITIONAL)
+        val minX = if (isTraditional) WorldGrid.TRADITIONAL_MIN_X else WorldGrid.WORLD_MIN_X
+        val maxX = if (isTraditional) WorldGrid.TRADITIONAL_MAX_X else WorldGrid.WORLD_MAX_X
+        val minY = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Y else 1
+        val maxY = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Y else WorldGrid.WORLD_MAX_Y
+        val minZ = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Z else WorldGrid.WORLD_MIN_Z
+        val maxZ = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Z else WorldGrid.WORLD_MAX_Z
         val safeMaxHealth = safeFloat(normalizedMeta.maxHealth, 20f, 20f, 36f)
         val metaEntity = WorldMetaEntity(
             id = 0,
@@ -838,9 +912,9 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             placedBiomesBlob = encodePlacedBiomes(normalizedMeta.placedBiomes),
             dayTime = safeFloat(normalizedMeta.dayTime, 0.22f, 0f, 1f),
             worldTime = safeFloat(normalizedMeta.worldTime, 0f, 0f, Float.MAX_VALUE),
-            playerX = safeFloat(normalizedMeta.playerX, 0.5f, WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat()),
-            playerY = safeFloat(normalizedMeta.playerY, 1.05f, 1.0f, WorldGrid.WORLD_MAX_Y - 1f),
-            playerZ = safeFloat(normalizedMeta.playerZ, 1.35f, WorldGrid.WORLD_MIN_Z + 1f, WorldGrid.WORLD_MAX_Z.toFloat()),
+            playerX = safeFloat(normalizedMeta.playerX, 0.5f, minX + 1f, maxX.toFloat()),
+            playerY = safeFloat(normalizedMeta.playerY, 1.05f, minY.toFloat(), maxY - 1f),
+            playerZ = safeFloat(normalizedMeta.playerZ, 1.35f, minZ + 1f, maxZ.toFloat()),
             yaw = if (normalizedMeta.yaw.isFinite()) normalizedMeta.yaw % 360f else 0f,
             pitch = safeFloat(normalizedMeta.pitch, -18f, -89f, 89f),
             health = safeFloat(normalizedMeta.health, safeMaxHealth, 1f, safeMaxHealth),
@@ -868,6 +942,20 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             poisonTimer = safeFloat(normalizedMeta.poisonTimer, 0f, 0f, 30f),
             slowTimer = safeFloat(normalizedMeta.slowTimer, 0f, 0f, 30f),
             lastSavedAt = now,
+            worldSeed = normalizedMeta.worldSeed,
+            chunksX = normalizedMeta.chunksX,
+            chunksY = normalizedMeta.chunksY,
+            chunksZ = normalizedMeta.chunksZ,
+            seaLevel = normalizedMeta.seaLevel,
+            altarX = normalizedMeta.altarX,
+            altarY = normalizedMeta.altarY,
+            altarZ = normalizedMeta.altarZ,
+            portalX = normalizedMeta.portalX,
+            portalY = normalizedMeta.portalY,
+            portalZ = normalizedMeta.portalZ,
+            spawnX = normalizedMeta.spawnX,
+            spawnY = normalizedMeta.spawnY,
+            spawnZ = normalizedMeta.spawnZ,
         )
         val blob = WorldBackupCodec.encode(normalizedSnapshot, savedAtMs = now)
         val worldSlotEntity = WorldSlotEntity(
@@ -881,6 +969,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             createdAt = createdAt,
             lastSavedAt = now,
             snapshotBlob = blob,
+            worldSeed = normalizedMeta.worldSeed,
         )
 
         if (!makeActive) {

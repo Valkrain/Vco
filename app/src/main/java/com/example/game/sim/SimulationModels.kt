@@ -110,11 +110,33 @@ class GrowthNode(
 ) {
     fun packedCoord(): Int = packCoord(x, y, z)
     companion object {
-        fun packCoord(x: Int, y: Int, z: Int): Int =
-            ((x + 64) and 0xFF) or (((y + 64) and 0xFF) shl 8) or (((z + 64) and 0xFF) shl 16)
-        fun unpackX(p: Int): Int = (p and 0xFF) - 64
-        fun unpackY(p: Int): Int = ((p shr 8) and 0xFF) - 64
-        fun unpackZ(p: Int): Int = ((p shr 16) and 0xFF) - 64
+        private const val WIDE_FLAG = 0x4000_0000
+
+        /**
+         * Packs signed voxel coordinates into a single Int:
+         * - Values in [-64..191] keep the legacy 24-bit format (bit 30 = 0) for 100% Skyblock save compatibility.
+         * - Wider coordinates (e.g. Traditional 160x64x160 at X/Z -80..79) set bit 30 and encode
+         *   10-bit X/Z [-512..511] plus 8-bit Y [-128..127].
+         */
+        fun packCoord(x: Int, y: Int, z: Int): Int {
+            return if (x in -64..191 && y in -64..191 && z in -64..191) {
+                ((x + 64) and 0xFF) or (((y + 64) and 0xFF) shl 8) or (((z + 64) and 0xFF) shl 16)
+            } else {
+                WIDE_FLAG or
+                    ((x + 512) and 0x3FF) or
+                    (((z + 512) and 0x3FF) shl 10) or
+                    (((y + 128) and 0xFF) shl 20)
+            }
+        }
+
+        fun unpackX(p: Int): Int =
+            if ((p and WIDE_FLAG) != 0) (p and 0x3FF) - 512 else (p and 0xFF) - 64
+
+        fun unpackY(p: Int): Int =
+            if ((p and WIDE_FLAG) != 0) ((p ushr 20) and 0xFF) - 128 else ((p ushr 8) and 0xFF) - 64
+
+        fun unpackZ(p: Int): Int =
+            if ((p and WIDE_FLAG) != 0) ((p ushr 10) and 0x3FF) - 512 else ((p ushr 16) and 0xFF) - 64
     }
 }
 

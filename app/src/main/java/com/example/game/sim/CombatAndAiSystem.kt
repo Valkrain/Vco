@@ -120,7 +120,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         val minZ = floor(az - hw).toInt()
         val maxZ = floor(az + hw).toInt()
         for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) {
-            if (!WorldGrid.inBounds(x, y, z)) continue
+            if (!sim.world.inBounds(x, y, z)) continue
             if (!sim.isBlockSolidForMovement(x, y, z)) continue
             val b = sim.world.getBlock(x, y, z)
             val state = if (BlockMechanics.isStairBlock(b)) sim.world.getBlockState(x, y, z) else 0
@@ -188,7 +188,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         val maxY = floor(ay + 0.04f).toInt()
         var bestTop = Float.NEGATIVE_INFINITY
         for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) {
-            if (!WorldGrid.inBounds(x, y, z) || !sim.isBlockSolidForMovement(x, y, z)) continue
+            if (!sim.world.inBounds(x, y, z) || !sim.isBlockSolidForMovement(x, y, z)) continue
             val b = sim.world.getBlock(x, y, z)
             val state = if (BlockMechanics.isStairBlock(b)) sim.world.getBlockState(x, y, z) else 0
             val top = BlockMechanics.blockSupportTopAt(b, x, y, z, ax - hw, az - hw, ax + hw, az + hw, state) ?: continue
@@ -914,7 +914,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 val bx = floor(p.x).toInt()
                 val by = floor(p.y).toInt()
                 val bz = floor(p.z).toInt()
-                if (WorldGrid.inBounds(bx, by, bz) && BlockRegistry.isSolid(sim.world.getBlock(bx, by, bz))) {
+                if (sim.world.inBounds(bx, by, bz) && BlockRegistry.isSolid(sim.world.getBlock(bx, by, bz))) {
                     sim.spawnBlockParticles(p.x, p.y, p.z, p.tileId, 4, 0f)
                     pit.remove()
                     continue

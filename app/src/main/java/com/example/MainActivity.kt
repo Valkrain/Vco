@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
                 val customizingControls by gameViewModel.customizingControls.collectAsStateWithLifecycle()
                 val externalBackup by gameViewModel.externalBackup.collectAsStateWithLifecycle()
                 val worldSlots by gameViewModel.worldSlots.collectAsStateWithLifecycle()
+                val worldGenStatus by gameViewModel.worldGenStatus.collectAsStateWithLifecycle()
                 val context = LocalContext.current
                 val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -136,7 +137,7 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 CircularProgressIndicator(color = VoidEmerald)
                                 Text(
-                                    text = stringResource(R.string.loading_brand),
+                                    text = worldGenStatus ?: stringResource(R.string.loading_brand),
                                     style = MaterialTheme.typography.titleLarge,
                                     color = VoidEmerald,
                                     modifier = Modifier.align(Alignment.BottomCenter),
@@ -156,12 +157,14 @@ class MainActivity : ComponentActivity() {
                                 onToggleBackupAutoSync = { gameViewModel.setExternalAutoMirror(it) },
                                 onUnlinkBackupFolder = { gameViewModel.unlinkBackupFolder() },
                                 onNewWorldNamed = { mode, name -> gameViewModel.startNewWorld(mode, name) },
+                                onNewWorldWithSeed = { mode, name, seed -> gameViewModel.startNewWorld(mode, name, seed) },
                                 worldSlots = worldSlots,
                                 onSwitchSlot = { id, play -> gameViewModel.switchToWorldSlot(id, play) },
                                 onRenameSlot = { id, name -> gameViewModel.renameWorldSlot(id, name) },
                                 onDeleteSlot = { id -> gameViewModel.deleteWorldSlot(id) },
                                 onRestoreExternalSlot = { summary -> gameViewModel.restoreFromExternalFolder(summary.slotId) },
                                 onPreviewRandomName = { gameViewModel.previewRandomWorldName() },
+                                onPreviewRandomSeed = { gameViewModel.previewRandomSeed() },
                             )
                         }
                         GameScreenMode.PLAYING -> {

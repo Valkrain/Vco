@@ -5,15 +5,26 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.game.audio.ProceduralAudioEngine
+import com.example.game.core.BlockId
+import com.example.game.core.ChestSlotSave
 import com.example.game.core.CommandBus
 import com.example.game.core.GameCommand
 import com.example.game.core.GameScreenMode
 import com.example.game.core.HudSnapshot
 import com.example.game.core.InputState
+import com.example.game.core.InventoryOps
+import com.example.game.core.InventorySlot
+import com.example.game.core.ItemId
+import com.example.game.core.PassiveAnimalSave
 import com.example.game.core.TouchSettings
 import com.example.game.core.TouchSettingsStore
+import com.example.game.core.TraditionalWorldGenerator
+import com.example.game.core.WorldGrid
+import com.example.game.core.WorldLoadPayload
+import com.example.game.core.WorldMetaData
 import com.example.game.core.WorldMode
 import com.example.game.core.WorldNameGenerator
+import com.example.game.core.WorldSeedCodec
 import com.example.game.core.WorldSlotSummary
 import com.example.game.data.ExternalBackupManager
 import com.example.game.data.ExternalBackupUiState
@@ -21,6 +32,8 @@ import com.example.game.data.VoidCraftDatabase
 import com.example.game.data.WorldSaveRepository
 import com.example.game.render.VoxelRenderer
 import com.example.game.sim.GameSimulation
+import com.example.game.sim.GrowthNode
+import com.example.game.sim.RedstoneAndUtilitySystem
 import java.security.SecureRandom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +80,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _externalBackup = MutableStateFlow(externalBackupManager.initialState())
     val externalBackup: StateFlow<ExternalBackupUiState> = _externalBackup.asStateFlow()
 
+    private val _worldGenStatus = MutableStateFlow<String?>(null)
+    val worldGenStatus: StateFlow<String?> = _worldGenStatus.asStateFlow()
+
     val worldSlots: StateFlow<List<WorldSlotSummary>> = combine(
         repository.slotsFlow,
         _externalBackup,
@@ -84,6 +100,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 createdAtMs = entity.createdAt,
                 lastSavedAtMs = entity.lastSavedAt,
                 hasExternalBackup = entity.slotId in extSlotIds,
+                worldSeed = entity.worldSeed,
             )
         }.sortedWith(
             compareByDescending<WorldSlotSummary> { it.isActive }
@@ -205,6 +222,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun previewRandomWorldName(): String =
         WorldNameGenerator.generateUnique(collectAllUsedNames())
+
+    fun previewRandomSeed(): String =
+        WorldSeedCodec.randomSeed().toString()
 
     fun onBackupFolderSelected(uri: Uri) {
         _externalBackup.value = _externalBackup.value.copy(isBusy = true, statusMessage = null)
@@ -407,14 +427,123 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         commands.post(GameCommand.StartPlaying)
     }
 
-    fun startNewWorld(mode: WorldMode = WorldMode.CLASSIC, customName: String? = null) {
+    fun startNewWorld(
+        mode: WorldMode = WorldMode.CLASSIC,
+        customName: String? = null,
+        customSeedInput: String? = null,
+    ) {
         val newSlotId = generateUniqueSlotId()
         val resolvedName = WorldNameGenerator.resolveName(customName, collectAllUsedNames())
         externalBackupManager.recordUsedWorldName(resolvedName)
         _activeDrawer.value = null
-        commands.post(GameCommand.NewWorld(mode = mode, slotId = newSlotId, worldName = resolvedName))
-        _screenMode.value = GameScreenMode.PLAYING
-        commands.post(GameCommand.StartPlaying)
+
+        if (mode != WorldMode.TRADITIONAL) {
+            commands.post(
+                GameCommand.NewWorld(
+                    mode = mode,
+                    slotId = newSlotId,
+                    worldName = resolvedName,
+                    worldSeed = 0L,
+                ),
+            )
+            _screenMode.value = GameScreenMode.PLAYING
+            commands.post(GameCommand.StartPlaying)
+            return
+        }
+
+        val resolvedSeed = WorldSeedCodec.resolveSeed(customSeedInput)
+        _worldGenStatus.value = "Preparing world…"
+        _screenMode.value = GameScreenMode.LOADING
+        input.simPaused = true
+        input.clearActions()
+
+        viewModelScope.launch(Dispatchers.Default) {
+            val tempWorld = WorldGrid()
+            val gen = TraditionalWorldGenerator.generate(tempWorld, resolvedSeed) { status ->
+                _worldGenStatus.value = status
+            }
+            val chunkList = ArrayList<Pair<Int, ByteArray>>(tempWorld.totalChunks)
+            for (i in 0 until tempWorld.totalChunks) {
+                val c = tempWorld.chunks[i]
+                if (c.any { it != BlockId.AIR }) {
+                    chunkList.add(i to c)
+                }
+            }
+            val chestSlots = ArrayList<ChestSlotSave>()
+            for (chest in gen.chestLoot) {
+                val packed = GrowthNode.packCoord(chest.x, chest.y, chest.z)
+                chest.slots.take(RedstoneAndUtilitySystem.CHEST_SLOTS).forEachIndexed { idx, slot ->
+                    if (!slot.isEmpty) {
+                        chestSlots.add(ChestSlotSave(packed, idx, slot.itemId, slot.count, slot.durability, slot.enchant))
+                    }
+                }
+            }
+            val animalSaves = gen.animalSpawns.mapIndexed { idx, sp ->
+                PassiveAnimalSave(
+                    id = idx + 1,
+                    kindName = sp.kind.name,
+                    x = sp.x,
+                    y = sp.y,
+                    z = sp.z,
+                    yaw = 0f,
+                    fedTimer = 0f,
+                    produceTimer = 45f,
+                )
+            }
+            val starterSlots = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
+            InventoryOps.addItem(starterSlots, ItemId.WOOD_PICKAXE, 1)
+            InventoryOps.addItem(starterSlots, ItemId.WOOD_AXE, 1)
+            InventoryOps.addItem(starterSlots, ItemId.WOOD_SWORD, 1)
+            InventoryOps.addItem(starterSlots, BlockId.TORCH.toInt() and 0xFF, 16)
+            InventoryOps.addItem(starterSlots, ItemId.BREAD, 6)
+            InventoryOps.addItem(starterSlots, BlockId.OAK_PLANKS.toInt() and 0xFF, 16)
+            val slotPairs = starterSlots.mapIndexedNotNull { idx, s -> if (!s.isEmpty) idx to s else null }
+
+            val curHud = _hud.value
+            val meta = WorldMetaData(
+                slotId = newSlotId,
+                worldName = resolvedName,
+                worldMode = WorldMode.TRADITIONAL,
+                worldSeed = gen.worldSeed,
+                chunksX = tempWorld.chunksX,
+                chunksY = tempWorld.chunksY,
+                chunksZ = tempWorld.chunksZ,
+                seaLevel = tempWorld.seaLevel,
+                altarX = gen.altarX,
+                altarY = gen.altarY,
+                altarZ = gen.altarZ,
+                portalX = gen.portalX,
+                portalY = gen.portalY,
+                portalZ = gen.portalZ,
+                spawnX = gen.spawnX,
+                spawnY = gen.spawnY,
+                spawnZ = gen.spawnZ,
+                playerX = gen.spawnX,
+                playerY = gen.spawnY,
+                playerZ = gen.spawnZ,
+                yaw = 0f,
+                pitch = -8f,
+                autoJump = curHud.autoJump,
+                lookSensitivity = curHud.lookSensitivity,
+                fov = curHud.fov,
+                soundEnabled = curHud.soundEnabled,
+                showFps = curHud.showFps,
+            )
+            val payload = WorldLoadPayload(
+                meta = meta,
+                chunks = chunkList,
+                slots = slotPairs,
+                bossProgress = emptyList(),
+                animals = animalSaves,
+                chestSlots = chestSlots,
+                isNewWorld = false,
+            )
+            commands.post(GameCommand.LoadWorld(payload))
+            commands.post(GameCommand.StartPlaying)
+            commands.post(GameCommand.RequestSaveFlush)
+            _worldGenStatus.value = null
+            _screenMode.value = GameScreenMode.PLAYING
+        }
     }
 
     fun openDrawer(drawer: HudDrawer?) {

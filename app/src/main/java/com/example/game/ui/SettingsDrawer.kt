@@ -309,7 +309,11 @@ internal fun ExternalBackupSectionCard(
         )
         externalBackup.remoteBackupSummary?.let { sum ->
             val modeTag = stringResource(
-                if (sum.worldMode == WorldMode.CLASSIC) R.string.hud_mode_classic else R.string.hud_mode_forgiving,
+                when (sum.worldMode) {
+                    WorldMode.CLASSIC -> R.string.hud_mode_classic
+                    WorldMode.TRADITIONAL -> R.string.hud_mode_traditional
+                    WorldMode.FORGIVING -> R.string.hud_mode_forgiving
+                },
             )
             Text(
                 text = "${sum.worldName} · " + stringResource(

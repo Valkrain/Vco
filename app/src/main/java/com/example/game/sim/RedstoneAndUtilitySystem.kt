@@ -229,7 +229,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
         val wx = GrowthNode.unpackX(packedCoord)
         val wy = GrowthNode.unpackY(packedCoord)
         val wz = GrowthNode.unpackZ(packedCoord)
-        if (!WorldGrid.inBounds(wx, wy, wz) || sim.world.getBlock(wx, wy, wz) != BlockId.SIGN) return
+        if (!sim.world.inBounds(wx, wy, wz) || sim.world.getBlock(wx, wy, wz) != BlockId.SIGN) return
         val normalized = normalizeSignText(rawText)
         if (normalized.isBlank()) sim.signTexts.remove(packedCoord) else sim.signTexts[packedCoord] = normalized
         if (sim.activeSignCoord == packedCoord) sim.activeSignCoord = null
@@ -287,7 +287,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             val cz = GrowthNode.unpackZ(cur)
             for (off in CARDINAL_OFFSETS_3D) {
                 val nx = cx + off[0]; val ny = cy + off[1]; val nz = cz + off[2]
-                if (!WorldGrid.inBounds(nx, ny, nz)) continue
+                if (!sim.world.inBounds(nx, ny, nz)) continue
                 val nb = sim.world.getBlock(nx, ny, nz)
                 val np = GrowthNode.packCoord(nx, ny, nz)
                 newPowered.add(np)
@@ -328,7 +328,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
     }
 
     fun igniteTnt(x: Int, y: Int, z: Int, fuseSeconds: Float = TNT_FUSE_SECONDS): Boolean {
-        if (!WorldGrid.inBounds(x, y, z) || sim.world.getBlock(x, y, z) != BlockId.TNT) return false
+        if (!sim.world.inBounds(x, y, z) || sim.world.getBlock(x, y, z) != BlockId.TNT) return false
         sim.world.setBlock(x, y, z, BlockId.AIR)
         sim.primedTnts.add(
             PrimedTntState(
@@ -355,7 +355,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             val checkX = floor(tnt.x).toInt()
             val checkY = floor(nextY - 0.02f).toInt()
             val checkZ = floor(tnt.z).toInt()
-            if (tnt.vy < 0f && WorldGrid.inBounds(checkX, checkY, checkZ) && BlockRegistry.isSolid(sim.world.getBlock(checkX, checkY, checkZ))) {
+            if (tnt.vy < 0f && sim.world.inBounds(checkX, checkY, checkZ) && BlockRegistry.isSolid(sim.world.getBlock(checkX, checkY, checkZ))) {
                 tnt.y = (checkY + 1).toFloat()
                 tnt.vy = 0f
             } else {
@@ -392,7 +392,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
 
         val clearedCells = mutableListOf<Triple<Int, Int, Int>>()
         for (y in minY..maxY) for (z in minZ..maxZ) for (x in minX..maxX) {
-            if (!WorldGrid.inBounds(x, y, z)) continue
+            if (!sim.world.inBounds(x, y, z)) continue
             if (x == WorldGrid.CORE_X && y == WorldGrid.CORE_Y && z == WorldGrid.CORE_Z) continue
             val dx = (x + 0.5f) - cx; val dy = (y + 0.5f) - cy; val dz = (z + 0.5f) - cz
             if (dx * dx + dy * dy + dz * dz > rSq) continue
@@ -558,7 +558,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             b.vy -= 18f * dt
             b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt
             val wx = floor(b.x).toInt(); val wy = floor(b.y).toInt(); val wz = floor(b.z).toInt()
-            if (WorldGrid.inBounds(wx, wy, wz)) {
+            if (sim.world.inBounds(wx, wy, wz)) {
                 val blk = sim.world.getBlock(wx, wy, wz)
                 if (blk == BlockId.WATER) {
                     b.inWater = true
@@ -573,7 +573,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             }
         } else {
             val wx = floor(b.x).toInt(); val wy = floor(b.y - 0.1f).toInt(); val wz = floor(b.z).toInt()
-            if (!WorldGrid.inBounds(wx, wy, wz) || sim.world.getBlock(wx, wy, wz) != BlockId.WATER) {
+            if (!sim.world.inBounds(wx, wy, wz) || sim.world.getBlock(wx, wy, wz) != BlockId.WATER) {
                 sim.fishingBobber = null
                 return
             }
@@ -626,9 +626,9 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
         if (!hasCompass) return CompassHudState(visible = false)
         val nearestAltar = sim.findNearestAltarCoord()
         val (tx, tz) = when (sim.compassTarget) {
-            CompassTarget.CORE -> WorldGrid.CORE_X + 0.5f to WorldGrid.CORE_Z + 0.5f
-            CompassTarget.ALTAR -> (nearestAltar?.first ?: WorldGrid.ALTAR_X) + 0.5f to (nearestAltar?.third ?: WorldGrid.ALTAR_Z) + 0.5f
-            CompassTarget.PORTAL -> WorldGrid.PORTAL_X + 0.5f to WorldGrid.PORTAL_Z + 0.5f
+            CompassTarget.CORE -> if (sim.world.isTraditional) sim.world.spawnX to sim.world.spawnZ else WorldGrid.CORE_X + 0.5f to WorldGrid.CORE_Z + 0.5f
+            CompassTarget.ALTAR -> (nearestAltar?.first ?: sim.world.altarX) + 0.5f to (nearestAltar?.third ?: sim.world.altarZ) + 0.5f
+            CompassTarget.PORTAL -> sim.world.portalX + 0.5f to sim.world.portalZ + 0.5f
         }
         val dx = tx - sim.playerX
         val dz = tz - sim.playerZ

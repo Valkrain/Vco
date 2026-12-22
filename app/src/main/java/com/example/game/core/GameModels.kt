@@ -4,7 +4,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 
 enum class CameraMode { FIRST_PERSON, THIRD_PERSON }
 
-enum class WorldMode { CLASSIC, FORGIVING }
+enum class WorldMode { CLASSIC, FORGIVING, TRADITIONAL }
 
 enum class GameScreenMode { LOADING, TITLE, PLAYING, PAUSED }
 
@@ -158,6 +158,7 @@ data class WorldSlotSummary(
     val createdAtMs: Long,
     val lastSavedAtMs: Long,
     val hasExternalBackup: Boolean = false,
+    val worldSeed: Long = 0L,
 ) {
     val phaseName: String
         get() = ProgressionRegistry.phases[phaseIndex.coerceIn(0, ProgressionRegistry.phases.lastIndex)].name
@@ -167,6 +168,20 @@ data class WorldMetaData(
     val slotId: String = DEFAULT_SLOT_ID,
     val worldName: String = DEFAULT_WORLD_NAME,
     val worldMode: WorldMode = WorldMode.FORGIVING,
+    val worldSeed: Long = 0L,
+    val chunksX: Int = WorldGrid.CHUNKS_X,
+    val chunksY: Int = WorldGrid.CHUNKS_Y,
+    val chunksZ: Int = WorldGrid.CHUNKS_Z,
+    val seaLevel: Int = WorldGrid.NO_SEA_LEVEL,
+    val altarX: Int = WorldGrid.ALTAR_X,
+    val altarY: Int = WorldGrid.ALTAR_Y,
+    val altarZ: Int = WorldGrid.ALTAR_Z,
+    val portalX: Int = WorldGrid.PORTAL_X,
+    val portalY: Int = WorldGrid.PORTAL_Y,
+    val portalZ: Int = WorldGrid.PORTAL_Z,
+    val spawnX: Float = 0.5f,
+    val spawnY: Float = 1.05f,
+    val spawnZ: Float = 1.35f,
     val blocksMined: Int = 0,
     val phaseIndex: Int = 0,
     val discoveredBiomesMask: Int = 0,
@@ -318,6 +333,7 @@ sealed interface GameCommand {
         val mode: WorldMode = WorldMode.CLASSIC,
         val slotId: String = WorldMetaData.DEFAULT_SLOT_ID,
         val worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
+        val worldSeed: Long = 0L,
     ) : GameCommand
     data class SelectHotbar(val index: Int) : GameCommand
     data object ToggleCamera : GameCommand
@@ -381,6 +397,7 @@ data class HudSnapshot(
     val slotId: String = WorldMetaData.DEFAULT_SLOT_ID,
     val worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
     val worldMode: WorldMode = WorldMode.FORGIVING,
+    val worldSeed: Long = 0L,
     val blocksMined: Int = 0,
     val phaseIndex: Int = 0,
     val phaseName: String = "Plains",

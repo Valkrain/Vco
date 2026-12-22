@@ -72,10 +72,10 @@ object VoxelMesher {
     )
 
     fun buildChunkMesh(world: WorldGrid, cx: Int, cy: Int, cz: Int): ChunkMeshResult {
-        val originX = WorldGrid.chunkOriginX(cx)
-        val originY = WorldGrid.chunkOriginY(cy)
-        val originZ = WorldGrid.chunkOriginZ(cz)
-        val chunk = world.chunks[WorldGrid.chunkIndexFor(cx, cy, cz)]
+        val originX = world.originX(cx)
+        val originY = world.originY(cy)
+        val originZ = world.originZ(cz)
+        val chunk = world.chunks[world.chunkIndex(cx, cy, cz)]
 
         var opLen = 0
         var trLen = 0

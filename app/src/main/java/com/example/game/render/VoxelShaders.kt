@@ -170,22 +170,30 @@ precision highp float;
 
 layout(location = 0) in vec2 aPos;
 uniform mat4 uInvViewProj;
-out vec3 vRayDir;
+out highp vec3 vRayDir;
+out highp vec2 vNdc;
 
 void main() {
     gl_Position = vec4(aPos, 0.9999, 1.0);
+    // Keep unnormalized so interpolation across the fullscreen triangle stays strictly linear
+    // (uInvViewProj is rotation-only, so farPos.xyz has magnitude ~1..3 independent of far plane).
     vec4 farPos = uInvViewProj * vec4(aPos, 1.0, 1.0);
-    vRayDir = normalize(farPos.xyz / farPos.w);
+    vRayDir = farPos.xyz;
+    vNdc = aPos;
 }
 """
 
     const val SKY_FRAG = """#version 300 es
 precision mediump float;
 
-in vec3 vRayDir;
+in highp vec3 vRayDir;
+in highp vec2 vNdc;
 uniform vec3 uZenithColor;
 uniform vec3 uHorizonColor;
 uniform vec3 uSunDir;
+uniform highp vec3 uSunClip;
+uniform highp float uAspect;
+uniform highp float uProjScaleY;
 uniform float uNightFactor;
 uniform float uTime;
 uniform sampler2D uSunTex;
@@ -202,19 +210,17 @@ float hash21(vec2 p) {
     return fract(p.x * p.y);
 }
 
-vec2 projectBillboardUv(vec3 dir, vec3 centerDir, float angularHalfSize) {
-    float facing = dot(dir, centerDir);
-    if (facing <= 0.25) return vec2(2.0);
-    vec3 refUp = abs(centerDir.y) > 0.96 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-    vec3 right = normalize(cross(refUp, centerDir));
-    vec3 up = cross(centerDir, right);
-    float px = dot(dir, right) / facing;
-    float py = dot(dir, up) / facing;
-    return vec2(px, py) / angularHalfSize;
+// Projects onto an isotropic screen-space disc anchored to the exact 3D sun/moon center so
+// celestial artwork stays 1:1 circular in every viewing orientation and wide-phone aspect ratio.
+vec2 projectDiscUv(highp vec2 ndc, highp vec3 clipXyw, float angularHalfSize) {
+    if (clipXyw.z <= 0.08) return vec2(2.0);
+    highp vec2 centerNdc = clipXyw.xy / clipXyw.z;
+    highp vec2 diffIso = vec2((ndc.x - centerNdc.x) * uAspect, ndc.y - centerNdc.y);
+    return diffIso / (angularHalfSize * uProjScaleY);
 }
 
 void main() {
-    vec3 dir = normalize(vRayDir);
+    highp vec3 dir = normalize(vRayDir);
     float h = clamp(dir.y, -0.35, 1.0);
     float t = pow(clamp(h, 0.0, 1.0), 0.58);
     vec3 col = mix(uHorizonColor, uZenithColor, t);
@@ -249,7 +255,7 @@ void main() {
     }
 
     // Cel-shaded painted Sun sprite with stylized corona & rays
-    vec2 sProj = projectBillboardUv(dir, sunD, 0.18);
+    vec2 sProj = projectDiscUv(vNdc, uSunClip, 0.18);
     if (abs(sProj.x) <= 1.0 && abs(sProj.y) <= 1.0) {
         vec2 suv = vec2(sProj.x * 0.5 + 0.5, 0.5 - sProj.y * 0.5);
         vec4 sTex = texture(uSunTex, suv);
@@ -263,7 +269,7 @@ void main() {
     float moonGlow = pow(max(dot(dir, moonD), 0.0), 36.0) * moonHorizon * endFade * (0.35 + 0.65 * (0.5 + 0.5 * cos(uMoonPhaseAngle)));
     col += vec3(0.46, 0.62, 0.92) * moonGlow * 0.22;
 
-    vec2 mProj = projectBillboardUv(dir, moonD, 0.135);
+    vec2 mProj = projectDiscUv(vNdc, -uSunClip, 0.135);
     if (abs(mProj.x) <= 1.0 && abs(mProj.y) <= 1.0) {
         vec2 muv = vec2(mProj.x * 0.5 + 0.5, 0.5 - mProj.y * 0.5);
         vec4 mTex = texture(uMoonTex, muv);

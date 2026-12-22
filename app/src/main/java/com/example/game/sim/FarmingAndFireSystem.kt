@@ -27,11 +27,11 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
     fun tryIgniteFire(fx: Int, fy: Int, fz: Int): Boolean {
         val held = sim.slots[sim.selectedHotbarIndex]
         if (held.itemId != ItemId.FLINT_AND_STEEL) return false
-        if (!WorldGrid.inBounds(fx, fy, fz) || sim.world.getBlock(fx, fy, fz) != BlockId.AIR) return false
+        if (!sim.world.inBounds(fx, fy, fz) || sim.world.getBlock(fx, fy, fz) != BlockId.AIR) return false
         sim.world.setBlock(fx, fy, fz, BlockId.FIRE)
         for (off in arrayOf(intArrayOf(1,0,0), intArrayOf(-1,0,0), intArrayOf(0,1,0), intArrayOf(0,-1,0), intArrayOf(0,0,1), intArrayOf(0,0,-1))) {
             val nx = fx + off[0]; val ny = fy + off[1]; val nz = fz + off[2]
-            if (WorldGrid.inBounds(nx, ny, nz) && sim.world.getBlock(nx, ny, nz) == BlockId.TNT) {
+            if (sim.world.inBounds(nx, ny, nz) && sim.world.getBlock(nx, ny, nz) == BlockId.TNT) {
                 sim.redstoneAndUtilitySystem.igniteTnt(nx, ny, nz)
             }
         }
@@ -60,7 +60,7 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
         val held = sim.slots[sim.selectedHotbarIndex]
         val heldDef = ItemRegistry.get(held.itemId) ?: return false
         if (heldDef.toolType != ToolType.HOE) return false
-        if (!WorldGrid.inBounds(bx, by, bz) || !WorldGrid.inBounds(bx, by + 1, bz)) return false
+        if (!sim.world.inBounds(bx, by, bz) || !sim.world.inBounds(bx, by + 1, bz)) return false
         val block = sim.world.getBlock(bx, by, bz)
         if ((block != BlockId.DIRT && block != BlockId.GRASS) || sim.world.getBlock(bx, by + 1, bz) != BlockId.AIR) {
             return false
@@ -83,11 +83,11 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
     }
 
     fun trampleFarmland(bx: Int, by: Int, bz: Int): Boolean {
-        if (!WorldGrid.inBounds(bx, by, bz)) return false
+        if (!sim.world.inBounds(bx, by, bz)) return false
         if (!BlockRegistry.isFarmlandBlock(sim.world.getBlock(bx, by, bz))) return false
         sim.world.setBlock(bx, by, bz, BlockId.DIRT)
         sim.dryFarmlandTimers.remove(GrowthNode.packCoord(bx, by, bz))
-        if (WorldGrid.inBounds(bx, by + 1, bz)) {
+        if (sim.world.inBounds(bx, by + 1, bz)) {
             val above = sim.world.getBlock(bx, by + 1, bz)
             val cropKey = GrowthNode.packCoord(bx, by + 1, bz)
             when (above) {
@@ -111,7 +111,7 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
 
     fun revertFarmlandBelowIfSolid(x: Int, y: Int, z: Int, placedBlockId: Byte) {
         if (!BlockRegistry.isSolid(placedBlockId)) return
-        if (!WorldGrid.inBounds(x, y - 1, z)) return
+        if (!sim.world.inBounds(x, y - 1, z)) return
         if (BlockRegistry.isFarmlandBlock(sim.world.getBlock(x, y - 1, z))) {
             sim.world.setBlock(x, y - 1, z, BlockId.DIRT)
         }
@@ -230,11 +230,11 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
                     val nx = fx + dir[0]
                     val ny = fy + dir[1]
                     val nz = fz + dir[2]
-                    if (!WorldGrid.inBounds(nx, ny, nz) || isProtectedFromFire(nx, ny, nz)) continue
+                    if (!sim.world.inBounds(nx, ny, nz) || isProtectedFromFire(nx, ny, nz)) continue
                     val nb = sim.world.getBlock(nx, ny, nz)
                     if (!BlockRegistry.isFlammableBlock(nb)) continue
                     if (sim.rng.nextFloat() >= 0.22f) continue
-                    if (WorldGrid.inBounds(nx, ny + 1, nz) && sim.world.getBlock(nx, ny + 1, nz) == BlockId.AIR) {
+                    if (sim.world.inBounds(nx, ny + 1, nz) && sim.world.getBlock(nx, ny + 1, nz) == BlockId.AIR) {
                         sim.world.setBlock(nx, ny + 1, nz, BlockId.FIRE)
                         changed = true
                     } else {
@@ -259,18 +259,18 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
 
     fun columnBounds(x: Int, y: Int, z: Int, blockId: Byte): Pair<Int, Int> {
         var bottomY = y
-        while (WorldGrid.inBounds(x, bottomY - 1, z) && sim.world.getBlock(x, bottomY - 1, z) == blockId) {
+        while (sim.world.inBounds(x, bottomY - 1, z) && sim.world.getBlock(x, bottomY - 1, z) == blockId) {
             bottomY--
         }
         var topY = y
-        while (WorldGrid.inBounds(x, topY + 1, z) && sim.world.getBlock(x, topY + 1, z) == blockId) {
+        while (sim.world.inBounds(x, topY + 1, z) && sim.world.getBlock(x, topY + 1, z) == blockId) {
             topY++
         }
         return topY to (topY - bottomY + 1)
     }
 
     fun canGrowPlantAt(x: Int, y: Int, z: Int): Boolean {
-        if (!WorldGrid.inBounds(x, y, z)) return false
+        if (!sim.world.inBounds(x, y, z)) return false
         val block = sim.world.getBlock(x, y, z)
         return when {
             block == BlockId.WHEAT_0 || block == BlockId.WHEAT_1 || block == BlockId.WHEAT_2 -> true
@@ -278,13 +278,13 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
             block == BlockId.CACTUS || block == BlockId.SUGAR_CANE || block == BlockId.BAMBOO -> {
                 val (topY, height) = columnBounds(x, y, z, block)
                 height < maxColumnHeight(block) &&
-                    WorldGrid.inBounds(x, topY + 1, z) &&
+                    sim.world.inBounds(x, topY + 1, z) &&
                     sim.world.getBlock(x, topY + 1, z) == BlockId.AIR
             }
             block == BlockId.KELP -> {
                 val (topY, height) = columnBounds(x, y, z, block)
                 height < GameSimulation.KELP_MAX_HEIGHT &&
-                    WorldGrid.inBounds(x, topY + 1, z) &&
+                    sim.world.inBounds(x, topY + 1, z) &&
                     sim.world.getBlock(x, topY + 1, z) == BlockId.WATER
             }
             else -> false
@@ -294,7 +294,7 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
     fun tryApplyBoneMeal(bx: Int, by: Int, bz: Int, roll: Float = sim.rng.nextFloat()): Boolean {
         val held = sim.slots[sim.selectedHotbarIndex]
         if (held.itemId != ItemId.BONE_MEAL) return false
-        if (!WorldGrid.inBounds(bx, by, bz)) return false
+        if (!sim.world.inBounds(bx, by, bz)) return false
         val targetBlock = sim.world.getBlock(bx, by, bz)
 
         // Bloom Grass surface with meadow grass, ferns, and wildflowers
@@ -302,7 +302,7 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
             val bloomed = mutableListOf<Pair<Int, Byte>>()
             for (dz in -2..2) for (dx in -2..2) {
                 val nx = bx + dx; val nz = bz + dz
-                if (!WorldGrid.inBounds(nx, by + 1, nz)) continue
+                if (!sim.world.inBounds(nx, by + 1, nz)) continue
                 if (nx == WorldGrid.CORE_X && by + 1 == WorldGrid.CORE_Y && nz == WorldGrid.CORE_Z) continue
                 if (sim.world.getBlock(nx, by, nz) == BlockId.GRASS && sim.world.getBlock(nx, by + 1, nz) == BlockId.AIR) {
                     if (dx == 0 && dz == 0 || sim.rng.nextFloat() < 0.45f) {
@@ -334,7 +334,7 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
             for (dz in -1..1) for (dx in -1..1) {
                 if (dx == 0 && dz == 0) continue
                 val nx = bx + dx; val nz = bz + dz
-                if (!WorldGrid.inBounds(nx, by, nz) || !WorldGrid.inBounds(nx, by - 1, nz)) continue
+                if (!sim.world.inBounds(nx, by, nz) || !sim.world.inBounds(nx, by - 1, nz)) continue
                 if (sim.world.getBlock(nx, by, nz) == BlockId.AIR && BlockRegistry.isSolid(sim.world.getBlock(nx, by - 1, nz))) {
                     spots.add(nx to nz)
                 }
@@ -366,7 +366,7 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
     }
 
     fun advanceGrowthOneStep(x: Int, y: Int, z: Int): Boolean {
-        if (!WorldGrid.inBounds(x, y, z)) return false
+        if (!sim.world.inBounds(x, y, z)) return false
         val blockId = sim.world.getBlock(x, y, z)
         val key = GrowthNode.packCoord(x, y, z)
         when (blockId) {
@@ -386,7 +386,7 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
                 val maxH = maxColumnHeight(blockId)
                 val (topY, height) = columnBounds(x, y, z, blockId)
                 val expectedAbove = if (blockId == BlockId.KELP) BlockId.WATER else BlockId.AIR
-                if (height >= maxH || !WorldGrid.inBounds(x, topY + 1, z) || sim.world.getBlock(x, topY + 1, z) != expectedAbove) {
+                if (height >= maxH || !sim.world.inBounds(x, topY + 1, z) || sim.world.getBlock(x, topY + 1, z) != expectedAbove) {
                     sim.growthNodes.remove(key)
                     sim.growthNodes.remove(GrowthNode.packCoord(x, topY, z))
                     return false

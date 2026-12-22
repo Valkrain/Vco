@@ -505,15 +505,21 @@ class GameSimulation(
                         saveNow = true,
                         slotId = cmd.slotId,
                         worldName = cmd.worldName,
+                        worldSeed = cmd.worldSeed,
                     )
-                    if (cmd.mode == WorldMode.CLASSIC) {
-                        showToast(
+                    when (cmd.mode) {
+                        WorldMode.CLASSIC -> showToast(
                             R.string.toast_new_world_classic,
                             0xFF34D399,
                             fallback = "CLASSIC One Block: Sneak & expand!",
                         )
-                    } else {
-                        showToast(
+                        WorldMode.TRADITIONAL -> showToast(
+                            R.string.toast_new_world_traditional,
+                            0xFF2DD4BF,
+                            world.worldSeed,
+                            fallback = "Traditional world ready! Seed ${world.worldSeed}",
+                        )
+                        WorldMode.FORGIVING -> showToast(
                             R.string.toast_new_world_forgiving,
                             0xFF34D399,
                             fallback = "Forgiving Skyblock ready!",
@@ -630,7 +636,8 @@ class GameSimulation(
         saveNow: Boolean,
         slotId: String = WorldMetaData.DEFAULT_SLOT_ID,
         worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
-    ) = worldPersistenceSystem.initNewWorld(mode, saveNow, slotId, worldName)
+        worldSeed: Long = 0L,
+    ) = worldPersistenceSystem.initNewWorld(mode, saveNow, slotId, worldName, worldSeed)
     fun applyLoadedWorld(payload: WorldLoadPayload) = worldPersistenceSystem.applyLoadedWorld(payload)
     internal fun rebuildTrackedWorldBlocks() = worldPersistenceSystem.rebuildTrackedWorldBlocks()
     internal fun ensureSolidCoreBlock() = worldPersistenceSystem.ensureSolidCoreBlock()

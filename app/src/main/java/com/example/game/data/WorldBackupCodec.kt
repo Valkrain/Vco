@@ -36,6 +36,7 @@ data class BackupSummary(
     val savedAtMs: Long,
     val slotId: String = WorldMetaData.DEFAULT_SLOT_ID,
     val worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
+    val worldSeed: Long = 0L,
 ) {
     val phaseName: String
         get() = ProgressionRegistry.phases[phaseIndex.coerceIn(0, ProgressionRegistry.phases.lastIndex)].name
@@ -58,7 +59,8 @@ object WorldBackupCodec {
     private const val FORMAT_VERSION_V2 = 2
     private const val FORMAT_VERSION_V3 = 3
     private const val FORMAT_VERSION_V4 = 4
-    private const val FORMAT_VERSION = 5
+    private const val FORMAT_VERSION_V5 = 5
+    private const val FORMAT_VERSION = 6
 
     fun backupFileNameForSlot(slotId: String): String {
         val clean = slotId.replace(Regex("[^a-zA-Z0-9_-]"), "_").trim('_').ifBlank { "default" }
@@ -225,6 +227,21 @@ object WorldBackupCodec {
                 d.writeInt(region.facingDx)
                 d.writeInt(region.facingDz)
             }
+            // Format v6 trailer: seed, dimensions, sea level, landmark & spawn coordinates
+            d.writeLong(m.worldSeed)
+            d.writeInt(m.chunksX)
+            d.writeInt(m.chunksY)
+            d.writeInt(m.chunksZ)
+            d.writeInt(m.seaLevel)
+            d.writeInt(m.altarX)
+            d.writeInt(m.altarY)
+            d.writeInt(m.altarZ)
+            d.writeInt(m.portalX)
+            d.writeInt(m.portalY)
+            d.writeInt(m.portalZ)
+            d.writeFloat(m.spawnX)
+            d.writeFloat(m.spawnY)
+            d.writeFloat(m.spawnZ)
             d.flush()
         }
         return out.toByteArray()
@@ -252,9 +269,16 @@ object WorldBackupCodec {
             }
             val dayTime = safeFloat(d.readFloat(), 0.22f, 0f, 1f)
             val worldTime = safeFloat(d.readFloat(), 0f, 0f, Float.MAX_VALUE)
-            val playerX = safeFloat(d.readFloat(), 0.5f, WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat())
-            val playerY = safeFloat(d.readFloat(), 1.05f, 1.0f, WorldGrid.WORLD_MAX_Y - 1f)
-            val playerZ = safeFloat(d.readFloat(), 1.35f, WorldGrid.WORLD_MIN_Z + 1f, WorldGrid.WORLD_MAX_Z.toFloat())
+            val isTraditional = (worldMode == WorldMode.TRADITIONAL)
+            val boundMinX = if (isTraditional) WorldGrid.TRADITIONAL_MIN_X else WorldGrid.WORLD_MIN_X
+            val boundMaxX = if (isTraditional) WorldGrid.TRADITIONAL_MAX_X else WorldGrid.WORLD_MAX_X
+            val boundMinY = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Y else 1
+            val boundMaxY = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Y else WorldGrid.WORLD_MAX_Y
+            val boundMinZ = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Z else WorldGrid.WORLD_MIN_Z
+            val boundMaxZ = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Z else WorldGrid.WORLD_MAX_Z
+            val playerX = safeFloat(d.readFloat(), 0.5f, boundMinX + 1f, boundMaxX.toFloat())
+            val playerY = safeFloat(d.readFloat(), 1.05f, boundMinY.toFloat(), boundMaxY - 1f)
+            val playerZ = safeFloat(d.readFloat(), 1.35f, boundMinZ + 1f, boundMaxZ.toFloat())
             val rawYaw = d.readFloat()
             val yaw = if (rawYaw.isFinite()) rawYaw % 360f else 0f
             val pitch = safeFloat(d.readFloat(), -18f, -89f, 89f)
@@ -323,9 +347,10 @@ object WorldBackupCodec {
                 slowTimer = slowTimer,
             )
 
-            val chunkCount = d.readInt().coerceIn(0, WorldGrid.TOTAL_CHUNKS * 2)
-            val chunkArray = Array(WorldGrid.TOTAL_CHUNKS) { ByteArray(WorldGrid.VOXELS_PER_CHUNK) }
-            val chunkPairs = ArrayList<Pair<Int, ByteArray>>(WorldGrid.TOTAL_CHUNKS)
+            val expectedChunks = if (isTraditional) WorldGrid.TRADITIONAL_TOTAL_CHUNKS else WorldGrid.TOTAL_CHUNKS
+            val chunkCount = d.readInt().coerceIn(0, maxOf(expectedChunks, WorldGrid.TRADITIONAL_TOTAL_CHUNKS) * 2)
+            val chunkArray = Array(expectedChunks) { ByteArray(WorldGrid.VOXELS_PER_CHUNK) }
+            val chunkPairs = ArrayList<Pair<Int, ByteArray>>(expectedChunks)
             repeat(chunkCount) {
                 val rawIdx = d.readInt()
                 val size = d.readInt()
@@ -337,7 +362,7 @@ object WorldBackupCodec {
                 } else {
                     rawIdx
                 }
-                if (targetIdx in 0 until WorldGrid.TOTAL_CHUNKS && size == WorldGrid.VOXELS_PER_CHUNK) {
+                if (targetIdx in 0 until expectedChunks && size == WorldGrid.VOXELS_PER_CHUNK) {
                     chunkArray[targetIdx] = buf
                     chunkPairs.add(targetIdx to buf)
                 }
@@ -498,11 +523,40 @@ object WorldBackupCodec {
             } else {
                 emptyList()
             }
+            val worldSeed = if (version >= FORMAT_VERSION) d.readLong() else 0L
+            val chunksX = if (version >= FORMAT_VERSION) d.readInt().coerceIn(1, 32) else if (isTraditional) WorldGrid.TRADITIONAL_CHUNKS_X else WorldGrid.CHUNKS_X
+            val chunksY = if (version >= FORMAT_VERSION) d.readInt().coerceIn(1, 16) else if (isTraditional) WorldGrid.TRADITIONAL_CHUNKS_Y else WorldGrid.CHUNKS_Y
+            val chunksZ = if (version >= FORMAT_VERSION) d.readInt().coerceIn(1, 32) else if (isTraditional) WorldGrid.TRADITIONAL_CHUNKS_Z else WorldGrid.CHUNKS_Z
+            val seaLevel = if (version >= FORMAT_VERSION) d.readInt() else if (isTraditional) WorldGrid.TRADITIONAL_SEA_LEVEL else WorldGrid.NO_SEA_LEVEL
+            val altarX = if (version >= FORMAT_VERSION) d.readInt() else WorldGrid.ALTAR_X
+            val altarY = if (version >= FORMAT_VERSION) d.readInt() else WorldGrid.ALTAR_Y
+            val altarZ = if (version >= FORMAT_VERSION) d.readInt() else WorldGrid.ALTAR_Z
+            val portalX = if (version >= FORMAT_VERSION) d.readInt() else WorldGrid.PORTAL_X
+            val portalY = if (version >= FORMAT_VERSION) d.readInt() else WorldGrid.PORTAL_Y
+            val portalZ = if (version >= FORMAT_VERSION) d.readInt() else WorldGrid.PORTAL_Z
+            val spawnX = if (version >= FORMAT_VERSION) safeFloat(d.readFloat(), 0.5f, boundMinX.toFloat(), boundMaxX.toFloat()) else 0.5f
+            val spawnY = if (version >= FORMAT_VERSION) safeFloat(d.readFloat(), 1.05f, boundMinY.toFloat(), boundMaxY.toFloat()) else 1.05f
+            val spawnZ = if (version >= FORMAT_VERSION) safeFloat(d.readFloat(), 1.35f, boundMinZ.toFloat(), boundMaxZ.toFloat()) else 1.35f
+
             val resolvedMeta = meta.copy(
                 slotId = slotId,
                 worldName = worldName,
                 seedBagDuplicateStreak = duplicateStreak,
                 placedBiomes = placedBiomes,
+                worldSeed = worldSeed,
+                chunksX = chunksX,
+                chunksY = chunksY,
+                chunksZ = chunksZ,
+                seaLevel = seaLevel,
+                altarX = altarX,
+                altarY = altarY,
+                altarZ = altarZ,
+                portalX = portalX,
+                portalY = portalY,
+                portalZ = portalZ,
+                spawnX = spawnX,
+                spawnY = spawnY,
+                spawnZ = spawnZ,
             )
 
             val snapshot = SaveSnapshot(
@@ -542,6 +596,7 @@ object WorldBackupCodec {
                 savedAtMs = savedAtMs,
                 slotId = slotId,
                 worldName = worldName,
+                worldSeed = worldSeed,
             )
             return DecodedWorldBackup(snapshot, payload, summary)
         }

@@ -105,6 +105,9 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     private var uSkyZenith = 0
     private var uSkyHorizon = 0
     private var uSkySunDir = 0
+    private var uSkySunClip = 0
+    private var uSkyAspect = 0
+    private var uSkyProjScaleY = 0
     private var uSkyNight = 0
     private var uSkyTime = 0
     private var uSkySunTex = 0
@@ -116,13 +119,16 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     internal var uColMvp = 0
     internal var uColColor = 0
 
-    private val chunkBuffers = Array(WorldGrid.TOTAL_CHUNKS) { ChunkGpuBuffer() }
+    private var chunkBuffers = Array(WorldGrid.TOTAL_CHUNKS) { ChunkGpuBuffer() }
     internal val entityBatch = DynamicVoxelBatch(8192)
     private val cloudBatch = DynamicVoxelBatch(1024)
     private val skyTriBuf: FloatBuffer = WireGeometry.buildFullscreenTriangle()
 
     internal val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
+    private val skyViewMatrix = FloatArray(16)
+    private val skyVpMatrix = FloatArray(16)
+    private val skyInvVpMatrix = FloatArray(16)
     internal val vpMatrix = FloatArray(16)
     private val invVpMatrix = FloatArray(16)
     internal val modelMatrix = FloatArray(16)
@@ -232,6 +238,9 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         uSkyZenith = GLES30.glGetUniformLocation(skyProgram, "uZenithColor")
         uSkyHorizon = GLES30.glGetUniformLocation(skyProgram, "uHorizonColor")
         uSkySunDir = GLES30.glGetUniformLocation(skyProgram, "uSunDir")
+        uSkySunClip = GLES30.glGetUniformLocation(skyProgram, "uSunClip")
+        uSkyAspect = GLES30.glGetUniformLocation(skyProgram, "uAspect")
+        uSkyProjScaleY = GLES30.glGetUniformLocation(skyProgram, "uProjScaleY")
         uSkyNight = GLES30.glGetUniformLocation(skyProgram, "uNightFactor")
         uSkyTime = GLES30.glGetUniformLocation(skyProgram, "uTime")
         uSkySunTex = GLES30.glGetUniformLocation(skyProgram, "uSunTex")
@@ -370,7 +379,13 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             return
         }
 
-        rebuildDirtyChunks(maxPerFrame = if (framesSinceSurfaceCreated < 6) 2 else 4)
+        syncChunkBufferPool()
+        val maxRebuilds = when {
+            framesSinceSurfaceCreated < 6 -> if (sim.world.isTraditional) 6 else 2
+            sim.world.isTraditional -> 10
+            else -> 4
+        }
+        rebuildDirtyChunks(maxPerFrame = maxRebuilds)
 
         // 2. Bind World Shader & Color/Normal Atlases
         GLES30.glUseProgram(worldProgram)
@@ -387,8 +402,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glUniform3f(uWorldSunColor, sunColor[0], sunColor[1], sunColor[2])
         GLES30.glUniform3f(uWorldSkyAmbient, skyAmbient[0], skyAmbient[1], skyAmbient[2])
         GLES30.glUniform3f(uWorldFogColor, horizon[0], horizon[1], horizon[2])
-        GLES30.glUniform1f(uWorldFogStart, 36f)
-        GLES30.glUniform1f(uWorldFogEnd, 92f)
+        GLES30.glUniform1f(uWorldFogStart, if (sim.world.isTraditional) 52f else 36f)
+        GLES30.glUniform1f(uWorldFogEnd, if (sim.world.isTraditional) 132f else 92f)
         GLES30.glUniform4f(uWorldTint, 1f, 1f, 1f, 1f)
         GLES30.glUniform1f(uWorldAlphaCut, 0.5f)
         GLES30.glUniform1f(uWorldDayBright, curDayBrightness)
@@ -496,7 +511,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
     private fun updateCameraMatrices(): FloatArray {
         val fovUse = if (sim.input.inTitleDiorama) 64f else sim.fov
-        Matrix.perspectiveM(projMatrix, 0, fovUse, aspect, 0.1f, 175f)
+        val farPlane = if (sim.world.isTraditional) 240f else 175f
+        Matrix.perspectiveM(projMatrix, 0, fovUse, aspect, 0.1f, farPlane)
 
         val camPos = FloatArray(3)
         if (sim.input.inTitleDiorama) {
@@ -530,6 +546,14 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
         Matrix.invertM(invVpMatrix, 0, vpMatrix, 0)
+        // Strip camera translation for sky raycasting & celestial disc projection so sky rays stay
+        // exact at any world coordinate and avoid float precision loss far from origin.
+        System.arraycopy(viewMatrix, 0, skyViewMatrix, 0, 16)
+        skyViewMatrix[12] = 0f
+        skyViewMatrix[13] = 0f
+        skyViewMatrix[14] = 0f
+        Matrix.multiplyMM(skyVpMatrix, 0, projMatrix, 0, skyViewMatrix, 0)
+        Matrix.invertM(skyInvVpMatrix, 0, skyVpMatrix, 0)
         sim.setRenderInvViewProj(invVpMatrix)
         return camPos
     }
@@ -537,10 +561,16 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     private fun drawSky(nightFactor: Float) {
         GLES30.glDepthMask(false)
         GLES30.glUseProgram(skyProgram)
-        GLES30.glUniformMatrix4fv(uSkyInvVp, 1, false, invVpMatrix, 0)
+        GLES30.glUniformMatrix4fv(uSkyInvVp, 1, false, skyInvVpMatrix, 0)
         GLES30.glUniform3f(uSkyZenith, zenith[0], zenith[1], zenith[2])
         GLES30.glUniform3f(uSkyHorizon, horizon[0], horizon[1], horizon[2])
         GLES30.glUniform3f(uSkySunDir, sunDir[0], sunDir[1], sunDir[2])
+        val sunClipX = skyVpMatrix[0] * sunDir[0] + skyVpMatrix[4] * sunDir[1] + skyVpMatrix[8] * sunDir[2]
+        val sunClipY = skyVpMatrix[1] * sunDir[0] + skyVpMatrix[5] * sunDir[1] + skyVpMatrix[9] * sunDir[2]
+        val sunClipW = skyVpMatrix[3] * sunDir[0] + skyVpMatrix[7] * sunDir[1] + skyVpMatrix[11] * sunDir[2]
+        GLES30.glUniform3f(uSkySunClip, sunClipX, sunClipY, sunClipW)
+        GLES30.glUniform1f(uSkyAspect, aspect)
+        GLES30.glUniform1f(uSkyProjScaleY, projMatrix[5])
         GLES30.glUniform1f(uSkyNight, nightFactor)
         GLES30.glUniform1f(uSkyTime, sim.worldTime)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
@@ -581,24 +611,65 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         drawBatch(cloudBatch)
     }
 
+    private fun syncChunkBufferPool() {
+        val needed = sim.world.totalChunks
+        if (chunkBuffers.size == needed) return
+        val ids = IntArray(chunkBuffers.size * 2)
+        var n = 0
+        for (cb in chunkBuffers) {
+            if (cb.opaqueVbo != 0) ids[n++] = cb.opaqueVbo
+            if (cb.transVbo != 0) ids[n++] = cb.transVbo
+        }
+        if (n > 0) GLES30.glDeleteBuffers(n, ids, 0)
+        chunkBuffers = Array(needed) { ChunkGpuBuffer() }
+    }
+
     private fun rebuildDirtyChunks(maxPerFrame: Int) {
+        val dirtyArr = sim.world.dirty
+        val cxCount = sim.world.chunksX
+        val cyCount = sim.world.chunksY
+        val czCount = sim.world.chunksZ
+        val px = sim.playerX
+        val py = sim.playerY
+        val pz = sim.playerZ
         var rebuilt = 0
-        for (cy in 0 until WorldGrid.CHUNKS_Y) {
-            for (cz in 0 until WorldGrid.CHUNKS_Z) {
-                for (cx in 0 until WorldGrid.CHUNKS_X) {
-                    val idx = WorldGrid.chunkIndexFor(cx, cy, cz)
-                    if (!sim.world.dirty[idx]) continue
-                    sim.world.dirty[idx] = false
-                    val mesh = VoxelMesher.buildChunkMesh(sim.world, cx, cy, cz)
-                    val cb = chunkBuffers[idx]
-                    cb.opaqueVbo = uploadVbo(cb.opaqueVbo, mesh.opaqueBuffer, mesh.opaqueVertexCount)
-                    cb.opaqueCount = mesh.opaqueVertexCount
-                    cb.transVbo = uploadVbo(cb.transVbo, mesh.transBuffer, mesh.transVertexCount)
-                    cb.transCount = mesh.transVertexCount
-                    rebuilt++
-                    if (rebuilt >= maxPerFrame) return
+        while (rebuilt < maxPerFrame) {
+            var bestIdx = -1
+            var bestCx = 0
+            var bestCy = 0
+            var bestCz = 0
+            var bestDist = Float.POSITIVE_INFINITY
+            for (cy in 0 until cyCount) {
+                val centerY = sim.world.originY(cy) + 8f
+                val dy = centerY - py
+                for (cz in 0 until czCount) {
+                    val centerZ = sim.world.originZ(cz) + 8f
+                    val dz = centerZ - pz
+                    for (cx in 0 until cxCount) {
+                        val idx = sim.world.chunkIndex(cx, cy, cz)
+                        if (idx >= dirtyArr.size || idx >= chunkBuffers.size || !dirtyArr[idx]) continue
+                        val centerX = sim.world.originX(cx) + 8f
+                        val dx = centerX - px
+                        val distSq = dx * dx + dy * dy + dz * dz
+                        if (distSq < bestDist) {
+                            bestDist = distSq
+                            bestIdx = idx
+                            bestCx = cx
+                            bestCy = cy
+                            bestCz = cz
+                        }
+                    }
                 }
             }
+            if (bestIdx < 0) return
+            dirtyArr[bestIdx] = false
+            val mesh = VoxelMesher.buildChunkMesh(sim.world, bestCx, bestCy, bestCz)
+            val cb = chunkBuffers[bestIdx]
+            cb.opaqueVbo = uploadVbo(cb.opaqueVbo, mesh.opaqueBuffer, mesh.opaqueVertexCount)
+            cb.opaqueCount = mesh.opaqueVertexCount
+            cb.transVbo = uploadVbo(cb.transVbo, mesh.transBuffer, mesh.transVertexCount)
+            cb.transCount = mesh.transVertexCount
+            rebuilt++
         }
     }
 

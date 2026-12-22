@@ -187,7 +187,7 @@ object BlockMechanics {
             val wx = floor(ox + dx * t).toInt()
             val wy = floor(oy + dy * t).toInt()
             val wz = floor(oz + dz * t).toInt()
-            if ((wx != prevX || wy != prevY || wz != prevZ) && WorldGrid.inBounds(wx, wy, wz)) {
+            if ((wx != prevX || wy != prevY || wz != prevZ) && world.inBounds(wx, wy, wz)) {
                 prevX = wx; prevY = wy; prevZ = wz
                 if (world.getBlock(wx, wy, wz) == BlockId.AIR &&
                     hasSolidNeighbor(world, wx, wy, wz) &&
@@ -212,7 +212,7 @@ object BlockMechanics {
             val stepZ = if (abs(fz) > abs(fx)) (if (fz >= 0f) 1 else -1) else 0
             val tx = footX + stepX
             val tz = footZ + stepZ
-            if (WorldGrid.inBounds(tx, baseY, tz) &&
+            if (world.inBounds(tx, baseY, tz) &&
                 world.getBlock(tx, baseY, tz) == BlockId.AIR &&
                 hasSolidNeighbor(world, tx, baseY, tz) &&
                 !overlapsPlayer(tx, baseY, tz) &&
@@ -261,21 +261,21 @@ object BlockMechanics {
 
     /** Returns true if Cactus can be placed at (x, y, z): requires Sand, Red Sand, or Cactus directly underneath. */
     fun canPlaceCactus(world: WorldGrid, x: Int, y: Int, z: Int): Boolean {
-        if (!WorldGrid.inBounds(x, y, z)) return false
+        if (!world.inBounds(x, y, z)) return false
         val below = world.getBlock(x, y - 1, z)
         return below == BlockId.SAND || below == BlockId.RED_SAND || below == BlockId.CACTUS
     }
 
     /** Returns true if Bamboo can be placed at (x, y, z): requires a solid block (including Bamboo) directly underneath. */
     fun canPlaceBamboo(world: WorldGrid, x: Int, y: Int, z: Int): Boolean {
-        if (!WorldGrid.inBounds(x, y, z)) return false
+        if (!world.inBounds(x, y, z)) return false
         val below = world.getBlock(x, y - 1, z)
         return below == BlockId.BAMBOO || BlockRegistry.isSolid(below)
     }
 
     /** Returns true if Sugar Cane can be placed at (x, y, z): stacked on Sugar Cane, or on soil/sand adjacent to Water. */
     fun canPlaceSugarCane(world: WorldGrid, x: Int, y: Int, z: Int): Boolean {
-        if (!WorldGrid.inBounds(x, y, z)) return false
+        if (!world.inBounds(x, y, z)) return false
         val below = world.getBlock(x, y - 1, z)
         if (below == BlockId.SUGAR_CANE) return true
         val validSoil = below == BlockId.DIRT || below == BlockId.GRASS ||
@@ -305,7 +305,7 @@ object BlockMechanics {
                 for (y in 0..4) {
                     val surface = world.getBlock(x, y, z)
                     val aboveY = y + 1
-                    if (!WorldGrid.inBounds(x, aboveY, z)) continue
+                    if (!world.inBounds(x, aboveY, z)) continue
                     if (x == WorldGrid.CORE_X && aboveY == WorldGrid.CORE_Y && z == WorldGrid.CORE_Z) continue
                     val above = world.getBlock(x, aboveY, z)
                     val abovePacked = GrowthNode.packCoord(x, aboveY, z)
@@ -367,7 +367,7 @@ object BlockMechanics {
         isPassable: (Byte) -> Boolean,
     ): Map<Int, Int> {
         val result = LinkedHashMap<Int, Int>()
-        if (!WorldGrid.inBounds(sourceX, sourceY, sourceZ)) return result
+        if (!world.inBounds(sourceX, sourceY, sourceZ)) return result
         val maxDistSq = maxRadius * maxRadius
         val queue = ArrayDeque<WaterFloodNode>()
         val startPacked = GrowthNode.packCoord(sourceX, sourceY, sourceZ)
@@ -382,7 +382,7 @@ object BlockMechanics {
             val cz = GrowthNode.unpackZ(cur.packed)
 
             val belowY = cy - 1
-            val canFlowDown = belowY >= WorldGrid.WORLD_MIN_Y && isPassable(world.getBlock(cx, belowY, cz))
+            val canFlowDown = belowY >= world.minY && isPassable(world.getBlock(cx, belowY, cz))
             if (canFlowDown) {
                 val dp = GrowthNode.packCoord(cx, belowY, cz)
                 val nextStep = cur.step + 1
@@ -394,13 +394,13 @@ object BlockMechanics {
             }
 
             // Do not fan out horizontally over the bottom void boundary
-            if (belowY < WorldGrid.WORLD_MIN_Y) continue
+            if (belowY < world.minY) continue
 
             // Supported below by a solid / non-passable block -> spread horizontally within circular radius
             for (off in CARDINAL_OFFSETS) {
                 val nx = cx + off[0]
                 val nz = cz + off[1]
-                if (!WorldGrid.inBounds(nx, cy, nz)) continue
+                if (!world.inBounds(nx, cy, nz)) continue
                 val dx = nx - cur.ox
                 val dz = nz - cur.oz
                 if (dx * dx + dz * dz > maxDistSq) continue
@@ -630,17 +630,17 @@ object BlockMechanics {
 
     /** Drops a single gravity-affected block downward until it rests on a solid block or falls into the void. */
     fun applyGravityAt(world: WorldGrid, x: Int, y: Int, z: Int): Int {
-        if (!WorldGrid.inBounds(x, y, z)) return y
+        if (!world.inBounds(x, y, z)) return y
         if (x == WorldGrid.CORE_X && y == WorldGrid.CORE_Y && z == WorldGrid.CORE_Z) return y
         val id = world.getBlock(x, y, z)
         if (!BlockRegistry.get(id).gravity) return y
         var targetY = y
-        while (targetY > WorldGrid.WORLD_MIN_Y && !BlockRegistry.isSolid(world.getBlock(x, targetY - 1, z))) {
+        while (targetY > world.minY && !BlockRegistry.isSolid(world.getBlock(x, targetY - 1, z))) {
             targetY--
         }
         if (targetY == y) return y
         world.setBlock(x, y, z, BlockId.AIR)
-        if (targetY > WorldGrid.WORLD_MIN_Y || BlockRegistry.isSolid(world.getBlock(x, targetY - 1, z))) {
+        if (targetY > world.minY || BlockRegistry.isSolid(world.getBlock(x, targetY - 1, z))) {
             world.setBlock(x, targetY, z, id)
             return targetY
         }
@@ -650,7 +650,7 @@ object BlockMechanics {
     /** Cascades gravity upward above a newly vacated cell. */
     fun applyGravityAbove(world: WorldGrid, x: Int, startY: Int, z: Int) {
         var cy = startY + 1
-        while (cy <= WorldGrid.WORLD_MAX_Y) {
+        while (cy <= world.maxY) {
             val id = world.getBlock(x, cy, z)
             if (!BlockRegistry.get(id).gravity) break
             applyGravityAt(world, x, cy, z)
@@ -674,7 +674,7 @@ object BlockMechanics {
      * Wall-only attachments (paintings, ladders) require at least one adjacent solid wall block.
      */
     fun isUnsupportedAt(world: WorldGrid, x: Int, y: Int, z: Int): Boolean {
-        if (!WorldGrid.inBounds(x, y, z)) return false
+        if (!world.inBounds(x, y, z)) return false
         val id = world.getBlock(x, y, z)
         if (id == BlockId.AIR || id == BlockId.WATER || id == BlockId.LAVA || id == BlockId.PORTAL_VORTEX) {
             return false

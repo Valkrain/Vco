@@ -52,7 +52,13 @@ class VoxelLightingAndSkyTest {
     fun skyLightIsMaxInOpenAirZeroInSealedRoomAndAttenuatedByWaterAndLeaves() {
         val world = emptyWorldWithLighting()
         sealOpaqueRoom(world, 0, 2, 0, 4, 6, 4)
-        // Column of water and column of leaves far from room
+        // Enclosed vertical water shaft so daylight enters strictly from above (no side open-air leakage)
+        for (wy in 9..10) {
+            world.setBlock(-5, wy, -6, BlockId.STONE)
+            world.setBlock(-7, wy, -6, BlockId.STONE)
+            world.setBlock(-6, wy, -5, BlockId.STONE)
+            world.setBlock(-6, wy, -7, BlockId.STONE)
+        }
         world.setBlock(-6, 10, -6, BlockId.WATER)
         world.setBlock(-6, 9, -6, BlockId.WATER)
         world.setBlock(-10, 10, -6, BlockId.OAK_LEAVES)

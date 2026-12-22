@@ -144,7 +144,7 @@ internal class WorldOverlayAndViewmodelRenderer(
         if (sim.portalUnlocked) {
             val portalPulse = if (sim.portalActive) 2.2f + sin(sim.worldTime * 5f) * 0.25f else 2.1f
             Matrix.setIdentityM(host.modelMatrix, 0)
-            Matrix.translateM(host.modelMatrix, 0, WorldGrid.PORTAL_X + 0.5f, WorldGrid.PORTAL_Y + 1.08f, WorldGrid.PORTAL_Z + 0.5f)
+            Matrix.translateM(host.modelMatrix, 0, sim.world.portalX + 0.5f, sim.world.portalY + 1.08f, sim.world.portalZ + 0.5f)
             Matrix.scaleM(host.modelMatrix, 0, portalPulse, 1f, portalPulse)
             Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
             GLES30.glUniformMatrix4fv(host.uColMvp, 1, false, host.mvpMatrix, 0)

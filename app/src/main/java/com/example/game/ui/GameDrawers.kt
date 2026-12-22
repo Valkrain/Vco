@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.example.game.core.WorldNameGenerator
+import com.example.game.core.WorldSeedCodec
 import com.example.game.core.WorldSlotSummary
 import com.example.game.data.BackupSummary
 import com.example.game.data.ExternalBackupUiState
@@ -99,15 +100,18 @@ fun TitleOverlay(
     onToggleBackupAutoSync: (Boolean) -> Unit = {},
     onUnlinkBackupFolder: () -> Unit = {},
     onNewWorldNamed: ((WorldMode, String?) -> Unit)? = null,
+    onNewWorldWithSeed: ((WorldMode, String?, String?) -> Unit)? = null,
     worldSlots: List<WorldSlotSummary> = emptyList(),
     onSwitchSlot: (String, Boolean) -> Unit = { _, _ -> },
     onRenameSlot: (String, String) -> Unit = { _, _ -> },
     onDeleteSlot: (String) -> Unit = {},
     onRestoreExternalSlot: (BackupSummary) -> Unit = {},
     onPreviewRandomName: () -> String = { WorldNameGenerator.generateUnique() },
+    onPreviewRandomSeed: () -> String = { WorldSeedCodec.randomSeed().toString() },
 ) {
     var showModePicker by remember { mutableStateOf(false) }
     var newWorldNameDraft by remember { mutableStateOf("") }
+    var newWorldSeedDraft by remember { mutableStateOf("") }
     var showBackupDialog by remember { mutableStateOf(false) }
     var showWorldsDialog by remember { mutableStateOf(false) }
 
@@ -153,7 +157,11 @@ fun TitleOverlay(
             Text(
                 text = if (hud.hasExistingSave) {
                     val modeTag = stringResource(
-                        if (hud.worldMode == WorldMode.CLASSIC) R.string.hud_mode_classic else R.string.hud_mode_forgiving,
+                        when (hud.worldMode) {
+                            WorldMode.CLASSIC -> R.string.hud_mode_classic
+                            WorldMode.TRADITIONAL -> R.string.hud_mode_traditional
+                            WorldMode.FORGIVING -> R.string.hud_mode_forgiving
+                        },
                     )
                     stringResource(
                         R.string.title_save_summary,
@@ -193,6 +201,7 @@ fun TitleOverlay(
                 OutlinedButton(
                     onClick = {
                         newWorldNameDraft = ""
+                        newWorldSeedDraft = ""
                         showModePicker = true
                     },
                     shape = RoundedCornerShape(8.dp),
@@ -323,6 +332,7 @@ fun TitleOverlay(
             onRestoreExternalSlot = onRestoreExternalSlot,
             onCreateNewWorld = {
                 newWorldNameDraft = ""
+                newWorldSeedDraft = ""
                 showModePicker = true
             },
             onPreviewRandomName = onPreviewRandomName,
@@ -386,7 +396,9 @@ fun TitleOverlay(
                         )
                         IconButton(
                             onClick = { newWorldNameDraft = onPreviewRandomName() },
-                            modifier = Modifier.testTag("btn_shuffle_world_name"),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("btn_shuffle_world_name"),
                         ) {
                             Icon(
                                 Icons.Rounded.Casino,
@@ -395,10 +407,68 @@ fun TitleOverlay(
                             )
                         }
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = newWorldSeedDraft,
+                            onValueChange = { if (it.length <= 32) newWorldSeedDraft = it },
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.worlds_seed_label)) },
+                            placeholder = { Text(stringResource(R.string.worlds_seed_hint), color = MutedMist) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = CrispIvory,
+                                unfocusedTextColor = CrispIvory,
+                                focusedBorderColor = Color(0xFF2DD4BF),
+                                unfocusedBorderColor = SteelBorder,
+                                focusedLabelColor = Color(0xFF2DD4BF),
+                                unfocusedLabelColor = MutedMist,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("input_new_world_seed"),
+                        )
+                        IconButton(
+                            onClick = { newWorldSeedDraft = onPreviewRandomSeed() },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("btn_shuffle_world_seed"),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Casino,
+                                contentDescription = stringResource(R.string.worlds_cd_shuffle_seed),
+                                tint = Color(0xFF2DD4BF),
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.worlds_seed_helper),
+                        color = MutedMist,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                     Text(
                         text = stringResource(R.string.worlds_non_destructive_note),
                         color = VoidEmerald,
                         style = MaterialTheme.typography.labelMedium,
+                    )
+                    ModeOptionCard(
+                        title = stringResource(R.string.title_mode_traditional_name),
+                        badge = stringResource(R.string.title_mode_traditional_badge),
+                        accent = Color(0xFF2DD4BF),
+                        description = stringResource(R.string.title_mode_traditional_desc),
+                        tag = "btn_mode_traditional",
+                        onClick = {
+                            showModePicker = false
+                            val optionalName = newWorldNameDraft.trim().ifEmpty { null }
+                            val optionalSeed = newWorldSeedDraft.trim().ifEmpty { null }
+                            when {
+                                onNewWorldWithSeed != null -> onNewWorldWithSeed(WorldMode.TRADITIONAL, optionalName, optionalSeed)
+                                onNewWorldNamed != null -> onNewWorldNamed(WorldMode.TRADITIONAL, optionalName)
+                                else -> onNewWorld(WorldMode.TRADITIONAL)
+                            }
+                        },
                     )
                     ModeOptionCard(
                         title = stringResource(R.string.title_mode_classic_name),
@@ -409,10 +479,10 @@ fun TitleOverlay(
                         onClick = {
                             showModePicker = false
                             val optionalName = newWorldNameDraft.trim().ifEmpty { null }
-                            if (onNewWorldNamed != null) {
-                                onNewWorldNamed(WorldMode.CLASSIC, optionalName)
-                            } else {
-                                onNewWorld(WorldMode.CLASSIC)
+                            when {
+                                onNewWorldWithSeed != null -> onNewWorldWithSeed(WorldMode.CLASSIC, optionalName, null)
+                                onNewWorldNamed != null -> onNewWorldNamed(WorldMode.CLASSIC, optionalName)
+                                else -> onNewWorld(WorldMode.CLASSIC)
                             }
                         },
                     )
@@ -425,10 +495,10 @@ fun TitleOverlay(
                         onClick = {
                             showModePicker = false
                             val optionalName = newWorldNameDraft.trim().ifEmpty { null }
-                            if (onNewWorldNamed != null) {
-                                onNewWorldNamed(WorldMode.FORGIVING, optionalName)
-                            } else {
-                                onNewWorld(WorldMode.FORGIVING)
+                            when {
+                                onNewWorldWithSeed != null -> onNewWorldWithSeed(WorldMode.FORGIVING, optionalName, null)
+                                onNewWorldNamed != null -> onNewWorldNamed(WorldMode.FORGIVING, optionalName)
+                                else -> onNewWorld(WorldMode.FORGIVING)
                             }
                         },
                     )

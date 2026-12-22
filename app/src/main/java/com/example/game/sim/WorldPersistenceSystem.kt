@@ -24,10 +24,12 @@ import com.example.game.core.SaveSnapshot
 import com.example.game.core.SignEditorHud
 import com.example.game.core.SignTextSave
 import com.example.game.core.WaterFlowSave
+import com.example.game.core.TraditionalWorldGenerator
 import com.example.game.core.WorldGrid
 import com.example.game.core.WorldLoadPayload
 import com.example.game.core.WorldMetaData
 import com.example.game.core.WorldMode
+import com.example.game.core.WorldSeedCodec
 import kotlin.math.floor
 import kotlin.math.sqrt
 
@@ -41,6 +43,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         saveNow: Boolean,
         slotId: String = WorldMetaData.DEFAULT_SLOT_ID,
         worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
+        worldSeed: Long = 0L,
     ) {
         sim.slotId = slotId.ifBlank { WorldMetaData.DEFAULT_SLOT_ID }
         sim.worldName = worldName.ifBlank { WorldMetaData.DEFAULT_WORLD_NAME }
@@ -61,21 +64,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.dragonDefeatedCount = 0
         sim.dragonBestTimeMs = 0L
         sim.showVictoryBanner = false
-        sim.world.generateStarterIsland(sim.coreBlockId, mode)
-        sim.world.furnacesLit = false
-        com.example.game.core.VoxelLightEngine.recomputeAll(sim.world, furnaceLit = false)
 
         for (i in sim.slots.indices) sim.slots[i] = InventorySlot()
-        InventoryOps.addItem(sim.slots, ItemId.WOOD_PICKAXE, 1)
-        InventoryOps.addItem(sim.slots, ItemId.WOOD_SWORD, 1)
-        InventoryOps.addItem(sim.slots, ItemId.APPLE, 4)
-        if (mode == WorldMode.FORGIVING) {
-            InventoryOps.addItem(sim.slots, BlockId.OAK_PLANKS.toInt(), 8)
-            InventoryOps.addItem(sim.slots, ItemId.WHEAT_SEEDS, 2)
-        } else {
-            InventoryOps.addItem(sim.slots, BlockId.OAK_PLANKS.toInt(), 2)
-        }
-
         for (i in sim.bossProgress.indices) sim.bossProgress[i] = BossProgressRecord(i)
         sim.activeBoss = null
         sim.activeDragon = null
@@ -116,14 +106,87 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.furnaceElapsed = 0f
         sim.furnaceFuelCharges = 0
 
-        sim.playerX = 0.5f
-        sim.playerY = 1.0f
-        sim.playerZ = if (mode == WorldMode.CLASSIC) 0.5f else 1.35f
+        if (mode == WorldMode.TRADITIONAL) {
+            val resolvedSeed = if (worldSeed != 0L) worldSeed else WorldSeedCodec.randomSeed()
+            val gen = TraditionalWorldGenerator.generate(sim.world, resolvedSeed)
+            for (chest in gen.chestLoot) {
+                val packed = GrowthNode.packCoord(chest.x, chest.y, chest.z)
+                val arr = Array(RedstoneAndUtilitySystem.CHEST_SLOTS) { InventorySlot() }
+                chest.slots.take(arr.size).forEachIndexed { idx, slot -> arr[idx] = slot }
+                sim.chestInventories[packed] = arr
+            }
+            for (sp in gen.animalSpawns) {
+                if (sim.animals.size >= GameSimulation.MAX_ANIMALS) break
+                sim.animals.add(
+                    PassiveAnimalEntityState(
+                        id = sim.nextAnimalId++,
+                        kind = sp.kind,
+                        x = sp.x,
+                        y = sp.y,
+                        z = sp.z,
+                        yaw = 0f,
+                        hp = 8f,
+                        fedTimer = 0f,
+                        produceTimer = 45f,
+                        targetYaw = 0f,
+                    ),
+                )
+            }
+            sim.trackedAltars.clear()
+            sim.trackedAltars.add(GrowthNode.packCoord(gen.altarX, gen.altarY, gen.altarZ))
+            InventoryOps.addItem(sim.slots, ItemId.WOOD_PICKAXE, 1)
+            InventoryOps.addItem(sim.slots, ItemId.WOOD_AXE, 1)
+            InventoryOps.addItem(sim.slots, ItemId.WOOD_SWORD, 1)
+            InventoryOps.addItem(sim.slots, BlockId.TORCH.toInt() and 0xFF, 16)
+            InventoryOps.addItem(sim.slots, ItemId.BREAD, 6)
+            InventoryOps.addItem(sim.slots, BlockId.OAK_PLANKS.toInt() and 0xFF, 16)
+            sim.playerX = gen.spawnX
+            sim.playerY = gen.spawnY
+            sim.playerZ = gen.spawnZ
+            sim.yaw = 0f
+            sim.pitch = -8f
+            sim.input.isSneaking = false
+        } else {
+            sim.world.resize(
+                newChunksX = WorldGrid.CHUNKS_X,
+                newChunksY = WorldGrid.CHUNKS_Y,
+                newChunksZ = WorldGrid.CHUNKS_Z,
+                newSeaLevel = WorldGrid.NO_SEA_LEVEL,
+                traditional = false,
+            )
+            sim.world.worldSeed = 0L
+            sim.world.altarX = WorldGrid.ALTAR_X
+            sim.world.altarY = WorldGrid.ALTAR_Y
+            sim.world.altarZ = WorldGrid.ALTAR_Z
+            sim.world.portalX = WorldGrid.PORTAL_X
+            sim.world.portalY = WorldGrid.PORTAL_Y
+            sim.world.portalZ = WorldGrid.PORTAL_Z
+            sim.world.spawnX = 0.5f
+            sim.world.spawnY = 1.0f
+            sim.world.spawnZ = if (mode == WorldMode.CLASSIC) 0.5f else 1.35f
+            sim.world.generateStarterIsland(sim.coreBlockId, mode)
+            sim.world.furnacesLit = false
+            com.example.game.core.VoxelLightEngine.recomputeAll(sim.world, furnaceLit = false)
+
+            InventoryOps.addItem(sim.slots, ItemId.WOOD_PICKAXE, 1)
+            InventoryOps.addItem(sim.slots, ItemId.WOOD_SWORD, 1)
+            InventoryOps.addItem(sim.slots, ItemId.APPLE, 4)
+            if (mode == WorldMode.FORGIVING) {
+                InventoryOps.addItem(sim.slots, BlockId.OAK_PLANKS.toInt(), 8)
+                InventoryOps.addItem(sim.slots, ItemId.WHEAT_SEEDS, 2)
+            } else {
+                InventoryOps.addItem(sim.slots, BlockId.OAK_PLANKS.toInt(), 2)
+            }
+            sim.playerX = sim.world.spawnX
+            sim.playerY = sim.world.spawnY
+            sim.playerZ = sim.world.spawnZ
+            sim.yaw = 0f
+            sim.pitch = if (mode == WorldMode.CLASSIC) -65f else -20f
+            sim.input.isSneaking = (mode == WorldMode.CLASSIC)
+        }
+
         sim.velX = 0f; sim.velY = 0f; sim.velZ = 0f
         sim.onGround = true
-        sim.yaw = 0f
-        sim.pitch = if (mode == WorldMode.CLASSIC) -65f else -20f
-        sim.input.isSneaking = (mode == WorldMode.CLASSIC)
         sim.health = 20f; sim.maxHealth = 20f; sim.hunger = 20f
         sim.xp = 0; sim.level = 1
         sim.selectedHotbarIndex = 0
@@ -172,9 +235,31 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.worldTime = finiteFloat(m.worldTime, 0f, 0f, Float.MAX_VALUE)
         // Derive lunar cycle position smoothly from elapsed world time without a DB schema migration
         sim.dayCount = (sim.worldTime * 0.0022f).toInt().coerceAtLeast(0)
-        sim.playerX = finiteFloat(m.playerX, 0.5f, WorldGrid.WORLD_MIN_X + 1f, WorldGrid.WORLD_MAX_X.toFloat())
-        sim.playerY = finiteFloat(m.playerY, 1.05f, 1.0f, WorldGrid.WORLD_MAX_Y - 1f)
-        sim.playerZ = finiteFloat(m.playerZ, 1.35f, WorldGrid.WORLD_MIN_Z + 1f, WorldGrid.WORLD_MAX_Z.toFloat())
+        val isTrad = m.worldMode == WorldMode.TRADITIONAL
+        val targetCx = if (m.chunksX > 0) m.chunksX else if (isTrad) WorldGrid.TRADITIONAL_CHUNKS_X else WorldGrid.CHUNKS_X
+        val targetCy = if (m.chunksY > 0) m.chunksY else if (isTrad) WorldGrid.TRADITIONAL_CHUNKS_Y else WorldGrid.CHUNKS_Y
+        val targetCz = if (m.chunksZ > 0) m.chunksZ else if (isTrad) WorldGrid.TRADITIONAL_CHUNKS_Z else WorldGrid.CHUNKS_Z
+        sim.world.resize(
+            newChunksX = targetCx,
+            newChunksY = targetCy,
+            newChunksZ = targetCz,
+            newSeaLevel = if (isTrad && m.seaLevel == WorldGrid.NO_SEA_LEVEL) WorldGrid.TRADITIONAL_SEA_LEVEL else m.seaLevel,
+            traditional = isTrad,
+        )
+        sim.world.worldSeed = m.worldSeed
+        sim.world.altarX = m.altarX
+        sim.world.altarY = m.altarY
+        sim.world.altarZ = m.altarZ
+        sim.world.portalX = m.portalX
+        sim.world.portalY = m.portalY
+        sim.world.portalZ = m.portalZ
+        sim.world.spawnX = m.spawnX
+        sim.world.spawnY = m.spawnY
+        sim.world.spawnZ = m.spawnZ
+
+        sim.playerX = finiteFloat(m.playerX, m.spawnX, sim.world.minX + 1f, sim.world.maxX.toFloat())
+        sim.playerY = finiteFloat(m.playerY, m.spawnY, if (isTrad) sim.world.minY + 2f else 1.0f, sim.world.maxY - 1f)
+        sim.playerZ = finiteFloat(m.playerZ, m.spawnZ, sim.world.minZ + 1f, sim.world.maxZ.toFloat())
         sim.yaw = if (m.yaw.isFinite()) m.yaw % 360f else 0f
         sim.pitch = finiteFloat(m.pitch, -18f, -GameSimulation.MAX_PITCH_DEG, GameSimulation.MAX_PITCH_DEG)
         sim.maxHealth = finiteFloat(m.maxHealth, 20f, 20f, 36f)
@@ -201,8 +286,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.furnaceElapsed = finiteFloat(m.furnaceElapsed, 0f, 0f, 600f)
         sim.bowCooldown = 0f
 
-        sim.world.clear()
-        val isLegacy18Layout = payload.chunks.size == WorldGrid.LEGACY_TOTAL_CHUNKS &&
+        val isLegacy18Layout = !isTrad && payload.chunks.size == WorldGrid.LEGACY_TOTAL_CHUNKS &&
             payload.chunks.all { it.first in 0 until WorldGrid.LEGACY_TOTAL_CHUNKS }
         for ((idx, bytes) in payload.chunks) {
             val targetIdx = if (isLegacy18Layout) {
@@ -210,11 +294,13 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             } else {
                 idx
             }
-            if (targetIdx in 0 until WorldGrid.TOTAL_CHUNKS && bytes.size == WorldGrid.VOXELS_PER_CHUNK) {
+            if (targetIdx in 0 until sim.world.totalChunks && bytes.size == WorldGrid.VOXELS_PER_CHUNK) {
                 bytes.copyInto(sim.world.chunks[targetIdx])
             }
         }
-        ensureSolidCoreBlock()
+        if (!sim.world.isTraditional) {
+            ensureSolidCoreBlock()
+        }
         sim.world.markAllDirty()
         sim.waterSources.clear()
         sim.flowingWater.clear()
@@ -227,7 +313,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             val wx = GrowthNode.unpackX(wf.packedCoord)
             val wy = GrowthNode.unpackY(wf.packedCoord)
             val wz = GrowthNode.unpackZ(wf.packedCoord)
-            if (!WorldGrid.inBounds(wx, wy, wz)) continue
+            if (!sim.world.inBounds(wx, wy, wz)) continue
             val blockAt = sim.world.getBlock(wx, wy, wz)
             if (blockAt == BlockId.LAVA) {
                 if (wf.isSource) {
@@ -285,7 +371,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             val gx = GrowthNode.unpackX(g.packedCoord)
             val gy = GrowthNode.unpackY(g.packedCoord)
             val gz = GrowthNode.unpackZ(g.packedCoord)
-            if (WorldGrid.inBounds(gx, gy, gz)) {
+            if (sim.world.inBounds(gx, gy, gz)) {
                 sim.growthNodes[g.packedCoord] = GrowthNode(gx, gy, gz, g.blockId.toByte(), g.age, g.failedRolls.coerceAtLeast(0))
             }
         }
@@ -312,14 +398,14 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.signTexts.clear()
         for (st in payload.signTexts) {
             val sx = GrowthNode.unpackX(st.packedCoord); val sy = GrowthNode.unpackY(st.packedCoord); val sz = GrowthNode.unpackZ(st.packedCoord)
-            if (WorldGrid.inBounds(sx, sy, sz) && sim.world.getBlock(sx, sy, sz) == BlockId.SIGN && st.text.isNotBlank()) {
+            if (sim.world.inBounds(sx, sy, sz) && sim.world.getBlock(sx, sy, sz) == BlockId.SIGN && st.text.isNotBlank()) {
                 sim.signTexts[st.packedCoord] = RedstoneAndUtilitySystem.normalizeSignText(st.text)
             }
         }
         sim.blockStates.clear()
         for (bs in payload.blockStates) {
             val bx = GrowthNode.unpackX(bs.packedCoord); val by = GrowthNode.unpackY(bs.packedCoord); val bz = GrowthNode.unpackZ(bs.packedCoord)
-            if (WorldGrid.inBounds(bx, by, bz) && sim.world.getBlock(bx, by, bz) != BlockId.AIR) {
+            if (sim.world.inBounds(bx, by, bz) && sim.world.getBlock(bx, by, bz) != BlockId.AIR) {
                 sim.blockStates[bs.packedCoord] = bs.state
             }
         }
@@ -337,7 +423,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             val tx = GrowthNode.unpackX(timer.packedCoord)
             val ty = GrowthNode.unpackY(timer.packedCoord)
             val tz = GrowthNode.unpackZ(timer.packedCoord)
-            if (WorldGrid.inBounds(tx, ty, tz) && sim.world.getBlock(tx, ty, tz) == BlockId.FARMLAND) {
+            if (sim.world.inBounds(tx, ty, tz) && sim.world.getBlock(tx, ty, tz) == BlockId.FARMLAND) {
                 sim.dryFarmlandTimers[timer.packedCoord] = finiteFloat(timer.elapsedSeconds, 0f, 0f, 28f)
             }
         }
@@ -345,7 +431,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             val fx = GrowthNode.unpackX(timer.packedCoord)
             val fy = GrowthNode.unpackY(timer.packedCoord)
             val fz = GrowthNode.unpackZ(timer.packedCoord)
-            if (WorldGrid.inBounds(fx, fy, fz) && sim.world.getBlock(fx, fy, fz) == BlockId.FIRE) {
+            if (sim.world.inBounds(fx, fy, fz) && sim.world.getBlock(fx, fy, fz) == BlockId.FIRE) {
                 sim.activeFireTimers[timer.packedCoord] =
                     finiteFloat(timer.elapsedSeconds, 0f, 0f, GameSimulation.FIRE_BURNOUT_SECONDS)
             }
@@ -365,13 +451,13 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.trackedAltars.clear()
         sim.trackedFurnaces.clear()
         sim.composterTimers.clear()
-        for (cx in 0 until WorldGrid.CHUNKS_X) {
-            val baseX = WorldGrid.chunkOriginX(cx)
-            for (cy in 0 until WorldGrid.CHUNKS_Y) {
-                val baseY = WorldGrid.chunkOriginY(cy)
-                for (cz in 0 until WorldGrid.CHUNKS_Z) {
-                    val baseZ = WorldGrid.chunkOriginZ(cz)
-                    val chunk = sim.world.chunks[WorldGrid.chunkIndexFor(cx, cy, cz)]
+        for (cx in 0 until sim.world.chunksX) {
+            val baseX = sim.world.originX(cx)
+            for (cy in 0 until sim.world.chunksY) {
+                val baseY = sim.world.originY(cy)
+                for (cz in 0 until sim.world.chunksZ) {
+                    val baseZ = sim.world.originZ(cz)
+                    val chunk = sim.world.chunks[sim.world.chunkIndex(cx, cy, cz)]
                     for (ly in 0 until WorldGrid.CHUNK_SIZE) {
                         val wy = baseY + ly
                         for (lz in 0 until WorldGrid.CHUNK_SIZE) {
@@ -392,8 +478,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                                     BlockId.REDSTONE_WIRE, BlockId.REDSTONE_TORCH, BlockId.LEVER,
                                     BlockId.IRON_DOOR, BlockId.TNT -> sim.trackedRedstoneBlocks.add(packed)
                                     BlockId.LAVA -> {
-                                        // Upgrade legacy saves with pre-placed lava blocks into active lava sources
-                                        if (packed !in sim.lavaSources && packed !in sim.flowingLava) {
+                                        // Only auto-adopt legacy Skyblock lava blocks; natural Traditional lava lakes stay static
+                                        if (!sim.world.isTraditional && packed !in sim.lavaSources && packed !in sim.flowingLava) {
                                             sim.lavaSources.add(packed)
                                             sim.lavaSourceWave[packed] = 0
                                         }
@@ -422,7 +508,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
     }
 
     fun emitSaveSnapshot() {
-        val chunkCopies = Array(WorldGrid.TOTAL_CHUNKS) { i -> sim.world.chunks[i].copyOf() }
+        val chunkCopies = Array(sim.world.totalChunks) { i -> sim.world.chunks[i].copyOf() }
         val slotCopies = Array(InventoryOps.TOTAL_SLOTS) { i -> sim.slots[i].copy() }
         val bossCopies = sim.bossProgress.toList()
         val animalCopies = sim.animals.map {
@@ -474,6 +560,20 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             slotId = sim.slotId,
             worldName = sim.worldName,
             worldMode = sim.worldMode,
+            worldSeed = sim.world.worldSeed,
+            chunksX = sim.world.chunksX,
+            chunksY = sim.world.chunksY,
+            chunksZ = sim.world.chunksZ,
+            seaLevel = sim.world.seaLevel,
+            altarX = sim.world.altarX,
+            altarY = sim.world.altarY,
+            altarZ = sim.world.altarZ,
+            portalX = sim.world.portalX,
+            portalY = sim.world.portalY,
+            portalZ = sim.world.portalZ,
+            spawnX = sim.world.spawnX,
+            spawnY = sim.world.spawnY,
+            spawnZ = sim.world.spawnZ,
             blocksMined = sim.blocksMined,
             phaseIndex = sim.phaseIndex,
             discoveredBiomesMask = sim.discoveredBiomesMask,
@@ -557,7 +657,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sqrt(adx * adx + ady * ady + adz * adz)
         } else Float.POSITIVE_INFINITY
         val portalDist = sqrt(
-            (sim.playerX - 0.5f) * (sim.playerX - 0.5f) + (sim.playerZ - (WorldGrid.PORTAL_Z + 0.5f)) * (sim.playerZ - (WorldGrid.PORTAL_Z + 0.5f)),
+            (sim.playerX - (sim.world.portalX + 0.5f)) * (sim.playerX - (sim.world.portalX + 0.5f)) +
+                (sim.playerZ - (sim.world.portalZ + 0.5f)) * (sim.playerZ - (sim.world.portalZ + 0.5f)),
         )
         val timeLabel = when {
             sim.activeDragon != null -> "The End"
@@ -583,6 +684,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 slotId = sim.slotId,
                 worldName = sim.worldName,
                 worldMode = sim.worldMode,
+                worldSeed = sim.world.worldSeed,
                 blocksMined = sim.blocksMined,
                 phaseIndex = sim.phaseIndex,
                 phaseName = curPhase.name,

@@ -294,16 +294,24 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         // Check walking directly into an active End Portal vortex
         if (sim.portalActive && sim.activeDragon == null) {
             val pd = sqrt(
-                (sim.playerX - (WorldGrid.PORTAL_X + 0.5f)) * (sim.playerX - (WorldGrid.PORTAL_X + 0.5f)) +
-                    (sim.playerZ - (WorldGrid.PORTAL_Z + 0.5f)) * (sim.playerZ - (WorldGrid.PORTAL_Z + 0.5f)),
+                (sim.playerX - (sim.world.portalX + 0.5f)) * (sim.playerX - (sim.world.portalX + 0.5f)) +
+                    (sim.playerZ - (sim.world.portalZ + 0.5f)) * (sim.playerZ - (sim.world.portalZ + 0.5f)),
             )
-            if (pd < 1.3f && abs(sim.playerY - WorldGrid.PORTAL_Y) < 1.2f) {
+            if (pd < 1.3f && abs(sim.playerY - sim.world.portalY) < 1.2f) {
                 sim.handleEnterEndPortal()
             }
         }
 
-        // Classic vs Forgiving Void Hazard
-        if (sim.playerY < -10.5f) {
+        // Classic vs Forgiving Void Hazard (disabled in deep Traditional worlds with bedrock floor)
+        if (sim.world.isTraditional) {
+            if (sim.playerY < sim.world.minY - 4f) {
+                sim.playerX = sim.world.spawnX
+                sim.playerY = sim.world.spawnY
+                sim.playerZ = sim.world.spawnZ
+                sim.velX = 0f; sim.velY = 0f; sim.velZ = 0f
+                sim.voidRescueAlpha = 1f
+            }
+        } else if (sim.playerY < -10.5f) {
             sim.ensureSolidCoreBlock()
             sim.playerX = 0.5f
             sim.playerY = 1.6f

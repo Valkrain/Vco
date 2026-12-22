@@ -256,7 +256,7 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     sim.playerX, sim.playerY, sim.playerZ, GameSimulation.CROUCH_HEIGHT,
                 ) ?: return
                 val (ax, ay, az) = airTarget
-                if (!WorldGrid.inBounds(ax, ay, az) || sim.world.getBlock(ax, ay, az) != BlockId.AIR) return
+                if (!sim.world.inBounds(ax, ay, az) || sim.world.getBlock(ax, ay, az) != BlockId.AIR) return
                 if (heldDef.placeBlockId == BlockId.CACTUS && !BlockMechanics.canPlaceCactus(sim.world, ax, ay, az)) {
                     sim.showToast(R.string.toast_cactus_placement, 0xFF84CC16, fallback = "Cactus must be placed on Sand or Cactus!")
                     return
@@ -364,7 +364,7 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
         val px = if (replaceTarget && canReplaceFlora) hit.x else hit.x + hit.nx
         val py = if (replaceTarget && canReplaceFlora) hit.y else hit.y + hit.ny
         val pz = if (replaceTarget && canReplaceFlora) hit.z else hit.z + hit.nz
-        if (!WorldGrid.inBounds(px, py, pz)) return
+        if (!sim.world.inBounds(px, py, pz)) return
 
         when (held.itemId) {
             ItemId.BUCKET_WATER -> {
@@ -577,7 +577,7 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
         }
         sim.portalEyesSocketed = (sim.portalEyesSocketed + 1).coerceAtMost(ProgressionRegistry.END_PORTAL_REQUIRED_EYES)
         sim.audio.playUpgrade()
-        sim.spawnBlockParticles(WorldGrid.PORTAL_X + 0.5f, WorldGrid.PORTAL_Y + 1.0f, WorldGrid.PORTAL_Z + 0.5f, TileId.SWATCH_VOID, 20, 1f)
+        sim.spawnBlockParticles(sim.world.portalX + 0.5f, sim.world.portalY + 1.0f, sim.world.portalZ + 0.5f, TileId.SWATCH_VOID, 20, 1f)
         if (sim.portalEyesSocketed >= ProgressionRegistry.END_PORTAL_REQUIRED_EYES) {
             sim.portalActive = true
             sim.world.buildEndPortalArch(active = true)

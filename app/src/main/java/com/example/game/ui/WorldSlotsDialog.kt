@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -232,7 +233,11 @@ internal fun WorldSlotsDialog(
 
                         worldSlots.forEach { slot ->
                             val modeTag = stringResource(
-                                if (slot.worldMode == WorldMode.CLASSIC) R.string.hud_mode_classic else R.string.hud_mode_forgiving,
+                                when (slot.worldMode) {
+                                    WorldMode.CLASSIC -> R.string.hud_mode_classic
+                                    WorldMode.TRADITIONAL -> R.string.hud_mode_traditional
+                                    WorldMode.FORGIVING -> R.string.hud_mode_forgiving
+                                },
                             )
                             Column(
                                 modifier = Modifier
@@ -267,6 +272,17 @@ internal fun WorldSlotsDialog(
                                                 color = ObsidianSlateDeep,
                                                 modifier = Modifier
                                                     .background(VoidEmerald, RoundedCornerShape(4.dp))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                        if (slot.worldMode == WorldMode.TRADITIONAL && slot.worldSeed != 0L) {
+                                            Text(
+                                                text = stringResource(R.string.worlds_seed_badge, slot.worldSeed),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = ObsidianSlateDeep,
+                                                modifier = Modifier
+                                                    .background(Color(0xFF2DD4BF), RoundedCornerShape(4.dp))
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                                             )
                                         }
@@ -357,7 +373,11 @@ internal fun WorldSlotsDialog(
                             )
                             externalOnlyBackups.forEach { backup ->
                                 val modeTag = stringResource(
-                                    if (backup.worldMode == WorldMode.CLASSIC) R.string.hud_mode_classic else R.string.hud_mode_forgiving,
+                                    when (backup.worldMode) {
+                                        WorldMode.CLASSIC -> R.string.hud_mode_classic
+                                        WorldMode.TRADITIONAL -> R.string.hud_mode_traditional
+                                        WorldMode.FORGIVING -> R.string.hud_mode_forgiving
+                                    },
                                 )
                                 Row(
                                     modifier = Modifier

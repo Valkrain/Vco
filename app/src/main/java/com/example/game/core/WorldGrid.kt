@@ -39,6 +39,20 @@ class WorldGrid {
         const val WORLD_MIN_Z = -56
         const val WORLD_MAX_Z = 55
 
+        // Traditional Survival mode dimensions: 160x64x160 (10x4x10 = 400 chunks), sea level at Y=0
+        const val TRADITIONAL_CHUNKS_X = 10
+        const val TRADITIONAL_CHUNKS_Y = 4
+        const val TRADITIONAL_CHUNKS_Z = 10
+        const val TRADITIONAL_TOTAL_CHUNKS = TRADITIONAL_CHUNKS_X * TRADITIONAL_CHUNKS_Y * TRADITIONAL_CHUNKS_Z // 400
+        const val TRADITIONAL_MIN_X = -80
+        const val TRADITIONAL_MAX_X = 79
+        const val TRADITIONAL_MIN_Y = -32
+        const val TRADITIONAL_MAX_Y = 31
+        const val TRADITIONAL_MIN_Z = -80
+        const val TRADITIONAL_MAX_Z = 79
+        const val TRADITIONAL_SEA_LEVEL = 0
+        const val NO_SEA_LEVEL = Int.MIN_VALUE
+
         const val CORE_X = 0
         const val CORE_Y = 0
         const val CORE_Z = 0
@@ -101,50 +115,155 @@ class WorldGrid {
             ao0 + ao2 < ao1 + ao3
     }
 
-    val chunks: Array<ByteArray> = Array(TOTAL_CHUNKS) { ByteArray(VOXELS_PER_CHUNK) }
+    var chunksX: Int = CHUNKS_X
+        private set
+    var chunksY: Int = CHUNKS_Y
+        private set
+    var chunksZ: Int = CHUNKS_Z
+        private set
+    var totalChunks: Int = TOTAL_CHUNKS
+        private set
+    var minX: Int = WORLD_MIN_X
+        private set
+    var maxX: Int = WORLD_MAX_X
+        private set
+    var minY: Int = WORLD_MIN_Y
+        private set
+    var maxY: Int = WORLD_MAX_Y
+        private set
+    var minZ: Int = WORLD_MIN_Z
+        private set
+    var maxZ: Int = WORLD_MAX_Z
+        private set
+    var seaLevel: Int = NO_SEA_LEVEL
+    var isTraditional: Boolean = false
+    var worldSeed: Long = 0L
+    var altarX: Int = ALTAR_X
+    var altarY: Int = ALTAR_Y
+    var altarZ: Int = ALTAR_Z
+    var portalX: Int = PORTAL_X
+    var portalY: Int = PORTAL_Y
+    var portalZ: Int = PORTAL_Z
+    var spawnX: Float = 0.5f
+    var spawnY: Float = 1.05f
+    var spawnZ: Float = 1.35f
+
+    var chunks: Array<ByteArray> = Array(TOTAL_CHUNKS) { ByteArray(VOXELS_PER_CHUNK) }
+        private set
     /** High nibble = sky light (0..15), low nibble = block light (0..15). */
-    val lightChunks: Array<ByteArray> = Array(TOTAL_CHUNKS) { ByteArray(VOXELS_PER_CHUNK) }
+    var lightChunks: Array<ByteArray> = Array(TOTAL_CHUNKS) { ByteArray(VOXELS_PER_CHUNK) }
+        private set
     var lightInitialized: Boolean = false
     var furnacesLit: Boolean = false
-    val dirty: BooleanArray = BooleanArray(TOTAL_CHUNKS) { true }
+    var dirty: BooleanArray = BooleanArray(TOTAL_CHUNKS) { true }
+        private set
     var onBlockChanged: ((wx: Int, wy: Int, wz: Int, oldId: Byte, newId: Byte) -> Unit)? = null
     var onCleared: (() -> Unit)? = null
     var blockStateLookup: ((wx: Int, wy: Int, wz: Int) -> Int)? = null
 
+    fun resize(
+        newChunksX: Int,
+        newChunksY: Int,
+        newChunksZ: Int,
+        newSeaLevel: Int = NO_SEA_LEVEL,
+        traditional: Boolean = false,
+    ) {
+        val sx = newChunksX.coerceAtLeast(1)
+        val sy = newChunksY.coerceAtLeast(1)
+        val sz = newChunksZ.coerceAtLeast(1)
+        val sameDims = sx == chunksX && sy == chunksY && sz == chunksZ
+        chunksX = sx
+        chunksY = sy
+        chunksZ = sz
+        totalChunks = sx * sy * sz
+        if (traditional && sx == TRADITIONAL_CHUNKS_X && sy == TRADITIONAL_CHUNKS_Y && sz == TRADITIONAL_CHUNKS_Z) {
+            minX = TRADITIONAL_MIN_X
+            maxX = TRADITIONAL_MAX_X
+            minY = TRADITIONAL_MIN_Y
+            maxY = TRADITIONAL_MAX_Y
+            minZ = TRADITIONAL_MIN_Z
+            maxZ = TRADITIONAL_MAX_Z
+        } else if (!traditional && sx == CHUNKS_X && sy == CHUNKS_Y && sz == CHUNKS_Z) {
+            minX = WORLD_MIN_X
+            maxX = WORLD_MAX_X
+            minY = WORLD_MIN_Y
+            maxY = WORLD_MAX_Y
+            minZ = WORLD_MIN_Z
+            maxZ = WORLD_MAX_Z
+        } else {
+            minX = -(sx * CHUNK_SIZE) / 2
+            maxX = minX + sx * CHUNK_SIZE - 1
+            minY = -(sy * CHUNK_SIZE) / 2
+            maxY = minY + sy * CHUNK_SIZE - 1
+            minZ = -(sz * CHUNK_SIZE) / 2
+            maxZ = minZ + sz * CHUNK_SIZE - 1
+        }
+        seaLevel = newSeaLevel
+        isTraditional = traditional
+        if (!sameDims) {
+            chunks = Array(totalChunks) { ByteArray(VOXELS_PER_CHUNK) }
+            lightChunks = Array(totalChunks) { ByteArray(VOXELS_PER_CHUNK) }
+            dirty = BooleanArray(totalChunks) { true }
+        } else {
+            clear()
+        }
+        lightInitialized = false
+        furnacesLit = false
+        onCleared?.invoke()
+    }
+
+    fun inBounds(x: Int, y: Int, z: Int): Boolean =
+        x in minX..maxX && y in minY..maxY && z in minZ..maxZ
+
+    fun chunkIndex(cx: Int, cy: Int, cz: Int): Int =
+        (cy * chunksZ + cz) * chunksX + cx
+
+    fun toChunkX(wx: Int): Int = Math.floorDiv(wx - minX, CHUNK_SIZE)
+    fun toChunkY(wy: Int): Int = Math.floorDiv(wy - minY, CHUNK_SIZE)
+    fun toChunkZ(wz: Int): Int = Math.floorDiv(wz - minZ, CHUNK_SIZE)
+
+    fun toLocalX(wx: Int): Int = Math.floorMod(wx - minX, CHUNK_SIZE)
+    fun toLocalY(wy: Int): Int = Math.floorMod(wy - minY, CHUNK_SIZE)
+    fun toLocalZ(wz: Int): Int = Math.floorMod(wz - minZ, CHUNK_SIZE)
+
+    fun originX(cx: Int): Int = minX + cx * CHUNK_SIZE
+    fun originY(cy: Int): Int = minY + cy * CHUNK_SIZE
+    fun originZ(cz: Int): Int = minZ + cz * CHUNK_SIZE
+
     fun getBlockState(wx: Int, wy: Int, wz: Int): Int = blockStateLookup?.invoke(wx, wy, wz) ?: 0
 
     fun getSkyLightRaw(wx: Int, wy: Int, wz: Int): Int {
-        if (!inBounds(wx, wy, wz)) return if (wy > WORLD_MAX_Y) 15 else 0
-        val ci = chunkIndexFor(worldToChunkX(wx), worldToChunkY(wy), worldToChunkZ(wz))
-        val vi = voxelIndex(worldToLocalX(wx), worldToLocalY(wy), worldToLocalZ(wz))
+        if (!inBounds(wx, wy, wz)) return if (wy > maxY) 15 else 0
+        val ci = chunkIndex(toChunkX(wx), toChunkY(wy), toChunkZ(wz))
+        val vi = voxelIndex(toLocalX(wx), toLocalY(wy), toLocalZ(wz))
         return (lightChunks[ci][vi].toInt() ushr 4) and 0x0F
     }
 
     fun setSkyLightRaw(wx: Int, wy: Int, wz: Int, level: Int) {
         if (!inBounds(wx, wy, wz)) return
-        val ci = chunkIndexFor(worldToChunkX(wx), worldToChunkY(wy), worldToChunkZ(wz))
-        val vi = voxelIndex(worldToLocalX(wx), worldToLocalY(wy), worldToLocalZ(wz))
+        val ci = chunkIndex(toChunkX(wx), toChunkY(wy), toChunkZ(wz))
+        val vi = voxelIndex(toLocalX(wx), toLocalY(wy), toLocalZ(wz))
         val cur = lightChunks[ci][vi].toInt() and 0x0F
         lightChunks[ci][vi] = (((level.coerceIn(0, 15)) shl 4) or cur).toByte()
     }
 
     fun getBlockLightRaw(wx: Int, wy: Int, wz: Int): Int {
         if (!inBounds(wx, wy, wz)) return 0
-        val ci = chunkIndexFor(worldToChunkX(wx), worldToChunkY(wy), worldToChunkZ(wz))
-        val vi = voxelIndex(worldToLocalX(wx), worldToLocalY(wy), worldToLocalZ(wz))
+        val ci = chunkIndex(toChunkX(wx), toChunkY(wy), toChunkZ(wz))
+        val vi = voxelIndex(toLocalX(wx), toLocalY(wy), toLocalZ(wz))
         return lightChunks[ci][vi].toInt() and 0x0F
     }
 
     fun setBlockLightRaw(wx: Int, wy: Int, wz: Int, level: Int) {
         if (!inBounds(wx, wy, wz)) return
-        val ci = chunkIndexFor(worldToChunkX(wx), worldToChunkY(wy), worldToChunkZ(wz))
-        val vi = voxelIndex(worldToLocalX(wx), worldToLocalY(wy), worldToLocalZ(wz))
+        val ci = chunkIndex(toChunkX(wx), toChunkY(wy), toChunkZ(wz))
+        val vi = voxelIndex(toLocalX(wx), toLocalY(wy), toLocalZ(wz))
         val cur = lightChunks[ci][vi].toInt() and 0xF0
         lightChunks[ci][vi] = (cur or level.coerceIn(0, 15)).toByte()
     }
 
     fun clear() {
-        for (i in 0 until TOTAL_CHUNKS) {
+        for (i in 0 until totalChunks) {
             chunks[i].fill(BlockId.AIR)
             lightChunks[i].fill(0)
             dirty[i] = true
@@ -160,53 +279,53 @@ class WorldGrid {
 
     fun markCoordDirty(wx: Int, wy: Int, wz: Int) {
         if (!inBounds(wx, wy, wz)) return
-        val cx = worldToChunkX(wx)
-        val cy = worldToChunkY(wy)
-        val cz = worldToChunkZ(wz)
-        val lx = worldToLocalX(wx)
-        val ly = worldToLocalY(wy)
-        val lz = worldToLocalZ(wz)
-        dirty[chunkIndexFor(cx, cy, cz)] = true
-        if (lx == 0 && cx > 0) dirty[chunkIndexFor(cx - 1, cy, cz)] = true
-        if (lx == CHUNK_SIZE - 1 && cx < CHUNKS_X - 1) dirty[chunkIndexFor(cx + 1, cy, cz)] = true
-        if (ly == 0 && cy > 0) dirty[chunkIndexFor(cx, cy - 1, cz)] = true
-        if (ly == CHUNK_SIZE - 1 && cy < CHUNKS_Y - 1) dirty[chunkIndexFor(cx, cy + 1, cz)] = true
-        if (lz == 0 && cz > 0) dirty[chunkIndexFor(cx, cy, cz - 1)] = true
-        if (lz == CHUNK_SIZE - 1 && cz < CHUNKS_Z - 1) dirty[chunkIndexFor(cx, cy, cz + 1)] = true
+        val cx = toChunkX(wx)
+        val cy = toChunkY(wy)
+        val cz = toChunkZ(wz)
+        val lx = toLocalX(wx)
+        val ly = toLocalY(wy)
+        val lz = toLocalZ(wz)
+        dirty[chunkIndex(cx, cy, cz)] = true
+        if (lx == 0 && cx > 0) dirty[chunkIndex(cx - 1, cy, cz)] = true
+        if (lx == CHUNK_SIZE - 1 && cx < chunksX - 1) dirty[chunkIndex(cx + 1, cy, cz)] = true
+        if (ly == 0 && cy > 0) dirty[chunkIndex(cx, cy - 1, cz)] = true
+        if (ly == CHUNK_SIZE - 1 && cy < chunksY - 1) dirty[chunkIndex(cx, cy + 1, cz)] = true
+        if (lz == 0 && cz > 0) dirty[chunkIndex(cx, cy, cz - 1)] = true
+        if (lz == CHUNK_SIZE - 1 && cz < chunksZ - 1) dirty[chunkIndex(cx, cy, cz + 1)] = true
     }
 
     fun getBlock(wx: Int, wy: Int, wz: Int): Byte {
         if (!inBounds(wx, wy, wz)) return BlockId.AIR
-        val cx = worldToChunkX(wx)
-        val cy = worldToChunkY(wy)
-        val cz = worldToChunkZ(wz)
-        val lx = worldToLocalX(wx)
-        val ly = worldToLocalY(wy)
-        val lz = worldToLocalZ(wz)
-        return chunks[chunkIndexFor(cx, cy, cz)][voxelIndex(lx, ly, lz)]
+        val cx = toChunkX(wx)
+        val cy = toChunkY(wy)
+        val cz = toChunkZ(wz)
+        val lx = toLocalX(wx)
+        val ly = toLocalY(wy)
+        val lz = toLocalZ(wz)
+        return chunks[chunkIndex(cx, cy, cz)][voxelIndex(lx, ly, lz)]
     }
 
     fun setBlock(wx: Int, wy: Int, wz: Int, blockId: Byte): Boolean {
         if (!inBounds(wx, wy, wz)) return false
-        val cx = worldToChunkX(wx)
-        val cy = worldToChunkY(wy)
-        val cz = worldToChunkZ(wz)
-        val lx = worldToLocalX(wx)
-        val ly = worldToLocalY(wy)
-        val lz = worldToLocalZ(wz)
-        val ci = chunkIndexFor(cx, cy, cz)
+        val cx = toChunkX(wx)
+        val cy = toChunkY(wy)
+        val cz = toChunkZ(wz)
+        val lx = toLocalX(wx)
+        val ly = toLocalY(wy)
+        val lz = toLocalZ(wz)
+        val ci = chunkIndex(cx, cy, cz)
         val vi = voxelIndex(lx, ly, lz)
         val oldId = chunks[ci][vi]
         if (oldId == blockId) return false
         chunks[ci][vi] = blockId
         dirty[ci] = true
         // Propagate dirty flag to neighbor chunks for seamless AO and face culling
-        if (lx == 0 && cx > 0) dirty[chunkIndexFor(cx - 1, cy, cz)] = true
-        if (lx == CHUNK_SIZE - 1 && cx < CHUNKS_X - 1) dirty[chunkIndexFor(cx + 1, cy, cz)] = true
-        if (ly == 0 && cy > 0) dirty[chunkIndexFor(cx, cy - 1, cz)] = true
-        if (ly == CHUNK_SIZE - 1 && cy < CHUNKS_Y - 1) dirty[chunkIndexFor(cx, cy + 1, cz)] = true
-        if (lz == 0 && cz > 0) dirty[chunkIndexFor(cx, cy, cz - 1)] = true
-        if (lz == CHUNK_SIZE - 1 && cz < CHUNKS_Z - 1) dirty[chunkIndexFor(cx, cy, cz + 1)] = true
+        if (lx == 0 && cx > 0) dirty[chunkIndex(cx - 1, cy, cz)] = true
+        if (lx == CHUNK_SIZE - 1 && cx < chunksX - 1) dirty[chunkIndex(cx + 1, cy, cz)] = true
+        if (ly == 0 && cy > 0) dirty[chunkIndex(cx, cy - 1, cz)] = true
+        if (ly == CHUNK_SIZE - 1 && cy < chunksY - 1) dirty[chunkIndex(cx, cy + 1, cz)] = true
+        if (lz == 0 && cz > 0) dirty[chunkIndex(cx, cy, cz - 1)] = true
+        if (lz == CHUNK_SIZE - 1 && cz < chunksZ - 1) dirty[chunkIndex(cx, cy, cz + 1)] = true
         onBlockChanged?.invoke(wx, wy, wz, oldId, blockId)
         return true
     }
@@ -242,17 +361,19 @@ class WorldGrid {
         buildAltarBase(onlyCorePedestal = true)
     }
 
-    /** Constructs the south-side End Portal gateway when the player reaches Phase 8 (The End). */
+    /** Constructs the End Portal gateway (or activates the deep shrine portal in Traditional mode). */
     fun buildEndPortalArch(active: Boolean) {
-        // Protective platform slab
-        for (dx in -3..3) {
-            for (dz in -3..3) {
-                setIfAir(PORTAL_X + dx, 0, PORTAL_Z + dz, BlockId.END_STONE)
+        if (!isTraditional) {
+            // Protective platform slab
+            for (dx in -3..3) {
+                for (dz in -3..3) {
+                    setIfAir(portalX + dx, portalY - 1, portalZ + dz, BlockId.END_STONE)
+                }
             }
-        }
-        // Subtle stepping bridge if absent
-        for (z in 3..9) {
-            setIfAir(0, 0, z, BlockId.END_STONE)
+            // Subtle stepping bridge if absent
+            for (z in 3..9) {
+                setIfAir(0, 0, z, BlockId.END_STONE)
+            }
         }
         // 3x3 horizontal frame ring (corners excluded, authentic End Portal silhouette)
         for (dx in -2..2) {
@@ -260,21 +381,23 @@ class WorldGrid {
                 val isEdge = (abs(dx) == 2 && abs(dz) <= 1) || (abs(dz) == 2 && abs(dx) <= 1)
                 val isInner = abs(dx) <= 1 && abs(dz) <= 1
                 if (isEdge) {
-                    setBlock(PORTAL_X + dx, PORTAL_Y, PORTAL_Z + dz, BlockId.PORTAL_FRAME)
+                    setBlock(portalX + dx, portalY, portalZ + dz, BlockId.PORTAL_FRAME)
                 } else if (isInner) {
-                    setBlock(PORTAL_X + dx, PORTAL_Y, PORTAL_Z + dz, if (active) BlockId.PORTAL_VORTEX else BlockId.AIR)
+                    setBlock(portalX + dx, portalY, portalZ + dz, if (active) BlockId.PORTAL_VORTEX else BlockId.AIR)
                 }
             }
         }
-        // Corner obsidian pillars with lanterns
-        for (sx in listOf(-2, 2)) for (sz in listOf(-2, 2)) {
-            setIfAir(PORTAL_X + sx, 1, PORTAL_Z + sz, BlockId.OBSIDIAN)
-            setIfAir(PORTAL_X + sx, 2, PORTAL_Z + sz, BlockId.LANTERN)
+        if (!isTraditional) {
+            // Corner obsidian pillars with lanterns
+            for (sx in listOf(-2, 2)) for (sz in listOf(-2, 2)) {
+                setIfAir(portalX + sx, portalY, portalZ + sz, BlockId.OBSIDIAN)
+                setIfAir(portalX + sx, portalY + 1, portalZ + sz, BlockId.LANTERN)
+            }
         }
     }
 
     fun placeDragonEgg() {
-        setBlock(PORTAL_X, PORTAL_Y + 1, PORTAL_Z, BlockId.DRAGON_EGG)
+        setBlock(portalX, portalY + 1, portalZ, BlockId.DRAGON_EGG)
     }
 
     /** Grows a voxel tree from a planted sapling cleanly into air space with matching species leaves. */

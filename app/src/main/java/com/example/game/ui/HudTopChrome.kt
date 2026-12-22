@@ -122,10 +122,13 @@ internal fun BoxScope.HudTopChrome(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            val isClassic = hud.worldMode == WorldMode.CLASSIC
-            val modeColor = if (isClassic) SolarGold else VoidEmerald
+            val (modeRes, modeColor) = when (hud.worldMode) {
+                WorldMode.CLASSIC -> R.string.hud_mode_classic to SolarGold
+                WorldMode.TRADITIONAL -> R.string.hud_mode_traditional to androidx.compose.ui.graphics.Color(0xFF2DD4BF)
+                WorldMode.FORGIVING -> R.string.hud_mode_sky to VoidEmerald
+            }
             Text(
-                text = stringResource(if (isClassic) R.string.hud_mode_classic else R.string.hud_mode_sky),
+                text = stringResource(modeRes),
                 style = MaterialTheme.typography.labelSmall,
                 color = ObsidianSlateDeep,
                 modifier = Modifier

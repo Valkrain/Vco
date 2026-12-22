@@ -75,7 +75,7 @@ internal class WaterFlowSystem(private val sim: GameSimulation) {
                 for (off in BlockMechanics.CARDINAL_OFFSETS) {
                     val nx = x + off[0]
                     val nz = z + off[1]
-                    if (!WorldGrid.inBounds(nx, y, nz)) continue
+                    if (!sim.world.inBounds(nx, y, nz)) continue
                     val np = GrowthNode.packCoord(nx, y, nz)
                     if (np in sources && sim.world.getBlock(nx, y, nz) == fluidId) {
                         adjSources++
