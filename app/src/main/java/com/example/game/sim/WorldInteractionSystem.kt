@@ -212,6 +212,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             ContextActionKind.TOGGLE_DOOR -> hit?.let { sim.redstoneAndUtilitySystem.toggleWoodDoor(it.x, it.y, it.z) }
             ContextActionKind.TOGGLE_LEVER -> hit?.let { sim.redstoneAndUtilitySystem.toggleLever(it.x, it.y, it.z) }
             ContextActionKind.CYCLE_JUKEBOX -> hit?.let { sim.redstoneAndUtilitySystem.cycleJukeboxTrack(it.x, it.y, it.z) }
+            ContextActionKind.USE_COMPOSTER -> hit?.let { sim.composterSystem.interact(it.x, it.y, it.z) }
             ContextActionKind.NONE -> Unit
         }
     }
@@ -272,6 +273,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     ContextActionKind.CYCLE_JUKEBOX,
                     UiText.Resource(R.string.prompt_cycle_music, fallback = "CYCLE MUSIC"),
                 )
+                BlockId.COMPOSTER -> return sim.composterSystem.contextPromptFor(hit.x, hit.y, hit.z, heldId)
             }
         }
         val nearAnimal = sim.combatAndAiSystem.findAnimalInCone(ox, oy, oz, dx, dy, dz)
@@ -385,6 +387,9 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             val variant = BlockOrientation.paintingVariant(sim.blockStates.remove(packed) ?: 0)
             sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, ItemRegistry.paintingItemIdForVariant(variant), 1)
         } else {
+            if (blockId == BlockId.COMPOSTER) {
+                sim.composterSystem.onComposterBroken(packed, bx, by, bz)
+            }
             val outcome = BlockMechanics.resolveBlockHarvest(
                 blockId = blockId,
                 toolType = heldDef?.toolType ?: ToolType.NONE,

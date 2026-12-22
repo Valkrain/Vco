@@ -102,6 +102,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.activeJukeboxTrack = 0
         sim.activeJukeboxCoord = null
         sim.audio.stopJukebox()
+        sim.composterSystem.resetTimers()
         sim.farmingAndFireSystem.resetTimers()
         sim.worldInteractionSystem.resetTimers()
         sim.physicsSystem.clearStatusEffects()
@@ -325,6 +326,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.activeJukeboxTrack = 0
         sim.activeJukeboxCoord = null
         sim.audio.stopJukebox()
+        sim.composterSystem.resetTimers()
         rebuildTrackedWorldBlocks()
         for (timer in payload.farmlandDryTimers) {
             val tx = GrowthNode.unpackX(timer.packedCoord)
@@ -356,6 +358,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.trackedBookshelves.clear()
         sim.trackedRedstoneBlocks.clear()
         sim.trackedAltars.clear()
+        sim.composterTimers.clear()
         for (cx in 0 until WorldGrid.CHUNKS_X) {
             val baseX = WorldGrid.chunkOriginX(cx)
             for (cy in 0 until WorldGrid.CHUNKS_Y) {
@@ -378,6 +381,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                                     BlockId.SCULK -> sim.trackedSculks.add(packed)
                                     BlockId.BOOKSHELF -> sim.trackedBookshelves.add(packed)
                                     BlockId.ALTAR_PEDESTAL -> sim.trackedAltars.add(packed)
+                                    BlockId.COMPOSTER -> sim.composterSystem.hydrateTimerIfComposting(packed)
                                     BlockId.REDSTONE_WIRE, BlockId.REDSTONE_TORCH, BlockId.LEVER,
                                     BlockId.IRON_DOOR, BlockId.TNT -> sim.trackedRedstoneBlocks.add(packed)
                                     BlockId.LAVA -> {
@@ -526,6 +530,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             } else if (bid == BlockId.PAINTING) {
                 val variant = BlockOrientation.paintingVariant(sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)] ?: 0)
                 ItemRegistry.paintingTitleForVariant(variant)
+            } else if (bid == BlockId.COMPOSTER) {
+                sim.composterSystem.targetLabelFor(hit.x, hit.y, hit.z)
             } else {
                 BlockRegistry.get(bid).name
             }

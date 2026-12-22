@@ -156,6 +156,14 @@ object ViewmodelBuilder {
                 box(batch, 0f, -0.10f, 0f, 0.22f, 0.10f, 0.22f, TileId.MAT_SCULPTED_STONE)
                 batch.addTransformedBox(0f, 0.08f, -0.04f, 0.07f, 0.28f, 0.07f, 22f, 0f, 0f, TileId.MAT_TURNED_WOOD)
             }
+            RenderStyle.COMPOSTER -> {
+                // Hollow 4-walled wooden composter bin matching the world mesh
+                batch.addBoxFaces(0f, -0.15f, 0f, 0.42f, 0.07f, 0.42f, TileId.OAK_PLANKS, TileId.OAK_PLANKS, bd.sideTile, bd.sideTile, bd.sideTile, bd.sideTile, emissive = em)
+                batch.addBoxFaces(0f, 0.04f, -0.18f, 0.42f, 0.36f, 0.06f, TileId.OAK_PLANKS, TileId.OAK_PLANKS, bd.sideTile, bd.sideTile, bd.sideTile, bd.sideTile, emissive = em)
+                batch.addBoxFaces(0f, 0.04f, 0.18f, 0.42f, 0.36f, 0.06f, TileId.OAK_PLANKS, TileId.OAK_PLANKS, bd.sideTile, bd.sideTile, bd.sideTile, bd.sideTile, emissive = em)
+                batch.addBoxFaces(-0.18f, 0.04f, 0f, 0.06f, 0.36f, 0.30f, TileId.OAK_PLANKS, TileId.OAK_PLANKS, bd.sideTile, bd.sideTile, bd.sideTile, bd.sideTile, emissive = em)
+                batch.addBoxFaces(0.18f, 0.04f, 0f, 0.06f, 0.36f, 0.30f, TileId.OAK_PLANKS, TileId.OAK_PLANKS, bd.sideTile, bd.sideTile, bd.sideTile, bd.sideTile, emissive = em)
+            }
             else -> {
                 // Use explicit per-face tiles so Workbench, Furnace, Chest & Carved Pumpkin face the player
                 batch.addBoxFaces(

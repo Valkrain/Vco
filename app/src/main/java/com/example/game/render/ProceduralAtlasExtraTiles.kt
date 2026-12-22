@@ -762,6 +762,95 @@ internal object ProceduralAtlasExtraTiles {
         c.paintHeightLine64(TileId.LEVER_OFF, 24f, 42f, 38f, 16f, 3.2f, 0.80f)
         c.paintCircle64(TileId.LEVER_OFF, 38f, 16f, 4.5f, 0xFF475569.toInt())
         c.paintHeightDome64(TileId.LEVER_OFF, 38f, 16f, 4.8f, 0.78f, 0.96f)
+
+        // Composter Side (vertical oak staves + twin dark timber/iron barrel bands)
+        paintComposterTiles(c)
+    }
+
+    private fun paintComposterTiles(c: AtlasCanvas) {
+        val woodLight = 0xFFB8834C.toInt()
+        val woodMid = 0xFF946133.toInt()
+        val woodDark = 0xFF6B4321.toInt()
+        val woodSeam = 0xFF422611.toInt()
+        val hoopBody = 0xFF4A311D.toInt()
+        val hoopHi = 0xFF6E4B2E.toInt()
+        val hoopDark = 0xFF2B1B0E.toInt()
+
+        // COMPOSTER_SIDE: 4 vertical chamfered barrel staves + twin horizontal hoops
+        for (x in 0 until T) {
+            val local = x % 16
+            val staveIdx = x / 16
+            val baseCol = when {
+                local == 0 || local == 15 -> woodSeam
+                local in 1..4 -> if (staveIdx % 2 == 0) woodLight else woodMid
+                local in 12..14 -> woodDark
+                else -> woodMid
+            }
+            val staveH = when {
+                local == 0 || local == 15 -> 0.24f
+                local == 1 || local == 14 -> 0.48f
+                else -> 0.62f + if (staveIdx % 2 == 0) 0.04f else 0f
+            }
+            for (y in 0 until T) {
+                val grain = if (((x * 13 + y * 5) and 31) < 3) coolShadow(baseCol, 0.08f) else baseCol
+                c.setPx64(TileId.COMPOSTER_SIDE, x, y, grain)
+                c.setHeight64(TileId.COMPOSTER_SIDE, x, y, staveH)
+            }
+        }
+        c.paintBevel64(TileId.COMPOSTER_SIDE, warmHighlight(woodLight, 0.12f), woodSeam, 3)
+        for (bandY in listOf(12f, 44f)) {
+            c.paintRect64(TileId.COMPOSTER_SIDE, 0f, bandY, 64f, bandY + 8f, 0f, hoopBody)
+            c.paintHeightRect64(TileId.COMPOSTER_SIDE, 0f, bandY, 64f, bandY + 8f, 0f, 0.84f)
+            c.paintLine64(TileId.COMPOSTER_SIDE, 0f, bandY + 1.2f, 64f, bandY + 1.2f, 1.2f, hoopHi)
+            c.paintLine64(TileId.COMPOSTER_SIDE, 0f, bandY + 7.0f, 64f, bandY + 7.0f, 1.3f, hoopDark)
+            for (rx in listOf(8f, 24f, 40f, 56f)) {
+                c.paintCircle64(TileId.COMPOSTER_SIDE, rx, bandY + 4f, 2.0f, 0xFF94A3B8.toInt())
+                c.paintHeightDome64(TileId.COMPOSTER_SIDE, rx, bandY + 4f, 2.2f, 0.82f, 0.96f)
+            }
+        }
+
+        // COMPOSTER_TOP: thick wooden bin rim framing a recessed shaded interior (used in isometric icon & rim)
+        c.paintPlanks64(TileId.COMPOSTER_TOP, woodMid, woodDark, 2310)
+        c.paintBevel64(TileId.COMPOSTER_TOP, woodLight, woodSeam, 4)
+        c.paintRect64(TileId.COMPOSTER_TOP, 8f, 8f, 56f, 56f, 1.5f, 0xFF3A2312.toInt())
+        c.paintHeightRect64(TileId.COMPOSTER_TOP, 8f, 8f, 56f, 56f, 1.5f, 0.18f)
+        c.paintRect64(TileId.COMPOSTER_TOP, 12f, 12f, 52f, 52f, 1.0f, 0xFF28170B.toInt())
+        c.paintHeightRect64(TileId.COMPOSTER_TOP, 12f, 12f, 52f, 52f, 1.0f, 0.10f)
+        // Subtle slat lines on the recessed wooden bottom
+        for (sy in listOf(22f, 32f, 42f)) {
+            c.paintLine64(TileId.COMPOSTER_TOP, 13f, sy, 51f, sy, 1.1f, 0xFF1D1007.toInt())
+        }
+
+        // COMPOSTER_FILL: rich organic mulch with dark loam, green chopped foliage, and golden straw flecks
+        c.fillCelBands(TileId.COMPOSTER_FILL, 0xFF472F1B.toInt(), 0xFF5E3F24.toInt(), 0xFF734F2E.toInt(), 2320, period = 3)
+        c.fillHeightBands(TileId.COMPOSTER_FILL, 2320, period = 3, base = 0.46f, amp = 0.16f)
+        val r = kotlin.random.Random(2321)
+        val leafPalette = intArrayOf(
+            0xFF3E7A2E.toInt(),
+            0xFF5B9E3A.toInt(),
+            0xFF84B844.toInt(),
+            0xFFC29B48.toInt(),
+            0xFF382212.toInt(),
+        )
+        for (i in 0 until 26) {
+            val px = 5f + r.nextFloat() * 54f
+            val py = 5f + r.nextFloat() * 54f
+            val pr = 2.0f + r.nextFloat() * 3.2f
+            val col = leafPalette[i % leafPalette.size]
+            c.paintCircle64(TileId.COMPOSTER_FILL, px, py, pr, col)
+            c.paintHeightDome64(TileId.COMPOSTER_FILL, px, py, pr + 0.5f, 0.48f, if (i % 5 == 4) 0.34f else 0.78f)
+        }
+        // Organic straw & twig fibers across the mulch
+        for (i in 0 until 10) {
+            val x0 = 6f + r.nextFloat() * 44f
+            val y0 = 6f + r.nextFloat() * 44f
+            val x1 = (x0 + (r.nextFloat() - 0.5f) * 16f).coerceIn(4f, 60f)
+            val y1 = (y0 + (r.nextFloat() - 0.5f) * 16f).coerceIn(4f, 60f)
+            val col = if (i % 2 == 0) 0xFFD4AD5A.toInt() else 0xFF65A30D.toInt()
+            c.paintLine64(TileId.COMPOSTER_FILL, x0, y0, x1, y1, 1.6f, col)
+            c.paintHeightLine64(TileId.COMPOSTER_FILL, x0, y0, x1, y1, 1.5f, 0.84f)
+        }
+        c.paintBevel64(TileId.COMPOSTER_FILL, 0xFF855E38.toInt(), 0xFF2E1C0E.toInt(), 2)
     }
 
     private fun paintTntCaps(c: AtlasCanvas, tileId: Int, body: Int, rim: Int, fuse: Boolean) {

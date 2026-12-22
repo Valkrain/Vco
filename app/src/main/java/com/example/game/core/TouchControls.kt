@@ -91,6 +91,7 @@ enum class ContextActionKind {
     TOGGLE_DOOR,
     TOGGLE_LEVER,
     CYCLE_JUKEBOX,
+    USE_COMPOSTER,
 }
 
 data class ContextActionPrompt(

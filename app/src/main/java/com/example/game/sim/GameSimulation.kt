@@ -200,6 +200,7 @@ class GameSimulation(
     val primedTnts = mutableListOf<PrimedTntState>()
     var fishingBobber: FishingBobberState? = null
     val coralDryTimers = HashMap<Int, Float>()
+    val composterTimers = HashMap<Int, Float>()
     internal val trackedCorals = LinkedHashSet<Int>()
     internal val trackedSculks = LinkedHashSet<Int>()
     internal val trackedBookshelves = LinkedHashSet<Int>()
@@ -323,6 +324,7 @@ class GameSimulation(
     internal val combatAndAiSystem = CombatAndAiSystem(this)
     internal val worldPersistenceSystem = WorldPersistenceSystem(this)
     internal val redstoneAndUtilitySystem = RedstoneAndUtilitySystem(this)
+    internal val composterSystem = ComposterSystem(this)
 
     init {
         world.blockStateLookup = { wx, wy, wz ->
@@ -358,6 +360,9 @@ class GameSimulation(
             val isRedstoneOld = oldId == BlockId.REDSTONE_WIRE || oldId == BlockId.REDSTONE_TORCH ||
                 oldId == BlockId.LEVER || oldId == BlockId.IRON_DOOR || oldId == BlockId.TNT
             if (isRedstoneNew) trackedRedstoneBlocks.add(packed) else if (isRedstoneOld) trackedRedstoneBlocks.remove(packed)
+            if (oldId == BlockId.COMPOSTER && newId != BlockId.COMPOSTER) {
+                composterTimers.remove(packed)
+            }
         }
         world.onCleared = {
             farmlandTiles.clear()
@@ -365,6 +370,7 @@ class GameSimulation(
             activeFireTimers.clear()
             trackedCorals.clear()
             coralDryTimers.clear()
+            composterTimers.clear()
             trackedSculks.clear()
             trackedBookshelves.clear()
             trackedRedstoneBlocks.clear()
@@ -437,6 +443,7 @@ class GameSimulation(
         redstoneAndUtilitySystem.updatePrimedTnts(dt)
         redstoneAndUtilitySystem.updateFishingBobber(dt)
         redstoneAndUtilitySystem.updateCoralDryoutAndJukebox(dt)
+        composterSystem.update(dt)
         progressionAndLootSystem.updateParticles(dt)
         physicsSystem.updateHungerRegen(dt)
 

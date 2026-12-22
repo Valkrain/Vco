@@ -21,7 +21,7 @@ enum class SoundKind {
 }
 
 enum class RenderStyle {
-    CUBE, CROSS_QUAD, CARPET, SLAB, STAIRS, FENCE, TORCH, DOOR, SIGN, WALL_PANEL, WIRE, LEVER
+    CUBE, CROSS_QUAD, CARPET, SLAB, STAIRS, FENCE, TORCH, DOOR, SIGN, WALL_PANEL, WIRE, LEVER, COMPOSTER
 }
 
 /** Fixed 16x16 grid indices inside the 1024x1024 procedural RGBA texture atlas (64x64 per tile, 0..255). */
@@ -305,10 +305,15 @@ object TileId {
     const val BOSS_CINDER_CRUST = 250
     const val BOSS_VOID_CHITIN = 251
 
-    const val COUNT = 252
+    // Composter bin & organic mulch tiles (252..254)
+    const val COMPOSTER_SIDE = 252
+    const val COMPOSTER_TOP = 253
+    const val COMPOSTER_FILL = 254
+
+    const val COUNT = 255
 }
 
-/** Persistent numeric block IDs stored inside chunk ByteArrays (0..162, unsigned byte 0..255). */
+/** Persistent numeric block IDs stored inside chunk ByteArrays (0..163, unsigned byte 0..255). */
 object BlockId {
     const val AIR: Byte = 0
 
@@ -510,6 +515,7 @@ object BlockId {
     const val REDSTONE_TORCH: Byte = (160).toByte()
     const val LEVER: Byte = (161).toByte()
     const val COPPER_BLOCK: Byte = (162).toByte()
+    const val COMPOSTER: Byte = (163).toByte()
 
-    const val MAX_ID: Int = 162
+    const val MAX_ID: Int = 163
 }

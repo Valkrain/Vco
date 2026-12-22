@@ -119,7 +119,8 @@ object BlockMechanics {
             blockId == BlockId.WOOD_DOOR ||
             blockId == BlockId.IRON_DOOR ||
             blockId == BlockId.LEVER ||
-            blockId == BlockId.JUKEBOX
+            blockId == BlockId.JUKEBOX ||
+            blockId == BlockId.COMPOSTER
 
     /** Calculates one growth tick step: water accelerates crops (3.0x) but never accelerates saplings (1.0x). */
     fun growthRateMultiplier(blockId: Byte, nearWater: Boolean): Float =

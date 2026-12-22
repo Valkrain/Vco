@@ -225,6 +225,7 @@ object BlockRegistry {
         register(BlockDef(BlockId.REDSTONE_TORCH, "Redstone Torch", TileId.REDSTONE_TORCH, TileId.REDSTONE_TORCH, TileId.REDSTONE_TORCH, 0.05f, emissive = 0.65f, solid = false, xpDrop = 0, colorRgb = 0xFFEF4444.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.TORCH))
         register(BlockDef(BlockId.LEVER, "Lever", TileId.LEVER_OFF, TileId.LEVER_OFF, TileId.LEVER_OFF, 0.25f, solid = false, xpDrop = 0, colorRgb = 0xFF94A3B8.toInt(), sound = SoundKind.STONE, renderStyle = RenderStyle.LEVER))
         register(BlockDef(BlockId.COPPER_BLOCK, "Copper Block", TileId.COPPER_BLOCK, TileId.COPPER_BLOCK, TileId.COPPER_BLOCK, 1.9f, ToolType.PICKAXE, xpDrop = 4, colorRgb = 0xFFE07A4B.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.STONE))
+        register(BlockDef(BlockId.COMPOSTER, "Composter", TileId.COMPOSTER_TOP, TileId.COMPOSTER_SIDE, TileId.OAK_PLANKS, 0.85f, ToolType.AXE, xpDrop = 2, colorRgb = 0xFF8C5B32.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.COMPOSTER))
     }
 
     private fun register(def: BlockDef) {

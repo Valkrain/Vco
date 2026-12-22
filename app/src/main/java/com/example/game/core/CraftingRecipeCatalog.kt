@@ -28,6 +28,7 @@ object CraftingRecipeCatalog {
         CraftRecipe("torch", CraftTab.BLOCKS, BlockId.TORCH.toInt() and 0xFF, 4, listOf(RecipeIngredient(ItemId.COAL, 1), RecipeIngredient(ItemId.STICK, 1))),
         CraftRecipe("lantern", CraftTab.BLOCKS, BlockId.LANTERN.toInt(), 2, listOf(RecipeIngredient(BlockId.TORCH.toInt() and 0xFF, 1), RecipeIngredient(ItemId.IRON_INGOT, 1))),
         CraftRecipe("chest", CraftTab.BLOCKS, BlockId.CHEST.toInt() and 0xFF, 1, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 8, anyPlanks = true))),
+        CraftRecipe("composter", CraftTab.BLOCKS, BlockId.COMPOSTER.toInt() and 0xFF, 1, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 7, anyPlanks = true))),
         CraftRecipe("ladder", CraftTab.BLOCKS, BlockId.LADDER.toInt() and 0xFF, 3, listOf(RecipeIngredient(ItemId.STICK, 7))),
         CraftRecipe("sign", CraftTab.BLOCKS, BlockId.SIGN.toInt() and 0xFF, 3, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 6, anyPlanks = true), RecipeIngredient(ItemId.STICK, 1))),
         CraftRecipe("fence", CraftTab.BLOCKS, BlockId.FENCE.toInt() and 0xFF, 3, listOf(RecipeIngredient(BlockId.OAK_PLANKS.toInt(), 4, anyPlanks = true), RecipeIngredient(ItemId.STICK, 2))),

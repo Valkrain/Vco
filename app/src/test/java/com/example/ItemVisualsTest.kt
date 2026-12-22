@@ -34,7 +34,7 @@ class ItemVisualsTest {
 
     @Test
     fun `item material tiles occupy contiguous slots inside 16x16 atlas`() {
-        assertEquals(252, TileId.COUNT)
+        assertEquals(255, TileId.COUNT)
         assertTrue(TileId.COUNT <= 256)
         assertEquals((230..243).toList(), materialTiles)
         val pixels = ProceduralAtlasGenerator.generatePixels()

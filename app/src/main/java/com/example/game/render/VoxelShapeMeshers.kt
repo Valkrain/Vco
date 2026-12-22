@@ -4,6 +4,7 @@ import com.example.game.core.BlockDef
 import com.example.game.core.BlockId
 import com.example.game.core.BlockOrientation
 import com.example.game.core.BlockRegistry
+import com.example.game.core.ComposterMechanics
 import com.example.game.core.RenderStyle
 import com.example.game.core.TileId
 import com.example.game.core.WorldGrid
@@ -54,6 +55,7 @@ internal object VoxelShapeMeshers {
             RenderStyle.WALL_PANEL -> emitWallPanel(world, wx, wy, wz, def, sink)
             RenderStyle.WIRE -> emitWire(world, wx, wy, wz, def, sink)
             RenderStyle.LEVER -> emitLever(world, wx, wy, wz, def, sink)
+            RenderStyle.COMPOSTER -> emitComposter(world, wx, wy, wz, def, sink)
             else -> Unit
         }
     }
@@ -315,6 +317,50 @@ internal object VoxelShapeMeshers {
             fullFaceUv = false,
             facing = facing,
         )
+    }
+
+    private fun emitComposter(world: WorldGrid, wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
+        val t = 0.125f
+        val side = def.sideTile
+        val rim = TileId.OAK_PLANKS
+        val em = def.emissive
+
+        // Solid wooden base floor
+        emitBox(sink, wx, wy, wz, 0f, 0f, 0f, 1f, t, 1f, rim, side, rim, side, em, false)
+        // Four open-top slatted bin walls (North, South, West, East)
+        emitBox(sink, wx, wy, wz, 0f, t, 0f, 1f, 1f, t, rim, side, rim, side, em, false)
+        emitBox(sink, wx, wy, wz, 0f, t, 1f - t, 1f, 1f, 1f, rim, side, rim, side, em, false)
+        emitBox(sink, wx, wy, wz, 0f, t, t, t, 1f, 1f - t, rim, side, rim, side, em, false)
+        emitBox(sink, wx, wy, wz, 1f - t, t, t, 1f, 1f, 1f - t, rim, side, rim, side, em, false)
+
+        // Dynamic organic fill layer rising inside the hollow bin
+        val state = world.getBlockState(wx, wy, wz)
+        val fillPercent = ComposterMechanics.fillPercentOf(state)
+        val stage = ComposterMechanics.stageOf(state)
+        if (fillPercent > 0 || stage == ComposterMechanics.STAGE_READY) {
+            val isReady = stage == ComposterMechanics.STAGE_READY
+            val isComposting = stage == ComposterMechanics.STAGE_COMPOSTING
+            val topY = if (isReady) {
+                0.92f
+            } else {
+                0.18f + (fillPercent / ComposterMechanics.MAX_FILL.toFloat()) * 0.70f
+            }
+            val fillTile = if (isReady) TileId.DIRT else TileId.COMPOSTER_FILL
+            val fillEmissive = when {
+                isReady -> 0.10f
+                isComposting -> 0.14f
+                else -> 0f
+            }
+            emitBox(
+                sink = sink,
+                wx = wx, wy = wy, wz = wz,
+                x0 = t, y0 = t, z0 = t,
+                x1 = 1f - t, y1 = topY, z1 = 1f - t,
+                topTile = fillTile, sideTile = fillTile, bottomTile = fillTile, frontTile = fillTile,
+                emissive = fillEmissive,
+                fullFaceUv = false,
+            )
+        }
     }
 
     private fun emitRotatedBox(

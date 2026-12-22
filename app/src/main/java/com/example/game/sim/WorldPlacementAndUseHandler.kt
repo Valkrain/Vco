@@ -8,6 +8,7 @@ import com.example.game.core.BiomeRegistry
 import com.example.game.core.BlockId
 import com.example.game.core.BlockOrientation
 import com.example.game.core.BlockRegistry
+import com.example.game.core.ComposterMechanics
 import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemCategory
@@ -179,7 +180,15 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             return
         }
 
-        // 3. Food & Milk Bucket consumption
+        // 3. Food & Milk Bucket consumption (let aimed Composter consume compostable food or collect ready Dirt first)
+        if (hitOverride != null && sim.world.getBlock(hitOverride.x, hitOverride.y, hitOverride.z) == BlockId.COMPOSTER) {
+            val compState = sim.blockStates[GrowthNode.packCoord(hitOverride.x, hitOverride.y, hitOverride.z)] ?: 0
+            val compBypass = BlockMechanics.shouldBypassInteract(sim.input.isSneaking, BlockId.COMPOSTER, heldDef?.placeBlockId ?: BlockId.AIR)
+            if (!compBypass && (ComposterMechanics.isCompostable(held.itemId) || ComposterMechanics.stageOf(compState) == ComposterMechanics.STAGE_READY)) {
+                sim.composterSystem.interact(hitOverride.x, hitOverride.y, hitOverride.z)
+                return
+            }
+        }
         if (held.itemId == ItemId.MILK_BUCKET) {
             tryDrinkMilkBucket()
             return
@@ -315,6 +324,7 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 }
                 BlockId.LEVER -> { sim.redstoneAndUtilitySystem.toggleLever(hit.x, hit.y, hit.z); return }
                 BlockId.JUKEBOX -> { sim.redstoneAndUtilitySystem.cycleJukeboxTrack(hit.x, hit.y, hit.z); return }
+                BlockId.COMPOSTER -> { sim.composterSystem.interact(hit.x, hit.y, hit.z); return }
             }
         }
         if (held.itemId == ItemId.SHEARS && hitBlock == BlockId.PUMPKIN) {

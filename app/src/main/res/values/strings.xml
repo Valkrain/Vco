@@ -273,6 +273,12 @@
     <string name="prompt_enter_portal">ENTER PORTAL</string>
     <string name="prompt_socket_eye">SOCKET EYE</string>
     <string name="prompt_summon_boss">SUMMON BOSS</string>
+    <string name="prompt_composter_fill">ADD COMPOST (%1$d%%)</string>
+    <string name="prompt_composter_status">COMPOSTER (%1$d%%)</string>
+    <string name="prompt_composter_add_bonemeal">ADD BONE MEAL</string>
+    <string name="prompt_composter_needs_bonemeal">NEEDS BONE MEAL</string>
+    <string name="prompt_composter_working">COMPOSTING (%1$ds)</string>
+    <string name="prompt_composter_collect">COLLECT DIRT</string>
     <string name="common_number">%1$d</string>
 
     <!-- Simulation Gameplay Toasts -->
@@ -354,4 +360,12 @@
     <string name="toast_compass_target">Compass: %1$s</string>
     <string name="toast_iron_door_redstone">Iron Door requires Redstone power!</string>
     <string name="toast_carved_pumpkin">Carved Pumpkin!</string>
+    <string name="toast_composter_added">Composter: %1$d%%</string>
+    <string name="toast_composter_full">Composter full! Add 1 Bone Meal.</string>
+    <string name="toast_composter_already_full">Composter is full! Add 1 Bone Meal to start.</string>
+    <string name="toast_composter_need_plants">Fill composter with plant material first (%1$d%%)!</string>
+    <string name="toast_composter_started">Composting started (%1$ds)!</string>
+    <string name="toast_composter_working">Composting... %1$ds left</string>
+    <string name="toast_composter_ready">Compost ready! Collect 1× Dirt.</string>
+    <string name="toast_composter_collected">Collected 1× Dirt!</string>
 </resources>
