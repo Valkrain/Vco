@@ -3,8 +3,11 @@ package com.example.game.sim
 import androidx.annotation.StringRes
 import com.example.R
 import com.example.game.audio.ProceduralAudioEngine
+import com.example.game.core.BiomeBlueprintRoller
+import com.example.game.core.BiomeKind
 import com.example.game.core.BiomePreviewState
 import com.example.game.core.BiomeRegion
+import com.example.game.core.PendingBiomeRoll
 import com.example.game.core.BlockDef
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
@@ -233,7 +236,17 @@ class GameSimulation(
     var discoveredBiomesMask = 0
     var seedBagDuplicateStreak = 0
     val placedBiomes = mutableListOf<BiomeRegion>()
+    val pendingBiomeRolls = HashMap<BiomeKind, PendingBiomeRoll>()
     var biomePreview: BiomePreviewState? = null
+
+    fun getOrCreatePendingBiomeRoll(kind: BiomeKind): PendingBiomeRoll =
+        pendingBiomeRolls.getOrPut(kind) { BiomeBlueprintRoller.roll(kind, rng) }
+
+    fun consumeAndAdvanceBiomeRoll(kind: BiomeKind): PendingBiomeRoll {
+        val current = getOrCreatePendingBiomeRoll(kind)
+        pendingBiomeRolls[kind] = BiomeBlueprintRoller.roll(kind, rng)
+        return current
+    }
     var dayTime = 0.22f
     var health = 20f
     var maxHealth = 20f

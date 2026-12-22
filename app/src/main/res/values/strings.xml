@@ -191,7 +191,7 @@
     <!-- Biome Atlas Drawer & Bridge-Snap Preview -->
     <string name="biome_atlas_progress">%1$d / %2$d BIOMES DISCOVERED</string>
     <string name="biome_atlas_deployed_total">Deployed: %1$d</string>
-    <string name="biome_atlas_intro">Crack Lucky Chests for Random Seed Bags. Unpack a bag into your pack, stand on a bridge edge holding a Biome Seed, aim into open air, and tap Place to deploy.</string>
+    <string name="biome_atlas_intro">Crack Lucky Chests for Random Seed Bags. Unpack a bag, hold a Biome Seed, aim into any clear empty sky with enough room, and tap Place to deploy.</string>
     <string name="biome_atlas_card_meta">%1$d×%2$d×%3$d (+%4$d/-%5$d)  ·  Phase %6$d+</string>
     <string name="biome_atlas_animals">Synergy Animals: %1$s</string>
     <string name="biome_status_discovered">DISCOVERED</string>
@@ -332,6 +332,7 @@
     <string name="toast_unpacked_seed">Unpacked: %1$s Seed!</string>
     <string name="toast_biome_need_bridge">Stand on a bridge block to aim biome placement!</string>
     <string name="toast_biome_deployed">Deployed %1$s!</string>
+    <string name="toast_biome_deployed_subtheme">Deployed %1$s — %2$s!</string>
     <string name="toast_equipped_armor">Equipped %1$s</string>
     <string name="toast_healed_with">Healed with %1$s</string>
     <string name="toast_lost_to_void">%1$s lost to the Void!</string>

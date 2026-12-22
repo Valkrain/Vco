@@ -2,6 +2,7 @@ package com.example.game.core
 
 import com.example.R
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.random.Random
 
 enum class BiomeKind(
@@ -157,6 +158,8 @@ data class BiomePreviewState(
     val blockReason: UiText?,
 ) {
     val blockReasonText: String get() = blockReason?.fallbackText().orEmpty()
+    val footprintWidth: Int get() = if (facingDx != 0) (maxZ - minZ + 1) else (maxX - minX + 1)
+    val footprintDepth: Int get() = if (facingDx != 0) (maxX - minX + 1) else (maxZ - minZ + 1)
 
     fun toRegion(): BiomeRegion = BiomeRegion(
         kind = kind,
@@ -179,30 +182,30 @@ object BiomeRegistry {
     private val allowlists: Map<BiomeKind, Set<Byte>> = mapOf(
         BiomeKind.PLAINS_MEADOW to setOf(
             BlockId.AIR,
-            BlockId.OAK_LOG, BlockId.OAK_LEAVES,
+            BlockId.OAK_LOG, BlockId.OAK_LEAVES, BlockId.OAK_PLANKS,
             BlockId.BIRCH_LOG, BlockId.BIRCH_LEAVES,
             BlockId.CHERRY_LOG, BlockId.CHERRY_LEAVES,
             BlockId.SHORT_GRASS, BlockId.POPPY, BlockId.DANDELION,
             BlockId.PUMPKIN, BlockId.WHEAT_0, BlockId.WHEAT_1, BlockId.WHEAT_2, BlockId.WHEAT_3,
             BlockId.GRASS, BlockId.COARSE_DIRT, BlockId.FARMLAND, BlockId.FARMLAND_WET,
-            BlockId.WATER, BlockId.DIRT, BlockId.STONE, BlockId.COBBLESTONE,
-            BlockId.COAL_ORE, BlockId.IRON_ORE,
+            BlockId.WATER, BlockId.DIRT, BlockId.STONE, BlockId.COBBLESTONE, BlockId.MOSS,
+            BlockId.COAL_ORE, BlockId.IRON_ORE, BlockId.CHEST,
         ),
         BiomeKind.DESERT_OASIS to setOf(
             BlockId.AIR,
             BlockId.SAND, BlockId.RED_SAND, BlockId.SANDSTONE,
             BlockId.CACTUS, BlockId.SUGAR_CANE, BlockId.DEAD_CORAL,
             BlockId.GRASS, BlockId.MOSS, BlockId.WATER, BlockId.CLAY,
-            BlockId.STONE, BlockId.COPPER_ORE, BlockId.GOLD_ORE,
+            BlockId.STONE, BlockId.COPPER_ORE, BlockId.GOLD_ORE, BlockId.CHEST,
         ),
         BiomeKind.SNOWY_TAIGA to setOf(
             BlockId.AIR,
             BlockId.SNOW, BlockId.SPRUCE_LOG, BlockId.SPRUCE_LEAVES,
             BlockId.FERN, BlockId.RED_MUSHROOM, BlockId.BROWN_MUSHROOM,
             BlockId.PODZOL, BlockId.COARSE_DIRT, BlockId.ICE,
-            BlockId.DIRT, BlockId.STONE, BlockId.PACKED_ICE, BlockId.BLUE_ICE,
+            BlockId.DIRT, BlockId.STONE, BlockId.COBBLESTONE, BlockId.PACKED_ICE, BlockId.BLUE_ICE,
             BlockId.GRANITE, BlockId.ANDESITE,
-            BlockId.IRON_ORE, BlockId.LAPIS_ORE,
+            BlockId.IRON_ORE, BlockId.LAPIS_ORE, BlockId.CHEST,
         ),
         BiomeKind.SWAMP_BOG to setOf(
             BlockId.AIR,
@@ -214,7 +217,7 @@ object BiomeRegistry {
             BlockId.WATER, BlockId.SEAGRASS, BlockId.CLAY,
             BlockId.TUFF, BlockId.DEEPSLATE, BlockId.COBBLED_DEEPSLATE, BlockId.STONE,
             BlockId.COAL_ORE, BlockId.DEEPSLATE_COAL_ORE,
-            BlockId.COPPER_ORE, BlockId.DEEPSLATE_COPPER_ORE,
+            BlockId.COPPER_ORE, BlockId.DEEPSLATE_COPPER_ORE, BlockId.CHEST,
         ),
         BiomeKind.JUNGLE_CANOPY to setOf(
             BlockId.AIR,
@@ -222,8 +225,8 @@ object BiomeRegistry {
             BlockId.BAMBOO, BlockId.MELON, BlockId.MOSS_CARPET,
             BlockId.FERN, BlockId.SHORT_GRASS, BlockId.POPPY, BlockId.DANDELION,
             BlockId.GRASS, BlockId.MOSS, BlockId.PODZOL,
-            BlockId.WATER, BlockId.DIRT, BlockId.STONE, BlockId.ANDESITE,
-            BlockId.COPPER_ORE, BlockId.EMERALD_ORE,
+            BlockId.WATER, BlockId.DIRT, BlockId.STONE, BlockId.COBBLESTONE, BlockId.ANDESITE,
+            BlockId.COPPER_ORE, BlockId.EMERALD_ORE, BlockId.CHEST,
         ),
         BiomeKind.OCEAN_REEF to setOf(
             BlockId.AIR,
@@ -232,7 +235,7 @@ object BiomeRegistry {
             BlockId.GRAVEL, BlockId.CLAY, BlockId.SEAGRASS, BlockId.KELP,
             BlockId.DIORITE, BlockId.STONE, BlockId.DEEPSLATE,
             BlockId.LAPIS_ORE, BlockId.DEEPSLATE_LAPIS_ORE,
-            BlockId.GOLD_ORE, BlockId.DEEPSLATE_GOLD_ORE,
+            BlockId.GOLD_ORE, BlockId.DEEPSLATE_GOLD_ORE, BlockId.CHEST,
         ),
     )
 
@@ -315,10 +318,25 @@ object BiomeRegistry {
         }
 
     /**
-     * Rotates biome-local `(lx, lz)` coordinates onto world `(wx, wz)`:
-     * - `lx in -half..half` (lateral right axis relative to facing)
-     * - `lz in 0 until kind.width` (`lz == 0` sits directly on `(edgeX, edgeZ)` touching the bridge)
+     * Rotates biome-local `(lx, lz)` coordinates onto world `(wx, wz)` anchored at `(edgeX, edgeZ)`:
+     * - `lx in -footprint.halfWidth..footprint.halfWidth` (lateral right axis relative to facing)
+     * - `lz in 0 until footprint.depth` (`lz == 0` sits on `(edgeX, edgeZ)` facing the player)
      */
+    fun rotateLocalToWorldAtEdge(
+        lx: Int,
+        lz: Int,
+        edgeX: Int,
+        edgeZ: Int,
+        facingDx: Int,
+        facingDz: Int,
+    ): Pair<Int, Int> = when {
+        facingDx == 0 && facingDz == -1 -> (edgeX + lx) to (edgeZ - lz) // North (-Z), right is +X
+        facingDx == 0 && facingDz == 1 -> (edgeX - lx) to (edgeZ + lz)  // South (+Z), right is -X
+        facingDx == 1 && facingDz == 0 -> (edgeX + lz) to (edgeZ + lx)  // East (+X), right is +Z
+        else -> (edgeX - lz) to (edgeZ - lx)                            // West (-X), right is -Z
+    }
+
+    /** Backwards-compatible wrapper anchoring directly off `(bridgeX + facingDx, bridgeZ + facingDz)`. */
     fun rotateLocalToWorld(
         kind: BiomeKind,
         lx: Int,
@@ -327,45 +345,57 @@ object BiomeRegistry {
         bridgeZ: Int,
         facingDx: Int,
         facingDz: Int,
-    ): Pair<Int, Int> {
-        val half = (kind.width - 1) / 2
-        val edgeX = bridgeX + facingDx
-        val edgeZ = bridgeZ + facingDz
-        val cx = edgeX + facingDx * half
-        val cz = edgeZ + facingDz * half
-        return when {
-            facingDx == 0 && facingDz == -1 -> (cx + lx) to (edgeZ - lz) // North (-Z), right is +X
-            facingDx == 0 && facingDz == 1 -> (cx - lx) to (edgeZ + lz)  // South (+Z), right is -X
-            facingDx == 1 && facingDz == 0 -> (edgeX + lz) to (cz + lx)  // East (+X), right is +Z
-            else -> (edgeX - lz) to (cz - lx)                            // West (-X), right is -Z
-        }
-    }
+    ): Pair<Int, Int> = rotateLocalToWorldAtEdge(
+        lx = lx,
+        lz = lz,
+        edgeX = bridgeX + facingDx,
+        edgeZ = bridgeZ + facingDz,
+        facingDx = facingDx,
+        facingDz = facingDz,
+    )
 
     /**
-     * Computes flush odd-grid bridge-snap AABB placement and returns Green/Red validity with reason.
+     * Validates a candidate biome AABB anchored at `(edgeX, edgeY, edgeZ)` along `(facingDx, facingDz)`.
+     * Strictly requires completely empty air inside the footprint and zero overlap with any existing
+     * placed biome (preserving the 1-block safety buffer) or the Void Core.
      */
-    fun computeBridgeSnapPreview(
+    fun computeEdgePreview(
         kind: BiomeKind,
+        footprint: BiomeFootprint,
         world: WorldGrid,
-        bridgeX: Int,
-        bridgeY: Int,
-        bridgeZ: Int,
+        edgeX: Int,
+        edgeY: Int,
+        edgeZ: Int,
         facingDx: Int,
         facingDz: Int,
         existingRegions: List<BiomeRegion>,
     ): BiomePreviewState {
-        val half = (kind.width - 1) / 2
-        val edgeX = bridgeX + facingDx
-        val edgeZ = bridgeZ + facingDz
-        val cx = edgeX + facingDx * half
-        val cz = edgeZ + facingDz * half
-
-        val minX = cx - half
-        val maxX = cx + half
-        val minY = bridgeY - kind.depthBelow
-        val maxY = bridgeY + kind.heightAbove
-        val minZ = cz - half
-        val maxZ = cz + half
+        val halfW = footprint.halfWidth
+        val depthSpan = footprint.depth - 1
+        val minX: Int
+        val maxX: Int
+        val minZ: Int
+        val maxZ: Int
+        when {
+            facingDx == 0 && facingDz == -1 -> {
+                minX = edgeX - halfW; maxX = edgeX + halfW
+                minZ = edgeZ - depthSpan; maxZ = edgeZ
+            }
+            facingDx == 0 && facingDz == 1 -> {
+                minX = edgeX - halfW; maxX = edgeX + halfW
+                minZ = edgeZ; maxZ = edgeZ + depthSpan
+            }
+            facingDx == 1 && facingDz == 0 -> {
+                minX = edgeX; maxX = edgeX + depthSpan
+                minZ = edgeZ - halfW; maxZ = edgeZ + halfW
+            }
+            else -> {
+                minX = edgeX - depthSpan; maxX = edgeX
+                minZ = edgeZ - halfW; maxZ = edgeZ + halfW
+            }
+        }
+        val minY = edgeY - footprint.depthBelow
+        val maxY = edgeY + footprint.heightAbove
 
         val reason: UiText? = when {
             !WorldGrid.inBounds(minX, minY, minZ) || !WorldGrid.inBounds(maxX, maxY, maxZ) ->
@@ -396,12 +426,95 @@ object BiomeRegistry {
             facingDx = facingDx,
             facingDz = facingDz,
             edgeX = edgeX,
-            edgeY = bridgeY,
+            edgeY = edgeY,
             edgeZ = edgeZ,
             isValid = reason == null,
             blockReason = reason,
         )
     }
+
+    /**
+     * Bridge-free empty-space placement solver: projects outward along the player's gaze
+     * (`1..maxDistance` blocks ahead, with pitch-guided elevation) and returns the nearest
+     * completely empty AABB clear of all placed biomes, terrain, and the Void Core.
+     */
+    fun computeFreeAimPreview(
+        kind: BiomeKind,
+        footprint: BiomeFootprint,
+        world: WorldGrid,
+        playerX: Float,
+        playerY: Float,
+        playerZ: Float,
+        lookX: Float,
+        lookY: Float,
+        lookZ: Float,
+        existingRegions: List<BiomeRegion>,
+        maxDistance: Int = 16,
+    ): BiomePreviewState {
+        val (fdx, fdz) = dominantCardinalFacing(lookX, lookZ)
+        val baseX = floor(playerX).toInt()
+        val baseZ = floor(playerZ).toInt()
+        val feetBlockY = floor(playerY - 0.12f).toInt()
+        val pitchDelta = when {
+            lookY > 0.28f -> ((lookY - 0.20f) * 6f).toInt().coerceIn(0, 4)
+            lookY < -0.28f -> -((-lookY - 0.20f) * 6f).toInt().coerceIn(0, 4)
+            else -> 0
+        }
+        val minAllowedEdgeY = WorldGrid.WORLD_MIN_Y + footprint.depthBelow
+        val maxAllowedEdgeY = WorldGrid.WORLD_MAX_Y - footprint.heightAbove
+        val targetY = (feetBlockY + pitchDelta).coerceIn(minAllowedEdgeY, maxAllowedEdgeY)
+
+        var fallbackInvalid: BiomePreviewState? = null
+        for (dist in 1..maxDistance) {
+            val edgeX = baseX + fdx * dist
+            val edgeZ = baseZ + fdz * dist
+            val candidate = computeEdgePreview(
+                kind = kind,
+                footprint = footprint,
+                world = world,
+                edgeX = edgeX,
+                edgeY = targetY,
+                edgeZ = edgeZ,
+                facingDx = fdx,
+                facingDz = fdz,
+                existingRegions = existingRegions,
+            )
+            if (candidate.isValid) return candidate
+            if (fallbackInvalid == null) {
+                fallbackInvalid = candidate
+            } else if (fallbackInvalid.blockReasonText.contains("bounds") &&
+                !candidate.blockReasonText.contains("bounds")
+            ) {
+                fallbackInvalid = candidate
+            }
+        }
+        return fallbackInvalid!!
+    }
+
+    /**
+     * Computes flush odd-grid bridge-snap AABB placement and returns Green/Red validity with reason.
+     */
+    fun computeBridgeSnapPreview(
+        kind: BiomeKind,
+        world: WorldGrid,
+        bridgeX: Int,
+        bridgeY: Int,
+        bridgeZ: Int,
+        facingDx: Int,
+        facingDz: Int,
+        existingRegions: List<BiomeRegion>,
+        footprint: BiomeFootprint = BiomeBlueprintRoller.defaultFootprintFor(kind),
+    ): BiomePreviewState = computeEdgePreview(
+        kind = kind,
+        footprint = footprint,
+        world = world,
+        edgeX = bridgeX + facingDx,
+        edgeY = bridgeY,
+        edgeZ = bridgeZ + facingDz,
+        facingDx = facingDx,
+        facingDz = facingDz,
+        existingRegions = existingRegions,
+    )
 
     private fun hasNonAirInside(
         world: WorldGrid,

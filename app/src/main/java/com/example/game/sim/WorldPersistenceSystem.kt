@@ -50,6 +50,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.discoveredBiomesMask = 0
         sim.seedBagDuplicateStreak = 0
         sim.placedBiomes.clear()
+        sim.pendingBiomeRolls.clear()
         sim.biomePreview = null
         sim.dayTime = 0.22f
         sim.coreBlockId = BlockId.GRASS
@@ -158,6 +159,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.seedBagDuplicateStreak = m.seedBagDuplicateStreak.coerceAtLeast(0)
         sim.placedBiomes.clear()
         sim.placedBiomes.addAll(m.placedBiomes)
+        sim.pendingBiomeRolls.clear()
         sim.biomePreview = null
         sim.dayTime = finiteFloat(m.dayTime, 0.22f, 0f, 1f)
         sim.worldTime = finiteFloat(m.worldTime, 0f, 0f, Float.MAX_VALUE)

@@ -334,46 +334,20 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
     fun computeBiomePreviewNow(): BiomePreviewState? {
         val heldId = sim.slots[sim.selectedHotbarIndex].itemId
         val kind = BiomeRegistry.biomeForSeedItem(heldId) ?: return null
-        val anchor = findStandingBridgeAnchor() ?: return null
-        val (_, _, _) = sim.getEyePosition()
-        val (lookX, _, lookZ) = sim.getLookDirection()
-        val (fdx, fdz) = BiomeRegistry.dominantCardinalFacing(lookX, lookZ)
-        return BiomeRegistry.computeBridgeSnapPreview(
+        val roll = sim.getOrCreatePendingBiomeRoll(kind)
+        val (lookX, lookY, lookZ) = sim.getLookDirection()
+        return BiomeRegistry.computeFreeAimPreview(
             kind = kind,
+            footprint = roll.footprint,
             world = sim.world,
-            bridgeX = anchor.first,
-            bridgeY = anchor.second,
-            bridgeZ = anchor.third,
-            facingDx = fdx,
-            facingDz = fdz,
+            playerX = sim.playerX,
+            playerY = sim.playerY,
+            playerZ = sim.playerZ,
+            lookX = lookX,
+            lookY = lookY,
+            lookZ = lookZ,
             existingRegions = sim.placedBiomes,
         )
-    }
-
-    private fun findStandingBridgeAnchor(): Triple<Int, Int, Int>? {
-        val baseY = floor(sim.playerY - 0.12f).toInt()
-        val cx = floor(sim.playerX).toInt()
-        val cz = floor(sim.playerZ).toInt()
-        for (dy in 0 downTo -1) {
-            val ty = baseY + dy
-            if (WorldGrid.inBounds(cx, ty, cz) && BlockRegistry.isSolid(sim.world.getBlock(cx, ty, cz))) {
-                return Triple(cx, ty, cz)
-            }
-        }
-        // Check player's horizontal hitbox corners when sneaking at the very edge of a bridge
-        val r = 0.27f
-        val corners = arrayOf(
-            floor(sim.playerX - r).toInt() to floor(sim.playerZ - r).toInt(),
-            floor(sim.playerX + r).toInt() to floor(sim.playerZ - r).toInt(),
-            floor(sim.playerX - r).toInt() to floor(sim.playerZ + r).toInt(),
-            floor(sim.playerX + r).toInt() to floor(sim.playerZ + r).toInt(),
-        )
-        for ((bx, bz) in corners) {
-            if (WorldGrid.inBounds(bx, baseY, bz) && BlockRegistry.isSolid(sim.world.getBlock(bx, baseY, bz))) {
-                return Triple(bx, baseY, bz)
-            }
-        }
-        return null
     }
 
     fun finishBreakBlock(bx: Int, by: Int, bz: Int, blockId: Byte) {

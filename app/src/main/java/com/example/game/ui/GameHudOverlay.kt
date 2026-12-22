@@ -271,7 +271,7 @@ fun GameHudOverlay(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "${preview.kind.displayName} (${preview.kind.width}×${preview.kind.width})",
+                        text = "${preview.kind.displayName} (${preview.footprintWidth}×${preview.footprintDepth})",
                         style = MaterialTheme.typography.labelLarge,
                         color = CrispIvory,
                     )

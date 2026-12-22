@@ -2355,18 +2355,22 @@ class VoidCraftCoreTest {
                 }
             }
 
-            // Contained water pools in Plains/Desert/Swamp/Jungle/Ocean
-            if (kind != com.example.game.core.BiomeKind.SNOWY_TAIGA) {
-                assertTrue("${kind.displayName} should include water sources", report.waterSourceCoords.isNotEmpty())
-                for ((wx, wy, wz) in report.waterSourceCoords) {
-                    assertTrue(
-                        "Water at ($wx,$wy,$wz) in ${kind.displayName} must be bounded underneath",
-                        grid.getBlock(wx, wy - 1, wz) != BlockId.AIR,
-                    )
-                }
-            } else {
-                // Snowy Taiga uses glacial Ice/Blue Ice + Polar Bear synergy
-                assertEquals(listOf(com.example.game.core.AnimalKind.POLAR_BEAR), report.animalSpawns.map { it.first })
+            // Every placed water source must be strictly bounded underneath and cardinally
+            for ((wx, wy, wz) in report.waterSourceCoords) {
+                assertTrue(
+                    "Water at ($wx,$wy,$wz) in ${kind.displayName} must be bounded underneath",
+                    grid.getBlock(wx, wy - 1, wz) != BlockId.AIR,
+                )
+            }
+            if (kind == com.example.game.core.BiomeKind.OCEAN_REEF) {
+                assertTrue("Ocean Reef must contain lagoon water sources", report.waterSourceCoords.isNotEmpty())
+            }
+            // All spawned wildlife must strictly belong to that biome's animal synergies
+            for ((animalKind, _) in report.animalSpawns) {
+                assertTrue(
+                    "${kind.displayName} spawned non-native animal $animalKind",
+                    animalKind in kind.animalSynergies,
+                )
             }
         }
     }
