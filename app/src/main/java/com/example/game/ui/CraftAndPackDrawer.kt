@@ -202,7 +202,10 @@ internal fun CraftAndPackContent(
             val recipes = remember(station, selectedTab) {
                 ProgressionRegistry.recipesForStation(station, selectedTab)
             }
-            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).testTag("craft_recipe_list"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 if (station == CraftStation.WORKBENCH && selectedTab == CraftTab.TOOLS) {
                     item(key = "enchant_bar") {
                         val heldSlot = hud.slots.getOrNull(hud.selectedHotbarIndex)

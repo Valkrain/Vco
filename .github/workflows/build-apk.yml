@@ -76,13 +76,23 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run unit tests and build debug APK
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
+        run: |
+          VERSION_CODE=$((100 + ${{ github.run_number }}))
+          VERSION_NAME="1.0.${{ github.run_number }}"
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug \
+            --no-build-cache \
+            --no-configuration-cache \
+            -PappVersionCode="$VERSION_CODE" \
+            -PappVersionName="$VERSION_NAME" \
+            --stacktrace
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/VoidCraftOne-v${VERSION_NAME}.apk"
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VoidCraftOne-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: VoidCraftOne-v1.0.${{ github.run_number }}-apk
+          path: dist/VoidCraftOne-v1.0.${{ github.run_number }}.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -103,7 +113,7 @@ jobs:
           generate_release_notes: true
           make_latest: true
           fail_on_unmatched_files: true
-          files: app/build/outputs/apk/debug/*.apk
+          files: dist/VoidCraftOne-${{ steps.version.outputs.tag }}.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

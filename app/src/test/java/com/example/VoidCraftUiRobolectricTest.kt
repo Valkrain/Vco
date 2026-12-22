@@ -1089,4 +1089,47 @@ class VoidCraftUiRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Blocked by terrain").assertIsDisplayed()
     }
+
+    @Test
+    fun workbenchBlocksTabDisplaysComposterBetweenChestAndLadder() {
+        val blockRecipes = com.example.game.core.ProgressionRegistry.recipesForStation(
+            com.example.game.core.CraftStation.WORKBENCH,
+            com.example.game.core.CraftTab.BLOCKS,
+        )
+        val chestIdx = blockRecipes.indexOfFirst { it.id == "chest" }
+        val composterIdx = blockRecipes.indexOfFirst { it.id == "composter" }
+        val ladderIdx = blockRecipes.indexOfFirst { it.id == "ladder" }
+        assertTrue("Chest recipe must exist", chestIdx >= 0)
+        assertEquals("Composter must appear directly after Chest", chestIdx + 1, composterIdx)
+        assertEquals("Ladder must appear directly after Composter", composterIdx + 1, ladderIdx)
+
+        val commands = mutableListOf<GameCommand>()
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                DrawerHost(
+                    drawer = HudDrawer.WORKBENCH,
+                    hud = sampleHud(),
+                    touchSettings = TouchSettings(),
+                    onUpdateTouchSettings = {},
+                    onOpenCustomizeControls = {},
+                    onCommand = { commands.add(it) },
+                    onClose = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("craft_tab_blocks").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("craft_recipe_list")
+            .performScrollToNode(hasTestTag("craft_composter"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Composter ×1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("craft_composter").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(
+            "Tapping Composter craft button must dispatch Craft(\"composter\", WORKBENCH)",
+            GameCommand.Craft("composter", com.example.game.core.CraftStation.WORKBENCH) in commands,
+        )
+    }
 }

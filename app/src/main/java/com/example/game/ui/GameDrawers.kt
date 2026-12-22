@@ -68,6 +68,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.R
 import com.example.game.HudDrawer
 import com.example.game.core.CraftStation
@@ -263,6 +264,16 @@ fun TitleOverlay(
                     )
                 }
             }
+            Text(
+                text = stringResource(
+                    R.string.title_version_badge,
+                    BuildConfig.VERSION_NAME,
+                    BuildConfig.VERSION_CODE,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedMist,
+                modifier = Modifier.testTag("title_version_badge"),
+            )
         }
     }
 
