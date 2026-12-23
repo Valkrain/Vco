@@ -7,6 +7,7 @@ import com.example.game.core.ItemRegistry
 import com.example.game.core.TileId
 import com.example.game.core.VoxelLightEngine
 import com.example.game.core.VoxelLightProps
+import com.example.game.core.WorldMode
 import com.example.game.sim.ActiveBossState
 import com.example.game.sim.ActiveDragonState
 import com.example.game.sim.GameSimulation
@@ -66,7 +67,7 @@ internal class EntityAndBossRenderer(
         // Fishing Bobber & multi-segment cast line
         val bobber = sim.fishingBobber
         if (bobber != null) {
-            val sinkOffset = if (bobber.biteWindowTimer > 0f) -0.14f + sin(sim.worldTime * 22f) * 0.06f else sin(sim.worldTime * 3.5f) * 0.03f
+            val sinkOffset = if (bobber.biteWindowTimer > 0f) -0.14f + sin(sim.simTime * 22f) * 0.06f else sin(sim.simTime * 3.5f) * 0.03f
             val bx = bobber.x
             val by = bobber.y + sinkOffset
             val bz = bobber.z
@@ -90,20 +91,22 @@ internal class EntityAndBossRenderer(
             }
         }
 
-        // Void Core glowing floating mini rune frame around (0,0,0)
-        batch.setLight(1f, 1f)
-        val pulse = 1.035f + sin(sim.worldTime * 3.5f) * 0.015f
-        batch.addBox(0.5f, 0.5f, 0.5f, pulse, pulse, pulse, TileId.VOID_CORE_OVERLAY, TileId.VOID_CORE_OVERLAY, TileId.VOID_CORE_OVERLAY, emissive = 1f)
+        // Void Core glowing floating mini rune frame around (0,0,0) (hidden on the flat single-block debug plain)
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            batch.setLight(1f, 1f)
+            val pulse = 1.035f + sin(sim.simTime * 3.5f) * 0.015f
+            batch.addBox(0.5f, 0.5f, 0.5f, pulse, pulse, pulse, TileId.VOID_CORE_OVERLAY, TileId.VOID_CORE_OVERLAY, TileId.VOID_CORE_OVERLAY, emissive = 1f)
+        }
 
         // Draw floating Trophy Crystal above the nearest Boss Altar for each defeated boss tier
         val altarCoord = sim.findNearestAltarCoord()
         if (altarCoord != null) {
             for (i in 0..4) {
                 if (sim.bossProgress[i].trophyUnlocked) {
-                    val ang = sim.worldTime * 1.1f + i * (2f * PI.toFloat() / 5f)
+                    val ang = sim.simTime * 1.1f + i * (2f * PI.toFloat() / 5f)
                     val rx = altarCoord.first + 0.5f + cos(ang) * 1.4f
                     val rz = altarCoord.third + 0.5f + sin(ang) * 1.4f
-                    val ry = altarCoord.second + 1.55f + sin(sim.worldTime * 2.5f + i) * 0.14f
+                    val ry = altarCoord.second + 1.55f + sin(sim.simTime * 2.5f + i) * 0.14f
                     val tTile = when (i) {
                         0 -> TileId.SWATCH_GLOW_GREEN
                         1 -> TileId.SWATCH_DIAMOND
@@ -156,7 +159,7 @@ internal class EntityAndBossRenderer(
         batch.reset()
         val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, a.x, a.y + 0.6f, a.z)
         batch.setLight(sl, bl)
-        AnimalRigRenderer.buildAnimal(batch, a, sim.worldTime)
+        AnimalRigRenderer.buildAnimal(batch, a, sim.simTime)
 
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, a.x, a.y, a.z)
@@ -180,7 +183,7 @@ internal class EntityAndBossRenderer(
         batch.reset()
         for (c in d.crystals) {
             if (!c.alive) continue
-            val bob = sin(sim.worldTime * 3.5f + c.x) * 0.25f
+            val bob = sin(sim.simTime * 3.5f + c.x) * 0.25f
             batch.addBox(c.x, c.y + bob, c.z, 0.95f, 1.35f, 0.95f, TileId.VOID_CRYSTAL, TileId.VOID_CRYSTAL, TileId.VOID_CRYSTAL, emissive = 1f)
         }
         host.drawBatch(batch)
@@ -192,7 +195,7 @@ internal class EntityAndBossRenderer(
         val s = TileId.DRAGON_SCALE
         val glow = TileId.SWATCH_VOID
         val flap = sin(d.wingPhase) * 0.9f
-        val tailWave = sin(sim.worldTime * 5f) * 0.35f
+        val tailWave = sin(sim.simTime * 5f) * 0.35f
 
         // Torso
         batch.addBox(0f, 0f, 0f, 1.6f, 1.3f, 3.6f, s, s, s, emissive = 0.22f)
@@ -289,8 +292,8 @@ internal class EntityAndBossRenderer(
         if (sim.drops.isEmpty()) return
         for (d in sim.drops) {
             val def = ItemRegistry.get(d.itemId) ?: continue
-            val bob = sin(sim.worldTime * 4f + d.age * 2f) * 0.08f
-            val spinDeg = sim.worldTime * 85f + d.age * 110f
+            val bob = sin(sim.simTime * 4f + d.age * 2f) * 0.08f
+            val spinDeg = sim.simTime * 85f + d.age * 110f
             val em = VoxelRenderer.lootEmissiveForItem(d.itemId)
             val (dSky, dBlk) = VoxelLightEngine.sampleEntityLight(sim.world, d.x, d.y + 0.25f, d.z)
             ViewmodelBuilder.buildHeldItem(
@@ -361,7 +364,7 @@ internal class EntityAndBossRenderer(
         batch.addBox(-0.14f * s, 1.92f * s, -0.29f * s, 0.12f * s, 0.08f * s, 0.06f * s, a, a, a, emissive = 1.0f)
         batch.addBox(0.14f * s, 1.92f * s, -0.29f * s, 0.12f * s, 0.08f * s, 0.06f * s, a, a, a, emissive = 1.0f)
         // Floating Crown Halo Spikes
-        batch.addBox(0f, 2.38f * s + sin(sim.worldTime * 4f) * 0.08f, 0f, 0.72f * s, 0.12f * s, 0.72f * s, a, a, a, emissive = 0.95f)
+        batch.addBox(0f, 2.38f * s + sin(sim.simTime * 4f) * 0.08f, 0f, 0.72f * s, 0.12f * s, 0.72f * s, a, a, a, emissive = 0.95f)
 
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, boss.x, boss.y, boss.z)

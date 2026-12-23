@@ -160,6 +160,7 @@ fun TitleOverlay(
                         when (hud.worldMode) {
                             WorldMode.CLASSIC -> R.string.hud_mode_classic
                             WorldMode.TRADITIONAL -> R.string.hud_mode_traditional
+                            WorldMode.TIME_FREEZE_DEBUG -> R.string.hud_mode_time_freeze
                             WorldMode.FORGIVING -> R.string.hud_mode_forgiving
                         },
                     )
@@ -467,6 +468,22 @@ fun TitleOverlay(
                                 onNewWorldWithSeed != null -> onNewWorldWithSeed(WorldMode.TRADITIONAL, optionalName, optionalSeed)
                                 onNewWorldNamed != null -> onNewWorldNamed(WorldMode.TRADITIONAL, optionalName)
                                 else -> onNewWorld(WorldMode.TRADITIONAL)
+                            }
+                        },
+                    )
+                    ModeOptionCard(
+                        title = stringResource(R.string.title_mode_time_freeze_name),
+                        badge = stringResource(R.string.title_mode_time_freeze_badge),
+                        accent = Color(0xFF38BDF8),
+                        description = stringResource(R.string.title_mode_time_freeze_desc),
+                        tag = "btn_mode_time_freeze",
+                        onClick = {
+                            showModePicker = false
+                            val optionalName = newWorldNameDraft.trim().ifEmpty { null }
+                            when {
+                                onNewWorldWithSeed != null -> onNewWorldWithSeed(WorldMode.TIME_FREEZE_DEBUG, optionalName, null)
+                                onNewWorldNamed != null -> onNewWorldNamed(WorldMode.TIME_FREEZE_DEBUG, optionalName)
+                                else -> onNewWorld(WorldMode.TIME_FREEZE_DEBUG)
                             }
                         },
                     )

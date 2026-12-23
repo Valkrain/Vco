@@ -312,6 +312,7 @@ internal fun ExternalBackupSectionCard(
                 when (sum.worldMode) {
                     WorldMode.CLASSIC -> R.string.hud_mode_classic
                     WorldMode.TRADITIONAL -> R.string.hud_mode_traditional
+                    WorldMode.TIME_FREEZE_DEBUG -> R.string.hud_mode_time_freeze
                     WorldMode.FORGIVING -> R.string.hud_mode_forgiving
                 },
             )

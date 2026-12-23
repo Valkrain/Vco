@@ -74,21 +74,21 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         val speed = 22f
         val bowDef = ItemRegistry.get(ItemId.BOW)
         val bowDmg = bowDef?.attackDamage ?: 7.0f
-        sim.projectiles.add(
-            Projectile(
-                x = ox + ndx * 0.6f,
-                y = oy + ndy * 0.6f,
-                z = oz + ndz * 0.6f,
-                vx = ndx * speed,
-                vy = ndy * speed + 1.8f,
-                vz = ndz * speed,
-                damage = bowDmg,
-                life = 3.5f,
-                tileId = TileId.SWATCH_WOOD,
-                fromPlayer = true,
-                gravity = 12f,
-            ),
+        val arrow = Projectile(
+            x = ox + ndx * 0.6f,
+            y = oy + ndy * 0.6f,
+            z = oz + ndz * 0.6f,
+            vx = ndx * speed,
+            vy = ndy * speed + 1.8f,
+            vz = ndz * speed,
+            damage = bowDmg,
+            life = 3.5f,
+            tileId = TileId.SWATCH_WOOD,
+            fromPlayer = true,
+            gravity = 12f,
         )
+        arrow.recordTrailPoint(arrow.x, arrow.y, arrow.z)
+        sim.projectiles.add(arrow)
         if (held.durability > 0) {
             val nd = held.durability - 1
             sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
@@ -478,7 +478,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
 
             if (inWater) {
                 val targetVy = if (a.kind.isAquatic) {
-                    sin(sim.worldTime * 2.2f + a.id) * 0.42f
+                    sin(sim.simTime * 2.2f + a.id) * 0.42f
                 } else {
                     if (upperInWater) 2.4f else 0.0f
                 }
@@ -909,6 +909,13 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             if (p.gravity != 0f) p.vy -= p.gravity * dt
             p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt
             p.life -= dt
+            if (dt > 0f) {
+                p.trailSampleAccum += dt
+                if (p.trailSampleAccum >= Projectile.TRAIL_SAMPLE_INTERVAL) {
+                    p.trailSampleAccum %= Projectile.TRAIL_SAMPLE_INTERVAL
+                    p.recordTrailPoint(p.x, p.y, p.z)
+                }
+            }
 
             if (p.fromPlayer) {
                 val bx = floor(p.x).toInt()

@@ -579,7 +579,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             }
             if (b.biteWindowTimer > 0f) {
                 b.biteWindowTimer -= dt
-                b.y = wy + 0.56f + kotlin.math.sin(sim.worldTime * 22f) * 0.08f
+                b.y = wy + 0.56f + kotlin.math.sin(sim.simTime * 22f) * 0.08f
                 if (b.biteWindowTimer <= 0f) {
                     b.y = wy + 0.85f
                     b.waitTimer = 3.0f + sim.rng.nextFloat() * 5.0f
@@ -587,7 +587,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
                 }
             } else {
                 b.waitTimer -= dt
-                b.y = wy + 0.85f + kotlin.math.sin(sim.worldTime * 3.5f) * 0.03f
+                b.y = wy + 0.85f + kotlin.math.sin(sim.simTime * 3.5f) * 0.03f
                 if (b.waitTimer <= 0f) {
                     b.biteWindowTimer = 1.8f
                     b.y = wy + 0.58f

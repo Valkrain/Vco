@@ -4,10 +4,13 @@ import android.opengl.GLES30
 import android.opengl.Matrix
 import com.example.game.core.ItemRegistry
 import com.example.game.core.TileId
+import com.example.game.core.TimeFreezeState
 import com.example.game.core.VoxelLightEngine
 import com.example.game.core.VoxelLightProps
 import com.example.game.core.WorldGrid
+import com.example.game.core.WorldMode
 import com.example.game.sim.GameSimulation
+import com.example.game.sim.Projectile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -30,6 +33,10 @@ internal class WorldOverlayAndViewmodelRenderer(
     private val ringBuf: FloatBuffer = WireGeometry.buildRingVertices(36)
     private val crystalBeamBuf: FloatBuffer = ByteBuffer.allocateDirect(4 * 2 * 3 * 4)
         .order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private val projectileTrailBuf: FloatBuffer = ByteBuffer.allocateDirect(2 * 3 * 4)
+        .order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private var projectileTrailFade = 0f
+    private var lastOverlayWorldTime = 0f
 
     fun drawOverlays() {
         // Mining crack stage overlay directly over targeted block
@@ -128,7 +135,7 @@ internal class WorldOverlayAndViewmodelRenderer(
         // Subtle glowing ring marking the nearest Boss Altar pedestal beacon when placed in-world
         val altar = sim.findNearestAltarCoord()
         if (altar != null) {
-            val altarPulse = 1.15f + sin(sim.worldTime * 3f) * 0.14f
+            val altarPulse = 1.15f + sin(sim.simTime * 3f) * 0.14f
             Matrix.setIdentityM(host.modelMatrix, 0)
             Matrix.translateM(host.modelMatrix, 0, altar.first + 0.5f, altar.second + 1.08f, altar.third + 0.5f)
             Matrix.scaleM(host.modelMatrix, 0, altarPulse, 1f, altarPulse)
@@ -142,7 +149,7 @@ internal class WorldOverlayAndViewmodelRenderer(
 
         // Glowing teal/violet ring marking the End Portal when unlocked
         if (sim.portalUnlocked) {
-            val portalPulse = if (sim.portalActive) 2.2f + sin(sim.worldTime * 5f) * 0.25f else 2.1f
+            val portalPulse = if (sim.portalActive) 2.2f + sin(sim.simTime * 5f) * 0.25f else 2.1f
             Matrix.setIdentityM(host.modelMatrix, 0)
             Matrix.translateM(host.modelMatrix, 0, sim.world.portalX + 0.5f, sim.world.portalY + 1.08f, sim.world.portalZ + 0.5f)
             Matrix.scaleM(host.modelMatrix, 0, portalPulse, 1f, portalPulse)
@@ -162,7 +169,7 @@ internal class WorldOverlayAndViewmodelRenderer(
             var lineVerts = 0
             for (c in dragon.crystals) {
                 if (!c.alive) continue
-                val bob = sin(sim.worldTime * 3.5f + c.x) * 0.25f
+                val bob = sin(sim.simTime * 3.5f + c.x) * 0.25f
                 crystalBeamBuf.put(c.x).put(c.y + bob).put(c.z)
                 crystalBeamBuf.put(dragon.x).put(dragon.y).put(dragon.z)
                 lineVerts += 2
@@ -170,7 +177,7 @@ internal class WorldOverlayAndViewmodelRenderer(
             if (lineVerts > 0) {
                 crystalBeamBuf.flip()
                 GLES30.glUniformMatrix4fv(host.uColMvp, 1, false, host.vpMatrix, 0)
-                val beamPulse = 0.65f + 0.30f * sin(sim.worldTime * 7f)
+                val beamPulse = 0.65f + 0.30f * sin(sim.simTime * 7f)
                 GLES30.glUniform4f(host.uColColor, 0.88f, 0.38f, 1.0f, beamPulse)
                 GLES30.glLineWidth(4.0f)
                 GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, crystalBeamBuf)
@@ -178,7 +185,59 @@ internal class WorldOverlayAndViewmodelRenderer(
             }
         }
 
+        // Subtle cool ice-cyan arc trails behind suspended projectiles when time is frozen
+        drawFrozenProjectileTrails()
+
         GLES30.glDisableVertexAttribArray(0)
+    }
+
+    private fun drawFrozenProjectileTrails() {
+        val realDt = (sim.worldTime - lastOverlayWorldTime).coerceIn(0f, 0.1f)
+        lastOverlayWorldTime = sim.worldTime
+        val isFreezeDebug = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG && !sim.input.inTitleDiorama
+        val targetFade = if (isFreezeDebug && sim.timeFreezeState == TimeFreezeState.FROZEN) 1f else 0f
+        val blendRate = if (targetFade > projectileTrailFade) 9f else 7f
+        projectileTrailFade += (targetFade - projectileTrailFade) * (realDt * blendRate).coerceAtMost(1f)
+        if (!isFreezeDebug || projectileTrailFade <= 0.02f || sim.projectiles.isEmpty()) return
+
+        GLES30.glUniformMatrix4fv(host.uColMvp, 1, false, host.vpMatrix, 0)
+        for (p in sim.projectiles) {
+            val count = p.trailCount
+            if (count <= 0) continue
+            val segTotal = count
+            GLES30.glLineWidth(if (p.isSnowball) 2.5f else 3.0f)
+            for (i in 0 until segTotal) {
+                val ri0 = p.trailRingIndex(i)
+                val x0 = p.trailX[ri0]
+                val y0 = p.trailY[ri0]
+                val z0 = p.trailZ[ri0]
+                val x1: Float
+                val y1: Float
+                val z1: Float
+                if (i < count - 1) {
+                    val ri1 = p.trailRingIndex(i + 1)
+                    x1 = p.trailX[ri1]
+                    y1 = p.trailY[ri1]
+                    z1 = p.trailZ[ri1]
+                } else {
+                    x1 = p.x
+                    y1 = p.y
+                    z1 = p.z
+                }
+                val t = (i + 1).toFloat() / segTotal.toFloat()
+                val alpha = (0.06f + 0.50f * t * t) * projectileTrailFade
+                val r = if (p.isSnowball) 0.72f else 0.38f
+                val g = if (p.isSnowball) 0.90f else 0.80f
+                val b = 0.99f
+                projectileTrailBuf.clear()
+                projectileTrailBuf.put(x0).put(y0).put(z0)
+                projectileTrailBuf.put(x1).put(y1).put(z1)
+                projectileTrailBuf.flip()
+                GLES30.glUniform4f(host.uColColor, r, g, b, alpha)
+                GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, projectileTrailBuf)
+                GLES30.glDrawArrays(GLES30.GL_LINES, 0, 2)
+            }
+        }
     }
 
     fun drawFirstPersonViewmodel() {

@@ -27,7 +27,52 @@ class Projectile(
     val fromPlayer: Boolean = false,
     val gravity: Float = 0f,
     val isSnowball: Boolean = false,
-)
+) {
+    companion object {
+        const val TRAIL_MAX_POINTS = 14
+        const val TRAIL_SAMPLE_INTERVAL = 0.025f
+    }
+
+    val trailX = FloatArray(TRAIL_MAX_POINTS)
+    val trailY = FloatArray(TRAIL_MAX_POINTS)
+    val trailZ = FloatArray(TRAIL_MAX_POINTS)
+    var trailCount: Int = 0
+        private set
+    private var trailHead: Int = 0
+    var trailSampleAccum: Float = 0f
+
+    /** Appends a world-space point into the ring buffer, overwriting the oldest point when full. */
+    fun recordTrailPoint(px: Float, py: Float, pz: Float) {
+        trailX[trailHead] = px
+        trailY[trailHead] = py
+        trailZ[trailHead] = pz
+        trailHead = (trailHead + 1) % TRAIL_MAX_POINTS
+        if (trailCount < TRAIL_MAX_POINTS) trailCount++
+    }
+
+    /** Maps logical index [0..trailCount-1] (0 = oldest, trailCount-1 = newest) to ring array slot. */
+    fun trailRingIndex(logicalIndex: Int): Int {
+        val start = if (trailCount == TRAIL_MAX_POINTS) trailHead else 0
+        return (start + logicalIndex) % TRAIL_MAX_POINTS
+    }
+
+    /** Back-computes curved parabolic history points matching this projectile's exact velocity & gravity. */
+    fun seedBallisticTrail(steps: Int = TRAIL_MAX_POINTS, stepDt: Float = TRAIL_SAMPLE_INTERVAL, minY: Float = 0.08f) {
+        trailCount = 0
+        trailHead = 0
+        trailSampleAccum = 0f
+        val count = steps.coerceIn(1, TRAIL_MAX_POINTS)
+        for (i in count downTo 1) {
+            val t = i * stepDt
+            val px = x - vx * t
+            val py = y - vy * t - 0.5f * gravity * t * t
+            val pz = z - vz * t
+            if (py >= minY) {
+                recordTrailPoint(px, py, pz)
+            }
+        }
+    }
+}
 
 class PrimedTntState(
     var x: Float,

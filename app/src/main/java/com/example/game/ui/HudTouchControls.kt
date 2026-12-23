@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.AddBox
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
@@ -55,6 +56,8 @@ import com.example.game.core.HudSnapshot
 import com.example.game.core.InputState
 import com.example.game.core.TouchInputMath
 import com.example.game.core.TouchSettings
+import com.example.game.core.TimeFreezeState
+import com.example.game.core.WorldMode
 import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.CrimsonHeart
 import com.example.ui.theme.CrispIvory
@@ -191,6 +194,35 @@ internal fun BoxScope.HudTouchControls(
                 if (pressed) onCommand(GameCommand.SetSprint(!hud.isSprinting))
             },
         )
+    }
+
+    if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+        val waitActive = hud.timeFreezeState == TimeFreezeState.WAIT
+        Box(
+            modifier = Modifier
+                .align(moveAlign)
+                .padding(
+                    bottom = 144.dp,
+                    start = if (touchSettings.leftyMode) 0.dp else 200.dp,
+                    end = if (touchSettings.leftyMode) 200.dp else 0.dp,
+                ),
+        ) {
+            HoldActionCircle(
+                label = stringResource(R.string.hud_btn_wait),
+                accent = if (waitActive) SolarGold else Color(0xFF38BDF8),
+                sizeDp = 52f,
+                tag = "btn_wait",
+                icon = {
+                    Icon(
+                        Icons.Rounded.HourglassTop,
+                        contentDescription = stringResource(R.string.hud_cd_wait),
+                        tint = if (waitActive) SolarGold else Color(0xFF38BDF8),
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                onPressChanged = { pressed -> input.waitHeld = pressed },
+            )
+        }
     }
 
     // Action Side Controls (individually offset/scaled/opacity-controlled)

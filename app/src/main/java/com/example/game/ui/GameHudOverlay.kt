@@ -1,5 +1,7 @@
 package com.example.game.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,10 +30,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -48,6 +52,7 @@ import com.example.game.core.HudElementId
 import com.example.game.core.HudSnapshot
 import com.example.game.core.InputState
 import com.example.game.core.TouchSettings
+import com.example.game.core.WorldMode
 import com.example.game.core.asString
 import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.CrimsonHeart
@@ -155,7 +160,32 @@ fun GameHudOverlay(
                 },
         )
 
-        // 2. Hit flash & Void rescue screen vignettes
+        // 2. Subtle cool time-freeze vignette, hit flash & Void rescue screen vignettes
+        val targetFreezeTint = if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            (1f - hud.timeScale.coerceIn(0f, 1f))
+        } else {
+            0f
+        }
+        val freezeTintAlpha by animateFloatAsState(
+            targetValue = targetFreezeTint,
+            animationSpec = tween(durationMillis = 160),
+            label = "freezeTintAlpha",
+        )
+        if (freezeTintAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("hud_time_freeze_tint")
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF38BDF8).copy(alpha = 0.03f * freezeTintAlpha),
+                                Color(0xFF0EA5E9).copy(alpha = 0.16f * freezeTintAlpha),
+                            ),
+                        ),
+                    ),
+            )
+        }
         if (hud.hitFlashAlpha > 0.01f) {
             Box(
                 modifier = Modifier

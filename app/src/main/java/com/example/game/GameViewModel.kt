@@ -180,6 +180,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     init {
         syncTouchSettingsToEngine(_touchSettings.value, emitCommand = false)
         viewModelScope.launch(Dispatchers.Default) {
+            renderer.prewarmCelestialArt()
             renderer.prewarmAtlas()
         }
         viewModelScope.launch {

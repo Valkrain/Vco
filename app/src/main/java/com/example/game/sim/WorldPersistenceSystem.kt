@@ -24,6 +24,8 @@ import com.example.game.core.SaveSnapshot
 import com.example.game.core.SignEditorHud
 import com.example.game.core.SignTextSave
 import com.example.game.core.WaterFlowSave
+import com.example.game.core.TimeFreezeDebugWorldGenerator
+import com.example.game.core.TimeFreezeState
 import com.example.game.core.TraditionalWorldGenerator
 import com.example.game.core.WorldGrid
 import com.example.game.core.WorldLoadPayload
@@ -101,6 +103,10 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.physicsSystem.clearStatusEffects()
         sim.physicsSystem.resetTimers()
         sim.worldTime = 0f
+        sim.simTime = 0f
+        sim.timeScale = if (mode == WorldMode.TIME_FREEZE_DEBUG) 0f else 1f
+        sim.timeFreezeState = if (mode == WorldMode.TIME_FREEZE_DEBUG) TimeFreezeState.FROZEN else TimeFreezeState.NONE
+        sim.input.waitHeld = false
         sim.nextAnimalId = 1
         sim.activeFurnaceRecipeId = null
         sim.furnaceElapsed = 0f
@@ -143,6 +149,26 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.playerX = gen.spawnX
             sim.playerY = gen.spawnY
             sim.playerZ = gen.spawnZ
+            sim.yaw = 0f
+            sim.pitch = -8f
+            sim.input.isSneaking = false
+        } else if (mode == WorldMode.TIME_FREEZE_DEBUG) {
+            val showcaseMobs = TimeFreezeDebugWorldGenerator.generate(sim.world)
+            sim.animals.addAll(showcaseMobs)
+            sim.nextAnimalId = (showcaseMobs.maxOfOrNull { it.id } ?: 0) + 1
+            sim.projectiles.addAll(TimeFreezeDebugWorldGenerator.buildShowcaseProjectiles())
+            sim.dayTime = 0.25f
+            InventoryOps.addItem(sim.slots, ItemId.WOOD_PICKAXE, 1)
+            InventoryOps.addItem(sim.slots, ItemId.WOOD_SWORD, 1)
+            InventoryOps.addItem(sim.slots, ItemId.BOW, 1)
+            InventoryOps.addItem(sim.slots, ItemId.ARROW, 32)
+            InventoryOps.addItem(sim.slots, ItemId.SNOWBALL, 16)
+            InventoryOps.addItem(sim.slots, BlockId.GRASS.toInt() and 0xFF, 32)
+            InventoryOps.addItem(sim.slots, BlockId.TORCH.toInt() and 0xFF, 16)
+            InventoryOps.addItem(sim.slots, ItemId.WHEAT, 8)
+            sim.playerX = sim.world.spawnX
+            sim.playerY = sim.world.spawnY
+            sim.playerZ = sim.world.spawnZ
             sim.yaw = 0f
             sim.pitch = -8f
             sim.input.isSneaking = false
@@ -233,6 +259,10 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.biomePreview = null
         sim.dayTime = finiteFloat(m.dayTime, 0.22f, 0f, 1f)
         sim.worldTime = finiteFloat(m.worldTime, 0f, 0f, Float.MAX_VALUE)
+        sim.simTime = sim.worldTime
+        sim.timeScale = if (m.worldMode == WorldMode.TIME_FREEZE_DEBUG) 0f else 1f
+        sim.timeFreezeState = if (m.worldMode == WorldMode.TIME_FREEZE_DEBUG) TimeFreezeState.FROZEN else TimeFreezeState.NONE
+        sim.input.waitHeld = false
         // Derive lunar cycle position smoothly from elapsed world time without a DB schema migration
         sim.dayCount = (sim.worldTime * 0.0022f).toInt().coerceAtLeast(0)
         val isTrad = m.worldMode == WorldMode.TRADITIONAL
@@ -685,6 +715,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 worldName = sim.worldName,
                 worldMode = sim.worldMode,
                 worldSeed = sim.world.worldSeed,
+                timeScale = sim.timeScale,
+                timeFreezeState = sim.timeFreezeState,
                 blocksMined = sim.blocksMined,
                 phaseIndex = sim.phaseIndex,
                 phaseName = curPhase.name,

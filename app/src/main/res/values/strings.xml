@@ -24,6 +24,9 @@
     <string name="title_mode_traditional_name">TRADITIONAL SURVIVAL</string>
     <string name="title_mode_traditional_badge">160×160 · 64 DEEP</string>
     <string name="title_mode_traditional_desc">Full generated world with 6 connected biomes, elevation, ocean water level, winding caves, ore veins, lava lakes, abandoned mineshafts, a Void Altar, and a deep End Portal shrine.</string>
+    <string name="title_mode_time_freeze_name">TIME FREEZE DEBUG</string>
+    <string name="title_mode_time_freeze_badge">FLAT · SUPERHOT</string>
+    <string name="title_mode_time_freeze_desc">Flat single-block plain with mobs and suspended mid-arc projectiles. Time freezes at 0× when idle, flows with movement or full action swings, stays live mid-air, or advances while holding WAIT.</string>
     <string name="action_cancel">CANCEL</string>
     <string name="action_close">CLOSE</string>
     <string name="action_save">SAVE</string>
@@ -86,7 +89,14 @@
     <string name="hud_mode_classic">CLASSIC</string>
     <string name="hud_mode_forgiving">FORGIVING</string>
     <string name="hud_mode_traditional">TRADITIONAL</string>
+    <string name="hud_mode_time_freeze">TIME FREEZE</string>
     <string name="hud_mode_sky">SKY</string>
+    <string name="hud_time_frozen">%1$.2f× FROZEN</string>
+    <string name="hud_time_flow">%1$.2f× FLOW</string>
+    <string name="hud_time_action">%1$.2f× ACTION</string>
+    <string name="hud_time_air">%1$.2f× AIR</string>
+    <string name="hud_time_wait">%1$.2f× WAIT</string>
+    <string name="hud_cd_time_scale">World Time Speed</string>
     <string name="hud_pad_short">PAD</string>
     <string name="hud_fps_coords">%1$d FPS · %2$s · %3$s</string>
     <string name="hud_dragon_name">ENDER VOID DRAGON</string>
@@ -106,6 +116,7 @@
     <string name="hud_cd_backpack">Backpack</string>
     <string name="hud_cd_sneak">Sneak</string>
     <string name="hud_cd_sprint">Sprint</string>
+    <string name="hud_cd_wait">Hold to Advance World Time</string>
     <string name="hud_cd_jump">Jump</string>
     <string name="hud_cd_mine">Mine</string>
     <string name="hud_cd_place_or_use">Place or Use</string>
@@ -113,6 +124,7 @@
     <string name="hud_btn_sneak">SNEAK</string>
     <string name="hud_btn_sneak_on">SNEAK ON</string>
     <string name="hud_btn_sprint">SPRINT</string>
+    <string name="hud_btn_wait">WAIT</string>
     <string name="hud_btn_run">RUN</string>
     <string name="hud_btn_jump">JUMP</string>
     <string name="hud_btn_swim">SWIM</string>
@@ -379,4 +391,5 @@
     <string name="toast_composter_working">Composting... %1$ds left</string>
     <string name="toast_composter_ready">Compost ready! Collect 1× Dirt.</string>
     <string name="toast_composter_collected">Collected 1× Dirt!</string>
+    <string name="toast_new_world_time_freeze">Time Freeze Debug: move or hold WAIT to flow time!</string>
 </resources>

@@ -148,6 +148,14 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     private var prewarmedAtlas: AtlasBitmaps? = null
     private var atlasGenerating = false
     private var atlasUploaded = false
+    private var worldProgramsReady = false
+
+    private data class CelestialPixels(val sun: IntArray, val moon: IntArray)
+    private val celestialLock = Any()
+    @Volatile
+    private var prewarmedCelestial: CelestialPixels? = null
+    private var celestialGenerating = false
+    private var celestialUploaded = false
 
     private fun hasLivePrewarmedAtlas(): Boolean {
         val bundle = prewarmedAtlas ?: return false
@@ -197,6 +205,43 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         }
     }
 
+    /** Generates the cel-shaded Sun and Moon sprites off the GL thread and keeps them cached for context recovery. */
+    fun prewarmCelestialArt() {
+        val shouldGenerate = synchronized(celestialLock) {
+            if (celestialGenerating || prewarmedCelestial != null) {
+                false
+            } else {
+                celestialGenerating = true
+                true
+            }
+        }
+        if (!shouldGenerate) return
+        val generated = try {
+            CelestialPixels(
+                sun = CelestialArtGenerator.generateSunPixels(),
+                moon = CelestialArtGenerator.generateMoonPixels(),
+            )
+        } catch (t: Throwable) {
+            synchronized(celestialLock) { celestialGenerating = false }
+            throw t
+        }
+        synchronized(celestialLock) {
+            celestialGenerating = false
+            prewarmedCelestial = generated
+        }
+    }
+
+    private fun ensureCelestialPrewarmedAsync() {
+        val needsStart = synchronized(celestialLock) {
+            !celestialGenerating && prewarmedCelestial == null
+        }
+        if (!needsStart) return
+        Thread({ prewarmCelestialArt() }, "VoidCraft-CelestialPrewarm").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
     // Atmosphere scratch arrays
     private val sunDir = FloatArray(3)
     private val zenith = FloatArray(3)
@@ -214,8 +259,43 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
 
-        worldProgram = VoxelShaders.compileProgram(VoxelShaders.WORLD_VERT, VoxelShaders.WORLD_FRAG, "World")
+        // Compile only the lightweight sky shader inside onSurfaceCreated so the first frame
+        // clears WindowManager's SurfaceSyncGroup well under its 1000ms timeout.
+        worldProgram = 0
+        colorProgram = 0
+        worldProgramsReady = false
         skyProgram = VoxelShaders.compileProgram(VoxelShaders.SKY_VERT, VoxelShaders.SKY_FRAG, "Sky")
+
+        uSkyInvVp = GLES30.glGetUniformLocation(skyProgram, "uInvViewProj")
+        uSkyZenith = GLES30.glGetUniformLocation(skyProgram, "uZenithColor")
+        uSkyHorizon = GLES30.glGetUniformLocation(skyProgram, "uHorizonColor")
+        uSkySunDir = GLES30.glGetUniformLocation(skyProgram, "uSunDir")
+        uSkySunClip = GLES30.glGetUniformLocation(skyProgram, "uSunClip")
+        uSkyAspect = GLES30.glGetUniformLocation(skyProgram, "uAspect")
+        uSkyProjScaleY = GLES30.glGetUniformLocation(skyProgram, "uProjScaleY")
+        uSkyNight = GLES30.glGetUniformLocation(skyProgram, "uNightFactor")
+        uSkyTime = GLES30.glGetUniformLocation(skyProgram, "uTime")
+        uSkySunTex = GLES30.glGetUniformLocation(skyProgram, "uSunTex")
+        uSkyMoonTex = GLES30.glGetUniformLocation(skyProgram, "uMoonTex")
+        uSkyMoonPhase = GLES30.glGetUniformLocation(skyProgram, "uMoonPhaseAngle")
+        uSkyBossDim = GLES30.glGetUniformLocation(skyProgram, "uBossDim")
+        uSkyEndDim = GLES30.glGetUniformLocation(skyProgram, "uEndDim")
+
+        initAtlasTexture()
+        initCelestialTextures()
+        // Reset chunk VBO ids on EGL context recovery and rebuild all dirty chunks
+        for (cb in chunkBuffers) {
+            cb.opaqueVbo = 0; cb.opaqueCount = 0
+            cb.transVbo = 0; cb.transCount = 0
+        }
+        sim.world.markAllDirty()
+        framesSinceSurfaceCreated = 0
+        lastFrameNs = System.nanoTime()
+    }
+
+    private fun compileWorldAndColorPrograms() {
+        if (worldProgramsReady) return
+        worldProgram = VoxelShaders.compileProgram(VoxelShaders.WORLD_VERT, VoxelShaders.WORLD_FRAG, "World")
         colorProgram = VoxelShaders.compileProgram(VoxelShaders.COLOR_VERT, VoxelShaders.COLOR_FRAG, "Color")
 
         uWorldMvp = GLES30.glGetUniformLocation(worldProgram, "uMvp")
@@ -234,34 +314,9 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         uWorldDayBright = GLES30.glGetUniformLocation(worldProgram, "uDayBrightness")
         uWorldTime = GLES30.glGetUniformLocation(worldProgram, "uTime")
 
-        uSkyInvVp = GLES30.glGetUniformLocation(skyProgram, "uInvViewProj")
-        uSkyZenith = GLES30.glGetUniformLocation(skyProgram, "uZenithColor")
-        uSkyHorizon = GLES30.glGetUniformLocation(skyProgram, "uHorizonColor")
-        uSkySunDir = GLES30.glGetUniformLocation(skyProgram, "uSunDir")
-        uSkySunClip = GLES30.glGetUniformLocation(skyProgram, "uSunClip")
-        uSkyAspect = GLES30.glGetUniformLocation(skyProgram, "uAspect")
-        uSkyProjScaleY = GLES30.glGetUniformLocation(skyProgram, "uProjScaleY")
-        uSkyNight = GLES30.glGetUniformLocation(skyProgram, "uNightFactor")
-        uSkyTime = GLES30.glGetUniformLocation(skyProgram, "uTime")
-        uSkySunTex = GLES30.glGetUniformLocation(skyProgram, "uSunTex")
-        uSkyMoonTex = GLES30.glGetUniformLocation(skyProgram, "uMoonTex")
-        uSkyMoonPhase = GLES30.glGetUniformLocation(skyProgram, "uMoonPhaseAngle")
-        uSkyBossDim = GLES30.glGetUniformLocation(skyProgram, "uBossDim")
-        uSkyEndDim = GLES30.glGetUniformLocation(skyProgram, "uEndDim")
-
         uColMvp = GLES30.glGetUniformLocation(colorProgram, "uMvp")
         uColColor = GLES30.glGetUniformLocation(colorProgram, "uColor")
-
-        initAtlasTexture()
-        initCelestialTextures()
-        // Reset chunk VBO ids on EGL context recovery and rebuild all dirty chunks
-        for (cb in chunkBuffers) {
-            cb.opaqueVbo = 0; cb.opaqueCount = 0
-            cb.transVbo = 0; cb.transCount = 0
-        }
-        sim.world.markAllDirty()
-        framesSinceSurfaceCreated = 0
-        lastFrameNs = System.nanoTime()
+        worldProgramsReady = true
     }
 
     private fun initAtlasTexture() {
@@ -277,20 +332,18 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
         }
-        if (!tryUploadPrewarmedAtlas()) {
-            // Seed tiny 1x1 placeholders immediately so GL state stays complete while the 1024x1024 atlases paint off-thread.
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, atlasTexId)
-            val placeholder = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, placeholder, 0)
-            placeholder.recycle()
+        // Always seed tiny 1x1 placeholders in onSurfaceCreated so mipmap uploads never delay frame 1.
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, atlasTexId)
+        val placeholder = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, placeholder, 0)
+        placeholder.recycle()
 
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, normalAtlasTexId)
-            val neutralNormal = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-            neutralNormal.setPixel(0, 0, ProceduralAtlasNormalBaker.NEUTRAL_NORMAL_ARGB)
-            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, neutralNormal, 0)
-            neutralNormal.recycle()
-            ensureAtlasPrewarmedAsync()
-        }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, normalAtlasTexId)
+        val neutralNormal = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        neutralNormal.setPixel(0, 0, ProceduralAtlasNormalBaker.NEUTRAL_NORMAL_ARGB)
+        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, neutralNormal, 0)
+        neutralNormal.recycle()
+        ensureAtlasPrewarmedAsync()
     }
 
     private fun tryUploadPrewarmedAtlas(): Boolean {
@@ -317,12 +370,31 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     }
 
     private fun initCelestialTextures() {
+        celestialUploaded = false
         val ids = IntArray(2)
         GLES30.glGenTextures(2, ids, 0)
         sunTexId = ids[0]
         moonTexId = ids[1]
-        uploadCelestialTexture(sunTexId, CelestialArtGenerator.generateSunPixels())
-        uploadCelestialTexture(moonTexId, CelestialArtGenerator.generateMoonPixels())
+        // Seed 1x1 transparent placeholders immediately; actual 128x128 art uploads after frame 1.
+        for (texId in ids) {
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            val empty = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, empty, 0)
+            empty.recycle()
+        }
+        ensureCelestialPrewarmedAsync()
+    }
+
+    private fun tryUploadPrewarmedCelestial(): Boolean {
+        val cached = prewarmedCelestial ?: return false
+        uploadCelestialTexture(sunTexId, cached.sun)
+        uploadCelestialTexture(moonTexId, cached.moon)
+        celestialUploaded = true
+        return true
     }
 
     private fun uploadCelestialTexture(texId: Int, pixels: IntArray) {
@@ -358,8 +430,10 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
         framesSinceSurfaceCreated++
 
-        // Fixed-rate simulation step directly inside GL thread
-        sim.step(dt)
+        // Skip draining potentially heavy LoadWorld/NewWorld commands during the initial
+        // sky-only sync frames so SurfaceSyncGroup finishes well under 1000ms.
+        val allowHeavyInit = framesSinceSurfaceCreated >= 3
+        sim.step(dt, processCommands = allowHeavyInit)
 
         val nightFactor = computeAtmosphere()
         val camPos = updateCameraMatrices()
@@ -370,9 +444,16 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         // 1. Dynamic Sky Dome
         drawSky(nightFactor)
 
-        // Commit initial frames with just the sky dome so WindowManager SurfaceSyncGroup finishes well under 1000ms.
+        // Commit frame 1 with just the sky dome so WindowManager SurfaceSyncGroup finishes immediately.
         if (framesSinceSurfaceCreated == 1) {
             return
+        }
+        if (!worldProgramsReady) {
+            compileWorldAndColorPrograms()
+            return
+        }
+        if (!celestialUploaded && !tryUploadPrewarmedCelestial()) {
+            ensureCelestialPrewarmedAsync()
         }
         if (!atlasUploaded && !tryUploadPrewarmedAtlas()) {
             ensureAtlasPrewarmedAsync()
@@ -596,7 +677,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         cloudBatch.reset()
         // Clouds follow live sky brightness & sunset tint instead of glowing bright white at night
         cloudBatch.setLight(1f, 0f)
-        val drift = (sim.worldTime * 0.65f) % 64f
+        val drift = (sim.simTime * 0.65f) % 64f
         val baseColors = arrayOf(
             floatArrayOf(-18f, 15.5f, -14f, 8f, 4f),
             floatArrayOf(6f, 16.5f, -20f, 10f, 5f),

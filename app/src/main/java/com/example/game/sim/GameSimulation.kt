@@ -23,6 +23,7 @@ import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
 import com.example.game.core.RaycastHit
 import com.example.game.core.SaveSnapshot
+import com.example.game.core.TimeFreezeState
 import com.example.game.core.ToolTier
 import com.example.game.core.ToolType
 import com.example.game.core.UiText
@@ -64,6 +65,7 @@ class GameSimulation(
         const val STAND_EYE_OFFSET = 1.56f
         const val CROUCH_EYE_OFFSET = 1.24f
         const val MAX_PITCH_DEG = 89f
+        const val SWING_DECAY_RATE = 4.2f
         const val PLACE_REPEAT_INTERVAL = 0.20f
         const val BONE_MEAL_GROW_CHANCE = 0.33f
         const val CACTUS_MAX_HEIGHT = 4
@@ -303,8 +305,11 @@ class GameSimulation(
     internal val renderInvVp = FloatArray(16).also { it[0] = 1f; it[5] = 1f; it[10] = 1f; it[15] = 1f }
     internal var inWaterNow = false
 
-    // Visual pulses
+    // Visual & simulation clocks (worldTime drives live shaders/UI; simTime freezes at 0x in TIME_FREEZE_DEBUG)
     var worldTime = 0f
+    var simTime = 0f
+    var timeScale = 1f
+    var timeFreezeState = TimeFreezeState.NONE
     var hitFlashAlpha = 0f
     var voidRescueAlpha = 0f
     var bossSkyBlend = 0f
@@ -394,34 +399,43 @@ class GameSimulation(
         System.arraycopy(invVp, 0, renderInvVp, 0, 16)
     }
 
-    fun step(rawDt: Float) {
-        val dt = rawDt.coerceIn(0f, 0.05f)
-        worldTime += dt
+    private fun isPlayerOnLadder(): Boolean {
+        val fx = kotlin.math.floor(playerX).toInt()
+        val fz = kotlin.math.floor(playerZ).toInt()
+        val fy = kotlin.math.floor(playerY + 0.05f).toInt()
+        val by = kotlin.math.floor(playerY + 0.85f).toInt()
+        val feetBlock = if (world.inBounds(fx, fy, fz)) world.getBlock(fx, fy, fz) else BlockId.AIR
+        val bodyBlock = if (world.inBounds(fx, by, fz)) world.getBlock(fx, by, fz) else BlockId.AIR
+        return feetBlock == BlockId.LADDER || bodyBlock == BlockId.LADDER
+    }
 
-        drainCommands()
+    fun step(rawDt: Float, processCommands: Boolean = true) {
+        val realDt = rawDt.coerceIn(0f, 0.05f)
+        worldTime += realDt
+
+        if (processCommands) {
+            drainCommands()
+        }
 
         if (toastTimer > 0f) {
-            toastTimer -= dt
+            toastTimer -= realDt
             if (toastTimer <= 0f) currentToast = null
         }
 
-        val prevDayTime = dayTime
-        dayTime = (dayTime + dt * 0.0022f) % 1f
-        if (dayTime < prevDayTime) {
-            dayCount++
-        }
-        val targetBossBlend = if (activeBoss != null) 1f else 0f
-        bossSkyBlend += (targetBossBlend - bossSkyBlend) * (dt * 2.5f).coerceAtMost(1f)
-        val targetEndBlend = if (activeDragon != null) 1f else 0f
-        endSkyBlend += (targetEndBlend - endSkyBlend) * (dt * 2.0f).coerceAtMost(1f)
-
-        if (!input.inTitleDiorama && (!input.simPaused || input.inFurnaceDrawer)) {
-            progressionAndLootSystem.updateFurnace(dt)
-        }
-
         if (input.simPaused || input.inTitleDiorama) {
-            progressionAndLootSystem.updateParticles(dt)
-            hudAccum += dt
+            simTime += realDt
+            val prevDayTime = dayTime
+            dayTime = (dayTime + realDt * 0.0022f) % 1f
+            if (dayTime < prevDayTime) dayCount++
+            val targetBossBlend = if (activeBoss != null) 1f else 0f
+            bossSkyBlend += (targetBossBlend - bossSkyBlend) * (realDt * 2.5f).coerceAtMost(1f)
+            val targetEndBlend = if (activeDragon != null) 1f else 0f
+            endSkyBlend += (targetEndBlend - endSkyBlend) * (realDt * 2.0f).coerceAtMost(1f)
+            if (!input.inTitleDiorama && input.inFurnaceDrawer) {
+                progressionAndLootSystem.updateFurnace(realDt)
+            }
+            progressionAndLootSystem.updateParticles(realDt)
+            hudAccum += realDt
             if (hudAccum >= 0.12f) {
                 hudAccum = 0f
                 pushHudSnapshot()
@@ -429,40 +443,119 @@ class GameSimulation(
             return
         }
 
+        // Camera look is always free and instantaneous regardless of world time scale
         val (dx, dy) = input.consumeLookDelta()
         val ySign = if (input.invertYAxis) -1f else 1f
-        yaw = (yaw + dx * lookSensitivity + input.stickLookX * 160f * dt) % 360f
-        pitch = (pitch - dy * lookSensitivity * ySign - input.stickLookY * 120f * dt * ySign).coerceIn(-MAX_PITCH_DEG, MAX_PITCH_DEG)
+        yaw = (yaw + dx * lookSensitivity + input.stickLookX * 160f * realDt) % 360f
+        pitch = (pitch - dy * lookSensitivity * ySign - input.stickLookY * 120f * realDt * ySign).coerceIn(-MAX_PITCH_DEG, MAX_PITCH_DEG)
 
-        if (attackCooldown > 0f) attackCooldown -= dt
-        if (bowCooldown > 0f) bowCooldown -= dt
-        if (invulnTimer > 0f) invulnTimer -= dt
-        if (screenShake > 0f) screenShake = (screenShake - dt * 4.5f).coerceAtLeast(0f)
-        if (hitFlashAlpha > 0f) hitFlashAlpha = (hitFlashAlpha - dt * 2.4f).coerceAtLeast(0f)
-        if (voidRescueAlpha > 0f) voidRescueAlpha = (voidRescueAlpha - dt * 1.4f).coerceAtLeast(0f)
-        if (swingProgress > 0f) swingProgress = (swingProgress - dt * 4.2f).coerceAtLeast(0f)
+        var actionsAlreadyUpdated = false
+        var clampActionEndDt = false
+        if (worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            val moveMag = kotlin.math.sqrt(input.moveX * input.moveX + input.moveY * input.moveY).coerceIn(0f, 1f)
+            val airborne = !onGround && !inWaterNow && !isPlayerOnLadder()
+            val jumpTrigger = input.jumpQueued || input.jumpHeld
+            val mineHeld = input.isMining || input.pointerMineActive || input.pointerTapRay != null
+            val hasQueuedAction = input.attackQueued || input.placeQueued
+            when {
+                input.waitHeld -> {
+                    if (onGround && moveMag <= 0.03f) {
+                        velX = 0f
+                        velZ = 0f
+                    }
+                    timeScale = 1f
+                    timeFreezeState = TimeFreezeState.WAIT
+                }
+                airborne || jumpTrigger -> {
+                    timeScale = 1f
+                    timeFreezeState = TimeFreezeState.AIR
+                }
+                moveMag > 0.03f -> {
+                    timeScale = moveMag
+                    timeFreezeState = TimeFreezeState.FLOW
+                }
+                mineHeld || swingProgress > 0f -> {
+                    timeScale = 1f
+                    timeFreezeState = TimeFreezeState.ACTION
+                    clampActionEndDt = !mineHeld
+                }
+                hasQueuedAction -> {
+                    // Run discrete tap immediately at dt=0 so failed taps (e.g. empty bow) don't burn world time.
+                    worldInteractionSystem.updateRaycastAndActions(0f)
+                    actionsAlreadyUpdated = true
+                    if (swingProgress > 0f) {
+                        timeScale = 1f
+                        timeFreezeState = TimeFreezeState.ACTION
+                        clampActionEndDt = true
+                    } else {
+                        timeScale = 0f
+                        timeFreezeState = TimeFreezeState.FROZEN
+                    }
+                }
+                else -> {
+                    timeScale = 0f
+                    timeFreezeState = TimeFreezeState.FROZEN
+                }
+            }
+        } else {
+            timeScale = 1f
+            timeFreezeState = TimeFreezeState.NONE
+        }
 
-        physicsSystem.updatePlayerPhysics(dt)
-        physicsSystem.updateStatusEffects(dt)
-        worldInteractionSystem.updateRaycastAndActions(dt)
-        progressionAndLootSystem.updateLootDrops(dt)
-        combatAndAiSystem.updateAnimals(dt)
-        farmingAndFireSystem.updateGrowthNodes(dt)
-        waterFlowSystem.updateWaterFlow(dt)
-        farmingAndFireSystem.updateFarmland(dt)
-        farmingAndFireSystem.updateFire(dt)
-        combatAndAiSystem.updateBoss(dt)
-        combatAndAiSystem.updateDragon(dt)
-        combatAndAiSystem.updateProjectilesAndShockwaves(dt)
-        redstoneAndUtilitySystem.updatePrimedTnts(dt)
-        redstoneAndUtilitySystem.updateFishingBobber(dt)
-        redstoneAndUtilitySystem.updateCoralDryoutAndJukebox(dt)
-        composterSystem.update(dt)
-        progressionAndLootSystem.updateParticles(dt)
-        physicsSystem.updateHungerRegen(dt)
+        val simDt = if (clampActionEndDt && swingProgress > 0f) {
+            minOf(realDt * timeScale, swingProgress / SWING_DECAY_RATE)
+        } else {
+            realDt * timeScale
+        }
+        simTime += simDt
+
+        val prevDayTime = dayTime
+        dayTime = (dayTime + simDt * 0.0022f) % 1f
+        if (dayTime < prevDayTime) {
+            dayCount++
+        }
+        val targetBossBlend = if (activeBoss != null) 1f else 0f
+        bossSkyBlend += (targetBossBlend - bossSkyBlend) * (simDt * 2.5f).coerceAtMost(1f)
+        val targetEndBlend = if (activeDragon != null) 1f else 0f
+        endSkyBlend += (targetEndBlend - endSkyBlend) * (simDt * 2.0f).coerceAtMost(1f)
+
+        progressionAndLootSystem.updateFurnace(simDt)
+
+        if (attackCooldown > 0f) attackCooldown -= simDt
+        if (bowCooldown > 0f) bowCooldown -= simDt
+        if (invulnTimer > 0f) invulnTimer -= simDt
+        if (screenShake > 0f) screenShake = (screenShake - simDt * 4.5f).coerceAtLeast(0f)
+        if (hitFlashAlpha > 0f) hitFlashAlpha = (hitFlashAlpha - simDt * 2.4f).coerceAtLeast(0f)
+        if (voidRescueAlpha > 0f) voidRescueAlpha = (voidRescueAlpha - simDt * 1.4f).coerceAtLeast(0f)
+        if (swingProgress > 0f) swingProgress = (swingProgress - simDt * SWING_DECAY_RATE).coerceAtLeast(0f)
+
+        if (simDt > 0f) {
+            physicsSystem.updatePlayerPhysics(simDt)
+            physicsSystem.updateStatusEffects(simDt)
+        }
+        if (!actionsAlreadyUpdated) {
+            worldInteractionSystem.updateRaycastAndActions(simDt)
+        }
+        if (simDt > 0f) {
+            progressionAndLootSystem.updateLootDrops(simDt)
+            combatAndAiSystem.updateAnimals(simDt)
+            farmingAndFireSystem.updateGrowthNodes(simDt)
+            waterFlowSystem.updateWaterFlow(simDt)
+            farmingAndFireSystem.updateFarmland(simDt)
+            farmingAndFireSystem.updateFire(simDt)
+            combatAndAiSystem.updateBoss(simDt)
+            combatAndAiSystem.updateDragon(simDt)
+            combatAndAiSystem.updateProjectilesAndShockwaves(simDt)
+            redstoneAndUtilitySystem.updatePrimedTnts(simDt)
+            redstoneAndUtilitySystem.updateFishingBobber(simDt)
+            redstoneAndUtilitySystem.updateCoralDryoutAndJukebox(simDt)
+            composterSystem.update(simDt)
+            progressionAndLootSystem.updateParticles(simDt)
+            physicsSystem.updateHungerRegen(simDt)
+        }
 
         if (saveDirty && hasExistingSave) {
-            autoSaveTimer += dt
+            autoSaveTimer += realDt
             if (autoSaveTimer >= 4.0f) {
                 autoSaveTimer = 0f
                 saveDirty = false
@@ -470,8 +563,8 @@ class GameSimulation(
             }
         }
 
-        hudAccum += dt
-        if (hudAccum >= 0.066f) {
+        hudAccum += realDt
+        if (hudAccum >= 0.05f) {
             hudAccum = 0f
             pushHudSnapshot()
         }
@@ -523,6 +616,11 @@ class GameSimulation(
                             R.string.toast_new_world_forgiving,
                             0xFF34D399,
                             fallback = "Forgiving Skyblock ready!",
+                        )
+                        WorldMode.TIME_FREEZE_DEBUG -> showToast(
+                            R.string.toast_new_world_time_freeze,
+                            0xFF38BDF8,
+                            fallback = "Time Freeze Debug: move or hold WAIT to flow time!",
                         )
                     }
                 }

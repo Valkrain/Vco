@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Gamepad
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Pets
@@ -51,6 +52,7 @@ import com.example.game.core.CompassHudState
 import com.example.game.core.FishingStateKind
 import com.example.game.core.GameCommand
 import com.example.game.core.HudSnapshot
+import com.example.game.core.TimeFreezeState
 import com.example.game.core.WorldMode
 import com.example.game.core.asString
 import com.example.ui.theme.ArcaneAmethyst
@@ -124,7 +126,8 @@ internal fun BoxScope.HudTopChrome(
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             val (modeRes, modeColor) = when (hud.worldMode) {
                 WorldMode.CLASSIC -> R.string.hud_mode_classic to SolarGold
-                WorldMode.TRADITIONAL -> R.string.hud_mode_traditional to androidx.compose.ui.graphics.Color(0xFF2DD4BF)
+                WorldMode.TRADITIONAL -> R.string.hud_mode_traditional to Color(0xFF2DD4BF)
+                WorldMode.TIME_FREEZE_DEBUG -> R.string.hud_mode_time_freeze to Color(0xFF38BDF8)
                 WorldMode.FORGIVING -> R.string.hud_mode_sky to VoidEmerald
             }
             Text(
@@ -135,6 +138,36 @@ internal fun BoxScope.HudTopChrome(
                     .background(modeColor, RoundedCornerShape(4.dp))
                     .padding(horizontal = 5.dp, vertical = 1.dp),
             )
+            if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                val (pillRes, pillBg, pillFg) = when (hud.timeFreezeState) {
+                    TimeFreezeState.FROZEN -> Triple(R.string.hud_time_frozen, Color(0xFF0C4A6E), Color(0xFFBAE6FD))
+                    TimeFreezeState.WAIT -> Triple(R.string.hud_time_wait, SolarGold, ObsidianSlateDeep)
+                    TimeFreezeState.AIR -> Triple(R.string.hud_time_air, ArcaneAmethyst, CrispIvory)
+                    TimeFreezeState.ACTION -> Triple(R.string.hud_time_action, VoidEmerald, ObsidianSlateDeep)
+                    TimeFreezeState.FLOW, TimeFreezeState.NONE -> Triple(R.string.hud_time_flow, VoidEmerald, ObsidianSlateDeep)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier
+                        .testTag("hud_time_scale_pill")
+                        .background(pillBg, RoundedCornerShape(4.dp))
+                        .border(1.dp, if (hud.timeFreezeState == TimeFreezeState.FROZEN) Color(0xFF38BDF8) else Color.Transparent, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.HourglassTop,
+                        contentDescription = stringResource(R.string.hud_cd_time_scale),
+                        tint = pillFg,
+                        modifier = Modifier.size(11.dp),
+                    )
+                    Text(
+                        text = stringResource(pillRes, hud.timeScale),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = pillFg,
+                    )
+                }
+            }
             if (hud.isSprinting) {
                 Text(
                     text = stringResource(R.string.hud_btn_sprint),

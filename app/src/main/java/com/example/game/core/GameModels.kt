@@ -4,7 +4,9 @@ import java.util.concurrent.ConcurrentLinkedQueue
 
 enum class CameraMode { FIRST_PERSON, THIRD_PERSON }
 
-enum class WorldMode { CLASSIC, FORGIVING, TRADITIONAL }
+enum class WorldMode { CLASSIC, FORGIVING, TRADITIONAL, TIME_FREEZE_DEBUG }
+
+enum class TimeFreezeState { NONE, FROZEN, FLOW, ACTION, AIR, WAIT }
 
 enum class GameScreenMode { LOADING, TITLE, PLAYING, PAUSED }
 
@@ -263,6 +265,7 @@ class InputState {
     @Volatile var isSneaking: Boolean = false
     @Volatile var isSprinting: Boolean = false
     @Volatile var isMining: Boolean = false
+    @Volatile var waitHeld: Boolean = false
     @Volatile var jumpQueued: Boolean = false
     @Volatile var jumpHeld: Boolean = false
     @Volatile var placeQueued: Boolean = false
@@ -314,6 +317,7 @@ class InputState {
         moveY = 0f
         isSprinting = false
         isMining = false
+        waitHeld = false
         jumpQueued = false
         jumpHeld = false
         placeQueued = false
@@ -398,6 +402,8 @@ data class HudSnapshot(
     val worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
     val worldMode: WorldMode = WorldMode.FORGIVING,
     val worldSeed: Long = 0L,
+    val timeScale: Float = 1f,
+    val timeFreezeState: TimeFreezeState = TimeFreezeState.NONE,
     val blocksMined: Int = 0,
     val phaseIndex: Int = 0,
     val phaseName: String = "Plains",

@@ -85,13 +85,13 @@ class WorldGrid {
             return chunkIndexFor(cx + 2, cy, cz + 2)
         }
 
-        fun worldToChunkX(wx: Int): Int = Math.floorDiv(wx - WORLD_MIN_X, CHUNK_SIZE)
-        fun worldToChunkY(wy: Int): Int = Math.floorDiv(wy - WORLD_MIN_Y, CHUNK_SIZE)
-        fun worldToChunkZ(wz: Int): Int = Math.floorDiv(wz - WORLD_MIN_Z, CHUNK_SIZE)
+        fun worldToChunkX(wx: Int): Int = (wx - WORLD_MIN_X) shr 4
+        fun worldToChunkY(wy: Int): Int = (wy - WORLD_MIN_Y) shr 4
+        fun worldToChunkZ(wz: Int): Int = (wz - WORLD_MIN_Z) shr 4
 
-        fun worldToLocalX(wx: Int): Int = Math.floorMod(wx - WORLD_MIN_X, CHUNK_SIZE)
-        fun worldToLocalY(wy: Int): Int = Math.floorMod(wy - WORLD_MIN_Y, CHUNK_SIZE)
-        fun worldToLocalZ(wz: Int): Int = Math.floorMod(wz - WORLD_MIN_Z, CHUNK_SIZE)
+        fun worldToLocalX(wx: Int): Int = (wx - WORLD_MIN_X) and 15
+        fun worldToLocalY(wy: Int): Int = (wy - WORLD_MIN_Y) and 15
+        fun worldToLocalZ(wz: Int): Int = (wz - WORLD_MIN_Z) and 15
 
         fun chunkOriginX(cx: Int): Int = WORLD_MIN_X + cx * CHUNK_SIZE
         fun chunkOriginY(cy: Int): Int = WORLD_MIN_Y + cy * CHUNK_SIZE
@@ -218,13 +218,13 @@ class WorldGrid {
     fun chunkIndex(cx: Int, cy: Int, cz: Int): Int =
         (cy * chunksZ + cz) * chunksX + cx
 
-    fun toChunkX(wx: Int): Int = Math.floorDiv(wx - minX, CHUNK_SIZE)
-    fun toChunkY(wy: Int): Int = Math.floorDiv(wy - minY, CHUNK_SIZE)
-    fun toChunkZ(wz: Int): Int = Math.floorDiv(wz - minZ, CHUNK_SIZE)
+    fun toChunkX(wx: Int): Int = (wx - minX) shr 4
+    fun toChunkY(wy: Int): Int = (wy - minY) shr 4
+    fun toChunkZ(wz: Int): Int = (wz - minZ) shr 4
 
-    fun toLocalX(wx: Int): Int = Math.floorMod(wx - minX, CHUNK_SIZE)
-    fun toLocalY(wy: Int): Int = Math.floorMod(wy - minY, CHUNK_SIZE)
-    fun toLocalZ(wz: Int): Int = Math.floorMod(wz - minZ, CHUNK_SIZE)
+    fun toLocalX(wx: Int): Int = (wx - minX) and 15
+    fun toLocalY(wy: Int): Int = (wy - minY) and 15
+    fun toLocalZ(wz: Int): Int = (wz - minZ) and 15
 
     fun originX(cx: Int): Int = minX + cx * CHUNK_SIZE
     fun originY(cy: Int): Int = minY + cy * CHUNK_SIZE

@@ -223,22 +223,22 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.001f)
             val ndx = dx / len; val ndy = dy / len; val ndz = dz / len
             val speed = 15f
-            sim.projectiles.add(
-                Projectile(
-                    x = ox + ndx * 0.6f,
-                    y = oy + ndy * 0.6f,
-                    z = oz + ndz * 0.6f,
-                    vx = ndx * speed,
-                    vy = ndy * speed + 1.5f,
-                    vz = ndz * speed,
-                    damage = 1.5f,
-                    life = 3.0f,
-                    tileId = TileId.SNOW,
-                    fromPlayer = true,
-                    gravity = 14f,
-                    isSnowball = true,
-                ),
+            val snowball = Projectile(
+                x = ox + ndx * 0.6f,
+                y = oy + ndy * 0.6f,
+                z = oz + ndz * 0.6f,
+                vx = ndx * speed,
+                vy = ndy * speed + 1.5f,
+                vz = ndz * speed,
+                damage = 1.5f,
+                life = 3.0f,
+                tileId = TileId.SNOW,
+                fromPlayer = true,
+                gravity = 14f,
+                isSnowball = true,
             )
+            snowball.recordTrailPoint(snowball.x, snowball.y, snowball.z)
+            sim.projectiles.add(snowball)
             val nc = held.count - 1
             sim.slots[sim.selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
             sim.swingProgress = 1f
