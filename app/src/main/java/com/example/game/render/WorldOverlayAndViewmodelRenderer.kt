@@ -2,6 +2,7 @@ package com.example.game.render
 
 import android.opengl.GLES30
 import android.opengl.Matrix
+import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
 import com.example.game.core.TileId
 import com.example.game.core.TimeFreezeState
@@ -11,6 +12,7 @@ import com.example.game.core.WorldGrid
 import com.example.game.core.WorldMode
 import com.example.game.sim.GameSimulation
 import com.example.game.sim.Projectile
+import com.example.game.sim.ProjectileKind
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -205,7 +207,14 @@ internal class WorldOverlayAndViewmodelRenderer(
             val count = p.trailCount
             if (count <= 0) continue
             val segTotal = count
-            GLES30.glLineWidth(if (p.isSnowball) 2.5f else 3.0f)
+            val lineWidth = when (p.kind) {
+                ProjectileKind.BULLET -> 2.4f
+                ProjectileKind.PELLET -> 1.8f
+                ProjectileKind.GRENADE -> 3.4f
+                ProjectileKind.SNOWBALL -> 2.5f
+                ProjectileKind.ARROW -> 3.0f
+            }
+            GLES30.glLineWidth(lineWidth)
             for (i in 0 until segTotal) {
                 val ri0 = p.trailRingIndex(i)
                 val x0 = p.trailX[ri0]
@@ -226,9 +235,13 @@ internal class WorldOverlayAndViewmodelRenderer(
                 }
                 val t = (i + 1).toFloat() / segTotal.toFloat()
                 val alpha = (0.06f + 0.50f * t * t) * projectileTrailFade
-                val r = if (p.isSnowball) 0.72f else 0.38f
-                val g = if (p.isSnowball) 0.90f else 0.80f
-                val b = 0.99f
+                val (r, g, b) = when (p.kind) {
+                    ProjectileKind.BULLET -> Triple(0.56f, 0.90f, 1.00f)
+                    ProjectileKind.PELLET -> Triple(0.76f, 0.92f, 0.99f)
+                    ProjectileKind.GRENADE -> Triple(0.32f, 0.78f, 0.96f)
+                    ProjectileKind.SNOWBALL -> Triple(0.72f, 0.90f, 0.99f)
+                    ProjectileKind.ARROW -> Triple(0.38f, 0.80f, 0.99f)
+                }
                 projectileTrailBuf.clear()
                 projectileTrailBuf.put(x0).put(y0).put(z0)
                 projectileTrailBuf.put(x1).put(y1).put(z1)
@@ -255,7 +268,8 @@ internal class WorldOverlayAndViewmodelRenderer(
         val enchantGlow = if (heldSlot.enchant != 0) 0.55f else 0f
         val (ex, ey, ez) = sim.getEyePosition()
         val (eyeSky, eyeBlk) = VoxelLightEngine.sampleEntityLight(sim.world, ex, ey, ez)
-        val heldGlow = VoxelLightProps.heldItemLightLevel(heldSlot.itemId) * 0.85f
+        val flashlightActive = heldSlot.itemId == ItemId.FLASHLIGHT && sim.flashlightOn
+        val heldGlow = if (flashlightActive) 0.95f else VoxelLightProps.heldItemLightLevel(heldSlot.itemId) * 0.85f
         ViewmodelBuilder.buildHeldItem(
             viewmodelBatch,
             heldDef,
@@ -263,6 +277,7 @@ internal class WorldOverlayAndViewmodelRenderer(
             includeHand = true,
             skyLight = eyeSky,
             blockLight = maxOf(eyeBlk, heldGlow),
+            flashlightOn = flashlightActive,
         )
 
         val bobX = sin(sim.walkBobPhase) * 0.035f * sim.walkAmount

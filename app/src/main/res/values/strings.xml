@@ -392,4 +392,8 @@
     <string name="toast_composter_ready">Compost ready! Collect 1× Dirt.</string>
     <string name="toast_composter_collected">Collected 1× Dirt!</string>
     <string name="toast_new_world_time_freeze">Time Freeze Debug: move or hold WAIT to flow time!</string>
+    <string name="toast_need_ammo">Out of %1$s!</string>
+    <string name="toast_flashlight_on">Flashlight ON</string>
+    <string name="toast_flashlight_off">Flashlight OFF</string>
+    <string name="toast_used_item">Used %1$s</string>
 </resources>

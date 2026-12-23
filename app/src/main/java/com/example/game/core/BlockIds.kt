@@ -249,8 +249,8 @@ object TileId {
     const val TNT_SIDE = 201
     const val TNT_BOTTOM = 202
     const val BRICK_BLOCK = 203
-    // Slot 204 reserved (painting block and icons now use PAINTING_0..11)
-    const val PAINTING = 204
+    // Slot 204 repurposed for scavenger weathered brass material tile (paintings use PAINTING_0..11)
+    const val MAT_BRASS = 204
     const val JUKEBOX_TOP = 205
     const val JUKEBOX_SIDE = 206
     const val BROWN_MUSHROOM = 207
@@ -274,7 +274,8 @@ object TileId {
     const val REDSTONE_WIRE_ON = 223
     const val REDSTONE_TORCH = 224
     const val LEVER_OFF = 225
-    // Slot 226 reserved (unused LEVER_ON tile removed; world lever uses 3D sculpted mesh)
+    // Slot 226 repurposed for scavenger worn gunmetal steel material tile (unused LEVER_ON removed)
+    const val MAT_WORN_STEEL = 226
     const val COPPER_BLOCK = 227
     const val TNT_FLASH = 228
     const val CRAFT_TABLE_SIDE = 229
@@ -309,8 +310,9 @@ object TileId {
     const val COMPOSTER_SIDE = 252
     const val COMPOSTER_TOP = 253
     const val COMPOSTER_FILL = 254
+    const val MAT_OLIVE_DRAB = 255
 
-    const val COUNT = 255
+    const val COUNT = 256
 }
 
 /** Persistent numeric block IDs stored inside chunk ByteArrays (0..163, unsigned byte 0..255). */

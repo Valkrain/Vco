@@ -29,7 +29,7 @@ internal object ItemIconSprites {
     private const val S = 64
     private const val LAST = 63
 
-    private class SpriteBuf {
+    internal class SpriteBuf {
         val px = IntArray(S * S)
 
         fun set(x: Int, y: Int, col: Int) {
@@ -189,6 +189,7 @@ internal object ItemIconSprites {
         val woodHi = 0xFFC7945B.toInt()
 
         when {
+            ScavengerIconSprites.paintIfScavenger(b, def) -> Unit
             def.id == ItemId.VOID_ELIXIR -> paintElixir(b, base, sec, hi, spec, outline)
             def.id == ItemId.DRAGON_SCALE -> paintDragonScale(b, base, sec, hi, spec)
             def.id == ItemId.RELIC_DUST || def.id == ItemId.GUNPOWDER || def.id == ItemId.BONE_MEAL ->

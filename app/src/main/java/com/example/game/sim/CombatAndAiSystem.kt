@@ -918,6 +918,35 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             }
 
             if (p.fromPlayer) {
+                if (p.kind == ProjectileKind.GRENADE) {
+                    p.fuseTimer -= dt
+                    if (p.fuseTimer <= 0f) {
+                        sim.scavengerItemsHandler.detonateGrenade(p)
+                        pit.remove()
+                        continue
+                    }
+                    val bx = floor(p.x).toInt()
+                    val by = floor(p.y).toInt()
+                    val bz = floor(p.z).toInt()
+                    if (sim.world.inBounds(bx, by, bz) && BlockRegistry.isSolid(sim.world.getBlock(bx, by, bz))) {
+                        if (p.bouncesLeft > 0) {
+                            p.bouncesLeft--
+                            p.y = by + 1.08f
+                            p.vy = kotlin.math.abs(p.vy) * 0.45f
+                            p.vx *= 0.62f
+                            p.vz *= 0.62f
+                            sim.spawnBlockParticles(p.x, p.y, p.z, TileId.MAT_OLIVE_DRAB, 2, 0f)
+                        } else {
+                            sim.scavengerItemsHandler.detonateGrenade(p)
+                            pit.remove()
+                        }
+                    }
+                    if (p.life <= 0f) {
+                        sim.scavengerItemsHandler.detonateGrenade(p)
+                        pit.remove()
+                    }
+                    continue
+                }
                 val bx = floor(p.x).toInt()
                 val by = floor(p.y).toInt()
                 val bz = floor(p.z).toInt()

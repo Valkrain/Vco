@@ -13,6 +13,7 @@ import com.example.game.sim.ActiveDragonState
 import com.example.game.sim.GameSimulation
 import com.example.game.sim.PassiveAnimalEntityState
 import com.example.game.sim.Projectile
+import com.example.game.sim.ProjectileKind
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -41,11 +42,19 @@ internal class EntityAndBossRenderer(
             batch.addBox(p.x, p.y, p.z, scale, scale, scale, p.tileId, p.tileId, p.tileId, emissive = p.emissive)
         }
 
-        // Hostile energy projectiles & Snowballs (player arrows render separately as slim oriented shafts)
+        // Hostile energy projectiles, Snowballs & compact buckshot pellets
         for (p in sim.projectiles) {
-            if (!p.fromPlayer || p.isSnowball) {
-                val sz = if (p.isSnowball) 0.24f else 0.36f
-                val em = if (p.isSnowball) 0.20f else 1.0f
+            if (!p.fromPlayer || p.kind == ProjectileKind.SNOWBALL || p.kind == ProjectileKind.PELLET) {
+                val sz = when {
+                    !p.fromPlayer -> 0.36f
+                    p.kind == ProjectileKind.PELLET -> 0.11f
+                    else -> 0.24f
+                }
+                val em = when {
+                    !p.fromPlayer -> 1.0f
+                    p.kind == ProjectileKind.PELLET -> 0.72f
+                    else -> 0.20f
+                }
                 val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, p.x, p.y, p.z)
                 batch.setLight(sl, bl)
                 batch.addBox(p.x, p.y, p.z, sz, sz, sz, p.tileId, p.tileId, p.tileId, emissive = em)
@@ -124,10 +133,14 @@ internal class EntityAndBossRenderer(
         // Sculpted spinning & bobbing dropped 3D world loot models
         drawDroppedLoot()
 
-        // Slim velocity-aligned player Arrow projectiles
+        // Velocity-aligned player Arrows, Bullet tracers & Frag Grenades
         for (p in sim.projectiles) {
-            if (p.fromPlayer && !p.isSnowball) {
-                drawArrowProjectile(p)
+            if (!p.fromPlayer) continue
+            when (p.kind) {
+                ProjectileKind.ARROW -> drawArrowProjectile(p)
+                ProjectileKind.BULLET -> drawBulletProjectile(p)
+                ProjectileKind.GRENADE -> drawGrenadeProjectile(p)
+                else -> Unit
             }
         }
 
@@ -333,6 +346,51 @@ internal class EntityAndBossRenderer(
         Matrix.translateM(host.modelMatrix, 0, p.x, p.y, p.z)
         Matrix.rotateM(host.modelMatrix, 0, -yawDeg, 0f, 1f, 0f)
         Matrix.rotateM(host.modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
+        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.drawBatch(batch)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+    }
+
+    private fun drawBulletProjectile(p: Projectile) {
+        val batch = host.entityBatch
+        batch.reset()
+        val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, p.x, p.y, p.z)
+        batch.setLight(sl, bl)
+        // Brass tracer core + bright hot nose + slim worn-steel jacket
+        batch.addBox(0f, 0f, 0.14f, 0.055f, 0.055f, 0.34f, TileId.MAT_BRASS, TileId.MAT_BRASS, TileId.MAT_BRASS, emissive = 0.85f)
+        batch.addBox(0f, 0f, -0.06f, 0.075f, 0.075f, 0.16f, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD, emissive = 0.95f)
+        batch.addBox(0f, 0f, 0.36f, 0.036f, 0.036f, 0.22f, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, emissive = 0.50f)
+
+        val horiz = sqrt(p.vx * p.vx + p.vz * p.vz).toDouble()
+        val yawDeg = Math.toDegrees(atan2(p.vx.toDouble(), (-p.vz).toDouble())).toFloat()
+        val pitchDeg = Math.toDegrees(atan2(p.vy.toDouble(), horiz.coerceAtLeast(0.0001))).toFloat()
+        Matrix.setIdentityM(host.modelMatrix, 0)
+        Matrix.translateM(host.modelMatrix, 0, p.x, p.y, p.z)
+        Matrix.rotateM(host.modelMatrix, 0, -yawDeg, 0f, 1f, 0f)
+        Matrix.rotateM(host.modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
+        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.drawBatch(batch)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+    }
+
+    private fun drawGrenadeProjectile(p: Projectile) {
+        val batch = host.entityBatch
+        batch.reset()
+        val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, p.x, p.y, p.z)
+        batch.setLight(sl, bl)
+        val blink = p.fuseTimer > 0f && p.fuseTimer < 0.6f && ((p.fuseTimer * 10f).toInt() % 2 == 0)
+        val bodyEm = if (blink) 0.7f else 0.14f
+        batch.addBox(0f, 0f, 0f, 0.20f, 0.24f, 0.20f, TileId.MAT_OLIVE_DRAB, TileId.MAT_OLIVE_DRAB, TileId.MAT_OLIVE_DRAB, emissive = bodyEm)
+        batch.addBox(0f, 0f, 0f, 0.215f, 0.045f, 0.215f, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, emissive = bodyEm)
+        batch.addBox(0f, 0.14f, 0f, 0.11f, 0.075f, 0.11f, TileId.MAT_BRASS, TileId.MAT_BRASS, TileId.MAT_BRASS, emissive = if (blink) 0.95f else 0.25f)
+        batch.addBox(0.11f, 0.04f, 0f, 0.032f, 0.18f, 0.055f, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, emissive = 0.1f)
+
+        val spin = (p.life * 220f) % 360f
+        Matrix.setIdentityM(host.modelMatrix, 0)
+        Matrix.translateM(host.modelMatrix, 0, p.x, p.y, p.z)
+        Matrix.rotateM(host.modelMatrix, 0, spin, 0.4f, 1f, 0.2f)
         Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
         GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
         host.drawBatch(batch)

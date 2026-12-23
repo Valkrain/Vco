@@ -2,6 +2,7 @@ package com.example.game.core
 
 import com.example.game.sim.PassiveAnimalEntityState
 import com.example.game.sim.Projectile
+import com.example.game.sim.ProjectileKind
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -122,53 +123,68 @@ object TimeFreezeDebugWorldGenerator {
         }
     }
 
-    /** Pre-spawns crossing mid-arc arrows and lobbed snowballs with seeded curved trails inside the spawn sightline. */
+    /** Pre-spawns crossing bullet tracers, a fanned 5-pellet buckshot spread, and a mid-air frag grenade with cool arc trails. */
     fun buildShowcaseProjectiles(): List<Projectile> {
-        val list = listOf(
-            // Foreground left-to-right arrow arcing across the plain
-            Projectile(
-                x = -2.2f, y = 2.55f, z = -4.2f,
-                vx = 14f, vy = 1.2f, vz = -1.4f,
-                damage = 7.0f, life = 3.0f,
-                tileId = TileId.SWATCH_WOOD,
-                fromPlayer = true, gravity = 12f, isSnowball = false,
-            ),
-            // Mid-range right-to-left lower arrow crossing behind it
-            Projectile(
-                x = 2.6f, y = 2.05f, z = -5.6f,
-                vx = -15f, vy = 2.3f, vz = 1.1f,
-                damage = 7.0f, life = 3.0f,
-                tileId = TileId.SWATCH_WOOD,
-                fromPlayer = true, gravity = 12f, isSnowball = false,
-            ),
-            // High distant arrow soaring over the showcase mobs
-            Projectile(
-                x = -0.8f, y = 3.25f, z = -8.6f,
-                vx = 12f, vy = 3.0f, vz = 0.4f,
-                damage = 7.0f, life = 3.2f,
-                tileId = TileId.SWATCH_WOOD,
-                fromPlayer = true, gravity = 12f, isSnowball = false,
-            ),
-            // Foreground lobbed snowball rising left-center
-            Projectile(
-                x = -1.1f, y = 2.15f, z = -3.8f,
-                vx = 6.2f, vy = 2.8f, vz = -2.0f,
-                damage = 1.5f, life = 2.8f,
-                tileId = TileId.SNOW,
-                fromPlayer = true, gravity = 14f, isSnowball = true,
-            ),
-            // Mid-range snowball descending right-center
-            Projectile(
-                x = 1.85f, y = 2.40f, z = -4.9f,
-                vx = -5.6f, vy = -1.3f, vz = -1.4f,
-                damage = 1.5f, life = 2.6f,
-                tileId = TileId.SNOW,
-                fromPlayer = true, gravity = 14f, isSnowball = true,
-            ),
+        val list = ArrayList<Projectile>(8)
+        // 1. Foreground high-speed brass bullet tracer crossing left-to-right
+        val b1 = Projectile(
+            x = -1.9f, y = 2.52f, z = -4.0f,
+            vx = 34f, vy = 0.6f, vz = -2.2f,
+            damage = 7.5f, life = 2.4f,
+            tileId = TileId.MAT_BRASS,
+            fromPlayer = true, gravity = 2.5f,
+            kind = ProjectileKind.BULLET,
         )
-        for (p in list) {
-            p.seedBallisticTrail(steps = Projectile.TRAIL_MAX_POINTS, stepDt = Projectile.TRAIL_SAMPLE_INTERVAL, minY = 0.12f)
+        b1.seedBallisticTrail(steps = 12, stepDt = 0.008f, minY = 0.12f)
+        list.add(b1)
+
+        // 2. Mid-range rifle tracer streaking right-to-left
+        val b2 = Projectile(
+            x = 2.5f, y = 2.18f, z = -5.5f,
+            vx = -42f, vy = 1.1f, vz = 1.4f,
+            damage = 14.0f, life = 2.6f,
+            tileId = TileId.MAT_BRASS,
+            fromPlayer = true, gravity = 1.5f,
+            kind = ProjectileKind.BULLET,
+        )
+        b2.seedBallisticTrail(steps = 12, stepDt = 0.007f, minY = 0.12f)
+        list.add(b2)
+
+        // 3. Fanned 5-pellet buckshot spread frozen mid-flight
+        val spreadOffsets = listOf(
+            Triple(0f, 0f, 0f),
+            Triple(0.18f, 0.10f, -0.08f),
+            Triple(-0.18f, 0.10f, 0.08f),
+            Triple(0.12f, -0.14f, 0.06f),
+            Triple(-0.12f, -0.14f, -0.06f),
+        )
+        for ((ox, oy, oz) in spreadOffsets) {
+            val pellet = Projectile(
+                x = 0.2f + ox, y = 2.95f + oy, z = -7.2f + oz,
+                vx = 24f + ox * 14f, vy = 1.0f + oy * 10f, vz = -4.5f + oz * 8f,
+                damage = 3.5f, life = 2.0f,
+                tileId = TileId.MAT_WORN_STEEL,
+                fromPlayer = true, gravity = 4.0f,
+                kind = ProjectileKind.PELLET,
+            )
+            pellet.seedBallisticTrail(steps = 10, stepDt = 0.009f, minY = 0.12f)
+            list.add(pellet)
         }
+
+        // 4. Lobbed Frag Grenade arcing across foreground right-to-left mid-fuse
+        val grenade = Projectile(
+            x = 1.4f, y = 2.38f, z = -4.6f,
+            vx = -6.8f, vy = 2.6f, vz = -1.6f,
+            damage = 16.0f, life = 3.2f,
+            tileId = TileId.MAT_OLIVE_DRAB,
+            fromPlayer = true, gravity = 14f,
+            kind = ProjectileKind.GRENADE,
+            fuseTimer = 0.9f,
+            bouncesLeft = 2,
+        )
+        grenade.seedBallisticTrail(steps = Projectile.TRAIL_MAX_POINTS, stepDt = Projectile.TRAIL_SAMPLE_INTERVAL, minY = 0.12f)
+        list.add(grenade)
+
         return list
     }
 }

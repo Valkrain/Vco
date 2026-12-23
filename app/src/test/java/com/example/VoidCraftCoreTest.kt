@@ -1088,7 +1088,7 @@ class VoidCraftCoreTest {
             }
         }
 
-        val reservedSlots = setOf(226) // LEVER_ON removed; slot retained so atlas UVs stay stable
+        val reservedSlots = emptySet<Int>() // All 256 atlas slots occupied (204=MAT_BRASS, 226=MAT_WORN_STEEL, 255=MAT_OLIVE_DRAB)
         assertEquals(com.example.game.core.TileId.COUNT, occupied.size + reservedSlots.size)
         assertTrue("Atlas must fit in 16x16 grid (256)", com.example.game.core.TileId.COUNT <= 256)
         assertEquals(16, com.example.game.render.ProceduralAtlasGenerator.GRID)

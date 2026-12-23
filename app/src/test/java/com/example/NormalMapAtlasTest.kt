@@ -77,7 +77,6 @@ class NormalMapAtlasTest {
             add(TileId.VOID_CORE_OVERLAY)
             for (stage in 0..9) add(TileId.CRACK_BASE + stage)
             for (tid in TileId.SWATCH_WHITE..TileId.SWATCH_GLOW_GREEN) add(tid)
-            add(TileId.PAINTING)
             for (tid in TileId.PAINTING_0..TileId.PAINTING_11) add(tid)
             add(TileId.REDSTONE_WIRE_OFF)
             add(TileId.REDSTONE_WIRE_ON)

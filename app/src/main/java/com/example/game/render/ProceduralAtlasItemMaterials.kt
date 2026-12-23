@@ -62,6 +62,84 @@ internal object ProceduralAtlasItemMaterials {
         paintTunicCuff(c, TileId.MAT_TUNIC_CUFF)
         paintDragonSheen(c, TileId.MAT_DRAGON_SHEEN)
         paintCrimsonLacquer(c, TileId.MAT_CRIMSON_LACQUER)
+        paintWornSteel(c, TileId.MAT_WORN_STEEL)
+        paintOliveDrab(c, TileId.MAT_OLIVE_DRAB)
+        paintBrass(c, TileId.MAT_BRASS)
+    }
+
+    private fun paintWornSteel(c: AtlasCanvas, tid: Int) {
+        val dark = 0xFF282F38.toInt()
+        val mid = 0xFF4B5563.toInt()
+        val edge = 0xFF8C97A6.toInt()
+        val spec = 0xFFD5DEE8.toInt()
+        c.fillCelBands(tid, dark, mid, lerpColor(mid, edge, 0.28f), 921, period = 5)
+        c.fillHeightBands(tid, 921, period = 5, base = 0.54f, amp = 0.05f)
+        val r = Random(922)
+        // Gunmetal oil streaks & micro-scratches
+        for (i in 0 until 14) {
+            val y = i * 4.6f + r.nextFloat() * 1.8f
+            val col = if (i % 4 == 0) edge else if (i % 2 == 0) dark else lerpColor(mid, dark, 0.35f)
+            c.paintLine64(tid, 0f, y, 63f, y - 4f, if (i % 4 == 0) 1.0f else 0.7f, col)
+            c.paintHeightLine64(tid, 0f, y, 63f, y - 4f, 0.8f, if (i % 4 == 0) 0.44f else 0.52f)
+        }
+        // Cel specular slash & corner holster wear
+        c.paintLine64(tid, 5f, 48f, 48f, 5f, 4.2f, lerpColor(mid, edge, 0.65f))
+        c.paintLine64(tid, 12f, 50f, 50f, 12f, 1.5f, spec)
+        c.paintBevel64(tid, edge, coolShadow(dark, 0.30f), 3)
+        // Exposed rubbed steel corner flecks
+        c.paintCircle64(tid, 5f, 6f, 2.6f, spec)
+        c.paintCircle64(tid, 58f, 57f, 2.4f, edge)
+    }
+
+    private fun paintOliveDrab(c: AtlasCanvas, tid: Int) {
+        val dark = 0xFF394226.toInt()
+        val mid = 0xFF5A683B.toInt()
+        val hi = 0xFF7D8C54.toInt()
+        val scuff = 0xFF9AA378.toInt()
+        c.fillCelBands(tid, dark, mid, hi, 923, period = 6)
+        c.fillHeightBands(tid, 923, period = 6, base = 0.52f, amp = 0.04f)
+        val r = Random(924)
+        // Matte painted canvas/enamel grain flecks
+        for (i in 0 until 26) {
+            val px = r.nextFloat() * 62f
+            val py = r.nextFloat() * 62f
+            val sz = 1.6f + r.nextFloat() * 2.8f
+            val col = if (i % 3 == 0) hi else if (i % 3 == 1) dark else lerpColor(mid, dark, 0.25f)
+            c.paintRect64(tid, px, py, (px + sz).coerceAtMost(63f), (py + 1.6f).coerceAtMost(63f), 0.5f, col)
+        }
+        // Subtle painted tactical stripe & rivets
+        c.paintLine64(tid, 0f, 52f, 63f, 52f, 3.0f, dark)
+        c.paintLine64(tid, 0f, 49f, 63f, 49f, 1.5f, hi)
+        c.paintHeightLine64(tid, 0f, 52f, 63f, 52f, 2.4f, 0.34f)
+        for (rx in floatArrayOf(8f, 56f)) {
+            c.paintCircle64(tid, rx, 9f, 2.3f, dark)
+            c.paintCircle64(tid, rx - 0.5f, 8.5f, 1.5f, scuff)
+            c.paintHeightDome64(tid, rx, 9f, 2.4f, 0.52f, 0.80f)
+        }
+        c.paintLine64(tid, 8f, 36f, 38f, 6f, 3.2f, lerpColor(hi, scuff, 0.35f))
+        c.paintBevel64(tid, scuff, coolShadow(dark, 0.24f), 2)
+    }
+
+    private fun paintBrass(c: AtlasCanvas, tid: Int) {
+        val shadow = 0xFF7B5C21.toInt()
+        val mid = 0xFFC89E44.toInt()
+        val hi = 0xFFE8C872.toInt()
+        val glint = 0xFFFFF1BA.toInt()
+        val patina = 0xFF4D7B68.toInt()
+        c.fillCelBands(tid, shadow, mid, hi, 925, period = 4)
+        c.fillHeightBands(tid, 925, period = 4, base = 0.56f, amp = 0.05f)
+        // Brushed cartridge/hardware lathe lines
+        for (i in 0 until 10) {
+            val y = i * 6.4f + 1.5f
+            c.paintLine64(tid, 0f, y, 63f, y - 3f, 0.85f, if (i % 2 == 0) shadow else hi)
+            c.paintHeightLine64(tid, 0f, y, 63f, y - 3f, 0.85f, if (i % 2 == 0) 0.48f else 0.62f)
+        }
+        // Subtle aged verdigris hint in corner crevice
+        c.paintCircle64(tid, 54f, 54f, 4.0f, lerpColor(patina, shadow, 0.35f))
+        // Crisp warm cel specular streak
+        c.paintLine64(tid, 6f, 52f, 52f, 6f, 5.0f, hi)
+        c.paintLine64(tid, 13f, 55f, 55f, 13f, 1.9f, glint)
+        c.paintBevel64(tid, glint, coolShadow(shadow, 0.25f), 3)
     }
 
     private fun paintBrushedMetal(

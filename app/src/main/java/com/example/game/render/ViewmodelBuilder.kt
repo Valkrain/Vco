@@ -19,7 +19,7 @@ import com.example.game.core.ToolType
  * Pure geometry emitter over [DynamicVoxelBatch] with zero GL dependencies.
  */
 object ViewmodelBuilder {
-    private enum class GripStyle { UNARMED, SHAFT, BOW, BLOCK, PALM }
+    private enum class GripStyle { UNARMED, SHAFT, BOW, BLOCK, PALM, GUN }
 
     fun buildHeldItem(
         batch: DynamicVoxelBatch,
@@ -28,6 +28,7 @@ object ViewmodelBuilder {
         includeHand: Boolean = true,
         skyLight: Float = 1f,
         blockLight: Float = 0f,
+        flashlightOn: Boolean = false,
     ) {
         batch.reset()
         batch.setLight(skyLight, blockLight)
@@ -86,6 +87,14 @@ object ViewmodelBuilder {
             heldDef.id == ItemId.FISHING_ROD -> {
                 ViewmodelItemMeshes.drawFishingRod(batch)
                 GripStyle.SHAFT
+            }
+            ScavengerItemMeshes.isScavengerItem(heldDef.id) -> {
+                ScavengerItemMeshes.draw(batch, heldDef, enchantGlow, flashlightOn)
+                when {
+                    ScavengerItemMeshes.isFirearm(heldDef.id) || heldDef.id == ItemId.FLASHLIGHT -> GripStyle.GUN
+                    heldDef.id == ItemId.CROWBAR -> GripStyle.SHAFT
+                    else -> GripStyle.PALM
+                }
             }
             heldDef.armorSlot != null -> {
                 ViewmodelItemMeshes.drawArmorPiece(batch, heldDef, enchantGlow)
@@ -324,6 +333,17 @@ object ViewmodelBuilder {
                     rbox(b, -0.09f, -0.11f, fz, 0.055f, 0.10f, 0.04f, 0f, 0f, -24f, skin)
                 }
                 rbox(b, 0.13f, -0.09f, 0.07f, 0.055f, 0.10f, 0.052f, 0f, 0f, 22f, skin)
+            }
+            GripStyle.GUN -> {
+                // Tactical forward pistol/barrel grip extending cleanly from lower-right
+                rbox(b, 0.12f, -0.22f, 0.28f, 0.17f, 0.16f, 0.36f, 12f, -14f, 0f, skin)
+                rbox(b, 0.17f, -0.29f, 0.47f, 0.21f, 0.20f, 0.17f, 12f, -14f, 0f, cuff)
+                box(b, 0.055f, -0.10f, 0.08f, 0.095f, 0.14f, 0.12f, skin)
+                for (i in 0..2) {
+                    val fy = -0.06f - i * 0.036f
+                    rbox(b, -0.01f, fy, 0.11f, 0.095f, 0.032f, 0.048f, 0f, 10f, 0f, skin)
+                }
+                rbox(b, -0.03f, -0.02f, 0.03f, 0.046f, 0.046f, 0.09f, 12f, 0f, 0f, skin)
             }
         }
     }

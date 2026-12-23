@@ -106,6 +106,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.simTime = 0f
         sim.timeScale = if (mode == WorldMode.TIME_FREEZE_DEBUG) 0f else 1f
         sim.timeFreezeState = if (mode == WorldMode.TIME_FREEZE_DEBUG) TimeFreezeState.FROZEN else TimeFreezeState.NONE
+        sim.flashlightOn = false
         sim.input.waitHeld = false
         sim.nextAnimalId = 1
         sim.activeFurnaceRecipeId = null
@@ -158,14 +159,25 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.nextAnimalId = (showcaseMobs.maxOfOrNull { it.id } ?: 0) + 1
             sim.projectiles.addAll(TimeFreezeDebugWorldGenerator.buildShowcaseProjectiles())
             sim.dayTime = 0.25f
-            InventoryOps.addItem(sim.slots, ItemId.WOOD_PICKAXE, 1)
-            InventoryOps.addItem(sim.slots, ItemId.WOOD_SWORD, 1)
-            InventoryOps.addItem(sim.slots, ItemId.BOW, 1)
-            InventoryOps.addItem(sim.slots, ItemId.ARROW, 32)
-            InventoryOps.addItem(sim.slots, ItemId.SNOWBALL, 16)
-            InventoryOps.addItem(sim.slots, BlockId.GRASS.toInt() and 0xFF, 32)
-            InventoryOps.addItem(sim.slots, BlockId.TORCH.toInt() and 0xFF, 16)
-            InventoryOps.addItem(sim.slots, ItemId.WHEAT, 8)
+            // Scavenger hotbar (slots 0..8)
+            sim.slots[0] = InventorySlot(ItemId.CROWBAR, 1)
+            sim.slots[1] = InventorySlot(ItemId.PISTOL, 1)
+            sim.slots[2] = InventorySlot(ItemId.SHOTGUN, 1)
+            sim.slots[3] = InventorySlot(ItemId.RIFLE, 1)
+            sim.slots[4] = InventorySlot(ItemId.FRAG_GRENADE, 8)
+            sim.slots[5] = InventorySlot(ItemId.FLASHLIGHT, 1)
+            sim.slots[6] = InventorySlot(ItemId.BANDAGE, 6)
+            sim.slots[7] = InventorySlot(ItemId.CANNED_FOOD, 6)
+            sim.slots[8] = InventorySlot(ItemId.WATER_BOTTLE, 6)
+            // Scavenger backpack (slots 9..15)
+            sim.slots[9] = InventorySlot(ItemId.AMMO_9MM, 48)
+            sim.slots[10] = InventorySlot(ItemId.SHOTGUN_SHELLS, 24)
+            sim.slots[11] = InventorySlot(ItemId.RIFLE_ROUNDS, 24)
+            sim.slots[12] = InventorySlot(ItemId.MEDKIT, 2)
+            sim.slots[13] = InventorySlot(ItemId.SCRAP_METAL, 12)
+            sim.slots[14] = InventorySlot(ItemId.DUCT_TAPE, 6)
+            sim.slots[15] = InventorySlot(ItemId.BATTERY, 4)
+            sim.selectedHotbarIndex = 1 // Spawn holding the Pistol
             sim.playerX = sim.world.spawnX
             sim.playerY = sim.world.spawnY
             sim.playerZ = sim.world.spawnZ
@@ -262,6 +274,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.simTime = sim.worldTime
         sim.timeScale = if (m.worldMode == WorldMode.TIME_FREEZE_DEBUG) 0f else 1f
         sim.timeFreezeState = if (m.worldMode == WorldMode.TIME_FREEZE_DEBUG) TimeFreezeState.FROZEN else TimeFreezeState.NONE
+        sim.flashlightOn = false
         sim.input.waitHeld = false
         // Derive lunar cycle position smoothly from elapsed world time without a DB schema migration
         sim.dayCount = (sim.worldTime * 0.0022f).toInt().coerceAtLeast(0)

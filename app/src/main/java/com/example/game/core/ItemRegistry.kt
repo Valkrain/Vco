@@ -16,6 +16,8 @@ enum class IconStyle {
     BUCKET, SAPLING, WHEAT, EYE, SHEARS, HOE, ARROW, FLINT_STEEL, STRING, BOW,
     COMPASS, FISHING_ROD, BOWL, STEW, PAPER, BOOK, TORCH, DOOR, STAIRS, SLAB, FENCE, LADDER, SIGN, PAINTING,
     LEVER, BREAD, LEATHER, FEATHER, FISH, SEED_BAG, BIOME_SEED,
+    PISTOL, SHOTGUN, RIFLE, AMMO_BOX, SHELL, GRENADE, FLASHLIGHT, CROWBAR,
+    BANDAGE, MEDKIT, CAN_FOOD, WATER_BOTTLE, SCRAP_METAL, DUCT_TAPE, BATTERY,
 }
 
 object ItemId {
@@ -192,6 +194,24 @@ object ItemId {
     const val MYTHRIL_INGOT = 410
     const val VOID_SHARD = 411
     const val RELIC_DUST = 412
+
+    // Time Freeze Scavenger Arsenal & Supplies (420..435)
+    const val PISTOL = 420
+    const val SHOTGUN = 421
+    const val RIFLE = 422
+    const val AMMO_9MM = 423
+    const val SHOTGUN_SHELLS = 424
+    const val RIFLE_ROUNDS = 425
+    const val CROWBAR = 426
+    const val FLASHLIGHT = 427
+    const val FRAG_GRENADE = 428
+    const val BANDAGE = 429
+    const val MEDKIT = 430
+    const val CANNED_FOOD = 431
+    const val WATER_BOTTLE = 432
+    const val SCRAP_METAL = 433
+    const val DUCT_TAPE = 434
+    const val BATTERY = 435
 }
 
 data class ItemDef(
@@ -415,6 +435,30 @@ object ItemRegistry {
         reg(ItemDef(ItemId.BIOME_SEED_SWAMP, "Swamp Bog Seed", ItemCategory.MATERIAL, maxStack = 16, primaryColor = 0xFF34D399.toInt(), secondaryColor = 0xFF3F6212.toInt(), iconStyle = IconStyle.BIOME_SEED))
         reg(ItemDef(ItemId.BIOME_SEED_JUNGLE, "Jungle Canopy Seed", ItemCategory.MATERIAL, maxStack = 16, primaryColor = 0xFF84CC16.toInt(), secondaryColor = 0xFF14532D.toInt(), iconStyle = IconStyle.BIOME_SEED))
         reg(ItemDef(ItemId.BIOME_SEED_OCEAN, "Ocean Reef Seed", ItemCategory.MATERIAL, maxStack = 16, primaryColor = 0xFF2DD4BF.toInt(), secondaryColor = 0xFF0F766E.toInt(), iconStyle = IconStyle.BIOME_SEED))
+
+        // Time Freeze Scavenger Arsenal & Supplies (420..435)
+        val steel = 0xFF566270.toInt()
+        val steelDark = 0xFF282F38.toInt()
+        val olive = 0xFF5E6D3E.toInt()
+        val oliveDark = 0xFF394226.toInt()
+        val brass = 0xFFC89E44.toInt()
+        val brassDark = 0xFF7B5C21.toInt()
+        reg(ItemDef(ItemId.PISTOL, "Pistol", ItemCategory.WEAPON, maxStack = 1, attackDamage = 7.5f, primaryColor = steel, secondaryColor = brass, iconStyle = IconStyle.PISTOL))
+        reg(ItemDef(ItemId.SHOTGUN, "Shotgun", ItemCategory.WEAPON, maxStack = 1, attackDamage = 17.5f, primaryColor = olive, secondaryColor = steelDark, iconStyle = IconStyle.SHOTGUN))
+        reg(ItemDef(ItemId.RIFLE, "Rifle", ItemCategory.WEAPON, maxStack = 1, attackDamage = 14.0f, primaryColor = steel, secondaryColor = olive, iconStyle = IconStyle.RIFLE))
+        reg(ItemDef(ItemId.AMMO_9MM, "9mm Ammo", ItemCategory.MATERIAL, maxStack = 64, primaryColor = olive, secondaryColor = brass, iconStyle = IconStyle.AMMO_BOX))
+        reg(ItemDef(ItemId.SHOTGUN_SHELLS, "Shotgun Shells", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFB83A32.toInt(), secondaryColor = brass, iconStyle = IconStyle.SHELL))
+        reg(ItemDef(ItemId.RIFLE_ROUNDS, "Rifle Rounds", ItemCategory.MATERIAL, maxStack = 64, primaryColor = brass, secondaryColor = steelDark, iconStyle = IconStyle.AMMO_BOX))
+        reg(ItemDef(ItemId.CROWBAR, "Crowbar", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.PICKAXE, toolTier = ToolTier.IRON, attackDamage = 6.0f, primaryColor = 0xFF9F352E.toInt(), secondaryColor = steel, iconStyle = IconStyle.CROWBAR))
+        reg(ItemDef(ItemId.FLASHLIGHT, "Flashlight", ItemCategory.TOOL, maxStack = 1, primaryColor = steel, secondaryColor = 0xFFFDE68A.toInt(), iconStyle = IconStyle.FLASHLIGHT))
+        reg(ItemDef(ItemId.FRAG_GRENADE, "Frag Grenade", ItemCategory.WEAPON, maxStack = 16, attackDamage = 16.0f, primaryColor = olive, secondaryColor = brass, iconStyle = IconStyle.GRENADE))
+        reg(ItemDef(ItemId.BANDAGE, "Bandage", ItemCategory.FOOD, maxStack = 16, healAmount = 6.0f, primaryColor = 0xFFF1ECE1.toInt(), secondaryColor = 0xFFC53D36.toInt(), iconStyle = IconStyle.BANDAGE))
+        reg(ItemDef(ItemId.MEDKIT, "Medkit", ItemCategory.FOOD, maxStack = 4, healAmount = 14.0f, primaryColor = 0xFFF4F1EA.toInt(), secondaryColor = 0xFFC53D36.toInt(), iconStyle = IconStyle.MEDKIT))
+        reg(ItemDef(ItemId.CANNED_FOOD, "Canned Food", ItemCategory.FOOD, maxStack = 16, healAmount = 2.0f, hungerAmount = 7.0f, primaryColor = olive, secondaryColor = steel, iconStyle = IconStyle.CAN_FOOD))
+        reg(ItemDef(ItemId.WATER_BOTTLE, "Water Bottle", ItemCategory.FOOD, maxStack = 16, hungerAmount = 4.0f, primaryColor = 0xFF56B4D3.toInt(), secondaryColor = oliveDark, iconStyle = IconStyle.WATER_BOTTLE))
+        reg(ItemDef(ItemId.SCRAP_METAL, "Scrap Metal", ItemCategory.MATERIAL, maxStack = 64, primaryColor = steel, secondaryColor = brassDark, iconStyle = IconStyle.SCRAP_METAL))
+        reg(ItemDef(ItemId.DUCT_TAPE, "Duct Tape", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF94A0AD.toInt(), secondaryColor = steelDark, iconStyle = IconStyle.DUCT_TAPE))
+        reg(ItemDef(ItemId.BATTERY, "Battery", ItemCategory.MATERIAL, maxStack = 16, primaryColor = olive, secondaryColor = brass, iconStyle = IconStyle.BATTERY))
     }
 
     private fun registerToolSet(baseId: Int, tier: ToolTier, primary: Int, secondary: Int) {

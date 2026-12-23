@@ -193,6 +193,17 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             tryDrinkMilkBucket()
             return
         }
+        if (heldDef != null && sim.scavengerItemsHandler.tryUseUtilityOrSupply(held.itemId)) {
+            return
+        }
+        if (sim.scavengerItemsHandler.isFirearm(held.itemId)) {
+            sim.scavengerItemsHandler.tryFireGun(held.itemId, ox, oy, oz, dx, dy, dz)
+            return
+        }
+        if (held.itemId == ItemId.FRAG_GRENADE) {
+            sim.scavengerItemsHandler.tryThrowGrenade(ox, oy, oz, dx, dy, dz)
+            return
+        }
         if (heldDef != null && heldDef.category == ItemCategory.FOOD) {
             if (sim.health < sim.maxHealth || sim.hunger < 20f) {
                 sim.health = (sim.health + heldDef.healAmount).coerceAtMost(sim.maxHealth)

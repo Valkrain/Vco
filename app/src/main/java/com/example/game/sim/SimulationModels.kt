@@ -19,6 +19,10 @@ class Particle(
     val tileId: Int, val emissive: Float = 0f,
 )
 
+enum class ProjectileKind {
+    ARROW, SNOWBALL, BULLET, PELLET, GRENADE
+}
+
 class Projectile(
     var x: Float, var y: Float, var z: Float,
     var vx: Float, var vy: Float, var vz: Float,
@@ -27,6 +31,9 @@ class Projectile(
     val fromPlayer: Boolean = false,
     val gravity: Float = 0f,
     val isSnowball: Boolean = false,
+    val kind: ProjectileKind = if (isSnowball) ProjectileKind.SNOWBALL else ProjectileKind.ARROW,
+    var fuseTimer: Float = 0f,
+    var bouncesLeft: Int = 0,
 ) {
     companion object {
         const val TRAIL_MAX_POINTS = 14

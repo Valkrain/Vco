@@ -34,7 +34,7 @@ class ItemVisualsTest {
 
     @Test
     fun `item material tiles occupy contiguous slots inside 16x16 atlas`() {
-        assertEquals(255, TileId.COUNT)
+        assertEquals(256, TileId.COUNT)
         assertTrue(TileId.COUNT <= 256)
         assertEquals((230..243).toList(), materialTiles)
         val pixels = ProceduralAtlasGenerator.generatePixels()
@@ -42,7 +42,7 @@ class ItemVisualsTest {
             ProceduralAtlasGenerator.ATLAS_SIZE * ProceduralAtlasGenerator.ATLAS_SIZE,
             pixels.size,
         )
-        for (tid in materialTiles) {
+        for (tid in materialTiles + listOf(TileId.MAT_WORN_STEEL, TileId.MAT_OLIVE_DRAB, TileId.MAT_BRASS)) {
             val tx = (tid % ProceduralAtlasGenerator.GRID) * ProceduralAtlasGenerator.TILE_SIZE
             val ty = (tid / ProceduralAtlasGenerator.GRID) * ProceduralAtlasGenerator.TILE_SIZE
             var opaque = 0

@@ -127,7 +127,14 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
 
         if (sim.input.attackQueued) {
             sim.input.attackQueued = false
+            val heldId = sim.slots[sim.selectedHotbarIndex].itemId
             when {
+                sim.scavengerItemsHandler.isFirearm(heldId) ->
+                    sim.scavengerItemsHandler.tryFireGun(heldId, mox, moy, moz, mdx, mdy, mdz)
+                heldId == ItemId.FRAG_GRENADE ->
+                    sim.scavengerItemsHandler.tryThrowGrenade(mox, moy, moz, mdx, mdy, mdz)
+                heldId == ItemId.FLASHLIGHT ->
+                    sim.scavengerItemsHandler.tryUseUtilityOrSupply(heldId)
                 hitCrystal != null -> sim.combatAndAiSystem.smashDragonCrystal(hitCrystal)
                 hitBoss != null -> sim.combatAndAiSystem.strikeBoss(hitBoss)
                 hitDragon != null -> sim.combatAndAiSystem.strikeDragon(hitDragon)

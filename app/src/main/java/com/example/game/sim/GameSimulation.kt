@@ -247,6 +247,7 @@ class GameSimulation(
     var miningHitSoundTimer = 0f
     var attackCooldown = 0f
     var bowCooldown = 0f
+    var flashlightOn = false
     var invulnTimer = 0f
     var screenShake = 0f
 
@@ -834,6 +835,8 @@ class GameSimulation(
     internal fun reconcileWaterFlow(allowResumeExpand: Boolean = false) =
         waterFlowSystem.reconcileWaterFlow(allowResumeExpand)
     internal fun updateWaterFlow(dt: Float) = waterFlowSystem.updateWaterFlow(dt)
+
+    internal val scavengerItemsHandler = ScavengerItemsHandler(this)
 
     internal fun tryFireBow(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Boolean =
         combatAndAiSystem.tryFireBow(ox, oy, oz, dx, dy, dz)
