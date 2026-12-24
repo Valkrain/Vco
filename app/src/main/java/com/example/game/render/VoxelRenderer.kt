@@ -104,6 +104,9 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     internal var uWorldAlphaCut = 0
     private var uWorldDayBright = 0
     private var uWorldTime = 0
+    private var uWorldFlashOn = 0
+    private var uWorldFlashPos = 0
+    private var uWorldFlashDir = 0
 
     private var uSkyInvVp = 0
     private var uSkyZenith = 0
@@ -339,6 +342,9 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         uWorldAlphaCut = GLES30.glGetUniformLocation(worldProgram, "uAlphaCutoff")
         uWorldDayBright = GLES30.glGetUniformLocation(worldProgram, "uDayBrightness")
         uWorldTime = GLES30.glGetUniformLocation(worldProgram, "uTime")
+        uWorldFlashOn = GLES30.glGetUniformLocation(worldProgram, "uFlashlightOn")
+        uWorldFlashPos = GLES30.glGetUniformLocation(worldProgram, "uFlashlightPos")
+        uWorldFlashDir = GLES30.glGetUniformLocation(worldProgram, "uFlashlightDir")
 
         uColMvp = GLES30.glGetUniformLocation(colorProgram, "uMvp")
         uColColor = GLES30.glGetUniformLocation(colorProgram, "uColor")
@@ -526,6 +532,18 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glUniform1f(uWorldAlphaCut, 0.5f)
         GLES30.glUniform1f(uWorldDayBright, curDayBrightness)
         GLES30.glUniform1f(uWorldTime, sim.worldTime)
+        val flashActive = sim.flashlightOn && !sim.input.inTitleDiorama
+        GLES30.glUniform1f(uWorldFlashOn, if (flashActive) 1f else 0f)
+        if (flashActive) {
+            val (ex, ey, ez) = sim.getEyePosition()
+            val (ldx, ldy, ldz) = sim.getLookDirection()
+            val fLen = kotlin.math.sqrt(ldx * ldx + ldy * ldy + ldz * ldz).coerceAtLeast(1e-4f)
+            GLES30.glUniform3f(uWorldFlashPos, ex, ey, ez)
+            GLES30.glUniform3f(uWorldFlashDir, ldx / fLen, ldy / fLen, ldz / fLen)
+        } else {
+            GLES30.glUniform3f(uWorldFlashPos, camPos[0], camPos[1], camPos[2])
+            GLES30.glUniform3f(uWorldFlashDir, 0f, 0f, -1f)
+        }
         GLES30.glUniformMatrix4fv(uWorldMvp, 1, false, vpMatrix, 0)
 
         // 3. Drifting clouds overhead

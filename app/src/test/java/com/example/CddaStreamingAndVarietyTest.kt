@@ -270,4 +270,46 @@ class CddaStreamingAndVarietyTest {
             scheduler.shutdown()
         }
     }
+
+    @Test
+    fun continuousShopStripAndLargeDistrictNeighborhoodsHaveHousesAndFactories() {
+        val seed = 123456L
+        // Both sides of the main east-west avenue (lot centers wz=-14 and wz=13) form a continuous commercial shop strip
+        for (cellX in -3..2) {
+            val lotCenterX = cellX * CddaDistrictGenerator.GRID_PERIOD + 13
+            assertEquals("North avenue strip cell $cellX", UrbanDistrict.COMMERCIAL, CddaDistrictGenerator.districtAt(seed, lotCenterX, -14))
+            assertEquals("South avenue strip cell $cellX", UrbanDistrict.COMMERCIAL, CddaDistrictGenerator.districtAt(seed, lotCenterX, 13))
+        }
+        // Behind the strip, each quadrant spans multiple full city blocks of the same district
+        for (cellZ in -4..-2) {
+            val czMid = cellZ * CddaDistrictGenerator.GRID_PERIOD + 13
+            for (cellX in -4..-2) {
+                val cxMid = cellX * CddaDistrictGenerator.GRID_PERIOD + 13
+                assertEquals("NW residential block ($cellX,$cellZ)", UrbanDistrict.RESIDENTIAL, CddaDistrictGenerator.districtAt(seed, cxMid, czMid))
+            }
+            for (cellX in 1..3) {
+                val cxMid = cellX * CddaDistrictGenerator.GRID_PERIOD + 13
+                assertEquals("NE industrial block ($cellX,$cellZ)", UrbanDistrict.INDUSTRIAL, CddaDistrictGenerator.districtAt(seed, cxMid, czMid))
+            }
+        }
+        // Verify residential houses have tall gabled roofs (y >= 11) and mega-factories have smokestacks (y >= 16)
+        var maxResY = 0
+        var maxIndY = 0
+        for (cellZ in -8..8) {
+            for (cellX in -8..8) {
+                if (maxResY == 0 && CddaBuildingVariants.archetypeFor(seed, UrbanDistrict.RESIDENTIAL, cellX, cellZ) == 0) {
+                    CddaBuildingVariants.stampLot(seed, UrbanDistrict.RESIDENTIAL, cellX, cellZ, 0, 15, 0, 15) { _, y, _, id ->
+                        if (id != BlockId.AIR && y > maxResY) maxResY = y
+                    }
+                }
+                if (maxIndY == 0 && CddaBuildingVariants.archetypeFor(seed, UrbanDistrict.INDUSTRIAL, cellX, cellZ) == 0) {
+                    CddaBuildingVariants.stampLot(seed, UrbanDistrict.INDUSTRIAL, cellX, cellZ, 0, 15, 0, 15) { _, y, _, id ->
+                        if (id != BlockId.AIR && y > maxIndY) maxIndY = y
+                    }
+                }
+            }
+        }
+        assertTrue("Expected two-story gabled house peak >= 11, got $maxResY", maxResY >= 11)
+        assertTrue("Expected mega-factory smokestack peak >= 16, got $maxIndY", maxIndY >= 16)
+    }
 }

@@ -17,27 +17,33 @@ object CddaDistrictGenerator {
 
     /** Returns the urban district biome at any world (wx, wz) coordinate. */
     fun districtAt(worldSeed: Long, wx: Int, wz: Int): UrbanDistrict {
-        // Guarantee central spawn plaza is Commercial with all 4 other districts immediately adjacent
+        // Guarantee central spawn plaza is Commercial with main-street shop strips along the central avenues
         if (abs(wx) <= 13 && abs(wz) <= 13) return UrbanDistrict.COMMERCIAL
-        if (wx in -44..44 && wz in -44..44) {
+        // Large starter neighborhoods (4+ city blocks deep in each quadrant) so biomes feel like real areas immediately
+        if (wx in -108..108 && wz in -108..108) {
             return when {
-                wx < 0 && wz < -13 -> UrbanDistrict.RESIDENTIAL
-                wx >= 0 && wz < -13 -> UrbanDistrict.INDUSTRIAL
-                wx < 0 && wz >= 13 -> UrbanDistrict.SOCIAL
-                wx >= 0 && wz >= 13 -> UrbanDistrict.DERELICT
-                else -> UrbanDistrict.COMMERCIAL
+                // Continuous Commercial shop strip lining BOTH sides of the main east-west avenue (covers lot centers at wz=-14 and wz=13)
+                abs(wz) <= 18 && abs(wx) <= 108 -> UrbanDistrict.COMMERCIAL
+                wx < 0 && wz < 0 -> UrbanDistrict.RESIDENTIAL
+                wx >= 0 && wz < 0 -> UrbanDistrict.INDUSTRIAL
+                wx < 0 && wz >= 0 -> UrbanDistrict.SOCIAL
+                else -> UrbanDistrict.DERELICT
             }
         }
-        // Organic outer zones driven by smooth 2D value noise
-        val n1 = valueNoise2D(worldSeed xor 0x51F7L, wx * 0.022f, wz * 0.022f)
-        val n2 = valueNoise2D(worldSeed xor 0xA93CL, wx * 0.031f + 17.3f, wz * 0.031f - 9.1f)
-        val decay = valueNoise2D(worldSeed xor 0xC44DL, wx * 0.045f, wz * 0.045f)
+        // Low-frequency domain-warped macro noise (~180-260 block / 6-9 street wide organic districts)
+        val warpX = (valueNoise2D(worldSeed xor 0x19B3L, wx * 0.0045f, wz * 0.0045f) - 0.5f) * 65f
+        val warpZ = (valueNoise2D(worldSeed xor 0x7E41L, wx * 0.0045f + 31.7f, wz * 0.0045f - 19.4f) - 0.5f) * 65f
+        val sx = wx + warpX
+        val sz = wz + warpZ
+        val n1 = valueNoise2D(worldSeed xor 0x51F7L, sx * 0.0052f, sz * 0.0052f)
+        val n2 = valueNoise2D(worldSeed xor 0xA93CL, sx * 0.0058f + 17.3f, sz * 0.0058f - 9.1f)
+        val decay = valueNoise2D(worldSeed xor 0xC44DL, sx * 0.0042f - 11.2f, sz * 0.0042f + 23.8f)
         return when {
             decay > 0.72f -> UrbanDistrict.DERELICT
-            n1 < 0.32f && n2 < 0.55f -> UrbanDistrict.RESIDENTIAL
-            n1 < 0.32f -> UrbanDistrict.SOCIAL
-            n1 > 0.68f && n2 < 0.55f -> UrbanDistrict.INDUSTRIAL
-            n1 > 0.68f -> UrbanDistrict.DERELICT
+            n1 < 0.38f && n2 < 0.58f -> UrbanDistrict.RESIDENTIAL
+            n1 < 0.38f -> UrbanDistrict.SOCIAL
+            n1 > 0.62f && n2 < 0.62f -> UrbanDistrict.INDUSTRIAL
+            n1 > 0.62f -> UrbanDistrict.DERELICT
             n2 > 0.66f -> UrbanDistrict.SOCIAL
             else -> UrbanDistrict.COMMERCIAL
         }

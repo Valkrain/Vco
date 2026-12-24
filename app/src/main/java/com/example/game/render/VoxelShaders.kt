@@ -73,6 +73,9 @@ uniform vec4 uTintColor;
 uniform float uAlphaCutoff;
 uniform float uDayBrightness;
 uniform float uTime;
+uniform float uFlashlightOn;
+uniform highp vec3 uFlashlightPos;
+uniform highp vec3 uFlashlightDir;
 
 out vec4 fragColor;
 
@@ -150,10 +153,28 @@ void main() {
     float flicker = 0.94 + 0.06 * sin(uTime * 6.5 + vWorldPos.x * 1.7 + vWorldPos.z * 2.3 + vWorldPos.y * 1.1);
     vec3 blockLightCol = vec3(1.06, 0.76, 0.44) * blkCurve * flicker * 1.05;
 
+    // Dynamic player flashlight dual-cone LED spotlight (cuts cleanly through night & dark interiors)
+    vec3 flashCol = vec3(0.0);
+    if (uFlashlightOn > 0.5) {
+        highp vec3 toFrag = vWorldPos - uFlashlightPos;
+        highp float fDist = length(toFrag);
+        highp vec3 fDir = toFrag / max(fDist, 0.001);
+        float spotCos = dot(fDir, uFlashlightDir);
+        float innerCone = smoothstep(0.91, 0.975, spotCos);
+        float outerCone = smoothstep(0.76, 0.92, spotCos);
+        float fT = clamp(1.0 - fDist / 34.0, 0.0, 1.0);
+        float fAtten = fT * fT;
+        float fNdl = clamp(dot(n, -fDir) * 0.78 + 0.34, 0.0, 1.0);
+        float cT = clamp(1.0 - fDist / 5.5, 0.0, 1.0);
+        float closeBounce = cT * cT * 0.28;
+        float flashStrength = fAtten * (outerCone * 0.55 + innerCone * 0.95) * fNdl + closeBounce;
+        flashCol = vec3(1.0, 0.95, 0.82) * flashStrength * 1.15;
+    }
+
     // Near-black indigo minimum visibility floor so sealed caves stay dramatic without pure #000000 clipping
     vec3 minFloor = vec3(0.035, 0.042, 0.065);
     float skyLum = clamp(dot(skyTotal, vec3(0.333)), 0.0, 1.0);
-    vec3 diffuse = max(minFloor, skyTotal + blockLightCol * (1.0 - 0.36 * skyLum));
+    vec3 diffuse = max(minFloor, skyTotal + blockLightCol * (1.0 - 0.36 * skyLum) + flashCol * (1.0 - 0.22 * skyLum));
 
     vec3 lit = diffuse * mix(0.80, 1.02, vAo) * vLight;
     vec3 finalRgb = tex.rgb * mix(lit, vec3(1.18), vEmissive) * uTintColor.rgb;
