@@ -285,6 +285,65 @@ class GameSimulation(
     var hunger = 20f
     var xp = 0
     var level = 1
+    val skills = com.example.game.core.PlayerSkills()
+
+    data class BushCoord(val x: Int, val y: Int, val z: Int)
+
+    var activeCraft: ActiveCraftState? = null
+    val bushRegrowthTimers = HashMap<BushCoord, Float>()
+
+    fun updateBushRegrowth(dt: Float) {
+        if (dt <= 0f || bushRegrowthTimers.isEmpty()) return
+        val iter = bushRegrowthTimers.entries.iterator()
+        while (iter.hasNext()) {
+            val entry = iter.next()
+            val next = entry.value - dt
+            if (next <= 0f) {
+                val c = entry.key
+                iter.remove()
+                if (world.inBounds(c.x, c.y, c.z) && world.getBlock(c.x, c.y, c.z) == BlockId.FORAGE_BUSH_BARE) {
+                    world.setBlock(c.x, c.y, c.z, BlockId.FORAGE_BUSH_FULL)
+                    saveDirty = true
+                }
+            } else {
+                entry.setValue(next)
+            }
+        }
+    }
+
+    fun adjustSkillXp(
+        skill: com.example.game.core.SkillId,
+        delta: Int,
+        announce: Boolean = true,
+    ): com.example.game.core.SkillChangeResult {
+        val safeDelta = delta.coerceAtLeast(0)
+        val result = skills.adjustXp(skill, safeDelta)
+        if (result.delta != 0) saveDirty = true
+        if (announce && result.delta > 0) {
+            if (result.leveledUp) {
+                audio.playLevelUp()
+                showToast("${skill.label} Lv.${result.newLevel}! (+${result.delta} XP)", skill.accentHex)
+            } else {
+                showToast("+${result.delta} ${skill.label} XP", skill.accentHex)
+            }
+        }
+        return result
+    }
+
+    fun adjustProficiencyXp(
+        proficiency: com.example.game.core.ProficiencyId,
+        delta: Int,
+        announce: Boolean = true,
+    ): com.example.game.core.ProficiencyChangeResult {
+        val safeDelta = delta.coerceAtLeast(0)
+        val result = skills.adjustProficiencyXp(proficiency, safeDelta)
+        if (result.delta != 0) saveDirty = true
+        if (announce && result.newlyMastered) {
+            audio.playLevelUp()
+            showToast("Mastered ${proficiency.label}!", 0xFF34D399)
+        }
+        return result
+    }
     var selectedHotbarIndex = 0
     var cameraMode = CameraMode.FIRST_PERSON
     var autoJump = true
@@ -442,6 +501,9 @@ class GameSimulation(
             if (!input.inTitleDiorama && input.inFurnaceDrawer) {
                 progressionAndLootSystem.updateFurnace(realDt)
             }
+            if (!input.inTitleDiorama) {
+                progressionAndLootSystem.updateActiveCraft(realDt)
+            }
             progressionAndLootSystem.updateParticles(realDt)
             hudAccum += realDt
             if (hudAccum >= 0.12f) {
@@ -528,6 +590,8 @@ class GameSimulation(
         endSkyBlend += (targetEndBlend - endSkyBlend) * (simDt * 2.0f).coerceAtMost(1f)
 
         progressionAndLootSystem.updateFurnace(simDt)
+        progressionAndLootSystem.updateActiveCraft(realDt)
+        updateBushRegrowth(realDt)
 
         if (attackCooldown > 0f) attackCooldown -= simDt
         if (bowCooldown > 0f) bowCooldown -= simDt
@@ -677,6 +741,7 @@ class GameSimulation(
                 }
                 GameCommand.TriggerContextAction -> worldInteractionSystem.handleContextAction()
                 is GameCommand.Craft -> progressionAndLootSystem.handleCraft(cmd.recipeId, cmd.station)
+                GameCommand.CancelCraft -> progressionAndLootSystem.handleCancelCraft()
                 is GameCommand.EnchantHeldTool -> handleEnchantHeldTool(cmd.enchant)
                 GameCommand.RollEnchantHeldTool -> handleRollEnchantHeldTool()
                 is GameCommand.StartSmelt -> handleStartSmelt(cmd.recipeId)

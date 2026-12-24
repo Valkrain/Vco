@@ -10,7 +10,7 @@ import kotlin.math.abs
 object CddaBuildingVariants {
 
     /** Helper mapping normalized rotated lot coords (u in 0..w-1, v in 0..d-1) onto clipped world coords. */
-    private class LotCanvas(
+    internal class LotCanvas(
         val lotMinX: Int,
         val lotMaxX: Int,
         val lotMinZ: Int,
@@ -167,6 +167,7 @@ object CddaBuildingVariants {
             UrbanDistrict.INDUSTRIAL -> 4
             UrbanDistrict.SOCIAL -> 3
             UrbanDistrict.DERELICT -> 3
+            else -> CddaRuralWildBiomeBuilder.variantCountFor(district).coerceAtLeast(3)
         }
         return positiveHash(worldSeed, cellX, cellZ, 101 + district.ordinal * 17) % count
     }
@@ -198,6 +199,7 @@ object CddaBuildingVariants {
             UrbanDistrict.INDUSTRIAL -> stampIndustrial(canvas, variant, rMat, rDet)
             UrbanDistrict.SOCIAL -> stampSocial(canvas, variant, rMat, rDet)
             UrbanDistrict.DERELICT -> stampDerelict(canvas, variant, rMat, rDet)
+            else -> CddaRuralWildBiomeBuilder.stampLot(district, canvas, variant, rDet)
         }
     }
 

@@ -42,6 +42,16 @@ internal object ProceduralAtlasCddaTiles {
         paintToolBin(c, CddaTileId.TOOLBIN_FRONT)
         paintBenchWood(c, CddaTileId.BENCH_WOOD)
         paintStreetCurb(c, CddaTileId.STREET_CURB)
+        paintFarmLoam(c, CddaTileId.FARM_LOAM)
+        paintCropRow(c, CddaTileId.CROP_ROW)
+        paintPastureTurf(c, CddaTileId.PASTURE_TURF)
+        paintSwampMud(c, CddaTileId.SWAMP_MUD)
+        paintSwampReeds(c, CddaTileId.SWAMP_REEDS)
+        paintBarnPlank(c, CddaTileId.BARN_PLANK)
+        paintBridgeDeck(c, CddaTileId.BRIDGE_DECK)
+        paintForageBush(c, CddaTileId.FORAGE_BUSH_FULL, bare = false)
+        paintForageBush(c, CddaTileId.FORAGE_BUSH_BARE, bare = true)
+        paintWildGrassTuft(c, CddaTileId.WILD_GRASS_TUFT)
     }
 
     private fun paintAsphalt(c: AtlasCanvas, tid: Int, withStripe: Boolean) {
@@ -386,5 +396,251 @@ internal object ProceduralAtlasCddaTiles {
         c.paintRect64(tid, 0f, 0f, 63f, 8f, 0.5f, hi)
         c.paintLine64(tid, 32f, 0f, 32f, 63f, 1.2f, coolShadow(dark, 0.2f))
         c.paintBevel64(tid, hi, dark, 3)
+    }
+
+    private fun paintFarmLoam(c: AtlasCanvas, tid: Int) {
+        val furrow = 0xFF3A281A.toInt()
+        val mid = 0xFF5B412C.toInt()
+        val hi = 0xFF7D5C40.toInt()
+        c.fillCelBands(tid, furrow, mid, hi, 1120, period = 6)
+        c.clearHeightTile(tid, 0.44f)
+        // Tilled plowed soil furrows
+        for (fy in floatArrayOf(8f, 24f, 40f, 56f)) {
+            c.paintRect64(tid, 0f, fy - 3f, 63f, fy + 2f, 0.5f, furrow)
+            c.paintLine64(tid, 0f, fy + 4f, 63f, fy + 4f, 1.8f, hi)
+            c.paintHeightLine64(tid, 0f, fy, 63f, fy, 3.0f, 0.18f)
+            c.paintHeightLine64(tid, 0f, fy + 6f, 63f, fy + 6f, 3.0f, 0.72f)
+        }
+        val r = Random(1121)
+        for (i in 0 until 24) {
+            val px = r.nextFloat() * 58f + 2f
+            val py = r.nextFloat() * 58f + 2f
+            c.paintRect64(tid, px, py, px + 2.4f, py + 1.8f, 0.6f, if (i % 3 == 0) 0xFF9C8464.toInt() else furrow)
+        }
+    }
+
+    private fun paintCropRow(c: AtlasCanvas, tid: Int) {
+        c.clearTile(tid, 0)
+        c.clearHeightTile(tid, 0f)
+        val stemDark = 0xFF6B6E2A.toInt()
+        val stemMid = 0xFF9CA341.toInt()
+        val grainMid = 0xFFC9A64D.toInt()
+        val grainHi = 0xFFEBD27A.toInt()
+        val ink = 0xFF2B2C1B.toInt()
+        val stalks = floatArrayOf(10f, 18f, 26f, 35f, 43f, 52f)
+        val r = Random(1122)
+        for ((idx, bx) in stalks.withIndex()) {
+            val lean = (r.nextFloat() - 0.5f) * 8f
+            val topY = 12f + (idx % 3) * 5f
+            c.paintLine64(tid, bx, 63f, bx + lean, topY + 12f, 3.4f, ink)
+            c.paintLine64(tid, bx, 63f, bx + lean, topY + 12f, 2.0f, if (idx % 2 == 0) stemMid else stemDark)
+            // Seed head cluster
+            val hx = bx + lean
+            c.paintRect64(tid, hx - 3.0f, topY, hx + 3.0f, topY + 14f, 2.0f, ink)
+            c.paintRect64(tid, hx - 2.0f, topY + 1f, hx + 2.0f, topY + 13f, 1.5f, grainMid)
+            c.paintLine64(tid, hx - 0.8f, topY + 2f, hx - 0.8f, topY + 10f, 1.2f, grainHi)
+            c.paintHeightLine64(tid, bx, 63f, hx, topY, 2.8f, 0.78f)
+        }
+    }
+
+    private fun paintPastureTurf(c: AtlasCanvas, tid: Int) {
+        val dark = 0xFF6E713A.toInt()
+        val mid = 0xFF8B8E4F.toInt()
+        val hi = 0xFFB5B26B.toInt()
+        c.fillCelBands(tid, dark, mid, hi, 1123, period = 7)
+        c.fillHeightBands(tid, 1123, period = 7, base = 0.50f, amp = 0.08f)
+        val r = Random(1124)
+        for (i in 0 until 26) {
+            val px = r.nextFloat() * 58f + 2f
+            val py = r.nextFloat() * 56f + 4f
+            c.paintLine64(tid, px, py, px + (r.nextFloat() - 0.5f) * 4f, py - 4.5f, 1.4f, if (i % 2 == 0) hi else dark)
+        }
+        // Sparse sunlit clover / straw flecks
+        for (i in 0 until 8) {
+            val fx = r.nextFloat() * 54f + 4f
+            val fy = r.nextFloat() * 54f + 4f
+            c.paintCircle64(tid, fx, fy, 1.8f, 0xFFD9CFA3.toInt())
+        }
+    }
+
+    private fun paintSwampMud(c: AtlasCanvas, tid: Int) {
+        val deep = 0xFF282B23.toInt()
+        val mid = 0xFF3E4237.toInt()
+        val moss = 0xFF535E42.toInt()
+        val sheen = 0xFF67786E.toInt()
+        c.fillCelBands(tid, deep, mid, moss, 1125, period = 7)
+        c.fillHeightBands(tid, 1125, period = 7, base = 0.36f, amp = 0.09f)
+        val r = Random(1126)
+        // Damp olive-slate mud puddles
+        for (i in 0 until 5) {
+            val px = r.nextFloat() * 44f + 10f
+            val py = r.nextFloat() * 44f + 10f
+            val rad = 5f + r.nextFloat() * 5f
+            c.paintCircle64(tid, px, py, rad, deep)
+            c.paintCircle64(tid, px, py, rad - 1.4f, sheen)
+            c.paintHeightDome64(tid, px, py, rad, 0.24f, 0.14f)
+        }
+    }
+
+    private fun paintSwampReeds(c: AtlasCanvas, tid: Int) {
+        c.clearTile(tid, 0)
+        c.clearHeightTile(tid, 0f)
+        val ink = 0xFF1F241A.toInt()
+        val bladeDark = 0xFF435232.toInt()
+        val bladeMid = 0xFF6B7D48.toInt()
+        val headDark = 0xFF4A311E.toInt()
+        val headHi = 0xFF7D5333.toInt()
+        val stalks = listOf(14f to 20f, 24f to 10f, 34f to 16f, 44f to 8f, 52f to 24f)
+        for ((idx, pair) in stalks.withIndex()) {
+            val (bx, topY) = pair
+            val lean = if (idx % 2 == 0) -3f else 3f
+            c.paintLine64(tid, bx, 63f, bx + lean, topY, 3.6f, ink)
+            c.paintLine64(tid, bx, 63f, bx + lean, topY, 2.0f, if (idx % 2 == 0) bladeMid else bladeDark)
+            if (idx == 1 || idx == 3) {
+                val hx = bx + lean
+                c.paintRect64(tid, hx - 3.6f, topY + 4f, hx + 3.6f, topY + 18f, 3.0f, ink)
+                c.paintRect64(tid, hx - 2.4f, topY + 5f, hx + 2.4f, topY + 17f, 2.0f, headDark)
+                c.paintLine64(tid, hx - 0.9f, topY + 6f, hx - 0.9f, topY + 15f, 1.1f, headHi)
+            }
+            c.paintHeightLine64(tid, bx, 63f, bx + lean, topY, 2.6f, 0.78f)
+        }
+    }
+
+    private fun paintBarnPlank(c: AtlasCanvas, tid: Int) {
+        val ink = 0xFF331815.toInt()
+        val dark = 0xFF662B25.toInt()
+        val mid = 0xFF8A3E36.toInt()
+        val hi = 0xFFB0584E.toInt()
+        c.clearTile(tid, ink)
+        c.clearHeightTile(tid, 0.30f)
+        // Vertical weathered red barn siding planks
+        for (col in 0 until 4) {
+            val x0 = col * 16f + 1.5f
+            val x1 = x0 + 13f
+            c.paintRect64(tid, x0, 0f, x1, 63f, 0.5f, if (col % 2 == 0) mid else lerpColor(mid, dark, 0.25f))
+            c.paintLine64(tid, x0 + 2f, 2f, x0 + 2f, 61f, 1.1f, hi)
+            c.paintLine64(tid, x1 - 1.5f, 2f, x1 - 1.5f, 61f, 1.0f, dark)
+            c.paintHeightRect64(tid, x0, 0f, x1, 63f, 0.5f, 0.76f)
+        }
+        // Subtle nail heads along top/bottom rail
+        for (col in 0 until 4) {
+            val cx = col * 16f + 8f
+            c.paintCircle64(tid, cx, 10f, 1.3f, 0xFF282F38.toInt())
+            c.paintCircle64(tid, cx, 54f, 1.3f, 0xFF282F38.toInt())
+        }
+    }
+
+    private fun paintBridgeDeck(c: AtlasCanvas, tid: Int) {
+        val ink = 0xFF24201C.toInt()
+        val woodDark = 0xFF4F4133.toInt()
+        val woodMid = 0xFF6F5D48.toInt()
+        val woodHi = 0xFF968065.toInt()
+        val bolt = 0xFF2B313B.toInt()
+        c.clearTile(tid, ink)
+        c.clearHeightTile(tid, 0.34f)
+        for (row in 0 until 4) {
+            val y0 = row * 16f + 1.5f
+            val y1 = y0 + 13f
+            c.paintRect64(tid, 1f, y0, 62f, y1, 0.8f, if (row % 2 == 0) woodMid else lerpColor(woodMid, woodDark, 0.22f))
+            c.paintLine64(tid, 3f, y0 + 2f, 60f, y0 + 2f, 1.2f, woodHi)
+            c.paintCircle64(tid, 8f, y0 + 6.5f, 1.5f, bolt)
+            c.paintCircle64(tid, 56f, y0 + 6.5f, 1.5f, bolt)
+            c.paintHeightRect64(tid, 1f, y0, 62f, y1, 0.8f, 0.78f)
+        }
+        // Iron tie straps down the edges
+        c.paintRect64(tid, 5f, 0f, 11f, 63f, 0.4f, 0xFF3E4550.toInt())
+        c.paintRect64(tid, 53f, 0f, 59f, 63f, 0.4f, 0xFF3E4550.toInt())
+    }
+
+    private fun paintForageBush(c: AtlasCanvas, tid: Int, bare: Boolean) {
+        c.clearTile(tid, 0)
+        c.clearHeightTile(tid, 0f)
+        val ink = 0xFF1F231A.toInt()
+        val twigDark = 0xFF4A3623.toInt()
+        val twigMid = 0xFF755739.toInt()
+        val twigHi = 0xFF9C7B56.toInt()
+
+        // Branching woody shrub skeleton anchored at bottom center
+        val branches = listOf(
+            arrayOf(32f, 63f, 16f, 34f),
+            arrayOf(32f, 63f, 32f, 22f),
+            arrayOf(32f, 63f, 48f, 35f),
+            arrayOf(24f, 49f, 11f, 44f),
+            arrayOf(39f, 48f, 53f, 45f),
+            arrayOf(32f, 42f, 21f, 26f),
+            arrayOf(32f, 41f, 44f, 27f),
+        )
+        for ((x0, y0, x1, y1) in branches) {
+            c.paintLine64(tid, x0, y0, x1, y1, 4.4f, ink)
+            c.paintLine64(tid, x0, y0, x1, y1, 2.4f, twigMid)
+            c.paintLine64(tid, x0, y0, (x0 + x1) * 0.6f, (y0 + y1) * 0.6f, 1.0f, twigHi)
+            c.paintHeightLine64(tid, x0, y0, x1, y1, 2.5f, 0.66f)
+        }
+
+        val leafDark = 0xFF2D4522.toInt()
+        val leafMid = 0xFF4F733A.toInt()
+        val leafHi = 0xFF7CA658.toInt()
+
+        if (bare) {
+            // Bare recovering state: only a few small dull leaves left on tips so players know it regrows
+            val tinyLeaves = listOf(16f to 34f, 32f to 22f, 48f to 35f, 23f to 28f)
+            for ((lx, ly) in tinyLeaves) {
+                c.paintCircle64(tid, lx, ly, 4.6f, ink)
+                c.paintCircle64(tid, lx, ly, 3.4f, leafDark)
+                c.paintCircle64(tid, lx - 0.8f, ly - 0.8f, 1.7f, leafMid)
+            }
+            return
+        }
+
+        // Mature leafy cel-shaded canopy clusters
+        val lobes = listOf(
+            Triple(18f, 42f, 12.5f),
+            Triple(46f, 42f, 12.5f),
+            Triple(32f, 40f, 14.5f),
+            Triple(22f, 29f, 11.5f),
+            Triple(42f, 29f, 11.5f),
+            Triple(32f, 22f, 11.5f),
+        )
+        for ((lx, ly, r) in lobes) {
+            c.paintCircle64(tid, lx, ly, r + 1.6f, ink)
+        }
+        for ((lx, ly, r) in lobes) {
+            c.paintCircle64(tid, lx, ly, r, leafDark)
+            c.paintCircle64(tid, lx - 0.8f, ly - 1.2f, r * 0.82f, leafMid)
+            c.paintCircle64(tid, lx - 2.6f, ly - 3.2f, r * 0.42f, leafHi)
+            c.paintHeightDome64(tid, lx, ly, r, 0.50f, 0.86f)
+        }
+
+        // Crisp wild red/crimson berry clusters with warm highlights
+        val berries = listOf(
+            18f to 38f, 26f to 27f, 35f to 21f, 42f to 31f,
+            48f to 42f, 33f to 43f, 23f to 46f, 38f to 38f,
+        )
+        for ((bx, by) in berries) {
+            c.paintCircle64(tid, bx, by, 3.4f, ink)
+            c.paintCircle64(tid, bx, by, 2.3f, 0xFFB83246.toInt())
+            c.paintCircle64(tid, bx - 0.7f, by - 0.7f, 0.9f, 0xFFFCA5A5.toInt())
+        }
+        // Subtle darker woody anchor base
+        c.paintRect64(tid, 28f, 56f, 36f, 63f, 1.0f, twigDark)
+    }
+
+    private fun paintWildGrassTuft(c: AtlasCanvas, tid: Int) {
+        c.clearTile(tid, 0)
+        c.clearHeightTile(tid, 0f)
+        val ink = 0xFF282F1E.toInt()
+        val dark = 0xFF5D6B33.toInt()
+        val mid = 0xFF839148.toInt()
+        val hi = 0xFFB8BF6B.toInt()
+        val r = Random(1128)
+        for (i in 0 until 9) {
+            val bx = 8f + i * 5.8f
+            val lean = (r.nextFloat() - 0.5f) * 14f
+            val bh = 22f + r.nextFloat() * 24f
+            c.paintLine64(tid, bx, 63f, bx + lean, 63f - bh, 3.0f, ink)
+            c.paintLine64(tid, bx, 63f, bx + lean, 63f - bh, 1.8f, if (i % 2 == 0) mid else dark)
+            c.paintLine64(tid, bx + lean * 0.55f, 63f - bh * 0.55f, bx + lean, 63f - bh, 1.2f, hi)
+            c.paintHeightLine64(tid, bx, 63f, bx + lean, 63f - bh, 2.0f, 0.72f)
+        }
     }
 }

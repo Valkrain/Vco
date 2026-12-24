@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Pets
@@ -392,6 +393,62 @@ internal fun BoxScope.HudTopChrome(
         }
 
         AnimatedVisibility(
+            visible = hud.activeCraft != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            hud.activeCraft?.let { ac ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
+                        .border(1.5.dp, SolarGold.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .testTag("hud_active_craft_bar"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = stringResource(R.string.craft_active_progress, ac.recipeName, ac.remainingSeconds),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SolarGold,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(ObsidianSlateDeep),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(ac.progress.coerceIn(0f, 1f))
+                                    .background(SolarGold, RoundedCornerShape(3.dp)),
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onCommand(GameCommand.CancelCraft) }
+                            .padding(horizontal = 8.dp)
+                            .testTag("btn_hud_cancel_craft"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.craft_cancel_action),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CrispIvory,
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
             visible = hud.toast != null,
             enter = fadeIn(),
             exit = fadeOut(),
@@ -416,6 +473,15 @@ internal fun BoxScope.HudTopChrome(
         modifier = Modifier.align(Alignment.TopEnd),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            HudIconButton(
+                icon = Icons.Rounded.MilitaryTech,
+                contentDesc = stringResource(R.string.hud_cd_skills),
+                tag = "btn_open_skills",
+                tint = SolarGold,
+                onClick = { onToggleDrawer(HudDrawer.SKILLS) },
+            )
+        }
         HudIconButton(
             icon = Icons.Rounded.Construction,
             contentDesc = stringResource(R.string.hud_cd_craft_pack),

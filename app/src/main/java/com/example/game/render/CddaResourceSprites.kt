@@ -30,6 +30,13 @@ internal object CddaResourceSprites {
             IconStyle.NAILS -> paintNails(b)
             IconStyle.EMPTY_CAN -> paintEmptyCan(b)
             IconStyle.GUNPOWDER_CAN -> paintGunpowderCan(b)
+            IconStyle.BROKEN_ELECTRONICS -> paintBrokenElectronics(b)
+            IconStyle.CIRCUIT_BOARD -> paintCircuitBoard(b)
+            IconStyle.WILD_HERBS -> paintWildHerbs(b)
+            IconStyle.KINDLING -> paintKindling(b)
+            IconStyle.HERBAL_POULTICE -> paintHerbalPoultice(b)
+            IconStyle.TINDER_BUNDLE -> paintTinderBundle(b)
+            IconStyle.WILD_BERRIES -> paintWildBerries(b)
             else -> return false
         }
         return true
@@ -172,5 +179,155 @@ internal object CddaResourceSprites {
         b.fillPoly(floatArrayOf(32f, 37f, 32f, 27f), floatArrayOf(30f, 34f, 38f, 34f), INK)
         b.fillCircle(32f, 34f, 1.6f, 0xFFFACC15.toInt())
         b.line(21f, 20f, 21f, 47f, 1.3f, BRASS_HI)
+    }
+
+    private fun paintBrokenElectronics(b: ItemIconSprites.SpriteBuf) {
+        val shellDark = 0xFF28343C.toInt()
+        val shellMid = 0xFF4A606E.toInt()
+        val shellHi = 0xFF7B98A8.toInt()
+        // Cracked plastic gadget housing with exposed copper wires & dark screen
+        b.fillRoundRect(13f, 17f, 51f, 49f, 5f, shellDark)
+        b.fillRoundRect(15f, 19f, 49f, 47f, 4f, shellMid)
+        b.fillRoundRect(19f, 23f, 41f, 37f, 2.5f, INK)
+        b.line(22f, 26f, 35f, 35f, 1.2f, shellHi)
+        b.line(26f, 35f, 37f, 25f, 1.0f, 0xFF38BDF8.toInt())
+        // Exposed wire pigtails + spark corner
+        b.line(48f, 28f, 56f, 22f, 2.0f, 0xFFC77346.toInt())
+        b.line(48f, 34f, 57f, 39f, 2.0f, 0xFFD4A34A.toInt())
+        b.fillCircle(44f, 41f, 2.3f, 0xFF9AA7B8.toInt())
+        b.line(18f, 21f, 44f, 21f, 1.2f, shellHi)
+    }
+
+    private fun paintCircuitBoard(b: ItemIconSprites.SpriteBuf) {
+        val pcbDark = 0xFF194232.toInt()
+        val pcbMid = 0xFF2B6E52.toInt()
+        val pcbHi = 0xFF47A37C.toInt()
+        // Rectangular green PCB with brass edge fingers, traces, and IC chip
+        b.fillRoundRect(11f, 16f, 53f, 48f, 3f, pcbDark)
+        b.fillRoundRect(13f, 18f, 51f, 46f, 2.5f, pcbMid)
+        // Gold copper trace lines
+        b.line(16f, 26f, 30f, 26f, 1.4f, BRASS_HI)
+        b.line(30f, 26f, 35f, 32f, 1.4f, BRASS_HI)
+        b.line(18f, 39f, 46f, 39f, 1.3f, pcbHi)
+        b.line(38f, 23f, 46f, 23f, 1.3f, BRASS_HI)
+        // Central dark IC chip + pins
+        b.fillRoundRect(24f, 25f, 40f, 39f, 1.5f, INK)
+        for (px in floatArrayOf(27f, 32f, 37f)) {
+            b.line(px, 22f, px, 25f, 1.5f, STEEL_HI)
+            b.line(px, 39f, px, 42f, 1.5f, STEEL_HI)
+        }
+        // Brass edge connector pads
+        for (px in floatArrayOf(17f, 23f, 29f, 35f, 41f, 47f)) {
+            b.fillRoundRect(px - 1.5f, 43f, px + 1.5f, 48f, 0.8f, BRASS_MID)
+        }
+    }
+
+    private fun paintWildHerbs(b: ItemIconSprites.SpriteBuf) {
+        val hDark = 0xFF3E562C.toInt()
+        val hMid = 0xFF6B8E4E.toInt()
+        val hHi = 0xFF9EC478.toInt()
+        // Tied bundle of three leafy medicinal herb stems
+        b.line(32f, 52f, 22f, 18f, 2.8f, hDark)
+        b.line(32f, 52f, 32f, 14f, 2.8f, hDark)
+        b.line(32f, 52f, 43f, 20f, 2.8f, hDark)
+        b.line(32f, 50f, 22f, 20f, 1.4f, hMid)
+        b.line(32f, 50f, 32f, 16f, 1.4f, hMid)
+        b.line(32f, 50f, 43f, 22f, 1.4f, hMid)
+        // Leaves
+        for ((lx, ly, r) in listOf(
+            arrayOf(21f, 24f, 6.2f), arrayOf(32f, 19f, 6.8f), arrayOf(42f, 25f, 6.0f),
+            arrayOf(26f, 33f, 5.5f), arrayOf(38f, 34f, 5.5f),
+        )) {
+            b.fillCircle(lx, ly, r, hDark)
+            b.fillCircle(lx, ly, r - 1.4f, hMid)
+            b.fillCircle(lx - 1.2f, ly - 1.3f, r * 0.4f, hHi)
+        }
+        // Twine tie
+        b.fillRoundRect(26f, 41f, 38f, 46f, 1.5f, BRASS_MID)
+    }
+
+    private fun paintKindling(b: ItemIconSprites.SpriteBuf) {
+        val kDark = 0xFF4D351E.toInt()
+        val kMid = 0xFF8C643C.toInt()
+        val kHi = 0xFFC29563.toInt()
+        // Criss-crossed dry twigs and bark splinters
+        val twigs = listOf(
+            arrayOf(12f, 46f, 50f, 20f),
+            arrayOf(15f, 24f, 52f, 48f),
+            arrayOf(18f, 50f, 44f, 14f),
+            arrayOf(20f, 37f, 48f, 33f),
+        )
+        for ((x0, y0, x1, y1) in twigs) {
+            b.line(x0, y0, x1, y1, 5.0f, kDark)
+            b.line(x0, y0, x1, y1, 2.8f, kMid)
+            b.line(x0, y0, (x0 + x1) * 0.55f, (y0 + y1) * 0.55f, 1.1f, kHi)
+        }
+    }
+
+    private fun paintHerbalPoultice(b: ItemIconSprites.SpriteBuf) {
+        val cDark = 0xFF7D7466.toInt()
+        val cMid = 0xFFD2C7B4.toInt()
+        val hDark = 0xFF2D593C.toInt()
+        val hMid = 0xFF5D9468.toInt()
+        val hHi = 0xFF9EE0AC.toInt()
+        // Folded cloth bandage pad packed with green herbal paste
+        b.fillPoly(floatArrayOf(13f, 39f, 52f, 26f), floatArrayOf(34f, 14f, 30f, 50f), cDark)
+        b.fillPoly(floatArrayOf(16f, 39f, 49f, 26f), floatArrayOf(34f, 17f, 30f, 47f), cMid)
+        // Green herb poultice center smear + medical cross glint
+        b.fillCircle(32f, 32f, 9.5f, hDark)
+        b.fillCircle(32f, 32f, 7.6f, hMid)
+        b.fillCircle(30f, 30f, 3.2f, hHi)
+        b.line(22f, 25f, 42f, 39f, 1.5f, 0xFFEDE5D8.toInt())
+    }
+
+    private fun paintTinderBundle(b: ItemIconSprites.SpriteBuf) {
+        val tDark = 0xFF5A3B1B.toInt()
+        val tMid = 0xFFA6783C.toInt()
+        val tHi = 0xFFDEC078.toInt()
+        // Tightly bound dry grass/bark nest with ember spark highlight
+        b.fillCircle(32f, 33f, 18f, tDark)
+        b.fillCircle(32f, 33f, 15.5f, tMid)
+        for ((x0, y0, x1, y1) in listOf(
+            arrayOf(17f, 30f, 47f, 26f),
+            arrayOf(18f, 37f, 46f, 31f),
+            arrayOf(20f, 42f, 44f, 38f),
+            arrayOf(22f, 24f, 43f, 41f),
+        )) {
+            b.line(x0, y0, x1, y1, 1.6f, tHi)
+        }
+        // Cord tie around center
+        b.fillRoundRect(27f, 14f, 37f, 52f, 2f, OLIVE_DARK)
+        b.fillRoundRect(29f, 15f, 35f, 51f, 1.5f, OLIVE_MID)
+        // Subtle warm amber spark core
+        b.fillCircle(32f, 32f, 2.8f, 0xFFFB923C.toInt())
+        b.fillCircle(32f, 31.5f, 1.4f, 0xFFFACC15.toInt())
+    }
+
+    private fun paintWildBerries(b: ItemIconSprites.SpriteBuf) {
+        val leafDark = 0xFF2D4522.toInt()
+        val leafMid = 0xFF4F733A.toInt()
+        val leafHi = 0xFF7CA658.toInt()
+        val berryDark = 0xFF6B1B2A.toInt()
+        val berryMid = 0xFFB83246.toInt()
+        val berryHi = 0xFFFCA5A5.toInt()
+        // Sprig leaves behind berry cluster
+        b.line(32f, 14f, 32f, 28f, 3.0f, leafDark)
+        for ((lx, ly, r) in listOf(Triple(22f, 22f, 8.2f), Triple(42f, 22f, 8.2f))) {
+            b.fillCircle(lx, ly, r, leafDark)
+            b.fillCircle(lx, ly, r - 1.5f, leafMid)
+            b.fillCircle(lx - 1.8f, ly - 1.8f, r * 0.38f, leafHi)
+        }
+        // Clustered wild berries with cel highlights
+        for ((bx, by, r) in listOf(
+            Triple(22f, 36f, 8.4f),
+            Triple(41f, 36f, 8.4f),
+            Triple(32f, 44f, 9.2f),
+            Triple(32f, 31f, 8.0f),
+        )) {
+            b.fillCircle(bx, by, r + 1.4f, INK)
+            b.fillCircle(bx, by, r, berryDark)
+            b.fillCircle(bx - 0.8f, by - 0.9f, r * 0.78f, berryMid)
+            b.fillCircle(bx - 2.6f, by - 2.8f, r * 0.30f, berryHi)
+        }
     }
 }

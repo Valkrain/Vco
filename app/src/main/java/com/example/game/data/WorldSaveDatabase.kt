@@ -97,6 +97,7 @@ data class WorldMetaEntity(
     val spawnY: Float = 1.05f,
     val spawnZ: Float = 1.35f,
     val viewDistanceChunks: Int = 4,
+    val skillsBlob: String = "",
 )
 
 @Entity(tableName = "world_slots")
@@ -458,7 +459,7 @@ interface WorldSaveDao {
         WorldSlotEntity::class,
         StreamedChunkEntity::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = false,
 )
 abstract class VoidCraftDatabase : RoomDatabase() {
@@ -676,6 +677,12 @@ abstract class VoidCraftDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_16_17 = object : androidx.room.migration.Migration(16, 17) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `skillsBlob` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): VoidCraftDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -690,6 +697,7 @@ abstract class VoidCraftDatabase : RoomDatabase() {
                         MIGRATION_13_14,
                         MIGRATION_14_15,
                         MIGRATION_15_16,
+                        MIGRATION_16_17,
                     )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
@@ -833,6 +841,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             lookSensitivity = safeFloat(metaEntity.lookSensitivity, 0.24f, 0.08f, 0.7f),
             fov = safeFloat(metaEntity.fov, 72f, 55f, 95f),
             viewDistanceChunks = metaEntity.viewDistanceChunks.coerceIn(2, 10),
+            skillsBlob = metaEntity.skillsBlob,
             soundEnabled = metaEntity.soundEnabled,
             showFps = metaEntity.showFps,
             coreBlockId = metaEntity.coreBlockId.coerceIn(1, BlockId.MAX_ID).toByte(),
@@ -1034,6 +1043,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             spawnY = normalizedMeta.spawnY,
             spawnZ = normalizedMeta.spawnZ,
             viewDistanceChunks = normalizedMeta.viewDistanceChunks.coerceIn(2, 10),
+            skillsBlob = normalizedMeta.skillsBlob,
         )
         val blob = WorldBackupCodec.encode(normalizedSnapshot, savedAtMs = now)
         val worldSlotEntity = WorldSlotEntity(

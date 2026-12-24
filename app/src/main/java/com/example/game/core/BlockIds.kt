@@ -541,8 +541,23 @@ object BlockId {
     const val PARK_BENCH: Byte = (182).toByte()
     const val SCRAP_PANEL: Byte = (183).toByte()
 
-    const val MAX_ID: Int = 183
+    // CDDA rural/wild biome blocks, bridges, and two-state forage bushes (184..193)
+    const val FARM_LOAM: Byte = (184).toByte()
+    const val CROP_ROW: Byte = (185).toByte()
+    const val PASTURE_TURF: Byte = (186).toByte()
+    const val SWAMP_MUD: Byte = (187).toByte()
+    const val SWAMP_REEDS: Byte = (188).toByte()
+    const val BARN_PLANK: Byte = (189).toByte()
+    const val BRIDGE_DECK: Byte = (190).toByte()
+    const val FORAGE_BUSH_FULL: Byte = (191).toByte()
+    const val FORAGE_BUSH_BARE: Byte = (192).toByte()
+    const val WILD_GRASS_TUFT: Byte = (193).toByte()
+
+    const val MAX_ID: Int = 193
 
     fun isCddaContainer(id: Byte): Boolean =
         id == SUPPLY_CRATE || id == METAL_LOCKER || id == STORE_SHELF || id == TOOL_BIN
+
+    fun isForageBush(id: Byte): Boolean =
+        id == FORAGE_BUSH_FULL || id == FORAGE_BUSH_BARE
 }

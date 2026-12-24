@@ -9,8 +9,11 @@ import com.example.game.core.InventorySlot
 import com.example.game.core.ItemCategory
 import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
+import com.example.game.core.ProficiencyId
 import com.example.game.core.ProgressionRegistry
 import com.example.game.core.RecipeIngredient
+import com.example.game.core.SkillActionResolver
+import com.example.game.core.SkillActionSpec
 import com.example.game.core.ToolEnchant
 import com.example.game.core.ToolType
 import com.example.game.core.WorldMode
@@ -24,6 +27,14 @@ import kotlin.math.sqrt
  * Owns crafting, furnace smelting, tool enchanting, island upgrades, slot equipping,
  * XP leveling, dropped loot magnetism/physics, and block particle emitters.
  */
+data class ActiveCraftState(
+    val recipeId: String,
+    val station: CraftStation,
+    val ingredients: List<RecipeIngredient>,
+    var elapsed: Float,
+    val duration: Float,
+)
+
 internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
     fun handleEnchantHeldTool(enchant: Int) {
         val slot = sim.slots[sim.selectedHotbarIndex]
@@ -133,6 +144,47 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         }
     }
 
+    fun updateActiveCraft(dt: Float) {
+        val active = sim.activeCraft ?: return
+        active.elapsed += dt.coerceAtLeast(0f)
+        if (active.elapsed >= active.duration) {
+            sim.activeCraft = null
+            val recipe = com.example.game.core.CddaRecipeCatalog.findById(active.recipeId)
+            val spec = com.example.game.core.CddaRecipeCatalog.skillSpecForRecipe(active.recipeId)
+            if (recipe == null) {
+                refundIngredients(active.ingredients)
+                sim.pushHudSnapshot()
+                return
+            }
+            completeCraft(
+                recipe = recipe,
+                isCdda = true,
+                recipeSpec = spec,
+                consumedIngredients = active.ingredients,
+            )
+        }
+    }
+
+    fun handleCancelCraft() {
+        val active = sim.activeCraft ?: return
+        sim.activeCraft = null
+        refundIngredients(active.ingredients)
+        sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+        sim.showToast("Craft cancelled — ingredients returned", 0xFF94A3B8)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    private fun refundIngredients(ingredients: List<RecipeIngredient>) {
+        for (ing in ingredients) {
+            if (ing.count <= 0 || ing.itemId == 0) continue
+            val added = InventoryOps.addItem(sim.slots, ing.itemId, ing.count)
+            if (added < ing.count) {
+                spawnLootDrop(sim.playerX, sim.playerY + 1.0f, sim.playerZ, ing.itemId, ing.count - added)
+            }
+        }
+    }
+
     fun handleCraft(recipeId: String, station: CraftStation = CraftStation.WORKBENCH) {
         val isCdda = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
         val recipe = if (isCdda) {
@@ -145,10 +197,99 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.showToast(R.string.toast_need_workbench, 0xFFF59E0B, baseOutName, fallback = "Use a placed Workbench to craft $baseOutName!")
             return
         }
+        if (isCdda && sim.activeCraft != null) {
+            val curName = com.example.game.core.CddaRecipeCatalog.findById(sim.activeCraft!!.recipeId)
+                ?.let { ItemRegistry.nameOf(it.outputItemId) } ?: "item"
+            sim.showToast("Already crafting $curName — wait or cancel", 0xFFF59E0B)
+            return
+        }
         if (!InventoryOps.deduct(sim.slots, recipe.ingredients)) {
             sim.showToast(R.string.toast_missing_ingredients, 0xFFEF4444, fallback = "Missing ingredients")
             return
         }
+        val recipeSpec = if (isCdda) com.example.game.core.CddaRecipeCatalog.skillSpecForRecipe(recipe.id) else null
+        if (recipeSpec != null) {
+            val preview = SkillActionResolver.preview(recipeSpec, sim.skills)
+            if (preview.delaySeconds > 0f) {
+                sim.activeCraft = ActiveCraftState(
+                    recipeId = recipe.id,
+                    station = station,
+                    ingredients = recipe.ingredients,
+                    elapsed = 0f,
+                    duration = preview.delaySeconds,
+                )
+                sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+                val missLabel = preview.missingProficiencies.joinToString(", ") { it.label }
+                sim.showToast("Crafting $baseOutName (${"%.1f".format(preview.delaySeconds)}s · missing $missLabel)", 0xFFF59E0B)
+                sim.pushHudSnapshot()
+                return
+            }
+        }
+        completeCraft(
+            recipe = recipe,
+            isCdda = isCdda,
+            recipeSpec = recipeSpec,
+            consumedIngredients = recipe.ingredients,
+        )
+    }
+
+    private fun completeCraft(
+        recipe: com.example.game.core.CraftRecipe,
+        isCdda: Boolean,
+        recipeSpec: SkillActionSpec?,
+        consumedIngredients: List<RecipeIngredient>,
+    ) {
+        if (recipeSpec != null) {
+            val outcome = SkillActionResolver.resolveCraft(recipeSpec, sim.skills, consumedIngredients, sim.rng)
+            val skillRes = sim.adjustSkillXp(recipeSpec.skill, outcome.skillXpGain, announce = false)
+            val masteredLabels = ArrayList<String>()
+            for ((prof, xpGain) in outcome.profXpGains) {
+                val pRes = sim.adjustProficiencyXp(prof, xpGain, announce = false)
+                if (pRes.newlyMastered) masteredLabels += prof.label
+            }
+            if (!outcome.succeeded) {
+                refundIngredients(outcome.retainedIngredients)
+                sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+                val keptUnits = outcome.retainedIngredients.sumOf { it.count }
+                val totalUnits = consumedIngredients.sumOf { it.count }
+                val wasteNote = if (outcome.wastedExtras.isNotEmpty()) {
+                    val wName = ItemRegistry.nameOf(outcome.wastedExtras.first().itemId)
+                    " · extra waste: 1× $wName"
+                } else ""
+                val milestone = buildString {
+                    if (skillRes.leveledUp) append(" · ${recipeSpec.skill.label} Lv.${skillRes.newLevel}!")
+                    if (masteredLabels.isNotEmpty()) append(" · Mastered ${masteredLabels.joinToString(", ")}!")
+                }
+                if (skillRes.leveledUp || masteredLabels.isNotEmpty()) sim.audio.playLevelUp()
+                sim.showToast(
+                    "${recipeSpec.skill.label} failed! Kept $keptUnits/$totalUnits mats$wasteNote (+${skillRes.delta} XP)$milestone",
+                    0xFFF59E0B,
+                )
+                sim.saveDirty = true
+                sim.pushHudSnapshot()
+                return
+            }
+            val outName = ItemRegistry.nameOf(recipe.outputItemId)
+            val added = InventoryOps.addItem(sim.slots, recipe.outputItemId, recipe.outputCount)
+            if (added < recipe.outputCount) {
+                spawnLootDrop(sim.playerX, sim.playerY + 1.0f, sim.playerZ, recipe.outputItemId, recipe.outputCount - added)
+            }
+            sim.audio.playCraft()
+            val milestone = buildString {
+                if (skillRes.leveledUp) append(" · ${recipeSpec.skill.label} Lv.${skillRes.newLevel}!")
+                if (masteredLabels.isNotEmpty()) append(" · Mastered ${masteredLabels.joinToString(", ")}!")
+            }
+            if (skillRes.leveledUp || masteredLabels.isNotEmpty()) {
+                sim.audio.playLevelUp()
+                sim.showToast("Crafted ${recipe.outputCount}× $outName$milestone", recipeSpec.skill.accentHex)
+            } else {
+                sim.showToast("Crafted ${recipe.outputCount}× $outName (+${skillRes.delta} ${recipeSpec.skill.label} XP)", 0xFF34D399)
+            }
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+            return
+        }
+
         val actualOutputId = if (!isCdda && recipe.id == "painting") {
             ItemId.PAINTING_POOL_START + sim.rng.nextInt(ItemId.PAINTING_POOL_COUNT)
         } else {
@@ -226,12 +367,34 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.saveDirty = true
             sim.pushHudSnapshot()
         } else if (def.category == ItemCategory.FOOD) {
-            sim.health = (sim.health + def.healAmount).coerceAtMost(sim.maxHealth)
-            sim.hunger = (sim.hunger + def.hungerAmount).coerceAtMost(20f)
-            val nc = s.count - 1
-            sim.slots[slotIndex] = if (nc <= 0) InventorySlot() else s.copy(count = nc)
-            sim.audio.playPickup()
-            sim.showToast(R.string.toast_healed_with, 0xFF34D399, def.name, fallback = "Healed with ${def.name}")
+            val isCdda = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
+            val isMedical = def.id == ItemId.BANDAGE || def.id == ItemId.MEDKIT || def.id == ItemId.HERBAL_POULTICE
+            if (isCdda && isMedical) {
+                val missingHp = (sim.maxHealth - sim.health).coerceAtLeast(0f)
+                val med = SkillActionResolver.resolveMedicalUse(def.healAmount, missingHp, sim.skills)
+                sim.health = (sim.health + med.healedAmount).coerceAtMost(sim.maxHealth)
+                val skillRes = sim.adjustSkillXp(com.example.game.core.SkillId.HEALTH_CARE, med.skillXpGain, announce = false)
+                val profRes = sim.adjustProficiencyXp(ProficiencyId.WOUND_CARE, med.woundCareXpGain, announce = false)
+                val nc = s.count - 1
+                sim.slots[slotIndex] = if (nc <= 0) InventorySlot() else s.copy(count = nc)
+                if (skillRes.leveledUp || profRes.newlyMastered) sim.audio.playLevelUp() else sim.audio.playPickup()
+                val bonusTag = if (med.bonusPercent > 0) " (+${med.bonusPercent}%)" else ""
+                val milestone = buildString {
+                    if (skillRes.leveledUp) append(" · Health Care Lv.${skillRes.newLevel}!")
+                    if (profRes.newlyMastered) append(" · Mastered Wound Care!")
+                }
+                sim.showToast(
+                    "Used ${def.name}: +${"%.1f".format(med.healedAmount)} HP$bonusTag (+${skillRes.delta} XP)$milestone",
+                    0xFF34D399,
+                )
+            } else {
+                sim.health = (sim.health + def.healAmount).coerceAtMost(sim.maxHealth)
+                sim.hunger = (sim.hunger + def.hungerAmount).coerceAtMost(20f)
+                val nc = s.count - 1
+                sim.slots[slotIndex] = if (nc <= 0) InventorySlot() else s.copy(count = nc)
+                sim.audio.playPickup()
+                sim.showToast(R.string.toast_healed_with, 0xFF34D399, def.name, fallback = "Healed with ${def.name}")
+            }
             sim.saveDirty = true
             sim.pushHudSnapshot()
         } else if (def.id == ItemId.RANDOM_SEED_BAG) {

@@ -34,12 +34,93 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
     private var breakingY = -99
     private var breakingZ = 0
     private var placeHoldTimer = 0f
+    private var wrongToolToastTimer = 0f
 
     fun resetTimers() {
         breakingX = 0
         breakingY = -99
         breakingZ = 0
         placeHoldTimer = 0f
+        wrongToolToastTimer = 0f
+    }
+
+    private fun dismantleSkillSpecFor(
+        blockId: Byte,
+        def: com.example.game.core.BlockDef,
+    ): com.example.game.core.SkillActionSpec? = when {
+        blockId == BlockId.SUPPLY_CRATE ||
+            blockId == BlockId.STORE_SHELF ||
+            blockId == BlockId.PARK_BENCH ||
+            blockId == BlockId.PLYWOOD_BARRICADE ||
+            def.sound == com.example.game.core.SoundKind.WOOD ||
+            def.requiredTool == ToolType.AXE -> com.example.game.core.SkillActionSpec(
+            skill = com.example.game.core.SkillId.FABRICATION,
+            difficulty = if (blockId == BlockId.PLYWOOD_BARRICADE) 1 else 0,
+            requiredProficiencies = listOf(com.example.game.core.ProficiencyId.BASIC_CARPENTRY),
+            successSkillXp = if (blockId == BlockId.PLYWOOD_BARRICADE) 22 else 16,
+            failSkillXp = 2,
+            successProfXp = if (blockId == BlockId.PLYWOOD_BARRICADE) 18 else 12,
+            failProfXp = 3,
+        )
+        blockId == BlockId.CORRUGATED_STEEL ||
+            blockId == BlockId.CHAINLINK_FENCE ||
+            blockId == BlockId.METAL_LOCKER ||
+            blockId == BlockId.TOOL_BIN ||
+            blockId == BlockId.SCRAP_PANEL -> com.example.game.core.SkillActionSpec(
+            skill = com.example.game.core.SkillId.FABRICATION,
+            difficulty = 1,
+            requiredProficiencies = listOf(com.example.game.core.ProficiencyId.METALWORKING),
+            successSkillXp = 20,
+            failSkillXp = 2,
+            successProfXp = 16,
+            failProfXp = 3,
+        )
+        blockId == BlockId.DRYWALL ||
+            blockId == BlockId.INDUSTRIAL_FLOOR -> com.example.game.core.SkillActionSpec(
+            skill = com.example.game.core.SkillId.ELECTRONICS,
+            difficulty = 0,
+            requiredProficiencies = listOf(com.example.game.core.ProficiencyId.WIRING),
+            successSkillXp = 18,
+            failSkillXp = 2,
+            successProfXp = 14,
+            failProfXp = 3,
+        )
+        blockId == BlockId.DEAD_TURF ||
+            blockId == BlockId.RUBBLE ||
+            blockId == BlockId.COMMERCIAL_AWNING ||
+            BlockId.isForageBush(blockId) ||
+            blockId == BlockId.CROP_ROW ||
+            blockId == BlockId.SWAMP_REEDS ||
+            blockId == BlockId.WILD_GRASS_TUFT ||
+            blockId == BlockId.FARM_LOAM ||
+            blockId == BlockId.PASTURE_TURF ||
+            blockId == BlockId.SWAMP_MUD -> com.example.game.core.SkillActionSpec(
+            skill = com.example.game.core.SkillId.SURVIVAL,
+            difficulty = 0,
+            requiredProficiencies = listOf(com.example.game.core.ProficiencyId.FORAGING),
+            successSkillXp = if (blockId == BlockId.FORAGE_BUSH_FULL) 18 else 16,
+            failSkillXp = 2,
+            successProfXp = if (blockId == BlockId.FORAGE_BUSH_FULL) 16 else 14,
+            failProfXp = 3,
+        )
+        else -> null
+    }
+
+    private fun awardDismantleXp(
+        blockId: Byte,
+        def: com.example.game.core.BlockDef,
+        succeeded: Boolean,
+        announce: Boolean,
+    ): String {
+        val spec = dismantleSkillSpecFor(blockId, def) ?: return ""
+        val (skillXp, profXpMap) = com.example.game.core.SkillActionResolver.resolveDismantleXp(spec, succeeded)
+        val res = sim.adjustSkillXp(spec.skill, skillXp, announce = announce)
+        for ((prof, pXp) in profXpMap) {
+            sim.adjustProficiencyXp(prof, pXp, announce = announce)
+        }
+        return if (res.leveledUp) " (${spec.skill.label} Lv.${res.newLevel}!)"
+        else if (res.delta > 0) " (+${res.delta} ${spec.skill.label} XP)"
+        else ""
     }
 
     fun updateRaycastAndActions(dt: Float) {
@@ -172,6 +253,26 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             val heldDef = ItemRegistry.get(sim.slots[sim.selectedHotbarIndex].itemId)
             val heldToolType = heldDef?.toolType ?: ToolType.NONE
             val heldToolTier = heldDef?.toolTier ?: ToolTier.HAND
+            val isCdda = sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG
+            val failureReason = if (isCdda) BlockMechanics.toolFailureReason(def, heldToolType, heldToolTier) else null
+            if (isCdda && failureReason != null) {
+                // Keep cracking animation locked to the first couple frames (stages 0..1) and block dismantling
+                sim.breakProgress = (sim.breakProgress + dt * 0.45f).coerceAtMost(0.18f)
+                sim.miningHitSoundTimer -= dt
+                if (sim.miningHitSoundTimer <= 0f) {
+                    sim.miningHitSoundTimer = 0.28f
+                    sim.audio.playHit(def.sound)
+                    sim.spawnBlockParticles(hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f, def.sideTile, 2, def.emissive)
+                }
+                wrongToolToastTimer -= dt
+                if (wrongToolToastTimer <= 0f) {
+                    wrongToolToastTimer = 1.25f
+                    val suffix = awardDismantleXp(blockId, def, succeeded = false, announce = false)
+                    sim.showToast("$failureReason$suffix", 0xFFF59E0B)
+                }
+                return
+            }
+            wrongToolToastTimer = (wrongToolToastTimer - dt).coerceAtLeast(0f)
             val sufficient = BlockMechanics.isToolSufficient(def, heldToolType, heldToolTier)
             val speed = when {
                 BlockRegistry.isLeafBlock(blockId) && heldToolType == ToolType.SHEARS -> 12.0f
@@ -195,6 +296,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 finishBreakBlock(hit.x, hit.y, hit.z, blockId)
             }
         } else {
+            wrongToolToastTimer = 0f
             sim.breakProgress = (sim.breakProgress - dt * 3f).coerceAtLeast(0f)
         }
     }
@@ -220,8 +322,63 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             ContextActionKind.TOGGLE_LEVER -> hit?.let { sim.redstoneAndUtilitySystem.toggleLever(it.x, it.y, it.z) }
             ContextActionKind.CYCLE_JUKEBOX -> hit?.let { sim.redstoneAndUtilitySystem.cycleJukeboxTrack(it.x, it.y, it.z) }
             ContextActionKind.USE_COMPOSTER -> hit?.let { sim.composterSystem.interact(it.x, it.y, it.z) }
+            ContextActionKind.FORAGE_BUSH -> hit?.let { handleForageBush(it.x, it.y, it.z) }
             ContextActionKind.NONE -> Unit
         }
+    }
+
+    fun handleForageBush(bx: Int, by: Int, bz: Int): Boolean {
+        if (!sim.world.inBounds(bx, by, bz)) return false
+        if (sim.world.getBlock(bx, by, bz) != BlockId.FORAGE_BUSH_FULL) return false
+
+        val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
+        val survLevel = sim.skills.getLevel(com.example.game.core.SkillId.SURVIVAL)
+        val forageProg = sim.skills.getProficiencyProgress(com.example.game.core.ProficiencyId.FORAGING).progress
+        val bonusChance = (0.15f + survLevel * 0.08f + forageProg * 0.25f).coerceAtMost(0.85f)
+
+        val berries = when (district) {
+            com.example.game.core.UrbanDistrict.SWAMP -> if (sim.rng.nextFloat() < 0.55f) 1 else 0
+            else -> 1 + if (sim.rng.nextFloat() < bonusChance) 1 else 0
+        }
+        val herbs = when (district) {
+            com.example.game.core.UrbanDistrict.SWAMP -> 2 + if (sim.rng.nextFloat() < bonusChance) 1 else 0
+            com.example.game.core.UrbanDistrict.FOREST, com.example.game.core.UrbanDistrict.WOODS ->
+                1 + if (sim.rng.nextFloat() < bonusChance * 0.7f) 1 else 0
+            else -> if (sim.rng.nextFloat() < 0.55f + bonusChance * 0.3f) 1 else 0
+        }
+        val kindling = if (sim.rng.nextFloat() < 0.45f) 1 else 0
+
+        val parts = ArrayList<String>(3)
+        if (berries > 0) {
+            sim.spawnLootDrop(bx + 0.5f, by + 0.65f, bz + 0.5f, ItemId.WILD_BERRIES, berries)
+            parts.add("${berries}× Berries")
+        }
+        if (herbs > 0) {
+            sim.spawnLootDrop(bx + 0.5f, by + 0.65f, bz + 0.5f, ItemId.WILD_HERBS, herbs)
+            parts.add("${herbs}× Herbs")
+        }
+        if (kindling > 0) {
+            sim.spawnLootDrop(bx + 0.5f, by + 0.65f, bz + 0.5f, ItemId.KINDLING, kindling)
+            parts.add("${kindling}× Kindling")
+        }
+
+        val def = BlockRegistry.get(BlockId.FORAGE_BUSH_FULL)
+        sim.world.setBlock(bx, by, bz, BlockId.FORAGE_BUSH_BARE)
+        sim.bushRegrowthTimers[GameSimulation.BushCoord(bx, by, bz)] = BUSH_REGROW_SECONDS
+        sim.audio.playBreak(def.sound)
+        sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, def.sideTile, 10, 0f)
+
+        val skillRes = sim.adjustSkillXp(com.example.game.core.SkillId.SURVIVAL, 20, announce = false)
+        sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.FORAGING, 18, announce = false)
+        val summary = if (parts.isEmpty()) "Wild Forage" else parts.joinToString(", ")
+        if (skillRes.leveledUp) {
+            sim.audio.playLevelUp()
+            sim.showToast("Foraged $summary · Survival Lv.${skillRes.newLevel}!", com.example.game.core.SkillId.SURVIVAL.accentHex)
+        } else {
+            sim.showToast("Foraged $summary (+20 Survival)", com.example.game.core.SkillId.SURVIVAL.accentHex)
+        }
+        sim.saveDirty = true
+        return true
     }
 
     fun computeContextPrompt(): ContextActionPrompt? {
@@ -281,6 +438,10 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     UiText.Resource(R.string.prompt_cycle_music, fallback = "CYCLE MUSIC"),
                 )
                 BlockId.COMPOSTER -> return sim.composterSystem.contextPromptFor(hit.x, hit.y, hit.z, heldId)
+                BlockId.FORAGE_BUSH_FULL -> return ContextActionPrompt(
+                    ContextActionKind.FORAGE_BUSH,
+                    UiText.Resource(R.string.prompt_forage_bush, fallback = "FORAGE BUSH"),
+                )
             }
         }
         val nearAnimal = sim.combatAndAiSystem.findAnimalInCone(ox, oy, oz, dx, dy, dz)
@@ -362,12 +523,25 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
 
     fun finishBreakBlock(bx: Int, by: Int, bz: Int, blockId: Byte) {
         val def = BlockRegistry.get(blockId)
+        val held = sim.slots[sim.selectedHotbarIndex]
+        val heldDef = ItemRegistry.get(held.itemId)
+        if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+            val failure = BlockMechanics.toolFailureReason(
+                def,
+                heldDef?.toolType ?: ToolType.NONE,
+                heldDef?.toolTier ?: ToolTier.HAND,
+            )
+            if (failure != null) {
+                sim.audio.playHit(def.sound)
+                sim.showToast(failure, 0xFFF59E0B)
+                awardDismantleXp(blockId, def, succeeded = false, announce = false)
+                return
+            }
+        }
         sim.audio.playBreak(def.sound)
         sim.screenShake = 0.22f
         sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, def.sideTile, 14, def.emissive)
 
-        val held = sim.slots[sim.selectedHotbarIndex]
-        val heldDef = ItemRegistry.get(held.itemId)
         if (heldDef != null && heldDef.toolTier != ToolTier.HAND && heldDef.toolType != ToolType.NONE && held.durability > 0) {
             val nd = held.durability - 1
             sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
@@ -395,19 +569,36 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             for (d in drops) {
                 sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, d.itemId, d.count)
             }
+            val matDrops = com.example.game.core.CddaLootTables.dismantleDropsFor(blockId, sim.rng)
+            for (d in matDrops) {
+                sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, d.itemId, d.count)
+            }
             sim.addXp(def.xpDrop)
-            sim.showToast(
-                R.string.toast_cdda_looted,
-                district.accentHex,
-                BlockRegistry.get(blockId).name,
-                fallback = "Scavenged ${BlockRegistry.get(blockId).name}",
-            )
+            val spec = dismantleSkillSpecFor(blockId, def)
+            if (spec != null) {
+                awardDismantleXp(blockId, def, succeeded = true, announce = true)
+            } else {
+                sim.showToast(
+                    R.string.toast_cdda_looted,
+                    district.accentHex,
+                    BlockRegistry.get(blockId).name,
+                    fallback = "Scavenged ${BlockRegistry.get(blockId).name}",
+                )
+            }
         } else if (blockId == BlockId.CHEST) {
             sim.redstoneAndUtilitySystem.dropChestContentsOnBreak(packed, bx, by, bz)
             sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, BlockId.CHEST.toInt() and 0xFF, 1)
         } else if (blockId == BlockId.PAINTING) {
             val variant = BlockOrientation.paintingVariant(sim.blockStates.remove(packed) ?: 0)
             sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, ItemRegistry.paintingItemIdForVariant(variant), 1)
+        } else if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+            val matDrops = com.example.game.core.CddaLootTables.dismantleDropsFor(blockId, sim.rng)
+            for (d in matDrops) {
+                sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, d.itemId, d.count)
+            }
+            if (def.xpDrop > 0) sim.addXp(def.xpDrop)
+            awardDismantleXp(blockId, def, succeeded = true, announce = true)
+            replaceBlock = BlockId.AIR
         } else {
             if (blockId == BlockId.COMPOSTER) {
                 sim.composterSystem.onComposterBroken(packed, bx, by, bz)
@@ -439,6 +630,9 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         sim.growthNodes.remove(packed)
         sim.signTexts.remove(packed)
         sim.blockStates.remove(packed)
+        if (BlockId.isForageBush(blockId)) {
+            sim.bushRegrowthTimers.remove(GameSimulation.BushCoord(bx, by, bz))
+        }
         if (sim.activeSignCoord == packed) sim.activeSignCoord = null
 
         if (isCore) {
@@ -598,4 +792,8 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
     fun handleSocketEnderEye() = placementHandler.handleSocketEnderEye()
 
     fun handleEnterEndPortal() = placementHandler.handleEnterEndPortal()
+
+    companion object {
+        const val BUSH_REGROW_SECONDS = 120f
+    }
 }

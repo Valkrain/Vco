@@ -1,0 +1,480 @@
+package com.example.game.core
+
+import java.util.EnumMap
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+/** High-level skill categories matching the CDDA skills roadmap. */
+enum class SkillCategory(val label: String) {
+    CRAFTING("Crafting"),
+    SURVIVAL("Survival"),
+    COMBAT("Combat"),
+    RANGED("Ranged"),
+    SOCIAL_TECH("Social & Tech"),
+}
+
+/**
+ * Extensible player skill registry.
+ * Step 0 starts cleanly with [FABRICATION]; future phases append additional skills here.
+ */
+enum class SkillId(
+    val label: String,
+    val category: SkillCategory,
+    val description: String,
+    val accentHex: Long,
+) {
+    FABRICATION(
+        label = "Fabrication",
+        category = SkillCategory.CRAFTING,
+        description = "Crafting and dismantling with wood, stone, scrap metal, and hand tools.",
+        accentHex = 0xFFD4A34A,
+    ),
+    ELECTRONICS(
+        label = "Electronics",
+        category = SkillCategory.CRAFTING,
+        description = "Salvaging, wiring, and assembling circuits, batteries, and lights.",
+        accentHex = 0xFF38BDF8,
+    ),
+    HEALTH_CARE(
+        label = "Health Care",
+        category = SkillCategory.SURVIVAL,
+        description = "Applying dressings, preparing medical kits, and maximizing healing.",
+        accentHex = 0xFF34D399,
+    ),
+    SURVIVAL(
+        label = "Survival",
+        category = SkillCategory.SURVIVAL,
+        description = "Foraging wild materials, preparing rations, and building firestarters.",
+        accentHex = 0xFF84CC16,
+    ),
+}
+
+/**
+ * Specialized proficiencies attached to a parent [SkillId].
+ * Missing required proficiencies slow crafting, lower success odds, and risk extra waste.
+ */
+enum class ProficiencyId(
+    val label: String,
+    val parentSkill: SkillId,
+    val xpToMaster: Int,
+    val description: String,
+) {
+    BASIC_CARPENTRY(
+        label = "Basic Carpentry",
+        parentSkill = SkillId.FABRICATION,
+        xpToMaster = 100,
+        description = "Fastening planks and panels cleanly with nails and hand tools.",
+    ),
+    CARVING(
+        label = "Carving",
+        parentSkill = SkillId.FABRICATION,
+        xpToMaster = 100,
+        description = "Shaping wooden tool handles, shafts, and improvised frames.",
+    ),
+    METALWORKING(
+        label = "Metalworking",
+        parentSkill = SkillId.FABRICATION,
+        xpToMaster = 100,
+        description = "Working, bending, and assembling scrap metal hardware cleanly.",
+    ),
+    ELECTRONICS_ASSEMBLY(
+        label = "Electronics Assembly",
+        parentSkill = SkillId.ELECTRONICS,
+        xpToMaster = 100,
+        description = "Fitting circuit boards, cells, and lenses into working gear.",
+    ),
+    WIRING(
+        label = "Wiring",
+        parentSkill = SkillId.ELECTRONICS,
+        xpToMaster = 100,
+        description = "Stripping, splicing, and salvaging copper wire safely.",
+    ),
+    WOUND_CARE(
+        label = "Wound Care",
+        parentSkill = SkillId.HEALTH_CARE,
+        xpToMaster = 100,
+        description = "Wrapping injuries and boosting HP restored by medical supplies.",
+    ),
+    FIRST_AID_PREP(
+        label = "First Aid Prep",
+        parentSkill = SkillId.HEALTH_CARE,
+        xpToMaster = 100,
+        description = "Preparing sterile bandages, poultices, and emergency kits.",
+    ),
+    FORAGING(
+        label = "Foraging",
+        parentSkill = SkillId.SURVIVAL,
+        xpToMaster = 100,
+        description = "Spotting useful wild herbs, kindling, and scrap outdoors.",
+    ),
+    FIRECRAFT(
+        label = "Firecraft",
+        parentSkill = SkillId.SURVIVAL,
+        xpToMaster = 100,
+        description = "Building reliable tinder bundles and heating survival rations.",
+    ),
+}
+
+data class SkillProgress(val xp: Int = 0) {
+    val level: Int
+        get() = (xp / XP_PER_LEVEL).coerceIn(0, MAX_LEVEL)
+
+    val progressToNext: Float
+        get() = if (level >= MAX_LEVEL) 1f else ((xp % XP_PER_LEVEL).coerceAtLeast(0) / XP_PER_LEVEL.toFloat()).coerceIn(0f, 1f)
+
+    companion object {
+        const val XP_PER_LEVEL = 100
+        const val MAX_LEVEL = 10
+        const val MAX_XP = MAX_LEVEL * XP_PER_LEVEL
+    }
+}
+
+data class ProficiencyProgress(val xp: Int = 0, val xpToMaster: Int = 100) {
+    val clampedXp: Int
+        get() = xp.coerceIn(0, xpToMaster.coerceAtLeast(1))
+
+    val progress: Float
+        get() = (clampedXp.toFloat() / xpToMaster.coerceAtLeast(1)).coerceIn(0f, 1f)
+
+    val percent: Int
+        get() = (progress * 100f).roundToInt().coerceIn(0, 100)
+
+    val isMastered: Boolean
+        get() = clampedXp >= xpToMaster.coerceAtLeast(1)
+}
+
+data class SkillChangeResult(
+    val skill: SkillId,
+    val oldXp: Int,
+    val newXp: Int,
+    val oldLevel: Int,
+    val newLevel: Int,
+) {
+    val delta: Int get() = newXp - oldXp
+    val leveledUp: Boolean get() = newLevel > oldLevel
+}
+
+data class ProficiencyChangeResult(
+    val proficiency: ProficiencyId,
+    val oldXp: Int,
+    val newXp: Int,
+    val newlyMastered: Boolean,
+) {
+    val delta: Int get() = newXp - oldXp
+}
+
+/** Declarative skill & proficiency requirements attached to recipes and dismantle actions. */
+data class SkillActionSpec(
+    val skill: SkillId,
+    val difficulty: Int = 1,
+    val requiredProficiencies: List<ProficiencyId> = emptyList(),
+    val successSkillXp: Int = 25,
+    val failSkillXp: Int = 6,
+    val successProfXp: Int = 18,
+    val failProfXp: Int = 6,
+)
+
+/** Computed odds, penalties, and retention rates shared by simulation and UI previews. */
+data class SkillActionPreview(
+    val skill: SkillId,
+    val difficulty: Int,
+    val successChance: Float,
+    val missingProficiencies: List<ProficiencyId>,
+    val delaySeconds: Float,
+    val retentionRate: Float,
+    val extraWasteChance: Float,
+) {
+    val hasMissingProficiency: Boolean get() = missingProficiencies.isNotEmpty()
+    val successPercent: Int get() = (successChance * 100f).roundToInt().coerceIn(0, 100)
+    val retentionPercent: Int get() = (retentionRate * 100f).roundToInt().coerceIn(0, 100)
+}
+
+data class SkillActionOutcome(
+    val succeeded: Boolean,
+    val preview: SkillActionPreview,
+    val skillXpGain: Int,
+    val profXpGains: Map<ProficiencyId, Int>,
+    val retainedIngredients: List<RecipeIngredient>,
+    val wastedExtras: List<RecipeIngredient>,
+)
+
+data class MedicalUseOutcome(
+    val healedAmount: Float,
+    val skillXpGain: Int,
+    val woundCareXpGain: Int,
+    val bonusPercent: Int,
+)
+
+/**
+ * Pure, deterministic-friendly rules engine for skills & proficiencies.
+ * Standing rule: failed attempts NEVER lower a skill or proficiency; they grant smaller positive XP.
+ */
+object SkillActionResolver {
+
+    fun preview(spec: SkillActionSpec, skills: PlayerSkills): SkillActionPreview {
+        val level = skills.getLevel(spec.skill)
+        val totalProfs = spec.requiredProficiencies.size
+        val missing = spec.requiredProficiencies.filter { !skills.isMastered(it) }
+        val masteredRatio = if (totalProfs == 0) 1f else {
+            val sum = spec.requiredProficiencies.sumOf { skills.getProficiencyProgress(it).progress.toDouble() }.toFloat()
+            (sum / totalProfs).coerceIn(0f, 1f)
+        }
+
+        val baseChance = (0.76f + (level - spec.difficulty) * 0.055f).coerceIn(0.45f, 0.99f)
+        val missingPenalty = missing.size * 0.14f
+        val successChance = (baseChance - missingPenalty).coerceIn(0.25f, 0.99f)
+
+        val delaySeconds = if (missing.isEmpty()) 0f else (1.2f + missing.size * 0.8f).coerceAtMost(3.2f)
+        val retentionRate = (0.25f + level * 0.055f + masteredRatio * 0.25f).coerceIn(0.20f, 0.90f)
+        val extraWasteChance = if (missing.isEmpty()) 0f else {
+            (0.15f + missing.size * 0.20f - level * 0.02f).coerceIn(0.10f, 0.65f)
+        }
+
+        return SkillActionPreview(
+            skill = spec.skill,
+            difficulty = spec.difficulty,
+            successChance = successChance,
+            missingProficiencies = missing,
+            delaySeconds = delaySeconds,
+            retentionRate = retentionRate,
+            extraWasteChance = extraWasteChance,
+        )
+    }
+
+    fun resolveCraft(
+        spec: SkillActionSpec,
+        skills: PlayerSkills,
+        ingredients: List<RecipeIngredient>,
+        rng: Random,
+    ): SkillActionOutcome {
+        val preview = preview(spec, skills)
+        val succeeded = rng.nextFloat() < preview.successChance
+        val skillGain = if (succeeded) spec.successSkillXp.coerceAtLeast(1) else spec.failSkillXp.coerceAtLeast(1)
+        val profGainEach = if (succeeded) spec.successProfXp.coerceAtLeast(1) else spec.failProfXp.coerceAtLeast(1)
+        val profGains = LinkedHashMap<ProficiencyId, Int>()
+        for (prof in spec.requiredProficiencies) {
+            profGains[prof] = profGainEach
+        }
+
+        if (succeeded) {
+            return SkillActionOutcome(
+                succeeded = true,
+                preview = preview,
+                skillXpGain = skillGain,
+                profXpGains = profGains,
+                retainedIngredients = emptyList(),
+                wastedExtras = emptyList(),
+            )
+        }
+
+        // Scaled retention on failure: higher skill & proficiency mastery retain more units.
+        val retainedCounts = IntArray(ingredients.size)
+        for (i in ingredients.indices) {
+            val qty = ingredients[i].count.coerceAtLeast(0)
+            var kept = 0
+            for (u in 0 until qty) {
+                if (rng.nextFloat() < preview.retentionRate) kept++
+            }
+            retainedCounts[i] = kept
+        }
+
+        val wastedExtras = ArrayList<RecipeIngredient>()
+        if (preview.hasMissingProficiency && rng.nextFloat() < preview.extraWasteChance) {
+            val candidateIdx = retainedCounts.indices.firstOrNull { retainedCounts[it] > 0 }
+            if (candidateIdx != null) {
+                retainedCounts[candidateIdx]--
+                val base = ingredients[candidateIdx]
+                wastedExtras += base.copy(count = 1)
+            }
+        }
+
+        val retained = ArrayList<RecipeIngredient>()
+        for (i in ingredients.indices) {
+            val kept = retainedCounts[i]
+            if (kept > 0) retained += ingredients[i].copy(count = kept)
+        }
+
+        return SkillActionOutcome(
+            succeeded = false,
+            preview = preview,
+            skillXpGain = skillGain,
+            profXpGains = profGains,
+            retainedIngredients = retained,
+            wastedExtras = wastedExtras,
+        )
+    }
+
+    fun resolveDismantleXp(
+        spec: SkillActionSpec,
+        succeeded: Boolean,
+    ): Pair<Int, Map<ProficiencyId, Int>> {
+        val skillXp = if (succeeded) spec.successSkillXp.coerceAtLeast(1) else spec.failSkillXp.coerceAtLeast(1)
+        val profXp = if (succeeded) spec.successProfXp.coerceAtLeast(1) else spec.failProfXp.coerceAtLeast(1)
+        val profMap = LinkedHashMap<ProficiencyId, Int>()
+        for (p in spec.requiredProficiencies) {
+            profMap[p] = profXp
+        }
+        return skillXp to profMap
+    }
+
+    /**
+     * Scales medical consumable healing by Health Care level and Wound Care mastery.
+     * Awards positive Health Care + Wound Care XP on every use (lower when topping off minor damage).
+     */
+    fun resolveMedicalUse(
+        baseHeal: Float,
+        missingHp: Float,
+        skills: PlayerSkills,
+    ): MedicalUseOutcome {
+        val hcLevel = skills.getLevel(SkillId.HEALTH_CARE)
+        val wcProgress = skills.getProficiencyProgress(ProficiencyId.WOUND_CARE).progress
+        val mult = 1f + hcLevel * 0.08f + wcProgress * 0.20f
+        val healed = (baseHeal * mult).coerceAtLeast(baseHeal)
+        val significant = missingHp >= baseHeal * 0.4f
+        val skillXp = if (significant) 20 else 6
+        val profXp = if (significant) 16 else 5
+        return MedicalUseOutcome(
+            healedAmount = healed,
+            skillXpGain = skillXp,
+            woundCareXpGain = profXp,
+            bonusPercent = ((mult - 1f) * 100f).roundToInt().coerceAtLeast(0),
+        )
+    }
+}
+
+class PlayerSkills {
+    private val skillXpMap = EnumMap<SkillId, Int>(SkillId::class.java)
+    private val profXpMap = EnumMap<ProficiencyId, Int>(ProficiencyId::class.java)
+
+    fun reset() {
+        skillXpMap.clear()
+        profXpMap.clear()
+    }
+
+    fun getXp(skill: SkillId): Int = skillXpMap[skill] ?: 0
+
+    fun getLevel(skill: SkillId): Int = SkillProgress(getXp(skill)).level
+
+    fun getProgress(skill: SkillId): SkillProgress = SkillProgress(getXp(skill))
+
+    fun getProficiencyXp(prof: ProficiencyId): Int = profXpMap[prof] ?: 0
+
+    fun getProficiencyProgress(prof: ProficiencyId): ProficiencyProgress =
+        ProficiencyProgress(getProficiencyXp(prof), prof.xpToMaster)
+
+    fun isMastered(prof: ProficiencyId): Boolean = getProficiencyProgress(prof).isMastered
+
+    /**
+     * Adjusts [skill] XP, clamping safely to [0, MAX_XP].
+     * Gameplay callers always pass positive deltas (smaller on failure, higher on success).
+     */
+    fun adjustXp(skill: SkillId, delta: Int): SkillChangeResult {
+        val oldXp = getXp(skill)
+        val oldLevel = SkillProgress(oldXp).level
+        val safeDelta = delta.coerceAtLeast(0)
+        val newXp = (oldXp + safeDelta).coerceIn(0, SkillProgress.MAX_XP)
+        skillXpMap[skill] = newXp
+        val newLevel = SkillProgress(newXp).level
+        return SkillChangeResult(skill, oldXp, newXp, oldLevel, newLevel)
+    }
+
+    /**
+     * Adjusts [prof] mastery XP, clamping safely to [0, prof.xpToMaster].
+     * Positive-only progression: failures grant smaller gains and never reduce mastery.
+     */
+    fun adjustProficiencyXp(prof: ProficiencyId, delta: Int): ProficiencyChangeResult {
+        val oldXp = getProficiencyXp(prof)
+        val wasMastered = oldXp >= prof.xpToMaster
+        val safeDelta = delta.coerceAtLeast(0)
+        val newXp = (oldXp + safeDelta).coerceIn(0, prof.xpToMaster)
+        profXpMap[prof] = newXp
+        val nowMastered = newXp >= prof.xpToMaster
+        return ProficiencyChangeResult(
+            proficiency = prof,
+            oldXp = oldXp,
+            newXp = newXp,
+            newlyMastered = !wasMastered && nowMastered,
+        )
+    }
+
+    fun toSkillHudEntries(): List<SkillHudEntry> = SkillId.entries.map { skill ->
+        val prog = getProgress(skill)
+        SkillHudEntry(
+            id = skill,
+            label = skill.label,
+            category = skill.category,
+            description = skill.description,
+            accentHex = skill.accentHex,
+            level = prog.level,
+            xp = prog.xp,
+            xpPerLevel = SkillProgress.XP_PER_LEVEL,
+            progress = prog.progressToNext,
+        )
+    }
+
+    fun toProficiencyHudEntries(): List<ProficiencyHudEntry> = ProficiencyId.entries.map { prof ->
+        val prog = getProficiencyProgress(prof)
+        ProficiencyHudEntry(
+            id = prof,
+            label = prof.label,
+            parentSkill = prof.parentSkill,
+            description = prof.description,
+            xp = prog.clampedXp,
+            xpToMaster = prof.xpToMaster,
+            percent = prog.percent,
+            progress = prog.progress,
+            isMastered = prog.isMastered,
+        )
+    }
+
+    /** Encodes both skills (`s:ID:xp`) and proficiencies (`p:ID:xp`) into a single CSV blob. */
+    fun encode(): String {
+        val parts = ArrayList<String>()
+        for (skill in SkillId.entries) {
+            val v = getXp(skill)
+            if (v > 0) parts += "s:${skill.name}:$v"
+        }
+        for (prof in ProficiencyId.entries) {
+            val v = getProficiencyXp(prof)
+            if (v > 0) parts += "p:${prof.name}:$v"
+        }
+        return parts.joinToString(",")
+    }
+
+    /** Decodes `s:ID:xp` and `p:ID:xp` entries cleanly (no legacy migrations while testing). */
+    fun decode(blob: String) {
+        skillXpMap.clear()
+        profXpMap.clear()
+        if (blob.isBlank()) return
+        for (part in blob.split(',')) {
+            val tokens = part.trim().split(':')
+            if (tokens.size != 3) continue
+            val kind = tokens[0]
+            val name = tokens[1]
+            val value = tokens[2].toIntOrNull() ?: continue
+            when (kind) {
+                "s" -> {
+                    val skill = SkillId.entries.firstOrNull { it.name == name } ?: continue
+                    skillXpMap[skill] = value.coerceIn(0, SkillProgress.MAX_XP)
+                }
+                "p" -> {
+                    val prof = ProficiencyId.entries.firstOrNull { it.name == name } ?: continue
+                    profXpMap[prof] = value.coerceIn(0, prof.xpToMaster)
+                }
+            }
+        }
+    }
+
+    fun copyFrom(other: PlayerSkills) {
+        skillXpMap.clear()
+        profXpMap.clear()
+        for (skill in SkillId.entries) {
+            val v = other.getXp(skill)
+            if (v > 0) skillXpMap[skill] = v
+        }
+        for (prof in ProficiencyId.entries) {
+            val v = other.getProficiencyXp(prof)
+            if (v > 0) profXpMap[prof] = v
+        }
+    }
+}

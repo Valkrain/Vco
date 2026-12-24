@@ -1,0 +1,401 @@
+package com.example.game.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.MilitaryTech
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.game.core.HudSnapshot
+import com.example.game.core.ProficiencyHudEntry
+import com.example.game.core.SkillCategory
+import com.example.game.core.SkillHudEntry
+import com.example.ui.theme.ArcaneAmethyst
+import com.example.ui.theme.CrispIvory
+import com.example.ui.theme.MutedMist
+import com.example.ui.theme.ObsidianSlateDeep
+import com.example.ui.theme.SolarGold
+import com.example.ui.theme.SteelBorder
+import com.example.ui.theme.SteelSurface
+import com.example.ui.theme.VoidEmerald
+
+@Composable
+internal fun SkillsOverlayContent(hud: HudSnapshot) {
+    val categories = SkillCategory.entries
+    var selectedCategory by remember { mutableStateOf(SkillCategory.CRAFTING) }
+    val selectedIndex = categories.indexOf(selectedCategory).coerceAtLeast(0)
+
+    val totalLevels = remember(hud.skills) { hud.skills.sumOf { it.level } }
+    val masteredCount = remember(hud.proficiencies) { hud.proficiencies.count { it.isMastered } }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("skills_overlay_content"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Summary strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                .border(1.dp, SolarGold.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.skills_summary_title, totalLevels, masteredCount, hud.proficiencies.size),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = SolarGold,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(R.string.skills_summary_rule),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedMist,
+                )
+            }
+            Text(
+                text = stringResource(R.string.skills_active_count, hud.skills.size),
+                style = MaterialTheme.typography.labelSmall,
+                color = ObsidianSlateDeep,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .background(VoidEmerald, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+            )
+        }
+
+        // Grouped category tab bar (minimum 48.dp touch target per tab)
+        val activeAccent = categoryAccent(selectedCategory)
+        ScrollableTabRow(
+            selectedTabIndex = selectedIndex,
+            containerColor = ObsidianSlateDeep,
+            contentColor = activeAccent,
+            edgePadding = 4.dp,
+            divider = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(SteelBorder),
+                )
+            },
+            indicator = { tabPositions ->
+                if (selectedIndex in tabPositions.indices) {
+                    TabRowDefaults.SecondaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(tabPositions[selectedIndex]),
+                        height = 3.dp,
+                        color = activeAccent,
+                    )
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .border(1.dp, SteelBorder, RoundedCornerShape(8.dp))
+                .testTag("skills_category_tabs"),
+        ) {
+            categories.forEach { category ->
+                val count = hud.skills.count { it.category == category }
+                val active = category == selectedCategory
+                val accent = categoryAccent(category)
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable { selectedCategory = category }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("skills_tab_${category.name.lowercase()}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = category.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (active) accent else CrispIvory,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                        )
+                        if (count > 0) {
+                            Text(
+                                text = "$count",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) ObsidianSlateDeep else accent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .background(
+                                        if (active) accent else accent.copy(alpha = 0.2f),
+                                        RoundedCornerShape(4.dp),
+                                    )
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tab content
+        AnimatedContent(
+            targetState = selectedCategory,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "skills_tab_content",
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { tabCategory ->
+            val tabSkills = remember(hud.skills, tabCategory) {
+                hud.skills.filter { it.category == tabCategory }
+            }
+            if (tabSkills.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                        .border(1.dp, SteelBorder, RoundedCornerShape(8.dp))
+                        .padding(20.dp)
+                        .testTag("skills_empty_category_card"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MilitaryTech,
+                        contentDescription = null,
+                        tint = MutedMist,
+                        modifier = Modifier.size(36.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.skills_empty_category_title, tabCategory.label),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = CrispIvory,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.skills_empty_category_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedMist,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("skills_list_${tabCategory.name.lowercase()}"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(tabSkills, key = { it.id.name }) { skill ->
+                        val linkedProfs = hud.proficiencies.filter { it.parentSkill == skill.id }
+                        SkillCard(skill = skill, proficiencies = linkedProfs)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun categoryAccent(category: SkillCategory): Color = when (category) {
+    SkillCategory.CRAFTING -> SolarGold
+    SkillCategory.SURVIVAL -> VoidEmerald
+    SkillCategory.COMBAT -> Color(0xFFFB7185)
+    SkillCategory.RANGED -> Color(0xFF38BDF8)
+    SkillCategory.SOCIAL_TECH -> ArcaneAmethyst
+}
+
+@Composable
+private fun SkillCard(
+    skill: SkillHudEntry,
+    proficiencies: List<ProficiencyHudEntry>,
+) {
+    val accent = Color(skill.accentHex)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.5.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+            .padding(12.dp)
+            .testTag("skill_card_${skill.id.name.lowercase()}"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = skill.label.uppercase(),
+                style = MaterialTheme.typography.titleMedium,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = stringResource(R.string.skills_level_badge, skill.level),
+                style = MaterialTheme.typography.labelLarge,
+                color = ObsidianSlateDeep,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .background(accent, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+        Text(
+            text = skill.description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MutedMist,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.skills_xp_fraction, skill.xp % skill.xpPerLevel, skill.xpPerLevel),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CrispIvory,
+                )
+                Text(
+                    text = stringResource(R.string.skills_total_xp, skill.xp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedMist,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(SteelSurface),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(skill.progress.coerceIn(0f, 1f))
+                        .background(accent, RoundedCornerShape(4.dp)),
+                )
+            }
+        }
+
+        if (proficiencies.isNotEmpty()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.skills_proficiencies_header),
+                style = MaterialTheme.typography.labelSmall,
+                color = CrispIvory,
+                fontWeight = FontWeight.Bold,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                proficiencies.forEach { prof ->
+                    ProficiencyRow(prof = prof)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProficiencyRow(prof: ProficiencyHudEntry) {
+    val barColor = if (prof.isMastered) VoidEmerald else Color(0xFF38BDF8)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(SteelSurface.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+            .border(1.dp, if (prof.isMastered) VoidEmerald.copy(alpha = 0.65f) else SteelBorder, RoundedCornerShape(6.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag("prof_row_${prof.id.name.lowercase()}"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = if (prof.isMastered) Icons.Rounded.CheckCircle else Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = barColor,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = prof.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = CrispIvory,
+                )
+            }
+            Text(
+                text = if (prof.isMastered) {
+                    stringResource(R.string.skills_prof_mastered)
+                } else {
+                    stringResource(R.string.skills_prof_percent, prof.percent)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = barColor,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Text(
+            text = prof.description,
+            style = MaterialTheme.typography.labelSmall,
+            color = MutedMist,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(ObsidianSlateDeep),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(prof.progress.coerceIn(0f, 1f))
+                    .background(barColor, RoundedCornerShape(3.dp)),
+            )
+        }
+    }
+}

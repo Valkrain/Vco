@@ -246,6 +246,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.onGround = true
         sim.health = 20f; sim.maxHealth = 20f; sim.hunger = 20f
         sim.xp = 0; sim.level = 1
+        sim.skills.reset()
+        sim.activeCraft = null
+        sim.bushRegrowthTimers.clear()
         sim.selectedHotbarIndex = 0
         sim.breakProgress = 0f
         sim.hitFlashAlpha = 0f
@@ -343,6 +346,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.hunger = finiteFloat(m.hunger, 20f, 0f, 20f)
         sim.xp = m.xp.coerceAtLeast(0)
         sim.level = m.level.coerceAtLeast(1)
+        sim.skills.decode(m.skillsBlob)
         sim.selectedHotbarIndex = m.selectedHotbarIndex.coerceIn(0, 8)
         sim.cameraMode = m.cameraMode
         sim.autoJump = m.autoJump
@@ -703,6 +707,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             burnTimer = sim.burnTimer,
             poisonTimer = sim.poisonTimer,
             slowTimer = sim.slowTimer,
+            skillsBlob = sim.skills.encode(),
         )
         sim.onRequestSave(
             SaveSnapshot(
@@ -844,6 +849,18 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 bookshelfCount = sim.redstoneAndUtilitySystem.countNearbyBookshelves(),
                 compassState = sim.redstoneAndUtilitySystem.compassHudState(),
                 fishingState = sim.redstoneAndUtilitySystem.fishingHudState(),
+                skills = sim.skills.toSkillHudEntries(),
+                proficiencies = sim.skills.toProficiencyHudEntries(),
+                activeCraft = sim.activeCraft?.let { ac ->
+                    val name = com.example.game.core.CddaRecipeCatalog.findById(ac.recipeId)
+                        ?.let { ItemRegistry.nameOf(it.outputItemId) } ?: "Item"
+                    com.example.game.core.ActiveCraftHudState(
+                        recipeId = ac.recipeId,
+                        recipeName = name,
+                        elapsed = ac.elapsed,
+                        duration = ac.duration,
+                    )
+                },
                 activeChest = sim.activeChestCoord?.let { cp ->
                     val arr = sim.chestInventories[cp]
                     if (arr != null) ChestSessionHud(cp, arr.toList()) else null

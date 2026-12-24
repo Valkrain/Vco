@@ -36,81 +36,204 @@ object CddaLootTables {
         return out
     }
 
+    /**
+     * Returns relevant CDDA crafting materials salvaged whenever any CDDA block or container is dismantled.
+     */
+    fun dismantleDropsFor(blockId: Byte, rng: Random): List<Drop> {
+        val out = ArrayList<Drop>(3)
+        fun add(itemId: Int, min: Int, max: Int) {
+            val q = if (max > min) rng.nextInt(min, max + 1) else min
+            if (q > 0) out.add(Drop(itemId, q))
+        }
+        when (blockId) {
+            BlockId.SUPPLY_CRATE -> { add(ItemId.WOOD_PLANK, 1, 3); add(ItemId.NAILS, 2, 5) }
+            BlockId.STORE_SHELF -> { add(ItemId.WOOD_PLANK, 1, 2); add(ItemId.PLASTIC_SCRAP, 1, 2); add(ItemId.NAILS, 1, 3) }
+            BlockId.PARK_BENCH -> { add(ItemId.WOOD_PLANK, 2, 4); add(ItemId.NAILS, 2, 4) }
+            BlockId.PLYWOOD_BARRICADE -> { add(ItemId.WOOD_PLANK, 2, 3); add(ItemId.NAILS, 2, 5) }
+            BlockId.COMMERCIAL_AWNING -> { add(ItemId.CLOTH_RAG, 2, 3); add(ItemId.PLASTIC_SCRAP, 1, 2); add(ItemId.KINDLING, 0, 1) }
+            BlockId.CRACKED_GLASS -> add(ItemId.GLASS_SHARD, 2, 3)
+            BlockId.CORRUGATED_STEEL -> { add(ItemId.SCRAP_METAL, 2, 3); add(ItemId.NAILS, 1, 3) }
+            BlockId.SCRAP_PANEL -> { add(ItemId.SCRAP_METAL, 2, 4); add(ItemId.COPPER_WIRE, 0, 1); add(ItemId.BROKEN_ELECTRONICS, 0, 1) }
+            BlockId.CHAINLINK_FENCE -> { add(ItemId.SCRAP_METAL, 1, 2); add(ItemId.COPPER_WIRE, 1, 2) }
+            BlockId.METAL_LOCKER -> { add(ItemId.SCRAP_METAL, 2, 3); add(ItemId.PLASTIC_SCRAP, 0, 1) }
+            BlockId.TOOL_BIN -> { add(ItemId.SCRAP_METAL, 2, 3); add(ItemId.NAILS, 2, 4); add(ItemId.BROKEN_ELECTRONICS, 0, 1) }
+            BlockId.URBAN_BRICK -> { add(BlockId.RUBBLE.toInt() and 0xFF, 1, 2); add(ItemId.SCRAP_METAL, 1, 1) }
+            BlockId.CINDER_BLOCK -> { add(BlockId.RUBBLE.toInt() and 0xFF, 1, 2); add(ItemId.NAILS, 0, 2) }
+            BlockId.SIDEWALK -> { add(BlockId.RUBBLE.toInt() and 0xFF, 1, 1); add(ItemId.PLASTIC_SCRAP, 0, 1) }
+            BlockId.INDUSTRIAL_FLOOR -> { add(ItemId.SCRAP_METAL, 1, 2); add(ItemId.RUBBER, 0, 1); add(ItemId.BROKEN_ELECTRONICS, 1, 1) }
+            BlockId.ASPHALT, BlockId.ASPHALT_STRIPE -> { add(ItemId.RUBBER, 1, 2); add(BlockId.RUBBLE.toInt() and 0xFF, 1, 1) }
+            BlockId.DRYWALL -> { add(ItemId.WOOD_PLANK, 1, 2); add(ItemId.COPPER_WIRE, 1, 2); add(ItemId.BROKEN_ELECTRONICS, 0, 1) }
+            BlockId.RUBBLE -> { add(ItemId.SCRAP_METAL, 1, 2); add(ItemId.GLASS_SHARD, 0, 1); add(ItemId.KINDLING, 1, 2) }
+            BlockId.DEAD_TURF -> { add(ItemId.KINDLING, 1, 2); add(ItemId.WILD_HERBS, 1, 2); add(ItemId.CLOTH_RAG, 0, 1) }
+            BlockId.FORAGE_BUSH_FULL -> { add(ItemId.KINDLING, 2, 2); add(ItemId.WILD_BERRIES, 0, 1) }
+            BlockId.FORAGE_BUSH_BARE -> { add(ItemId.KINDLING, 1, 1) }
+            BlockId.CROP_ROW -> { add(ItemId.WILD_HERBS, 1, 2); add(ItemId.WILD_BERRIES, 0, 1) }
+            BlockId.SWAMP_REEDS -> { add(ItemId.KINDLING, 1, 2); add(ItemId.WILD_HERBS, 0, 1) }
+            BlockId.WILD_GRASS_TUFT -> { add(ItemId.KINDLING, 0, 1); add(ItemId.WILD_HERBS, 0, 1) }
+            BlockId.PASTURE_TURF -> { add(ItemId.KINDLING, 1, 1); add(ItemId.WILD_HERBS, 0, 1) }
+            BlockId.FARM_LOAM -> { add(ItemId.WILD_HERBS, 1, 1) }
+            BlockId.SWAMP_MUD -> { add(ItemId.WILD_HERBS, 0, 1); add(ItemId.KINDLING, 0, 1) }
+            BlockId.BARN_PLANK, BlockId.BRIDGE_DECK -> { add(ItemId.WOOD_PLANK, 1, 3); add(ItemId.NAILS, 1, 2) }
+            else -> {
+                val def = BlockRegistry.get(blockId)
+                if (def.sound == SoundKind.WOOD) {
+                    add(ItemId.WOOD_PLANK, 1, 2)
+                    add(ItemId.NAILS, 0, 2)
+                } else if (def.dropItemId > 0) {
+                    add(def.dropItemId, def.dropMin.coerceAtLeast(1), def.dropMax.coerceAtLeast(def.dropMin.coerceAtLeast(1)))
+                }
+            }
+        }
+        return out
+    }
+
     private fun poolFor(containerBlockId: Byte, district: UrbanDistrict): List<PoolEntry> = when (containerBlockId) {
         BlockId.TOOL_BIN -> listOf(
-            PoolEntry(ItemId.SCRAP_METAL, 2, 5, 22),
-            PoolEntry(ItemId.NAILS, 4, 10, 20),
-            PoolEntry(ItemId.COPPER_WIRE, 2, 4, 16),
-            PoolEntry(ItemId.DUCT_TAPE, 1, 2, 14),
-            PoolEntry(ItemId.BATTERY, 1, 2, 12),
-            PoolEntry(ItemId.RUBBER, 1, 3, 12),
+            PoolEntry(ItemId.SCRAP_METAL, 2, 5, 20),
+            PoolEntry(ItemId.NAILS, 4, 10, 18),
+            PoolEntry(ItemId.COPPER_WIRE, 2, 4, 14),
+            PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 2, 12),
+            PoolEntry(ItemId.CIRCUIT_BOARD, 1, 1, 6),
+            PoolEntry(ItemId.DUCT_TAPE, 1, 2, 12),
+            PoolEntry(ItemId.BATTERY, 1, 2, 10),
+            PoolEntry(ItemId.RUBBER, 1, 3, 10),
             PoolEntry(ItemId.CROWBAR, 1, 1, 4),
         )
         BlockId.STORE_SHELF -> listOf(
-            PoolEntry(ItemId.CANNED_FOOD, 1, 3, 24),
-            PoolEntry(ItemId.WATER_BOTTLE, 1, 3, 22),
-            PoolEntry(ItemId.BANDAGE, 1, 2, 14),
-            PoolEntry(ItemId.PLASTIC_SCRAP, 2, 4, 14),
-            PoolEntry(ItemId.EMPTY_CAN, 1, 3, 12),
+            PoolEntry(ItemId.CANNED_FOOD, 1, 3, 22),
+            PoolEntry(ItemId.WATER_BOTTLE, 1, 3, 20),
+            PoolEntry(ItemId.BANDAGE, 1, 2, 12),
+            PoolEntry(ItemId.PLASTIC_SCRAP, 2, 4, 12),
+            PoolEntry(ItemId.EMPTY_CAN, 1, 3, 10),
+            PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 1, 8),
             PoolEntry(ItemId.BATTERY, 1, 2, 8),
             PoolEntry(ItemId.MEDKIT, 1, 1, 6),
+            PoolEntry(ItemId.WILD_HERBS, 1, 2, 6),
         )
         BlockId.METAL_LOCKER -> listOf(
-            PoolEntry(ItemId.AMMO_9MM, 6, 14, 18),
-            PoolEntry(ItemId.SHOTGUN_SHELLS, 3, 8, 14),
-            PoolEntry(ItemId.RIFLE_ROUNDS, 4, 10, 12),
-            PoolEntry(ItemId.CLOTH_RAG, 2, 5, 16),
+            PoolEntry(ItemId.AMMO_9MM, 6, 14, 16),
+            PoolEntry(ItemId.SHOTGUN_SHELLS, 3, 8, 12),
+            PoolEntry(ItemId.RIFLE_ROUNDS, 4, 10, 10),
+            PoolEntry(ItemId.CLOTH_RAG, 2, 5, 14),
             PoolEntry(ItemId.BANDAGE, 1, 2, 14),
-            PoolEntry(ItemId.CASING_POWDER, 2, 4, 12),
+            PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 2, 10),
+            PoolEntry(ItemId.CASING_POWDER, 2, 4, 10),
             PoolEntry(ItemId.FLASHLIGHT, 1, 1, 6),
             PoolEntry(ItemId.FRAG_GRENADE, 1, 2, 8),
         )
         else -> when (district) {
             UrbanDistrict.INDUSTRIAL -> listOf(
-                PoolEntry(ItemId.SCRAP_METAL, 2, 6, 22),
-                PoolEntry(ItemId.COPPER_WIRE, 2, 5, 16),
-                PoolEntry(ItemId.RUBBER, 2, 4, 14),
-                PoolEntry(ItemId.NAILS, 5, 12, 16),
-                PoolEntry(ItemId.BATTERY, 1, 2, 14),
-                PoolEntry(ItemId.DUCT_TAPE, 1, 2, 12),
+                PoolEntry(ItemId.SCRAP_METAL, 2, 6, 20),
+                PoolEntry(ItemId.COPPER_WIRE, 2, 5, 14),
+                PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 2, 14),
+                PoolEntry(ItemId.CIRCUIT_BOARD, 1, 1, 8),
+                PoolEntry(ItemId.RUBBER, 2, 4, 12),
+                PoolEntry(ItemId.NAILS, 5, 12, 14),
+                PoolEntry(ItemId.BATTERY, 1, 2, 12),
+                PoolEntry(ItemId.DUCT_TAPE, 1, 2, 10),
                 PoolEntry(ItemId.CASING_POWDER, 2, 4, 6),
             )
             UrbanDistrict.COMMERCIAL -> listOf(
-                PoolEntry(ItemId.CANNED_FOOD, 1, 3, 20),
-                PoolEntry(ItemId.WATER_BOTTLE, 1, 2, 20),
-                PoolEntry(ItemId.PLASTIC_SCRAP, 2, 4, 16),
-                PoolEntry(ItemId.GLASS_SHARD, 1, 3, 12),
+                PoolEntry(ItemId.CANNED_FOOD, 1, 3, 18),
+                PoolEntry(ItemId.WATER_BOTTLE, 1, 2, 18),
+                PoolEntry(ItemId.PLASTIC_SCRAP, 2, 4, 14),
+                PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 2, 10),
+                PoolEntry(ItemId.GLASS_SHARD, 1, 3, 10),
                 PoolEntry(ItemId.BANDAGE, 1, 2, 14),
                 PoolEntry(ItemId.EMPTY_CAN, 1, 3, 10),
                 PoolEntry(ItemId.AMMO_9MM, 4, 10, 8),
             )
             UrbanDistrict.RESIDENTIAL -> listOf(
-                PoolEntry(ItemId.CLOTH_RAG, 2, 5, 22),
-                PoolEntry(ItemId.WOOD_PLANK, 2, 5, 18),
-                PoolEntry(ItemId.CANNED_FOOD, 1, 2, 16),
-                PoolEntry(ItemId.WATER_BOTTLE, 1, 2, 16),
-                PoolEntry(ItemId.BANDAGE, 1, 2, 14),
+                PoolEntry(ItemId.CLOTH_RAG, 2, 5, 18),
+                PoolEntry(ItemId.WOOD_PLANK, 2, 5, 16),
+                PoolEntry(ItemId.CANNED_FOOD, 1, 2, 14),
+                PoolEntry(ItemId.WATER_BOTTLE, 1, 2, 14),
+                PoolEntry(ItemId.BANDAGE, 1, 2, 12),
+                PoolEntry(ItemId.WILD_HERBS, 1, 3, 10),
+                PoolEntry(ItemId.KINDLING, 1, 3, 8),
                 PoolEntry(ItemId.DUCT_TAPE, 1, 2, 8),
                 PoolEntry(ItemId.NAILS, 3, 8, 6),
             )
             UrbanDistrict.SOCIAL -> listOf(
-                PoolEntry(ItemId.WOOD_PLANK, 2, 5, 20),
-                PoolEntry(ItemId.CLOTH_RAG, 2, 4, 18),
-                PoolEntry(ItemId.WATER_BOTTLE, 1, 3, 18),
-                PoolEntry(ItemId.CANNED_FOOD, 1, 2, 14),
-                PoolEntry(ItemId.EMPTY_CAN, 1, 3, 14),
+                PoolEntry(ItemId.WOOD_PLANK, 2, 5, 18),
+                PoolEntry(ItemId.CLOTH_RAG, 2, 4, 16),
+                PoolEntry(ItemId.WATER_BOTTLE, 1, 3, 16),
+                PoolEntry(ItemId.CANNED_FOOD, 1, 2, 12),
+                PoolEntry(ItemId.EMPTY_CAN, 1, 3, 12),
+                PoolEntry(ItemId.WILD_HERBS, 1, 3, 10),
+                PoolEntry(ItemId.KINDLING, 1, 2, 8),
                 PoolEntry(ItemId.BANDAGE, 1, 2, 10),
                 PoolEntry(ItemId.MEDKIT, 1, 1, 6),
             )
             UrbanDistrict.DERELICT -> listOf(
-                PoolEntry(ItemId.SCRAP_METAL, 2, 5, 20),
-                PoolEntry(ItemId.GLASS_SHARD, 2, 4, 14),
-                PoolEntry(ItemId.CASING_POWDER, 2, 5, 14),
+                PoolEntry(ItemId.SCRAP_METAL, 2, 5, 18),
+                PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 2, 10),
+                PoolEntry(ItemId.GLASS_SHARD, 2, 4, 12),
+                PoolEntry(ItemId.CASING_POWDER, 2, 5, 12),
                 PoolEntry(ItemId.AMMO_9MM, 5, 12, 14),
                 PoolEntry(ItemId.SHOTGUN_SHELLS, 3, 7, 12),
-                PoolEntry(ItemId.WOOD_PLANK, 2, 4, 12),
+                PoolEntry(ItemId.WOOD_PLANK, 2, 4, 10),
+                PoolEntry(ItemId.KINDLING, 1, 2, 8),
                 PoolEntry(ItemId.FRAG_GRENADE, 1, 1, 6),
                 PoolEntry(ItemId.MEDKIT, 1, 1, 8),
+            )
+            UrbanDistrict.FARM -> listOf(
+                PoolEntry(ItemId.WILD_HERBS, 2, 4, 18),
+                PoolEntry(ItemId.WILD_BERRIES, 2, 4, 18),
+                PoolEntry(ItemId.CANNED_FOOD, 1, 2, 14),
+                PoolEntry(ItemId.WOOD_PLANK, 2, 4, 14),
+                PoolEntry(ItemId.NAILS, 3, 8, 12),
+                PoolEntry(ItemId.KINDLING, 1, 3, 12),
+                PoolEntry(ItemId.WATER_BOTTLE, 1, 2, 10),
+                PoolEntry(ItemId.DUCT_TAPE, 1, 1, 8),
+            )
+            UrbanDistrict.FIELD -> listOf(
+                PoolEntry(ItemId.KINDLING, 2, 4, 20),
+                PoolEntry(ItemId.WILD_HERBS, 1, 3, 18),
+                PoolEntry(ItemId.WILD_BERRIES, 1, 3, 16),
+                PoolEntry(ItemId.CLOTH_RAG, 1, 3, 14),
+                PoolEntry(ItemId.WOOD_PLANK, 1, 3, 12),
+                PoolEntry(ItemId.WATER_BOTTLE, 1, 2, 10),
+                PoolEntry(ItemId.BANDAGE, 1, 1, 8),
+            )
+            UrbanDistrict.RANCH -> listOf(
+                PoolEntry(ItemId.WOOD_PLANK, 2, 5, 18),
+                PoolEntry(ItemId.NAILS, 4, 9, 16),
+                PoolEntry(ItemId.SCRAP_METAL, 1, 3, 12),
+                PoolEntry(ItemId.CANNED_FOOD, 1, 2, 12),
+                PoolEntry(ItemId.WILD_BERRIES, 1, 3, 12),
+                PoolEntry(ItemId.BANDAGE, 1, 2, 10),
+                PoolEntry(ItemId.SHOTGUN_SHELLS, 2, 5, 10),
+                PoolEntry(ItemId.CROWBAR, 1, 1, 4),
+            )
+            UrbanDistrict.WOODS -> listOf(
+                PoolEntry(ItemId.KINDLING, 2, 5, 22),
+                PoolEntry(ItemId.WILD_BERRIES, 2, 4, 18),
+                PoolEntry(ItemId.WILD_HERBS, 1, 3, 16),
+                PoolEntry(ItemId.WOOD_PLANK, 2, 4, 14),
+                PoolEntry(ItemId.CLOTH_RAG, 1, 2, 10),
+                PoolEntry(ItemId.HERBAL_POULTICE, 1, 1, 8),
+                PoolEntry(ItemId.WATER_BOTTLE, 1, 2, 8),
+            )
+            UrbanDistrict.FOREST -> listOf(
+                PoolEntry(ItemId.KINDLING, 2, 5, 20),
+                PoolEntry(ItemId.WILD_HERBS, 2, 4, 18),
+                PoolEntry(ItemId.WILD_BERRIES, 2, 4, 16),
+                PoolEntry(ItemId.WOOD_PLANK, 2, 5, 14),
+                PoolEntry(ItemId.BANDAGE, 1, 2, 10),
+                PoolEntry(ItemId.HERBAL_POULTICE, 1, 2, 8),
+                PoolEntry(ItemId.AMMO_9MM, 3, 8, 8),
+                PoolEntry(ItemId.FLASHLIGHT, 1, 1, 4),
+            )
+            UrbanDistrict.SWAMP -> listOf(
+                PoolEntry(ItemId.WILD_HERBS, 2, 5, 24),
+                PoolEntry(ItemId.KINDLING, 1, 4, 16),
+                PoolEntry(ItemId.WILD_BERRIES, 1, 3, 12),
+                PoolEntry(ItemId.HERBAL_POULTICE, 1, 2, 10),
+                PoolEntry(ItemId.CLOTH_RAG, 1, 3, 12),
+                PoolEntry(ItemId.SCRAP_METAL, 1, 2, 10),
+                PoolEntry(ItemId.WATER_BOTTLE, 1, 2, 8),
+                PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 1, 6),
             )
         }
     }

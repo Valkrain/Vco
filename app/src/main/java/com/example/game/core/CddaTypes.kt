@@ -22,8 +22,18 @@ object CddaTileId {
     const val TOOLBIN_FRONT = 273
     const val BENCH_WOOD = 274
     const val STREET_CURB = 275
+    const val FARM_LOAM = 276
+    const val CROP_ROW = 277
+    const val PASTURE_TURF = 278
+    const val SWAMP_MUD = 279
+    const val SWAMP_REEDS = 280
+    const val BARN_PLANK = 281
+    const val BRIDGE_DECK = 282
+    const val FORAGE_BUSH_FULL = 283
+    const val FORAGE_BUSH_BARE = 284
+    const val WILD_GRASS_TUFT = 285
     const val FIRST = 256
-    const val LAST = 275
+    const val LAST = 285
 }
 
 /** Content scope separates fantasy Skyblock/Survival content from grounded CDDA urban content. */
@@ -39,11 +49,26 @@ enum class ContentScope {
     }
 }
 
-/** Urban biome/district zones generated dynamically as the player explores the CDDA world. */
+/** Urban, rural, and wild biome/district zones generated dynamically as the player explores the CDDA world. */
 enum class UrbanDistrict(val label: String, val accentHex: Long) {
     RESIDENTIAL("RESIDENTIAL", 0xFF86A789),
     INDUSTRIAL("INDUSTRIAL", 0xFFD4A34A),
     COMMERCIAL("COMMERCIAL", 0xFF56B4D3),
     SOCIAL("SOCIAL", 0xFFC2955B),
     DERELICT("DERELICT", 0xFF94A3B8),
+    FARM("FARM", 0xFFC99A4E),
+    FIELD("FIELD", 0xFFB5B25C),
+    RANCH("RANCH", 0xFFB07D56),
+    WOODS("WOODS", 0xFF5E8C61),
+    FOREST("FOREST", 0xFF3F6B4E),
+    SWAMP("SWAMP", 0xFF5C6F5B);
+
+    val isUrban: Boolean
+        get() = this == RESIDENTIAL || this == INDUSTRIAL || this == COMMERCIAL || this == SOCIAL || this == DERELICT
+
+    val isRural: Boolean
+        get() = this == FARM || this == FIELD || this == RANCH
+
+    val isWild: Boolean
+        get() = this == WOODS || this == FOREST || this == SWAMP
 }

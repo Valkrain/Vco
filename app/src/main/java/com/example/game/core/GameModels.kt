@@ -221,6 +221,7 @@ data class WorldMetaData(
     val burnTimer: Float = 0f,
     val poisonTimer: Float = 0f,
     val slowTimer: Float = 0f,
+    val skillsBlob: String = "",
 ) {
     companion object {
         const val DEFAULT_SLOT_ID = "slot_default"
@@ -347,6 +348,7 @@ sealed interface GameCommand {
     data class SetSprint(val sprinting: Boolean) : GameCommand
     data object TriggerContextAction : GameCommand
     data class Craft(val recipeId: String, val station: CraftStation = CraftStation.WORKBENCH) : GameCommand
+    data object CancelCraft : GameCommand
     data class EnchantHeldTool(val enchant: Int) : GameCommand
     data object RollEnchantHeldTool : GameCommand
     data class StartSmelt(val recipeId: String) : GameCommand
@@ -397,6 +399,40 @@ data class DragonHud(
     val maxHp: Float,
     val crystalsAlive: Int,
 )
+
+data class SkillHudEntry(
+    val id: SkillId,
+    val label: String,
+    val category: SkillCategory,
+    val description: String,
+    val accentHex: Long,
+    val level: Int,
+    val xp: Int,
+    val xpPerLevel: Int,
+    val progress: Float,
+)
+
+data class ProficiencyHudEntry(
+    val id: ProficiencyId,
+    val label: String,
+    val parentSkill: SkillId,
+    val description: String,
+    val xp: Int,
+    val xpToMaster: Int,
+    val percent: Int,
+    val progress: Float,
+    val isMastered: Boolean,
+)
+
+data class ActiveCraftHudState(
+    val recipeId: String,
+    val recipeName: String,
+    val elapsed: Float,
+    val duration: Float,
+) {
+    val progress: Float get() = if (duration <= 0f) 1f else (elapsed / duration).coerceIn(0f, 1f)
+    val remainingSeconds: Float get() = (duration - elapsed).coerceAtLeast(0f)
+}
 
 data class HudSnapshot(
     val loaded: Boolean = false,
@@ -468,6 +504,9 @@ data class HudSnapshot(
     val bookshelfCount: Int = 0,
     val compassState: CompassHudState = CompassHudState(),
     val fishingState: FishingHudState = FishingHudState(),
+    val skills: List<SkillHudEntry> = emptyList(),
+    val proficiencies: List<ProficiencyHudEntry> = emptyList(),
+    val activeCraft: ActiveCraftHudState? = null,
     val activeChest: ChestSessionHud? = null,
     val activeSign: SignEditorHud? = null,
     val targetSignPreview: String = "",

@@ -19,6 +19,7 @@ enum class IconStyle {
     PISTOL, SHOTGUN, RIFLE, AMMO_BOX, SHELL, GRENADE, FLASHLIGHT, CROWBAR,
     BANDAGE, MEDKIT, CAN_FOOD, WATER_BOTTLE, SCRAP_METAL, DUCT_TAPE, BATTERY,
     WOOD_PLANK, PLASTIC, CLOTH_RAG, GLASS_SHARD, RUBBER, WIRE, NAILS, EMPTY_CAN, GUNPOWDER_CAN,
+    BROKEN_ELECTRONICS, CIRCUIT_BOARD, WILD_HERBS, KINDLING, HERBAL_POULTICE, TINDER_BUNDLE, WILD_BERRIES,
 }
 
 object ItemId {
@@ -230,6 +231,17 @@ object ItemId {
     const val CDDA_TOOL_BIN = 446
     const val CDDA_PARK_BENCH = 447
     const val CDDA_SCRAP_PANEL = 448
+    const val SCRAP_AXE = 449
+    const val SCRAP_SHOVEL = 450
+
+    // Phase 1 Electronics & Survival items (451..456)
+    const val BROKEN_ELECTRONICS = 451
+    const val CIRCUIT_BOARD = 452
+    const val WILD_HERBS = 453
+    const val KINDLING = 454
+    const val HERBAL_POULTICE = 455
+    const val TINDER_BUNDLE = 456
+    const val WILD_BERRIES = 457
 }
 
 data class ItemDef(
@@ -289,6 +301,10 @@ object ItemRegistry {
             BlockId.REDSTONE_WIRE,
             // Registered explicitly at ItemId 445..448 inside CddaItemCatalog so APPLE..BREAD (180..183) stay untouched
             BlockId.STORE_SHELF, BlockId.TOOL_BIN, BlockId.PARK_BENCH, BlockId.SCRAP_PANEL,
+            // Rural/wild biome & bush blocks sit at 184..193 where RAW_BEEF..MILK_BUCKET live
+            BlockId.FARM_LOAM, BlockId.CROP_ROW, BlockId.PASTURE_TURF, BlockId.SWAMP_MUD, BlockId.SWAMP_REEDS,
+            BlockId.BARN_PLANK, BlockId.BRIDGE_DECK, BlockId.FORAGE_BUSH_FULL, BlockId.FORAGE_BUSH_BARE,
+            BlockId.WILD_GRASS_TUFT,
         )
         for (id in 1..BlockId.MAX_ID) {
             val b = BlockRegistry.get(id.toByte())

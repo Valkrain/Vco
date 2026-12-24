@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
@@ -629,6 +630,7 @@ fun DrawerHost(
                         HudDrawer.SETTINGS -> Triple(Icons.Rounded.Settings, R.string.drawer_title_settings, CrispIvory)
                         HudDrawer.CHEST -> Triple(Icons.Rounded.Inventory2, R.string.drawer_title_chest, SolarGold)
                         HudDrawer.SIGN -> Triple(Icons.Rounded.EditNote, R.string.drawer_title_sign, VoidEmerald)
+                        HudDrawer.SKILLS -> Triple(Icons.Rounded.MilitaryTech, R.string.drawer_title_skills, SolarGold)
                     }
                     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                     Text(stringResource(titleRes), style = MaterialTheme.typography.titleLarge, color = CrispIvory)
@@ -680,6 +682,7 @@ fun DrawerHost(
                 )
                 HudDrawer.CHEST -> ChestDrawerContent(hud, onCommand)
                 HudDrawer.SIGN -> SignEditorContent(hud, onCommand, onClose)
+                HudDrawer.SKILLS -> SkillsOverlayContent(hud)
             }
         }
     }

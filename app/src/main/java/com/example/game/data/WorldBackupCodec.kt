@@ -61,7 +61,8 @@ object WorldBackupCodec {
     private const val FORMAT_VERSION_V4 = 4
     private const val FORMAT_VERSION_V5 = 5
     private const val FORMAT_VERSION_V6 = 6
-    private const val FORMAT_VERSION = 7
+    private const val FORMAT_VERSION_V7 = 7
+    private const val FORMAT_VERSION = 8
 
     fun backupFileNameForSlot(slotId: String): String {
         val clean = slotId.replace(Regex("[^a-zA-Z0-9_-]"), "_").trim('_').ifBlank { "default" }
@@ -245,6 +246,8 @@ object WorldBackupCodec {
             d.writeFloat(m.spawnZ)
             // Format v7 trailer: variable view distance in chunks
             d.writeInt(m.viewDistanceChunks.coerceIn(2, 10))
+            // Format v8 trailer: serialized player skills
+            d.writeUTF(m.skillsBlob)
             d.flush()
         }
         return out.toByteArray()
@@ -552,7 +555,8 @@ object WorldBackupCodec {
             val spawnX = if (version >= FORMAT_VERSION_V6) safeFloat(d.readFloat(), 0.5f, boundMinX.toFloat(), boundMaxX.toFloat()) else 0.5f
             val spawnY = if (version >= FORMAT_VERSION_V6) safeFloat(d.readFloat(), 1.05f, boundMinY.toFloat(), boundMaxY.toFloat()) else 1.05f
             val spawnZ = if (version >= FORMAT_VERSION_V6) safeFloat(d.readFloat(), 1.35f, boundMinZ.toFloat(), boundMaxZ.toFloat()) else 1.35f
-            val viewDistanceChunks = if (version >= FORMAT_VERSION) d.readInt().coerceIn(2, 10) else 4
+            val viewDistanceChunks = if (version >= FORMAT_VERSION_V7) d.readInt().coerceIn(2, 10) else 4
+            val skillsBlob = if (version >= FORMAT_VERSION) d.readUTF() else ""
 
             val resolvedMeta = meta.copy(
                 slotId = slotId,
@@ -574,6 +578,7 @@ object WorldBackupCodec {
                 spawnY = spawnY,
                 spawnZ = spawnZ,
                 viewDistanceChunks = viewDistanceChunks,
+                skillsBlob = skillsBlob,
             )
 
             val snapshot = SaveSnapshot(

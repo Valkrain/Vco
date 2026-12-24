@@ -507,6 +507,39 @@ object BlockMechanics {
         def.requiredTool == ToolType.NONE ||
             (toolType == def.requiredTool && toolTier.level >= def.minToolTier.level)
 
+    /**
+     * Returns a clear player-facing reason when [toolType]/[toolTier] cannot dismantle [def],
+     * distinguishing missing tool, wrong tool type, and insufficient tool strength.
+     */
+    fun toolFailureReason(def: BlockDef, toolType: ToolType, toolTier: ToolTier): String? {
+        if (def.requiredTool == ToolType.NONE) return null
+        val reqToolLabel = friendlyToolName(def.requiredTool)
+        val reqFull = if (def.minToolTier.level <= ToolTier.WOOD.level) {
+            reqToolLabel
+        } else {
+            "${def.minToolTier.label} $reqToolLabel"
+        }
+        return when {
+            toolType == ToolType.NONE || toolTier == ToolTier.HAND ->
+                "Need $reqFull to dismantle ${def.name}."
+            toolType != def.requiredTool ->
+                "Wrong tool type (${friendlyToolName(toolType)})! Needs $reqFull."
+            toolTier.level < def.minToolTier.level ->
+                "Tool too weak (${toolTier.label})! Needs $reqFull strength."
+            else -> null
+        }
+    }
+
+    private fun friendlyToolName(type: ToolType): String = when (type) {
+        ToolType.PICKAXE -> "Pickaxe/Crowbar"
+        ToolType.AXE -> "Axe/Hatchet"
+        ToolType.SHOVEL -> "Shovel"
+        ToolType.SWORD -> "Blade"
+        ToolType.SHEARS -> "Shears"
+        ToolType.HOE -> "Hoe"
+        ToolType.NONE -> "Hand"
+    }
+
     fun applyFortuneQty(baseQty: Int, fortuneLevel: Int, maxCap: Int, rng: Random): Int {
         if (fortuneLevel <= 0 || baseQty <= 0) return baseQty
         val bonus = if (baseQty == 1) {

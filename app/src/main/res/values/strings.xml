@@ -109,6 +109,7 @@
     <string name="hud_cd_armor">Armor</string>
     <string name="hud_cd_victory">Victory</string>
     <string name="hud_cd_craft_pack">Craft &amp; Pack</string>
+    <string name="hud_cd_skills">Skills &amp; Proficiencies</string>
     <string name="hud_cd_biome_atlas">Biome Atlas</string>
     <string name="hud_cd_altar_portal">Altar &amp; Portal</string>
     <string name="hud_cd_toggle_camera">Toggle Camera</string>
@@ -152,6 +153,7 @@
     <string name="drawer_title_settings">SETTINGS</string>
     <string name="drawer_title_chest">CHEST STORAGE</string>
     <string name="drawer_title_sign">EDIT SIGN</string>
+    <string name="drawer_title_skills">SKILLS &amp; PROFICIENCIES</string>
     <string name="drawer_badge_inventory">TIER 1 · INVENTORY</string>
     <string name="drawer_badge_workbench">TIER 1 &amp; 2 · WORKBENCH</string>
 
@@ -200,6 +202,24 @@
     <string name="craft_action">CRAFT</string>
     <string name="craft_more_at_workbench">%1$d MORE RECIPES AT A WORKBENCH</string>
     <string name="craft_more_at_workbench_body">Place and interact with a Workbench to craft other recipes requiring 4+ ingredients.</string>
+    <string name="craft_active_progress">Crafting %1$s (%2$.1fs left)</string>
+    <string name="craft_cancel_action">CANCEL</string>
+    <string name="skill_recipe_tag_diff">%1$s · Diff %2$d · %3$d%% success · %4$d%% keep</string>
+    <string name="skill_recipe_missing_penalty"> (%1$.1fs delay · waste risk)</string>
+
+    <!-- Skills & Proficiencies Overlay -->
+    <string name="skills_summary_title">Total Lv.%1$d  ·  %2$d/%3$d Proficiencies Mastered</string>
+    <string name="skills_summary_rule">Failed attempts award smaller positive XP and never lower skills.</string>
+    <string name="skills_active_count">%1$d ACTIVE</string>
+    <string name="skills_filter_all">All</string>
+    <string name="skills_level_badge">LV.%1$d</string>
+    <string name="skills_xp_fraction">%1$d / %2$d XP to next level</string>
+    <string name="skills_total_xp">Total %1$d XP</string>
+    <string name="skills_proficiencies_header">PROFICIENCIES</string>
+    <string name="skills_prof_mastered">MASTERED</string>
+    <string name="skills_prof_percent">%1$d%%</string>
+    <string name="skills_empty_category_title">%1$s Skills Coming Soon</string>
+    <string name="skills_empty_category_body">Phase 1 unlocks Crafting and Survival skills. Additional categories arrive in Phases 2–3.</string>
 
     <!-- Furnace Drawer -->
     <string name="furnace_fuel_status">LIT CHARGES: %1$d   •   PACK FUEL: %2$d</string>
@@ -303,6 +323,7 @@
     <string name="prompt_composter_needs_bonemeal">NEEDS BONE MEAL</string>
     <string name="prompt_composter_working">COMPOSTING (%1$ds)</string>
     <string name="prompt_composter_collect">COLLECT DIRT</string>
+    <string name="prompt_forage_bush">FORAGE BUSH</string>
     <string name="common_number">%1$d</string>
 
     <!-- Simulation Gameplay Toasts -->
@@ -400,4 +421,6 @@
     <string name="toast_flashlight_on">Flashlight ON</string>
     <string name="toast_flashlight_off">Flashlight OFF</string>
     <string name="toast_used_item">Used %1$s</string>
+    <string name="toast_foraged_bush">Foraged %1$s</string>
+    <string name="toast_bush_cleared">Cleared bush for %1$d× Kindling</string>
 </resources>

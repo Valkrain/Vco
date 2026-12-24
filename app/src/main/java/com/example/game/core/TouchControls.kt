@@ -92,6 +92,7 @@ enum class ContextActionKind {
     TOGGLE_LEVER,
     CYCLE_JUKEBOX,
     USE_COMPOSTER,
+    FORAGE_BUSH,
 }
 
 data class ContextActionPrompt(

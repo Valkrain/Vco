@@ -102,6 +102,83 @@ object CddaItemCatalog {
             iconStyle = IconStyle.GUNPOWDER_CAN,
             scope = ContentScope.CDDA,
         ),
+        ItemDef(
+            id = ItemId.BROKEN_ELECTRONICS,
+            name = "Broken Electronics",
+            category = ItemCategory.MATERIAL,
+            maxStack = 32,
+            primaryColor = 0xFF4A6B78.toInt(),
+            secondaryColor = STEEL_DARK,
+            iconStyle = IconStyle.BROKEN_ELECTRONICS,
+            scope = ContentScope.CDDA,
+        ),
+        ItemDef(
+            id = ItemId.CIRCUIT_BOARD,
+            name = "Circuit Board",
+            category = ItemCategory.MATERIAL,
+            maxStack = 32,
+            primaryColor = 0xFF2B6E52.toInt(),
+            secondaryColor = BRASS_MID,
+            iconStyle = IconStyle.CIRCUIT_BOARD,
+            scope = ContentScope.CDDA,
+        ),
+        ItemDef(
+            id = ItemId.WILD_HERBS,
+            name = "Wild Herbs",
+            category = ItemCategory.MATERIAL,
+            maxStack = 64,
+            primaryColor = 0xFF6B8E4E.toInt(),
+            secondaryColor = 0xFF3E562C.toInt(),
+            iconStyle = IconStyle.WILD_HERBS,
+            scope = ContentScope.CDDA,
+        ),
+        ItemDef(
+            id = ItemId.KINDLING,
+            name = "Kindling",
+            category = ItemCategory.MATERIAL,
+            maxStack = 64,
+            primaryColor = 0xFF9C7248.toInt(),
+            secondaryColor = 0xFF5A3F25.toInt(),
+            iconStyle = IconStyle.KINDLING,
+            scope = ContentScope.CDDA,
+        ),
+        ItemDef(
+            id = ItemId.TINDER_BUNDLE,
+            name = "Tinder Bundle",
+            category = ItemCategory.MATERIAL,
+            maxStack = 32,
+            primaryColor = 0xFFB88644.toInt(),
+            secondaryColor = 0xFF6E4B23.toInt(),
+            iconStyle = IconStyle.TINDER_BUNDLE,
+            scope = ContentScope.CDDA,
+        ),
+    )
+
+    val MEDICAL: List<ItemDef> = listOf(
+        ItemDef(
+            id = ItemId.HERBAL_POULTICE,
+            name = "Herbal Poultice",
+            category = ItemCategory.FOOD,
+            maxStack = 16,
+            healAmount = 4.0f,
+            hungerAmount = 0f,
+            primaryColor = 0xFF5D9468.toInt(),
+            secondaryColor = 0xFFD2C7B4.toInt(),
+            iconStyle = IconStyle.HERBAL_POULTICE,
+            scope = ContentScope.CDDA,
+        ),
+        ItemDef(
+            id = ItemId.WILD_BERRIES,
+            name = "Wild Berries",
+            category = ItemCategory.FOOD,
+            maxStack = 32,
+            healAmount = 1.5f,
+            hungerAmount = 2.0f,
+            primaryColor = 0xFF9E3247.toInt(),
+            secondaryColor = 0xFF4F733A.toInt(),
+            iconStyle = IconStyle.WILD_BERRIES,
+            scope = ContentScope.CDDA,
+        ),
     )
 
     val REMAPPED_BLOCKS: List<ItemDef> = listOf(
@@ -151,9 +228,40 @@ object CddaItemCatalog {
         ),
     )
 
+    val TOOLS: List<ItemDef> = listOf(
+        ItemDef(
+            id = ItemId.SCRAP_AXE,
+            name = "Scrap Hatchet",
+            category = ItemCategory.TOOL,
+            maxStack = 1,
+            toolType = ToolType.AXE,
+            toolTier = ToolTier.STONE,
+            attackDamage = 5.5f,
+            primaryColor = STEEL_MID,
+            secondaryColor = 0xFF8C6239.toInt(),
+            iconStyle = IconStyle.AXE,
+            scope = ContentScope.CDDA,
+        ),
+        ItemDef(
+            id = ItemId.SCRAP_SHOVEL,
+            name = "Scrap Shovel",
+            category = ItemCategory.TOOL,
+            maxStack = 1,
+            toolType = ToolType.SHOVEL,
+            toolTier = ToolTier.STONE,
+            attackDamage = 4.0f,
+            primaryColor = STEEL_MID,
+            secondaryColor = 0xFF8C6239.toInt(),
+            iconStyle = IconStyle.SHOVEL,
+            scope = ContentScope.CDDA,
+        ),
+    )
+
     fun registerAll(register: (ItemDef) -> Unit) {
         RESOURCES.forEach(register)
+        MEDICAL.forEach(register)
         REMAPPED_BLOCKS.forEach(register)
+        TOOLS.forEach(register)
     }
 
     fun isCddaItem(id: Int): Boolean {

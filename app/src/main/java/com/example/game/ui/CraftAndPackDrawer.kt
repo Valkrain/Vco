@@ -49,7 +49,9 @@ import com.example.game.core.HudSnapshot
 import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemRegistry
+import com.example.game.core.PlayerSkills
 import com.example.game.core.ProgressionRegistry
+import com.example.game.core.SkillActionResolver
 import com.example.game.core.ToolEnchant
 import com.example.game.core.ToolType
 import com.example.game.core.WorldMode
@@ -176,6 +178,61 @@ internal fun CraftAndPackContent(
         // Right: Categorized Crafting
         Column(modifier = Modifier.weight(1.1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (isCdda) {
+                val activeCraft = hud.activeCraft
+                if (activeCraft != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ObsidianSlateDeep, RoundedCornerShape(6.dp))
+                            .border(1.5.dp, SolarGold.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("cdda_active_craft_bar"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(
+                                    R.string.craft_active_progress,
+                                    activeCraft.recipeName,
+                                    activeCraft.remainingSeconds,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SolarGold,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(SteelSurface),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(activeCraft.progress.coerceIn(0f, 1f))
+                                        .background(SolarGold),
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = { onCommand(GameCommand.CancelCraft) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SteelSurface,
+                                contentColor = CrispIvory,
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("btn_cancel_craft"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.craft_cancel_action),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     CddaCraftTab.entries.forEach { tab ->
                         val active = tab == selectedCddaTab
@@ -228,6 +285,12 @@ internal fun CraftAndPackContent(
                             )
                         }
                     }
+                }
+            }
+            val playerSkillsSnapshot = remember(hud.skills, hud.proficiencies) {
+                PlayerSkills().also { ps ->
+                    hud.skills.forEach { s -> ps.adjustXp(s.id, s.xp) }
+                    hud.proficiencies.forEach { p -> ps.adjustProficiencyXp(p.id, p.xp) }
                 }
             }
             val recipes = remember(isCdda, station, selectedTab, selectedCddaTab) {
@@ -401,10 +464,40 @@ internal fun CraftAndPackContent(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (canCraft) VoidEmerald else MutedMist,
                             )
+                            val rSpec = if (isCdda) CddaRecipeCatalog.skillSpecForRecipe(recipe.id) else null
+                            if (rSpec != null) {
+                                val preview = SkillActionResolver.preview(rSpec, playerSkillsSnapshot)
+                                Text(
+                                    text = stringResource(
+                                        R.string.skill_recipe_tag_diff,
+                                        rSpec.skill.label,
+                                        rSpec.difficulty,
+                                        preview.successPercent,
+                                        preview.retentionPercent,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SolarGold,
+                                )
+                                if (rSpec.requiredProficiencies.isNotEmpty()) {
+                                    val profLine = rSpec.requiredProficiencies.joinToString(" · ") { prof ->
+                                        if (playerSkillsSnapshot.isMastered(prof)) "✓ ${prof.label}"
+                                        else "⚠ ${prof.label}"
+                                    }
+                                    val penaltyNote = if (preview.hasMissingProficiency) {
+                                        stringResource(R.string.skill_recipe_missing_penalty, preview.delaySeconds)
+                                    } else ""
+                                    Text(
+                                        text = "$profLine$penaltyNote",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (preview.hasMissingProficiency) androidx.compose.ui.graphics.Color(0xFFFBBF24) else VoidEmerald,
+                                    )
+                                }
+                            }
                         }
+                        val busyCrafting = isCdda && hud.activeCraft != null
                         Button(
                             onClick = { onCommand(GameCommand.Craft(recipe.id, station)) },
-                            enabled = canCraft,
+                            enabled = canCraft && !busyCrafting,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = VoidEmerald,
                                 contentColor = ObsidianSlateDeep,
