@@ -759,7 +759,13 @@ class SimulationSystemsTest {
         assertEquals(1, sim.placedBiomes.size)
         assertEquals(com.example.game.core.BiomeKind.PLAINS_MEADOW, sim.placedBiomes.single().kind)
         assertTrue(com.example.game.core.BiomeRegistry.isDiscovered(sim.discoveredBiomesMask, com.example.game.core.BiomeKind.PLAINS_MEADOW))
-        assertTrue("Expected biome water/growth/animals registered", sim.waterSources.isNotEmpty() || sim.growthNodes.isNotEmpty() || sim.animals.isNotEmpty())
+        var placedBiomeBlocks = 0
+        for (x in 11..28) {
+            for (z in -8..8) {
+                if (sim.world.getBlock(x, 0, z) != BlockId.AIR) placedBiomeBlocks++
+            }
+        }
+        assertTrue("Expected biome island terrain placed beyond bridge, got $placedBiomeBlocks blocks", placedBiomeBlocks > 10)
         assertEquals(BlockId.GRASS, sim.world.getBlock(WorldGrid.CORE_X, WorldGrid.CORE_Y, WorldGrid.CORE_Z))
     }
 

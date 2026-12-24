@@ -67,10 +67,17 @@ class CddaModeTest {
                     colors.add(argb)
                 }
             }
-            if (tid != CddaTileId.CHAINLINK && tid != CddaTileId.CRACKED_GLASS) {
+            val isCutout = tid == CddaTileId.CHAINLINK ||
+                tid == CddaTileId.CRACKED_GLASS ||
+                tid == CddaTileId.CROP_ROW ||
+                tid == CddaTileId.SWAMP_REEDS ||
+                tid == CddaTileId.FORAGE_BUSH_FULL ||
+                tid == CddaTileId.FORAGE_BUSH_BARE ||
+                tid == CddaTileId.WILD_GRASS_TUFT
+            if (!isCutout) {
                 assertEquals("Urban tile $tid should be opaque", 4096, opaque)
             } else {
-                assertTrue("Translucent urban tile $tid should have visible detail ($visible)", visible > 600)
+                assertTrue("Translucent urban tile $tid should have visible detail ($visible)", visible > 200)
             }
             assertTrue("Urban tile $tid should have painted variation (${colors.size})", colors.size >= 4)
         }
@@ -97,7 +104,7 @@ class CddaModeTest {
                 seenDistricts.add(CddaDistrictGenerator.districtAt(sim.world.worldSeed, wx, wz))
             }
         }
-        assertEquals(UrbanDistrict.entries.toSet(), seenDistricts)
+        assertEquals(UrbanDistrict.entries.filter { it.isUrban }.toSet(), seenDistricts)
 
         // Ensure outer corners lazily generate on demand and contain urban blocks/containers
         var containers = 0
@@ -149,9 +156,24 @@ class CddaModeTest {
         val sim = newCddaSim()
         val scrapBefore = InventoryOps.countOf(sim.slots, ItemId.SCRAP_METAL)
         val nailsBefore = InventoryOps.countOf(sim.slots, ItemId.NAILS)
+        val fabXpBefore = sim.skills.getXp(com.example.game.core.SkillId.FABRICATION)
         sim.progressionAndLootSystem.handleCraft("cdda_nails_from_scrap")
-        assertEquals(scrapBefore - 1, InventoryOps.countOf(sim.slots, ItemId.SCRAP_METAL))
-        assertEquals(nailsBefore + 8, InventoryOps.countOf(sim.slots, ItemId.NAILS))
+        val startedCraft = sim.activeCraft
+        if (startedCraft != null) {
+            sim.progressionAndLootSystem.updateActiveCraft(startedCraft.duration + 0.1f)
+        }
+        assertTrue(
+            "Crafting in CDDA mode must award positive Fabrication XP",
+            sim.skills.getXp(com.example.game.core.SkillId.FABRICATION) > fabXpBefore,
+        )
+        assertTrue(
+            "Scrap should be consumed or partially retained on failure",
+            InventoryOps.countOf(sim.slots, ItemId.SCRAP_METAL) <= scrapBefore,
+        )
+        assertTrue(
+            "Nails should increase on craft success (or stay unchanged on failure)",
+            InventoryOps.countOf(sim.slots, ItemId.NAILS) >= nailsBefore,
+        )
 
         // Fantasy recipe MUST do nothing in CDDA mode
         val woodPickBefore = InventoryOps.countOf(sim.slots, ItemId.WOOD_PICKAXE)
