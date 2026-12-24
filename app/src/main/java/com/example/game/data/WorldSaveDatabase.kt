@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -26,6 +27,7 @@ import com.example.game.core.InventorySlot
 import com.example.game.core.PassiveAnimalSave
 import com.example.game.core.SaveSnapshot
 import com.example.game.core.SignTextSave
+import com.example.game.core.StreamedColumn
 import com.example.game.core.WaterFlowSave
 import com.example.game.core.WorldGrid
 import com.example.game.core.WorldLoadPayload
@@ -94,6 +96,7 @@ data class WorldMetaEntity(
     val spawnX: Float = 0.5f,
     val spawnY: Float = 1.05f,
     val spawnZ: Float = 1.35f,
+    val viewDistanceChunks: Int = 4,
 )
 
 @Entity(tableName = "world_slots")
@@ -131,6 +134,19 @@ data class WorldSlotEntity(
 @Entity(tableName = "world_chunks")
 data class ChunkDataEntity(
     @PrimaryKey val chunkIndex: Int,
+    val voxels: ByteArray,
+)
+
+@Entity(
+    tableName = "streamed_chunks",
+    primaryKeys = ["slotId", "chunkX", "chunkZ", "chunkY"],
+    indices = [Index("slotId")],
+)
+data class StreamedChunkEntity(
+    val slotId: String,
+    val chunkX: Int,
+    val chunkZ: Int,
+    val chunkY: Int,
     val voxels: ByteArray,
 )
 
@@ -248,6 +264,21 @@ interface WorldSaveDao {
 
     @Query("SELECT * FROM world_chunks")
     suspend fun getAllChunks(): List<ChunkDataEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertStreamedChunks(chunks: List<StreamedChunkEntity>)
+
+    @Query("SELECT * FROM streamed_chunks WHERE slotId = :slotId AND chunkX = :cx AND chunkZ = :cz")
+    suspend fun getStreamedColumn(slotId: String, cx: Int, cz: Int): List<StreamedChunkEntity>
+
+    @Query("SELECT COUNT(*) FROM streamed_chunks WHERE slotId = :slotId")
+    suspend fun getStreamedChunkCount(slotId: String): Int
+
+    @Query("DELETE FROM streamed_chunks WHERE slotId = :slotId")
+    suspend fun deleteStreamedChunksForSlot(slotId: String)
+
+    @Query("DELETE FROM streamed_chunks")
+    suspend fun clearAllStreamedChunks()
 
     @Query("SELECT * FROM inventory_slots")
     suspend fun getAllSlots(): List<InventorySlotEntity>
@@ -425,8 +456,9 @@ interface WorldSaveDao {
         SignTextEntity::class,
         BlockStateEntity::class,
         WorldSlotEntity::class,
+        StreamedChunkEntity::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = false,
 )
 abstract class VoidCraftDatabase : RoomDatabase() {
@@ -623,6 +655,27 @@ abstract class VoidCraftDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_15_16 = object : androidx.room.migration.Migration(15, 16) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `world_meta` ADD COLUMN `viewDistanceChunks` INTEGER NOT NULL DEFAULT 4")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `streamed_chunks` (
+                        `slotId` TEXT NOT NULL,
+                        `chunkX` INTEGER NOT NULL,
+                        `chunkZ` INTEGER NOT NULL,
+                        `chunkY` INTEGER NOT NULL,
+                        `voxels` BLOB NOT NULL,
+                        PRIMARY KEY(`slotId`, `chunkX`, `chunkZ`, `chunkY`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_streamed_chunks_slotId` ON `streamed_chunks` (`slotId`)",
+                )
+            }
+        }
+
         fun getInstance(context: Context): VoidCraftDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -636,6 +689,7 @@ abstract class VoidCraftDatabase : RoomDatabase() {
                         MIGRATION_12_13,
                         MIGRATION_13_14,
                         MIGRATION_14_15,
+                        MIGRATION_15_16,
                     )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
@@ -717,6 +771,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             .getOrDefault(WorldMode.FORGIVING)
         val safeMaxHealth = safeFloat(metaEntity.maxHealth, 20f, 20f, 36f)
         val isTraditional = (mode == WorldMode.TRADITIONAL)
+        val isStreaming = (mode == WorldMode.TIME_FREEZE_DEBUG)
         val cxCount = if (metaEntity.chunksX > 0) metaEntity.chunksX else if (isTraditional) WorldGrid.TRADITIONAL_CHUNKS_X else WorldGrid.CHUNKS_X
         val cyCount = if (metaEntity.chunksY > 0) metaEntity.chunksY else if (isTraditional) WorldGrid.TRADITIONAL_CHUNKS_Y else WorldGrid.CHUNKS_Y
         val czCount = if (metaEntity.chunksZ > 0) metaEntity.chunksZ else if (isTraditional) WorldGrid.TRADITIONAL_CHUNKS_Z else WorldGrid.CHUNKS_Z
@@ -727,6 +782,16 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
         val maxY = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Y else WorldGrid.WORLD_MAX_Y
         val minZ = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Z else WorldGrid.WORLD_MIN_Z
         val maxZ = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Z else WorldGrid.WORLD_MAX_Z
+        val resolvedPlayerX = if (isStreaming) {
+            if (metaEntity.playerX.isFinite()) metaEntity.playerX else 0.5f
+        } else {
+            safeFloat(metaEntity.playerX, 0.5f, minX + 1f, maxX.toFloat())
+        }
+        val resolvedPlayerZ = if (isStreaming) {
+            if (metaEntity.playerZ.isFinite()) metaEntity.playerZ else 0.5f
+        } else {
+            safeFloat(metaEntity.playerZ, 1.35f, minZ + 1f, maxZ.toFloat())
+        }
         val safeMeta = WorldMetaData(
             slotId = metaEntity.slotId.ifBlank { WorldMetaData.DEFAULT_SLOT_ID },
             worldName = metaEntity.worldName.ifBlank { WorldMetaData.DEFAULT_WORLD_NAME },
@@ -752,9 +817,9 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             placedBiomes = decodePlacedBiomes(metaEntity.placedBiomesBlob),
             dayTime = safeFloat(metaEntity.dayTime, 0.22f, 0f, 1f),
             worldTime = safeFloat(metaEntity.worldTime, 0f, 0f, Float.MAX_VALUE),
-            playerX = safeFloat(metaEntity.playerX, 0.5f, minX + 1f, maxX.toFloat()),
+            playerX = resolvedPlayerX,
             playerY = safeFloat(metaEntity.playerY, 1.05f, minY.toFloat(), maxY - 1f),
-            playerZ = safeFloat(metaEntity.playerZ, 1.35f, minZ + 1f, maxZ.toFloat()),
+            playerZ = resolvedPlayerZ,
             yaw = if (metaEntity.yaw.isFinite()) metaEntity.yaw % 360f else 0f,
             pitch = safeFloat(metaEntity.pitch, -18f, -89f, 89f),
             health = safeFloat(metaEntity.health, safeMaxHealth, 1f, safeMaxHealth),
@@ -767,6 +832,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             autoJump = metaEntity.autoJump,
             lookSensitivity = safeFloat(metaEntity.lookSensitivity, 0.24f, 0.08f, 0.7f),
             fov = safeFloat(metaEntity.fov, 72f, 55f, 95f),
+            viewDistanceChunks = metaEntity.viewDistanceChunks.coerceIn(2, 10),
             soundEnabled = metaEntity.soundEnabled,
             showFps = metaEntity.showFps,
             coreBlockId = metaEntity.coreBlockId.coerceIn(1, BlockId.MAX_ID).toByte(),
@@ -837,7 +903,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             chestSlots = chestSlots,
             signTexts = signTexts,
             blockStates = blockStates,
-            isNewWorld = chunks.isEmpty(),
+            isNewWorld = !isStreaming && chunks.isEmpty(),
         )
         // Migrate legacy v10 single-world row into world_slots on first load
         if (!payload.isNewWorld && dao.getAllWorldSlots().isEmpty()) {
@@ -893,12 +959,23 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
         val normalizedSnapshot = snapshot.copy(meta = normalizedMeta)
 
         val isTraditional = (normalizedMeta.worldMode == WorldMode.TRADITIONAL)
+        val isStreaming = (normalizedMeta.worldMode == WorldMode.TIME_FREEZE_DEBUG)
         val minX = if (isTraditional) WorldGrid.TRADITIONAL_MIN_X else WorldGrid.WORLD_MIN_X
         val maxX = if (isTraditional) WorldGrid.TRADITIONAL_MAX_X else WorldGrid.WORLD_MAX_X
         val minY = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Y else 1
         val maxY = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Y else WorldGrid.WORLD_MAX_Y
         val minZ = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Z else WorldGrid.WORLD_MIN_Z
         val maxZ = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Z else WorldGrid.WORLD_MAX_Z
+        val safePlayerX = if (isStreaming) {
+            if (normalizedMeta.playerX.isFinite()) normalizedMeta.playerX else 0.5f
+        } else {
+            safeFloat(normalizedMeta.playerX, 0.5f, minX + 1f, maxX.toFloat())
+        }
+        val safePlayerZ = if (isStreaming) {
+            if (normalizedMeta.playerZ.isFinite()) normalizedMeta.playerZ else 0.5f
+        } else {
+            safeFloat(normalizedMeta.playerZ, 1.35f, minZ + 1f, maxZ.toFloat())
+        }
         val safeMaxHealth = safeFloat(normalizedMeta.maxHealth, 20f, 20f, 36f)
         val metaEntity = WorldMetaEntity(
             id = 0,
@@ -912,9 +989,9 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             placedBiomesBlob = encodePlacedBiomes(normalizedMeta.placedBiomes),
             dayTime = safeFloat(normalizedMeta.dayTime, 0.22f, 0f, 1f),
             worldTime = safeFloat(normalizedMeta.worldTime, 0f, 0f, Float.MAX_VALUE),
-            playerX = safeFloat(normalizedMeta.playerX, 0.5f, minX + 1f, maxX.toFloat()),
+            playerX = safePlayerX,
             playerY = safeFloat(normalizedMeta.playerY, 1.05f, minY.toFloat(), maxY - 1f),
-            playerZ = safeFloat(normalizedMeta.playerZ, 1.35f, minZ + 1f, maxZ.toFloat()),
+            playerZ = safePlayerZ,
             yaw = if (normalizedMeta.yaw.isFinite()) normalizedMeta.yaw % 360f else 0f,
             pitch = safeFloat(normalizedMeta.pitch, -18f, -89f, 89f),
             health = safeFloat(normalizedMeta.health, safeMaxHealth, 1f, safeMaxHealth),
@@ -956,6 +1033,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             spawnX = normalizedMeta.spawnX,
             spawnY = normalizedMeta.spawnY,
             spawnZ = normalizedMeta.spawnZ,
+            viewDistanceChunks = normalizedMeta.viewDistanceChunks.coerceIn(2, 10),
         )
         val blob = WorldBackupCodec.encode(normalizedSnapshot, savedAtMs = now)
         val worldSlotEntity = WorldSlotEntity(
@@ -1077,6 +1155,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
 
     suspend fun deleteSlot(slotId: String): WorldLoadPayload? = withContext(Dispatchers.IO + NonCancellable) {
         val existing = dao.getWorldSlot(slotId)
+        dao.deleteStreamedChunksForSlot(slotId)
         dao.deleteWorldSlot(slotId)
         val remaining = dao.getAllWorldSlots()
         if (existing?.isActive == true) {
@@ -1099,6 +1178,36 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
 
     suspend fun clearAll() = withContext(Dispatchers.IO + NonCancellable) {
         dao.clearAllTransaction()
+        dao.clearAllStreamedChunks()
         dao.getAllWorldSlots().forEach { dao.deleteWorldSlot(it.slotId) }
+    }
+
+    suspend fun saveStreamedColumns(slotId: String, columns: List<StreamedColumn>) = withContext(Dispatchers.IO + NonCancellable) {
+        if (columns.isEmpty()) return@withContext
+        val entities = ArrayList<StreamedChunkEntity>(columns.size * 2)
+        for (col in columns) {
+            col.voxels.forEachIndexed { cy, bytes ->
+                entities.add(StreamedChunkEntity(slotId, col.cx, col.cz, cy, bytes))
+            }
+        }
+        dao.upsertStreamedChunks(entities)
+    }
+
+    suspend fun loadStreamedColumn(slotId: String, cx: Int, cz: Int, chunksY: Int): StreamedColumn? = withContext(Dispatchers.IO) {
+        val rows = dao.getStreamedColumn(slotId, cx, cz)
+        if (rows.isEmpty()) return@withContext null
+        val col = StreamedColumn(cx, cz, chunksY)
+        for (row in rows) {
+            if (row.chunkY in 0 until chunksY && row.voxels.size == WorldGrid.VOXELS_PER_CHUNK) {
+                row.voxels.copyInto(col.voxels[row.chunkY])
+            }
+        }
+        col.hasGenerated = true
+        col.needsSave = false
+        col
+    }
+
+    suspend fun getStreamedChunkCount(slotId: String): Int = withContext(Dispatchers.IO) {
+        dao.getStreamedChunkCount(slotId)
     }
 }

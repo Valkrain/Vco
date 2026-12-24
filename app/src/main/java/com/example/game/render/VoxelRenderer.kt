@@ -73,7 +73,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
         /** Renders the purple Boss Altar beacon whenever at least one Altar Pedestal exists in-world. */
         fun shouldRenderAltarBeacon(world: WorldGrid): Boolean =
-            world.chunks.any { chunk -> chunk.any { it == BlockId.ALTAR_PEDESTAL } }
+            !world.isStreaming && world.chunks.any { chunk -> chunk.any { it == BlockId.ALTAR_PEDESTAL } }
     }
 
     internal var worldProgram = 0
@@ -120,6 +120,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     internal var uColColor = 0
 
     private var chunkBuffers = Array(WorldGrid.TOTAL_CHUNKS) { ChunkGpuBuffer() }
+    private val streamingBuffers = HashMap<Long, ChunkGpuBuffer>()
     internal val entityBatch = DynamicVoxelBatch(8192)
     private val cloudBatch = DynamicVoxelBatch(1024)
     private val skyTriBuf: FloatBuffer = WireGeometry.buildFullscreenTriangle()
@@ -288,6 +289,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             cb.opaqueVbo = 0; cb.opaqueCount = 0
             cb.transVbo = 0; cb.transCount = 0
         }
+        streamingBuffers.clear()
         sim.world.markAllDirty()
         framesSinceSurfaceCreated = 0
         lastFrameNs = System.nanoTime()
@@ -462,11 +464,22 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
         syncChunkBufferPool()
         val maxRebuilds = when {
-            framesSinceSurfaceCreated < 6 -> if (sim.world.isTraditional) 6 else 2
+            framesSinceSurfaceCreated < 6 -> if (sim.world.isTraditional || sim.world.isStreaming) 8 else 2
+            sim.world.isStreaming -> 8
             sim.world.isTraditional -> 10
             else -> 4
         }
         rebuildDirtyChunks(maxPerFrame = maxRebuilds)
+
+        val viewBlocks = (sim.viewDistanceChunks.coerceIn(2, 10) * WorldGrid.CHUNK_SIZE).toFloat()
+        val fogEnd = if (sim.world.isStreaming) {
+            viewBlocks + 10f
+        } else if (sim.world.isTraditional) {
+            minOf(132f, viewBlocks + 18f)
+        } else {
+            minOf(120f, viewBlocks + 24f)
+        }
+        val fogStart = (fogEnd * 0.45f).coerceAtLeast(16f)
 
         // 2. Bind World Shader & Color/Normal Atlases
         GLES30.glUseProgram(worldProgram)
@@ -483,8 +496,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glUniform3f(uWorldSunColor, sunColor[0], sunColor[1], sunColor[2])
         GLES30.glUniform3f(uWorldSkyAmbient, skyAmbient[0], skyAmbient[1], skyAmbient[2])
         GLES30.glUniform3f(uWorldFogColor, horizon[0], horizon[1], horizon[2])
-        GLES30.glUniform1f(uWorldFogStart, if (sim.world.isTraditional) 52f else 36f)
-        GLES30.glUniform1f(uWorldFogEnd, if (sim.world.isTraditional) 132f else 92f)
+        GLES30.glUniform1f(uWorldFogStart, fogStart)
+        GLES30.glUniform1f(uWorldFogEnd, fogEnd)
         GLES30.glUniform4f(uWorldTint, 1f, 1f, 1f, 1f)
         GLES30.glUniform1f(uWorldAlphaCut, 0.5f)
         GLES30.glUniform1f(uWorldDayBright, curDayBrightness)
@@ -494,10 +507,41 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         // 3. Drifting clouds overhead
         drawClouds()
 
-        // 4. Opaque voxel chunks
-        for (cb in chunkBuffers) {
-            if (cb.opaqueVbo != 0 && cb.opaqueCount > 0) {
-                drawVbo(cb.opaqueVbo, cb.opaqueCount)
+        val maxDrawDist = (sim.viewDistanceChunks.coerceIn(2, 10) + 0.85f) * WorldGrid.CHUNK_SIZE
+        val maxDrawDistSq = maxDrawDist * maxDrawDist
+        val px = sim.playerX
+        val pz = sim.playerZ
+
+        // 4. Opaque voxel chunks (distance-culled to variable view distance)
+        if (sim.world.isStreaming) {
+            for ((key, cb) in streamingBuffers) {
+                if (cb.opaqueVbo == 0 || cb.opaqueCount <= 0) continue
+                val cx = WorldGrid.unpackChunk3X(key)
+                val cz = WorldGrid.unpackChunk3Z(key)
+                val dx = sim.world.originX(cx) + 8f - px
+                val dz = sim.world.originZ(cz) + 8f - pz
+                if (dx * dx + dz * dz <= maxDrawDistSq) {
+                    drawVbo(cb.opaqueVbo, cb.opaqueCount)
+                }
+            }
+        } else {
+            val cxCount = sim.world.chunksX
+            val cyCount = sim.world.chunksY
+            val czCount = sim.world.chunksZ
+            for (cy in 0 until cyCount) {
+                for (cz in 0 until czCount) {
+                    val dz = sim.world.originZ(cz) + 8f - pz
+                    for (cx in 0 until cxCount) {
+                        val dx = sim.world.originX(cx) + 8f - px
+                        if (dx * dx + dz * dz > maxDrawDistSq) continue
+                        val idx = sim.world.chunkIndex(cx, cy, cz)
+                        if (idx >= chunkBuffers.size) continue
+                        val cb = chunkBuffers[idx]
+                        if (cb.opaqueVbo != 0 && cb.opaqueCount > 0) {
+                            drawVbo(cb.opaqueVbo, cb.opaqueCount)
+                        }
+                    }
+                }
             }
         }
 
@@ -507,9 +551,35 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         // 6. Translucent chunk blocks (Void Glass, Solar Glass, Water)
         GLES30.glDepthMask(false)
         GLES30.glUniform1f(uWorldAlphaCut, 0.05f)
-        for (cb in chunkBuffers) {
-            if (cb.transVbo != 0 && cb.transCount > 0) {
-                drawVbo(cb.transVbo, cb.transCount)
+        if (sim.world.isStreaming) {
+            for ((key, cb) in streamingBuffers) {
+                if (cb.transVbo == 0 || cb.transCount <= 0) continue
+                val cx = WorldGrid.unpackChunk3X(key)
+                val cz = WorldGrid.unpackChunk3Z(key)
+                val dx = sim.world.originX(cx) + 8f - px
+                val dz = sim.world.originZ(cz) + 8f - pz
+                if (dx * dx + dz * dz <= maxDrawDistSq) {
+                    drawVbo(cb.transVbo, cb.transCount)
+                }
+            }
+        } else {
+            val cxCount = sim.world.chunksX
+            val cyCount = sim.world.chunksY
+            val czCount = sim.world.chunksZ
+            for (cy in 0 until cyCount) {
+                for (cz in 0 until czCount) {
+                    val dz = sim.world.originZ(cz) + 8f - pz
+                    for (cx in 0 until cxCount) {
+                        val dx = sim.world.originX(cx) + 8f - px
+                        if (dx * dx + dz * dz > maxDrawDistSq) continue
+                        val idx = sim.world.chunkIndex(cx, cy, cz)
+                        if (idx >= chunkBuffers.size) continue
+                        val cb = chunkBuffers[idx]
+                        if (cb.transVbo != 0 && cb.transCount > 0) {
+                            drawVbo(cb.transVbo, cb.transCount)
+                        }
+                    }
+                }
             }
         }
         GLES30.glDepthMask(true)
@@ -592,7 +662,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
     private fun updateCameraMatrices(): FloatArray {
         val fovUse = if (sim.input.inTitleDiorama) 64f else sim.fov
-        val farPlane = if (sim.world.isTraditional) 240f else 175f
+        val viewBlocks = (sim.viewDistanceChunks.coerceIn(2, 10) * WorldGrid.CHUNK_SIZE).toFloat()
+        val farPlane = maxOf(if (sim.world.isTraditional) 240f else 175f, viewBlocks + 64f)
         Matrix.perspectiveM(projMatrix, 0, fovUse, aspect, 0.1f, farPlane)
 
         val camPos = FloatArray(3)
@@ -693,6 +764,35 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     }
 
     private fun syncChunkBufferPool() {
+        if (sim.world.isStreaming) {
+            if (streamingBuffers.isNotEmpty()) {
+                val iter = streamingBuffers.entries.iterator()
+                val delIds = IntArray(2)
+                while (iter.hasNext()) {
+                    val (key, cb) = iter.next()
+                    val cx = WorldGrid.unpackChunk3X(key)
+                    val cz = WorldGrid.unpackChunk3Z(key)
+                    if (!sim.world.hasColumn(cx, cz)) {
+                        var n = 0
+                        if (cb.opaqueVbo != 0) delIds[n++] = cb.opaqueVbo
+                        if (cb.transVbo != 0) delIds[n++] = cb.transVbo
+                        if (n > 0) GLES30.glDeleteBuffers(n, delIds, 0)
+                        iter.remove()
+                    }
+                }
+            }
+            return
+        }
+        if (streamingBuffers.isNotEmpty()) {
+            val ids = IntArray(streamingBuffers.size * 2)
+            var n = 0
+            for (cb in streamingBuffers.values) {
+                if (cb.opaqueVbo != 0) ids[n++] = cb.opaqueVbo
+                if (cb.transVbo != 0) ids[n++] = cb.transVbo
+            }
+            if (n > 0) GLES30.glDeleteBuffers(n, ids, 0)
+            streamingBuffers.clear()
+        }
         val needed = sim.world.totalChunks
         if (chunkBuffers.size == needed) return
         val ids = IntArray(chunkBuffers.size * 2)
@@ -706,13 +806,47 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     }
 
     private fun rebuildDirtyChunks(maxPerFrame: Int) {
+        val px = sim.playerX
+        val py = sim.playerY
+        val pz = sim.playerZ
+        if (sim.world.isStreaming) {
+            val cols = sim.world.snapshotStreamedColumns()
+            var rebuilt = 0
+            while (rebuilt < maxPerFrame) {
+                var bestCol: com.example.game.core.StreamedColumn? = null
+                var bestCy = 0
+                var bestDist = Float.POSITIVE_INFINITY
+                for (col in cols) {
+                    val dx = sim.world.originX(col.cx) + 8f - px
+                    val dz = sim.world.originZ(col.cz) + 8f - pz
+                    for (cy in 0 until sim.world.chunksY) {
+                        if (!col.dirty[cy]) continue
+                        val dy = sim.world.originY(cy) + 8f - py
+                        val distSq = dx * dx + dy * dy + dz * dz
+                        if (distSq < bestDist) {
+                            bestDist = distSq
+                            bestCol = col
+                            bestCy = cy
+                        }
+                    }
+                }
+                val chosen = bestCol ?: return
+                chosen.dirty[bestCy] = false
+                val key = WorldGrid.packChunkKey3(chosen.cx, bestCy, chosen.cz)
+                val cb = streamingBuffers.getOrPut(key) { ChunkGpuBuffer() }
+                val mesh = VoxelMesher.buildChunkMesh(sim.world, chosen.cx, bestCy, chosen.cz)
+                cb.opaqueVbo = uploadVbo(cb.opaqueVbo, mesh.opaqueBuffer, mesh.opaqueVertexCount)
+                cb.opaqueCount = mesh.opaqueVertexCount
+                cb.transVbo = uploadVbo(cb.transVbo, mesh.transBuffer, mesh.transVertexCount)
+                cb.transCount = mesh.transVertexCount
+                rebuilt++
+            }
+            return
+        }
         val dirtyArr = sim.world.dirty
         val cxCount = sim.world.chunksX
         val cyCount = sim.world.chunksY
         val czCount = sim.world.chunksZ
-        val px = sim.playerX
-        val py = sim.playerY
-        val pz = sim.playerZ
         var rebuilt = 0
         while (rebuilt < maxPerFrame) {
             var bestIdx = -1

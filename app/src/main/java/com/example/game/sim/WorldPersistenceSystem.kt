@@ -154,11 +154,12 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.pitch = -8f
             sim.input.isSneaking = false
         } else if (mode == WorldMode.TIME_FREEZE_DEBUG) {
-            val seed = worldSeed ?: TimeFreezeDebugWorldGenerator.DEFAULT_SEED
+            val seed = if (worldSeed != 0L) worldSeed else WorldSeedCodec.randomSeed()
             val showcaseMobs = TimeFreezeDebugWorldGenerator.generate(
                 world = sim.world,
                 worldSeed = seed,
                 generatedChunks = sim.cddaGeneratedChunks,
+                initialRadiusChunks = sim.viewDistanceChunks,
             )
             sim.animals.addAll(showcaseMobs)
             sim.nextAnimalId = (showcaseMobs.maxOfOrNull { it.id } ?: 0) + 1
@@ -297,16 +298,22 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         // Derive lunar cycle position smoothly from elapsed world time without a DB schema migration
         sim.dayCount = (sim.worldTime * 0.0022f).toInt().coerceAtLeast(0)
         val isTrad = m.worldMode == WorldMode.TRADITIONAL
+        val isStreaming = m.worldMode == WorldMode.TIME_FREEZE_DEBUG
         val targetCx = if (m.chunksX > 0) m.chunksX else if (isTrad) WorldGrid.TRADITIONAL_CHUNKS_X else WorldGrid.CHUNKS_X
         val targetCy = if (m.chunksY > 0) m.chunksY else if (isTrad) WorldGrid.TRADITIONAL_CHUNKS_Y else WorldGrid.CHUNKS_Y
         val targetCz = if (m.chunksZ > 0) m.chunksZ else if (isTrad) WorldGrid.TRADITIONAL_CHUNKS_Z else WorldGrid.CHUNKS_Z
-        sim.world.resize(
-            newChunksX = targetCx,
-            newChunksY = targetCy,
-            newChunksZ = targetCz,
-            newSeaLevel = if (isTrad && m.seaLevel == WorldGrid.NO_SEA_LEVEL) WorldGrid.TRADITIONAL_SEA_LEVEL else m.seaLevel,
-            traditional = isTrad,
-        )
+        sim.viewDistanceChunks = m.viewDistanceChunks.coerceIn(2, 10)
+        if (isStreaming) {
+            sim.world.enableStreaming(newChunksY = targetCy, newSeaLevel = WorldGrid.NO_SEA_LEVEL)
+        } else {
+            sim.world.resize(
+                newChunksX = targetCx,
+                newChunksY = targetCy,
+                newChunksZ = targetCz,
+                newSeaLevel = if (isTrad && m.seaLevel == WorldGrid.NO_SEA_LEVEL) WorldGrid.TRADITIONAL_SEA_LEVEL else m.seaLevel,
+                traditional = isTrad,
+            )
+        }
         sim.world.worldSeed = m.worldSeed
         sim.world.altarX = m.altarX
         sim.world.altarY = m.altarY
@@ -318,9 +325,17 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.world.spawnY = m.spawnY
         sim.world.spawnZ = m.spawnZ
 
-        sim.playerX = finiteFloat(m.playerX, m.spawnX, sim.world.minX + 1f, sim.world.maxX.toFloat())
+        sim.playerX = if (isStreaming) {
+            if (m.playerX.isFinite()) m.playerX else m.spawnX
+        } else {
+            finiteFloat(m.playerX, m.spawnX, sim.world.minX + 1f, sim.world.maxX.toFloat())
+        }
         sim.playerY = finiteFloat(m.playerY, m.spawnY, if (isTrad) sim.world.minY + 2f else 1.0f, sim.world.maxY - 1f)
-        sim.playerZ = finiteFloat(m.playerZ, m.spawnZ, sim.world.minZ + 1f, sim.world.maxZ.toFloat())
+        sim.playerZ = if (isStreaming) {
+            if (m.playerZ.isFinite()) m.playerZ else m.spawnZ
+        } else {
+            finiteFloat(m.playerZ, m.spawnZ, sim.world.minZ + 1f, sim.world.maxZ.toFloat())
+        }
         sim.yaw = if (m.yaw.isFinite()) m.yaw % 360f else 0f
         sim.pitch = finiteFloat(m.pitch, -18f, -GameSimulation.MAX_PITCH_DEG, GameSimulation.MAX_PITCH_DEG)
         sim.maxHealth = finiteFloat(m.maxHealth, 20f, 20f, 36f)
@@ -347,35 +362,31 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.furnaceElapsed = finiteFloat(m.furnaceElapsed, 0f, 0f, 600f)
         sim.bowCooldown = 0f
 
-        val isLegacy18Layout = !isTrad && payload.chunks.size == WorldGrid.LEGACY_TOTAL_CHUNKS &&
-            payload.chunks.all { it.first in 0 until WorldGrid.LEGACY_TOTAL_CHUNKS }
-        for ((idx, bytes) in payload.chunks) {
-            val targetIdx = if (isLegacy18Layout) {
-                WorldGrid.remapLegacy18ChunkIndex(idx) ?: continue
-            } else {
-                idx
-            }
-            if (targetIdx in 0 until sim.world.totalChunks && bytes.size == WorldGrid.VOXELS_PER_CHUNK) {
-                bytes.copyInto(sim.world.chunks[targetIdx])
-            }
-        }
-        if (m.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+        if (isStreaming) {
             sim.cddaGeneratedChunks.clear()
-            for (cz in 0 until sim.world.chunksZ) {
-                for (cx in 0 until sim.world.chunksX) {
-                    val cIdx = sim.world.chunkIndex(cx, 0, cz)
-                    if (cIdx in 0 until sim.world.totalChunks && sim.world.chunks[cIdx].any { it != BlockId.AIR }) {
-                        sim.cddaGeneratedChunks.add(com.example.game.core.CddaDistrictGenerator.packChunkKey(cx, cz))
-                    }
-                }
-            }
+            // Restore active streaming window from disk (or generate deterministically if missing)
+            sim.updateCddaExploration()
             sim.currentDistrict = com.example.game.core.CddaDistrictGenerator.districtAt(
                 worldSeed = sim.world.worldSeed,
                 wx = floor(sim.playerX).toInt(),
                 wz = floor(sim.playerZ).toInt(),
             )
-        } else if (!sim.world.isTraditional) {
-            ensureSolidCoreBlock()
+        } else {
+            val isLegacy18Layout = !isTrad && payload.chunks.size == WorldGrid.LEGACY_TOTAL_CHUNKS &&
+                payload.chunks.all { it.first in 0 until WorldGrid.LEGACY_TOTAL_CHUNKS }
+            for ((idx, bytes) in payload.chunks) {
+                val targetIdx = if (isLegacy18Layout) {
+                    WorldGrid.remapLegacy18ChunkIndex(idx) ?: continue
+                } else {
+                    idx
+                }
+                if (targetIdx in 0 until sim.world.totalChunks && bytes.size == WorldGrid.VOXELS_PER_CHUNK) {
+                    bytes.copyInto(sim.world.chunks[targetIdx])
+                }
+            }
+            if (!sim.world.isTraditional) {
+                ensureSolidCoreBlock()
+            }
         }
         sim.world.markAllDirty()
         sim.waterSources.clear()
@@ -584,7 +595,12 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
     }
 
     fun emitSaveSnapshot() {
-        val chunkCopies = Array(sim.world.totalChunks) { i -> sim.world.chunks[i].copyOf() }
+        val chunkCopies = if (sim.world.isStreaming) {
+            sim.flushDirtyStreamedColumns()
+            emptyArray()
+        } else {
+            Array(sim.world.totalChunks) { i -> sim.world.chunks[i].copyOf() }
+        }
         val slotCopies = Array(InventoryOps.TOTAL_SLOTS) { i -> sim.slots[i].copy() }
         val bossCopies = sim.bossProgress.toList()
         val animalCopies = sim.animals.map {
@@ -672,6 +688,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             autoJump = sim.autoJump,
             lookSensitivity = sim.lookSensitivity,
             fov = sim.fov,
+            viewDistanceChunks = sim.viewDistanceChunks.coerceIn(2, 10),
             soundEnabled = sim.soundEnabled,
             showFps = sim.showFps,
             coreBlockId = sim.coreBlockId,
@@ -809,6 +826,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 autoJump = sim.autoJump,
                 lookSensitivity = sim.lookSensitivity,
                 fov = sim.fov,
+                viewDistanceChunks = sim.viewDistanceChunks,
+                loadedChunkCount = if (sim.world.isStreaming) sim.world.streamedColumnCount() else (sim.world.chunksX * sim.world.chunksZ),
                 slots = sim.slots.toList(),
                 bossProgress = sim.bossProgress.toList(),
                 activeBoss = bossHud,

@@ -77,7 +77,7 @@ object VoxelMesher {
         val originX = world.originX(cx)
         val originY = world.originY(cy)
         val originZ = world.originZ(cz)
-        val chunk = world.chunks[world.chunkIndex(cx, cy, cz)]
+        val chunk = world.getChunkBytes(cx, cy, cz) ?: return ChunkMeshResult(null, 0, null, 0)
 
         var opLen = 0
         var trLen = 0

@@ -266,6 +266,8 @@
     <string name="settings_toggle_invert_y">Invert Y-Axis</string>
     <string name="settings_toggle_lefty">Lefty Mode (Swap Zones)</string>
     <string name="settings_fov_label">Field of View (%1$d°)</string>
+    <string name="settings_view_distance_label">View Distance (%1$d chunks · %2$dm)</string>
+    <string name="settings_view_distance_hint">Active columns: %1$d · Higher values show more city at higher GPU cost</string>
     <string name="settings_toggle_sound">Sound Effects (Offline PCM)</string>
     <string name="settings_toggle_fps">Show FPS &amp; Coordinates</string>
 

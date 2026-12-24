@@ -13,6 +13,19 @@ data class RaycastHit(
     val distance: Float,
 )
 
+/** A vertical 16x(chunksY*16)x16 column stored in an infinite streaming world. */
+class StreamedColumn(
+    val cx: Int,
+    val cz: Int,
+    chunksY: Int,
+) {
+    val voxels: Array<ByteArray> = Array(chunksY) { ByteArray(WorldGrid.VOXELS_PER_CHUNK) }
+    val lights: Array<ByteArray> = Array(chunksY) { ByteArray(WorldGrid.VOXELS_PER_CHUNK) }
+    val dirty: BooleanArray = BooleanArray(chunksY) { true }
+    @Volatile var needsSave: Boolean = false
+    @Volatile var hasGenerated: Boolean = false
+}
+
 /**
  * Bounded floating sky-island voxel volume:
  * X: [-56..55] (112 = 7 chunks), Y: [-12..19] (32 = 2 chunks), Z: [-56..55] (112 = 7 chunks).
@@ -113,6 +126,24 @@ class WorldGrid {
         /** Flip quad diagonal when opposing AO corners differ to prevent dark crease artifacts. */
         fun shouldFlipAoQuad(ao0: Float, ao1: Float, ao2: Float, ao3: Float): Boolean =
             ao0 + ao2 < ao1 + ao3
+
+        fun packColumnKey(cx: Int, cz: Int): Long =
+            ((cx.toLong() and 0xFFFFFFFFL) shl 32) or (cz.toLong() and 0xFFFFFFFFL)
+
+        fun unpackColumnX(key: Long): Int = (key ushr 32).toInt()
+        fun unpackColumnZ(key: Long): Int = key.toInt()
+
+        /** Packs signed chunk coords (cx: 24b, cz: 24b, cy: 8b) into a Long for GPU buffer maps. */
+        fun packChunkKey3(cx: Int, cy: Int, cz: Int): Long =
+            ((cx.toLong() and 0xFFFFFFL) shl 40) or
+                ((cz.toLong() and 0xFFFFFFL) shl 16) or
+                (cy.toLong() and 0xFFFFL)
+
+        fun unpackChunk3X(key: Long): Int = ((key ushr 40) shl 40 shr 40).toInt()
+        fun unpackChunk3Z(key: Long): Int = ((key ushr 16) and 0xFFFFFFL).let { v ->
+            if ((v and 0x800000L) != 0L) (v or -0x1000000L).toInt() else v.toInt()
+        }
+        fun unpackChunk3Y(key: Long): Int = (key and 0xFFFFL).toShort().toInt()
     }
 
     var chunksX: Int = CHUNKS_X
@@ -137,6 +168,8 @@ class WorldGrid {
         private set
     var seaLevel: Int = NO_SEA_LEVEL
     var isTraditional: Boolean = false
+    var isStreaming: Boolean = false
+        private set
     var worldSeed: Long = 0L
     var altarX: Int = ALTAR_X
     var altarY: Int = ALTAR_Y
@@ -157,9 +190,74 @@ class WorldGrid {
     var furnacesLit: Boolean = false
     var dirty: BooleanArray = BooleanArray(TOTAL_CHUNKS) { true }
         private set
+    private val streamedColumns = LinkedHashMap<Long, StreamedColumn>()
+    private val streamingLock = Any()
     var onBlockChanged: ((wx: Int, wy: Int, wz: Int, oldId: Byte, newId: Byte) -> Unit)? = null
+    var suppressBlockEvents: Boolean = false
     var onCleared: (() -> Unit)? = null
     var blockStateLookup: ((wx: Int, wy: Int, wz: Int) -> Int)? = null
+
+    fun streamedColumnCount(): Int = synchronized(streamingLock) { streamedColumns.size }
+
+    fun snapshotStreamedColumns(): List<StreamedColumn> = synchronized(streamingLock) {
+        streamedColumns.values.toList()
+    }
+
+    fun hasColumn(cx: Int, cz: Int): Boolean = synchronized(streamingLock) {
+        streamedColumns.containsKey(packColumnKey(cx, cz))
+    }
+
+    fun getColumnOrNull(cx: Int, cz: Int): StreamedColumn? = synchronized(streamingLock) {
+        streamedColumns[packColumnKey(cx, cz)]
+    }
+
+    fun ensureColumnAllocated(cx: Int, cz: Int): StreamedColumn = synchronized(streamingLock) {
+        val key = packColumnKey(cx, cz)
+        streamedColumns[key] ?: StreamedColumn(cx, cz, chunksY).also {
+            streamedColumns[key] = it
+        }
+    }
+
+    fun evictColumn(cx: Int, cz: Int): StreamedColumn? = synchronized(streamingLock) {
+        streamedColumns.remove(packColumnKey(cx, cz))
+    }
+
+    fun markColumnDirty(cx: Int, cz: Int) {
+        val col = getColumnOrNull(cx, cz) ?: return
+        for (cy in 0 until chunksY) col.dirty[cy] = true
+    }
+
+    fun getChunkBytes(cx: Int, cy: Int, cz: Int): ByteArray? {
+        if (cy !in 0 until chunksY) return null
+        return if (isStreaming) {
+            getColumnOrNull(cx, cz)?.voxels?.get(cy)
+        } else {
+            if (cx in 0 until chunksX && cz in 0 until chunksZ) chunks[chunkIndex(cx, cy, cz)] else null
+        }
+    }
+
+    fun enableStreaming(newChunksY: Int = CHUNKS_Y, newSeaLevel: Int = NO_SEA_LEVEL) {
+        val sy = newChunksY.coerceAtLeast(1)
+        isStreaming = true
+        isTraditional = false
+        chunksX = 1
+        chunksY = sy
+        chunksZ = 1
+        totalChunks = sy
+        minX = Int.MIN_VALUE / 2
+        maxX = Int.MAX_VALUE / 2
+        minY = -12
+        maxY = minY + sy * CHUNK_SIZE - 1
+        minZ = Int.MIN_VALUE / 2
+        maxZ = Int.MAX_VALUE / 2
+        seaLevel = newSeaLevel
+        synchronized(streamingLock) {
+            streamedColumns.clear()
+        }
+        lightInitialized = true
+        furnacesLit = false
+        onCleared?.invoke()
+    }
 
     fun resize(
         newChunksX: Int,
@@ -171,7 +269,11 @@ class WorldGrid {
         val sx = newChunksX.coerceAtLeast(1)
         val sy = newChunksY.coerceAtLeast(1)
         val sz = newChunksZ.coerceAtLeast(1)
-        val sameDims = sx == chunksX && sy == chunksY && sz == chunksZ
+        val sameDims = !isStreaming && sx == chunksX && sy == chunksY && sz == chunksZ
+        isStreaming = false
+        synchronized(streamingLock) {
+            streamedColumns.clear()
+        }
         chunksX = sx
         chunksY = sy
         chunksZ = sz
@@ -213,27 +315,38 @@ class WorldGrid {
     }
 
     fun inBounds(x: Int, y: Int, z: Int): Boolean =
-        x in minX..maxX && y in minY..maxY && z in minZ..maxZ
+        if (isStreaming) {
+            y in minY..maxY
+        } else {
+            x in minX..maxX && y in minY..maxY && z in minZ..maxZ
+        }
 
     fun chunkIndex(cx: Int, cy: Int, cz: Int): Int =
         (cy * chunksZ + cz) * chunksX + cx
 
-    fun toChunkX(wx: Int): Int = (wx - minX) shr 4
+    fun toChunkX(wx: Int): Int = if (isStreaming) Math.floorDiv(wx, CHUNK_SIZE) else (wx - minX) shr 4
     fun toChunkY(wy: Int): Int = (wy - minY) shr 4
-    fun toChunkZ(wz: Int): Int = (wz - minZ) shr 4
+    fun toChunkZ(wz: Int): Int = if (isStreaming) Math.floorDiv(wz, CHUNK_SIZE) else (wz - minZ) shr 4
 
-    fun toLocalX(wx: Int): Int = (wx - minX) and 15
+    fun toLocalX(wx: Int): Int = if (isStreaming) Math.floorMod(wx, CHUNK_SIZE) else (wx - minX) and 15
     fun toLocalY(wy: Int): Int = (wy - minY) and 15
-    fun toLocalZ(wz: Int): Int = (wz - minZ) and 15
+    fun toLocalZ(wz: Int): Int = if (isStreaming) Math.floorMod(wz, CHUNK_SIZE) else (wz - minZ) and 15
 
-    fun originX(cx: Int): Int = minX + cx * CHUNK_SIZE
+    fun originX(cx: Int): Int = if (isStreaming) cx * CHUNK_SIZE else minX + cx * CHUNK_SIZE
     fun originY(cy: Int): Int = minY + cy * CHUNK_SIZE
-    fun originZ(cz: Int): Int = minZ + cz * CHUNK_SIZE
+    fun originZ(cz: Int): Int = if (isStreaming) cz * CHUNK_SIZE else minZ + cz * CHUNK_SIZE
 
     fun getBlockState(wx: Int, wy: Int, wz: Int): Int = blockStateLookup?.invoke(wx, wy, wz) ?: 0
 
     fun getSkyLightRaw(wx: Int, wy: Int, wz: Int): Int {
         if (!inBounds(wx, wy, wz)) return if (wy > maxY) 15 else 0
+        if (isStreaming) {
+            val col = getColumnOrNull(toChunkX(wx), toChunkZ(wz)) ?: return 15
+            val cy = toChunkY(wy)
+            if (cy !in 0 until chunksY) return if (wy > maxY) 15 else 0
+            val vi = voxelIndex(toLocalX(wx), toLocalY(wy), toLocalZ(wz))
+            return (col.lights[cy][vi].toInt() ushr 4) and 0x0F
+        }
         val ci = chunkIndex(toChunkX(wx), toChunkY(wy), toChunkZ(wz))
         val vi = voxelIndex(toLocalX(wx), toLocalY(wy), toLocalZ(wz))
         return (lightChunks[ci][vi].toInt() ushr 4) and 0x0F
@@ -241,6 +354,15 @@ class WorldGrid {
 
     fun setSkyLightRaw(wx: Int, wy: Int, wz: Int, level: Int) {
         if (!inBounds(wx, wy, wz)) return
+        if (isStreaming) {
+            val col = getColumnOrNull(toChunkX(wx), toChunkZ(wz)) ?: return
+            val cy = toChunkY(wy)
+            if (cy !in 0 until chunksY) return
+            val vi = voxelIndex(toLocalX(wx), toLocalY(wy), toLocalZ(wz))
+            val cur = col.lights[cy][vi].toInt() and 0x0F
+            col.lights[cy][vi] = (((level.coerceIn(0, 15)) shl 4) or cur).toByte()
+            return
+        }
         val ci = chunkIndex(toChunkX(wx), toChunkY(wy), toChunkZ(wz))
         val vi = voxelIndex(toLocalX(wx), toLocalY(wy), toLocalZ(wz))
         val cur = lightChunks[ci][vi].toInt() and 0x0F
@@ -249,6 +371,13 @@ class WorldGrid {
 
     fun getBlockLightRaw(wx: Int, wy: Int, wz: Int): Int {
         if (!inBounds(wx, wy, wz)) return 0
+        if (isStreaming) {
+            val col = getColumnOrNull(toChunkX(wx), toChunkZ(wz)) ?: return 0
+            val cy = toChunkY(wy)
+            if (cy !in 0 until chunksY) return 0
+            val vi = voxelIndex(toLocalX(wx), toLocalY(wy), toLocalZ(wz))
+            return col.lights[cy][vi].toInt() and 0x0F
+        }
         val ci = chunkIndex(toChunkX(wx), toChunkY(wy), toChunkZ(wz))
         val vi = voxelIndex(toLocalX(wx), toLocalY(wy), toLocalZ(wz))
         return lightChunks[ci][vi].toInt() and 0x0F
@@ -256,6 +385,15 @@ class WorldGrid {
 
     fun setBlockLightRaw(wx: Int, wy: Int, wz: Int, level: Int) {
         if (!inBounds(wx, wy, wz)) return
+        if (isStreaming) {
+            val col = getColumnOrNull(toChunkX(wx), toChunkZ(wz)) ?: return
+            val cy = toChunkY(wy)
+            if (cy !in 0 until chunksY) return
+            val vi = voxelIndex(toLocalX(wx), toLocalY(wy), toLocalZ(wz))
+            val cur = col.lights[cy][vi].toInt() and 0xF0
+            col.lights[cy][vi] = (cur or level.coerceIn(0, 15)).toByte()
+            return
+        }
         val ci = chunkIndex(toChunkX(wx), toChunkY(wy), toChunkZ(wz))
         val vi = voxelIndex(toLocalX(wx), toLocalY(wy), toLocalZ(wz))
         val cur = lightChunks[ci][vi].toInt() and 0xF0
@@ -263,6 +401,15 @@ class WorldGrid {
     }
 
     fun clear() {
+        if (isStreaming) {
+            synchronized(streamingLock) {
+                streamedColumns.clear()
+            }
+            lightInitialized = true
+            furnacesLit = false
+            onCleared?.invoke()
+            return
+        }
         for (i in 0 until totalChunks) {
             chunks[i].fill(BlockId.AIR)
             lightChunks[i].fill(0)
@@ -274,6 +421,14 @@ class WorldGrid {
     }
 
     fun markAllDirty() {
+        if (isStreaming) {
+            synchronized(streamingLock) {
+                for (col in streamedColumns.values) {
+                    col.dirty.fill(true)
+                }
+            }
+            return
+        }
         dirty.fill(true)
     }
 
@@ -285,6 +440,16 @@ class WorldGrid {
         val lx = toLocalX(wx)
         val ly = toLocalY(wy)
         val lz = toLocalZ(wz)
+        if (isStreaming) {
+            getColumnOrNull(cx, cz)?.let { if (cy in 0 until chunksY) it.dirty[cy] = true }
+            if (lx == 0) getColumnOrNull(cx - 1, cz)?.let { if (cy in 0 until chunksY) it.dirty[cy] = true }
+            if (lx == CHUNK_SIZE - 1) getColumnOrNull(cx + 1, cz)?.let { if (cy in 0 until chunksY) it.dirty[cy] = true }
+            if (ly == 0 && cy > 0) getColumnOrNull(cx, cz)?.dirty?.set(cy - 1, true)
+            if (ly == CHUNK_SIZE - 1 && cy < chunksY - 1) getColumnOrNull(cx, cz)?.dirty?.set(cy + 1, true)
+            if (lz == 0) getColumnOrNull(cx, cz - 1)?.let { if (cy in 0 until chunksY) it.dirty[cy] = true }
+            if (lz == CHUNK_SIZE - 1) getColumnOrNull(cx, cz + 1)?.let { if (cy in 0 until chunksY) it.dirty[cy] = true }
+            return
+        }
         dirty[chunkIndex(cx, cy, cz)] = true
         if (lx == 0 && cx > 0) dirty[chunkIndex(cx - 1, cy, cz)] = true
         if (lx == CHUNK_SIZE - 1 && cx < chunksX - 1) dirty[chunkIndex(cx + 1, cy, cz)] = true
@@ -302,6 +467,11 @@ class WorldGrid {
         val lx = toLocalX(wx)
         val ly = toLocalY(wy)
         val lz = toLocalZ(wz)
+        if (isStreaming) {
+            val col = getColumnOrNull(cx, cz) ?: return BlockId.AIR
+            if (cy !in 0 until chunksY) return BlockId.AIR
+            return col.voxels[cy][voxelIndex(lx, ly, lz)]
+        }
         return chunks[chunkIndex(cx, cy, cz)][voxelIndex(lx, ly, lz)]
     }
 
@@ -313,8 +483,25 @@ class WorldGrid {
         val lx = toLocalX(wx)
         val ly = toLocalY(wy)
         val lz = toLocalZ(wz)
-        val ci = chunkIndex(cx, cy, cz)
         val vi = voxelIndex(lx, ly, lz)
+        if (isStreaming) {
+            val col = getColumnOrNull(cx, cz) ?: return false
+            if (cy !in 0 until chunksY) return false
+            val oldId = col.voxels[cy][vi]
+            if (oldId == blockId) return false
+            col.voxels[cy][vi] = blockId
+            col.dirty[cy] = true
+            col.needsSave = true
+            if (lx == 0) getColumnOrNull(cx - 1, cz)?.dirty?.set(cy, true)
+            if (lx == CHUNK_SIZE - 1) getColumnOrNull(cx + 1, cz)?.dirty?.set(cy, true)
+            if (ly == 0 && cy > 0) col.dirty[cy - 1] = true
+            if (ly == CHUNK_SIZE - 1 && cy < chunksY - 1) col.dirty[cy + 1] = true
+            if (lz == 0) getColumnOrNull(cx, cz - 1)?.dirty?.set(cy, true)
+            if (lz == CHUNK_SIZE - 1) getColumnOrNull(cx, cz + 1)?.dirty?.set(cy, true)
+            if (!suppressBlockEvents) onBlockChanged?.invoke(wx, wy, wz, oldId, blockId)
+            return true
+        }
+        val ci = chunkIndex(cx, cy, cz)
         val oldId = chunks[ci][vi]
         if (oldId == blockId) return false
         chunks[ci][vi] = blockId
@@ -326,7 +513,7 @@ class WorldGrid {
         if (ly == CHUNK_SIZE - 1 && cy < chunksY - 1) dirty[chunkIndex(cx, cy + 1, cz)] = true
         if (lz == 0 && cz > 0) dirty[chunkIndex(cx, cy, cz - 1)] = true
         if (lz == CHUNK_SIZE - 1 && cz < chunksZ - 1) dirty[chunkIndex(cx, cy, cz + 1)] = true
-        onBlockChanged?.invoke(wx, wy, wz, oldId, blockId)
+        if (!suppressBlockEvents) onBlockChanged?.invoke(wx, wy, wz, oldId, blockId)
         return true
     }
 

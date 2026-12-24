@@ -25,15 +25,12 @@ object TimeFreezeDebugWorldGenerator {
         world: WorldGrid,
         worldSeed: Long = DEFAULT_SEED,
         generatedChunks: MutableSet<Long>? = null,
+        initialRadiusChunks: Int = 4,
     ): List<PassiveAnimalEntityState> {
-        world.resize(
-            newChunksX = WorldGrid.CHUNKS_X,
+        world.enableStreaming(
             newChunksY = WorldGrid.CHUNKS_Y,
-            newChunksZ = WorldGrid.CHUNKS_Z,
             newSeaLevel = WorldGrid.NO_SEA_LEVEL,
-            traditional = false,
         )
-        world.clear()
         world.worldSeed = worldSeed
         world.altarX = WorldGrid.ALTAR_X
         world.altarY = WorldGrid.ALTAR_Y
@@ -53,11 +50,10 @@ object TimeFreezeDebugWorldGenerator {
             playerZ = world.spawnZ,
             worldSeed = worldSeed,
             generatedChunks = chunkSet,
-            radiusChunks = 3,
+            radiusChunks = initialRadiusChunks.coerceIn(2, 10),
         )
 
         world.furnacesLit = false
-        VoxelLightEngine.recomputeAll(world, furnaceLit = false)
         world.markAllDirty()
 
         return buildShowcaseMobs()

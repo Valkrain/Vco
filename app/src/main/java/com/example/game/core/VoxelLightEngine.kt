@@ -128,6 +128,13 @@ object VoxelLightEngine {
 
     /** Full rebuild of sky light and block light across all chunks (used on world init/load). */
     fun recomputeAll(world: WorldGrid, furnaceLit: Boolean) {
+        if (world.isStreaming) {
+            for (col in world.snapshotStreamedColumns()) {
+                computeColumnLight(world, col.cx, col.cz, furnaceLit)
+            }
+            world.lightInitialized = true
+            return
+        }
         for (i in 0 until world.totalChunks) {
             world.lightChunks[i].fill(0)
         }
@@ -282,6 +289,10 @@ object VoxelLightEngine {
         furnaceLit: Boolean,
     ) {
         if (!world.lightInitialized || !world.inBounds(wx, wy, wz)) return
+        if (world.isStreaming) {
+            computeColumnLight(world, world.toChunkX(wx), world.toChunkZ(wz), furnaceLit)
+            return
+        }
         val oldEm = VoxelLightProps.emissionFor(oldId, furnaceLit)
         val newEm = VoxelLightProps.emissionFor(newId, furnaceLit)
         val oldBlock = VoxelLightProps.isLightBlocker(oldId)
@@ -653,6 +664,160 @@ object VoxelLightEngine {
         }
 
         return if (count > 0) (skySum / count) to (blkSum / count) else 0f to 0f
+    }
+
+    /** Fast column-local sky & block light pass for infinite streaming worlds (works at any signed chunk coord). */
+    fun computeColumnLight(world: WorldGrid, cx: Int, cz: Int, furnaceLit: Boolean) {
+        val col = world.getColumnOrNull(cx, cz) ?: return
+        val height = (world.maxY - world.minY + 1).coerceAtLeast(1)
+        val ox = world.originX(cx)
+        val oz = world.originZ(cz)
+        val minY = world.minY
+        val maxY = world.maxY
+        for (cy in 0 until world.chunksY) {
+            col.lights[cy].fill(0)
+        }
+
+        // Local pack: lx (4b) | lz (4b) | ly (8b) = 16 bits inside column
+        val cap = 16 * 16 * height
+        ensureBfsCap(cap)
+        ensureRemCap(cap)
+        var skyTail = 0
+        var blkTail = 0
+
+        // 1. Vertical sunlight sweep & emissive block scan
+        for (lz in 0 until 16) {
+            for (lx in 0 until 16) {
+                var sky = MAX_LIGHT
+                for (wy in maxY downTo minY) {
+                    val cy = world.toChunkY(wy)
+                    val ly = world.toLocalY(wy)
+                    val vi = WorldGrid.voxelIndex(lx, ly, lz)
+                    val id = col.voxels[cy][vi]
+                    val atten = VoxelLightProps.skyAttenuationFor(id)
+                    val em = VoxelLightProps.emissionFor(id, furnaceLit)
+                    if (atten >= MAX_LIGHT) {
+                        sky = 0
+                    } else if (atten > 0) {
+                        sky = (sky - atten).coerceAtLeast(0)
+                    }
+                    var lightByte = (sky shl 4)
+                    if (em > 0) {
+                        lightByte = lightByte or em
+                        remQueue[blkTail++] = ((wy - minY) shl 8) or (lz shl 4) or lx
+                    }
+                    col.lights[cy][vi] = lightByte.toByte()
+                }
+            }
+        }
+
+        // Seed sky BFS only from lit cells bordering a darker non-blocking neighbor inside the column
+        for (lz in 0 until 16) {
+            for (lx in 0 until 16) {
+                for (ry in 0 until height) {
+                    val wy = minY + ry
+                    val cy = world.toChunkY(wy)
+                    val ly = world.toLocalY(wy)
+                    val curSky = (col.lights[cy][WorldGrid.voxelIndex(lx, ly, lz)].toInt() ushr 4) and 0x0F
+                    if (curSky <= 1) continue
+                    var needsSpread = false
+                    for (d in 0 until 6) {
+                        val nlx = lx + DX[d]
+                        val nlz = lz + DZ[d]
+                        val nry = ry + DY[d]
+                        if (nlx !in 0..15 || nlz !in 0..15 || nry !in 0 until height) continue
+                        val nwy = minY + nry
+                        val ncy = world.toChunkY(nwy)
+                        val nly = world.toLocalY(nwy)
+                        val nvi = WorldGrid.voxelIndex(nlx, nly, nlz)
+                        val stepCost = VoxelLightProps.spreadAttenuationFor(col.voxels[ncy][nvi])
+                        if (stepCost >= MAX_LIGHT) continue
+                        val existingSky = (col.lights[ncy][nvi].toInt() ushr 4) and 0x0F
+                        if (curSky - stepCost > existingSky) {
+                            needsSpread = true
+                            break
+                        }
+                    }
+                    if (needsSpread && skyTail < bfsQueue.size) {
+                        bfsQueue[skyTail++] = (ry shl 8) or (lz shl 4) or lx
+                    }
+                }
+            }
+        }
+
+        // 2. Local skylight BFS bounce (illuminates covered porches, doorways, and interiors softly)
+        var skyHead = 0
+        while (skyHead < skyTail) {
+            val p = bfsQueue[skyHead++]
+            val lx = p and 0xF
+            val lz = (p ushr 4) and 0xF
+            val ry = p ushr 8
+            val wy = minY + ry
+            val cy = world.toChunkY(wy)
+            val ly = world.toLocalY(wy)
+            val curSky = (col.lights[cy][WorldGrid.voxelIndex(lx, ly, lz)].toInt() ushr 4) and 0x0F
+            if (curSky <= 1) continue
+            for (d in 0 until 6) {
+                val nlx = lx + DX[d]
+                val nlz = lz + DZ[d]
+                val nry = ry + DY[d]
+                if (nlx !in 0..15 || nlz !in 0..15 || nry !in 0 until height) continue
+                val nwy = minY + nry
+                val ncy = world.toChunkY(nwy)
+                val nly = world.toLocalY(nwy)
+                val nvi = WorldGrid.voxelIndex(nlx, nly, nlz)
+                val nid = col.voxels[ncy][nvi]
+                val stepCost = VoxelLightProps.spreadAttenuationFor(nid)
+                if (stepCost >= MAX_LIGHT) continue
+                val nextSky = curSky - stepCost
+                val raw = col.lights[ncy][nvi].toInt()
+                val existingSky = (raw ushr 4) and 0x0F
+                if (nextSky > existingSky) {
+                    col.lights[ncy][nvi] = ((nextSky shl 4) or (raw and 0x0F)).toByte()
+                    if (nextSky > 1 && skyTail < bfsQueue.size) {
+                        bfsQueue[skyTail++] = (nry shl 8) or (nlz shl 4) or nlx
+                    }
+                }
+            }
+        }
+
+        // 3. Local block light BFS from emissive blocks inside the column
+        var blkHead = 0
+        while (blkHead < blkTail) {
+            val p = remQueue[blkHead++]
+            val lx = p and 0xF
+            val lz = (p ushr 4) and 0xF
+            val ry = p ushr 8
+            val wy = minY + ry
+            val cy = world.toChunkY(wy)
+            val ly = world.toLocalY(wy)
+            val curBlk = col.lights[cy][WorldGrid.voxelIndex(lx, ly, lz)].toInt() and 0x0F
+            if (curBlk <= 1) continue
+            for (d in 0 until 6) {
+                val nlx = lx + DX[d]
+                val nlz = lz + DZ[d]
+                val nry = ry + DY[d]
+                if (nlx !in 0..15 || nlz !in 0..15 || nry !in 0 until height) continue
+                val nwy = minY + nry
+                val ncy = world.toChunkY(nwy)
+                val nly = world.toLocalY(nwy)
+                val nvi = WorldGrid.voxelIndex(nlx, nly, nlz)
+                val nid = col.voxels[ncy][nvi]
+                val stepCost = VoxelLightProps.spreadAttenuationFor(nid)
+                if (stepCost >= MAX_LIGHT) continue
+                val nextBlk = curBlk - stepCost
+                val raw = col.lights[ncy][nvi].toInt()
+                val existingBlk = raw and 0x0F
+                if (nextBlk > existingBlk) {
+                    col.lights[ncy][nvi] = ((raw and 0xF0) or nextBlk).toByte()
+                    if (nextBlk > 1 && blkTail < remQueue.size) {
+                        remQueue[blkTail++] = (nry shl 8) or (nlz shl 4) or nlx
+                    }
+                }
+            }
+        }
+
+        for (cy in 0 until world.chunksY) col.dirty[cy] = true
     }
 
     /** Advances moon phase (0..7) smoothly from elapsed day time / day counter. */

@@ -480,8 +480,9 @@ fun TitleOverlay(
                         onClick = {
                             showModePicker = false
                             val optionalName = newWorldNameDraft.trim().ifEmpty { null }
+                            val optionalSeed = newWorldSeedDraft.trim().ifEmpty { null }
                             when {
-                                onNewWorldWithSeed != null -> onNewWorldWithSeed(WorldMode.TIME_FREEZE_DEBUG, optionalName, null)
+                                onNewWorldWithSeed != null -> onNewWorldWithSeed(WorldMode.TIME_FREEZE_DEBUG, optionalName, optionalSeed)
                                 onNewWorldNamed != null -> onNewWorldNamed(WorldMode.TIME_FREEZE_DEBUG, optionalName)
                                 else -> onNewWorld(WorldMode.TIME_FREEZE_DEBUG)
                             }

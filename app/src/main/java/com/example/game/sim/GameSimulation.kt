@@ -56,6 +56,8 @@ class GameSimulation(
     internal val onRequestOpenFurnace: () -> Unit = {},
     internal val onRequestOpenChest: () -> Unit = {},
     internal val onRequestOpenSign: () -> Unit = {},
+    internal val onLoadStreamedColumn: ((slotId: String, cx: Int, cz: Int, chunksY: Int) -> com.example.game.core.StreamedColumn?)? = null,
+    internal val onSaveStreamedColumns: ((slotId: String, columns: List<com.example.game.core.StreamedColumn>) -> Unit)? = null,
 ) {
     companion object {
         const val MAX_ANIMALS = 16
@@ -288,6 +290,7 @@ class GameSimulation(
     var autoJump = true
     var lookSensitivity = 0.24f
     var fov = 72f
+    var viewDistanceChunks = 4
     var soundEnabled = true
     var showFps = true
     var coreBlockId: Byte = BlockId.GRASS
@@ -695,10 +698,14 @@ class GameSimulation(
                 is GameCommand.UpdateSettings -> {
                     lookSensitivity = cmd.lookSensitivity.coerceIn(0.08f, 0.7f)
                     fov = cmd.fov.coerceIn(55f, 95f)
+                    viewDistanceChunks = cmd.viewDistanceChunks.coerceIn(2, 10)
                     soundEnabled = cmd.soundEnabled
                     audio.enabled = cmd.soundEnabled
                     showFps = cmd.showFps
                     autoJump = cmd.autoJump
+                    if (world.isStreaming) {
+                        updateCddaExploration()
+                    }
                     saveDirty = true
                     pushHudSnapshot()
                 }
@@ -847,17 +854,49 @@ class GameSimulation(
         combatAndAiSystem.tryFireBow(ox, oy, oz, dx, dy, dz)
     internal fun updateProjectilesAndShockwaves(dt: Float) = combatAndAiSystem.updateProjectilesAndShockwaves(dt)
 
+    internal fun flushDirtyStreamedColumns() {
+        if (!world.isStreaming || onSaveStreamedColumns == null) return
+        val dirtyCols = world.snapshotStreamedColumns().filter { it.needsSave }
+        if (dirtyCols.isEmpty()) return
+        val copies = dirtyCols.map { col ->
+            com.example.game.core.StreamedColumn(col.cx, col.cz, world.chunksY).also { copy ->
+                for (cy in 0 until world.chunksY) {
+                    col.voxels[cy].copyInto(copy.voxels[cy])
+                }
+                copy.hasGenerated = true
+                copy.needsSave = false
+            }
+        }
+        for (col in dirtyCols) col.needsSave = false
+        onSaveStreamedColumns.invoke(slotId, copies)
+    }
+
     internal fun updateCddaExploration() {
+        val prevCount = world.streamedColumnCount()
+        val pendingEvict = ArrayList<com.example.game.core.StreamedColumn>()
         val created = com.example.game.core.CddaDistrictGenerator.ensureChunksAroundPlayer(
             world = world,
             playerX = playerX,
             playerZ = playerZ,
             worldSeed = world.worldSeed,
             generatedChunks = cddaGeneratedChunks,
-            radiusChunks = 2,
+            radiusChunks = viewDistanceChunks,
+            loadColumn = { cx, cz -> onLoadStreamedColumn?.invoke(slotId, cx, cz, world.chunksY) },
+            onEvictColumn = { _, _, col ->
+                if (col.needsSave && onSaveStreamedColumns != null) {
+                    val copy = com.example.game.core.StreamedColumn(col.cx, col.cz, world.chunksY)
+                    for (cy in 0 until world.chunksY) col.voxels[cy].copyInto(copy.voxels[cy])
+                    col.needsSave = false
+                    pendingEvict.add(copy)
+                }
+            },
         )
-        if (created > 0) {
-            world.markAllDirty()
+        if (pendingEvict.isNotEmpty()) {
+            onSaveStreamedColumns?.invoke(slotId, pendingEvict)
+        }
+        val nextCount = world.streamedColumnCount()
+        if (created > 0 || nextCount != prevCount) {
+            pushHudSnapshot()
         }
         val nextDistrict = com.example.game.core.CddaDistrictGenerator.districtAt(
             worldSeed = world.worldSeed,

@@ -206,6 +206,7 @@ data class WorldMetaData(
     val autoJump: Boolean = true,
     val lookSensitivity: Float = 0.24f,
     val fov: Float = 72f,
+    val viewDistanceChunks: Int = 4,
     val soundEnabled: Boolean = true,
     val showFps: Boolean = true,
     val coreBlockId: Byte = BlockId.GRASS,
@@ -361,6 +362,7 @@ sealed interface GameCommand {
         val soundEnabled: Boolean,
         val showFps: Boolean,
         val autoJump: Boolean,
+        val viewDistanceChunks: Int = 4,
     ) : GameCommand
     data object RequestSaveFlush : GameCommand
     data class LoadWorld(val payload: WorldLoadPayload) : GameCommand
@@ -450,6 +452,8 @@ data class HudSnapshot(
     val autoJump: Boolean = true,
     val lookSensitivity: Float = 0.24f,
     val fov: Float = 72f,
+    val viewDistanceChunks: Int = 4,
+    val loadedChunkCount: Int = 0,
     val slots: List<InventorySlot> = List(40) { InventorySlot() },
     val bossProgress: List<BossProgressRecord> = List(5) { BossProgressRecord(it) },
     val activeBoss: ActiveBossHud? = null,

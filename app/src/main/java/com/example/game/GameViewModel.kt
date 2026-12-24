@@ -173,6 +173,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         onRequestOpenSign = {
             viewModelScope.launch { openDrawer(HudDrawer.SIGN) }
         },
+        onLoadStreamedColumn = { slotId, cx, cz, chunksY ->
+            kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+                repository.loadStreamedColumn(slotId, cx, cz, chunksY)
+            }
+        },
+        onSaveStreamedColumns = { slotId, columns ->
+            persistenceScope.launch {
+                saveMutex.withLock {
+                    repository.saveStreamedColumns(slotId, columns)
+                }
+            }
+        },
     )
 
     val renderer = VoxelRenderer(simulation)
@@ -417,6 +429,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     soundEnabled = cur.soundEnabled,
                     showFps = cur.showFps,
                     autoJump = s.autoJump,
+                    viewDistanceChunks = cur.viewDistanceChunks,
                 )
             )
         }
@@ -439,12 +452,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _activeDrawer.value = null
 
         if (mode != WorldMode.TRADITIONAL) {
+            val resolvedSeed = if (mode == WorldMode.TIME_FREEZE_DEBUG) {
+                WorldSeedCodec.resolveSeed(customSeedInput)
+            } else {
+                0L
+            }
             commands.post(
                 GameCommand.NewWorld(
                     mode = mode,
                     slotId = newSlotId,
                     worldName = resolvedName,
-                    worldSeed = 0L,
+                    worldSeed = resolvedSeed,
                 ),
             )
             _screenMode.value = GameScreenMode.PLAYING
@@ -527,6 +545,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 autoJump = curHud.autoJump,
                 lookSensitivity = curHud.lookSensitivity,
                 fov = curHud.fov,
+                viewDistanceChunks = curHud.viewDistanceChunks,
                 soundEnabled = curHud.soundEnabled,
                 showFps = curHud.showFps,
             )

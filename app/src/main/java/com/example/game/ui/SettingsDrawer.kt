@@ -243,20 +243,46 @@ internal fun SettingsContent(
                     Slider(
                         value = hud.fov,
                         onValueChange = {
-                            onCommand(GameCommand.UpdateSettings(touchSettings.lookSensitivityMultiplier(), it, hud.soundEnabled, hud.showFps, touchSettings.autoJump))
+                            onCommand(GameCommand.UpdateSettings(touchSettings.lookSensitivityMultiplier(), it, hud.soundEnabled, hud.showFps, touchSettings.autoJump, hud.viewDistanceChunks))
                         },
                         valueRange = 58f..92f,
                         colors = SliderDefaults.colors(thumbColor = SolarGold, activeTrackColor = SolarGold),
                     )
                 }
                 item {
+                    val vd = hud.viewDistanceChunks.coerceIn(2, 10)
+                    Text(
+                        stringResource(R.string.settings_view_distance_label, vd, vd * 16),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = CrispIvory,
+                    )
+                    Text(
+                        stringResource(R.string.settings_view_distance_hint, hud.loadedChunkCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedMist,
+                    )
+                    Slider(
+                        value = vd.toFloat(),
+                        onValueChange = {
+                            val snapped = kotlin.math.round(it).toInt().coerceIn(2, 10)
+                            if (snapped != hud.viewDistanceChunks) {
+                                onCommand(GameCommand.UpdateSettings(touchSettings.lookSensitivityMultiplier(), hud.fov, hud.soundEnabled, hud.showFps, touchSettings.autoJump, snapped))
+                            }
+                        },
+                        valueRange = 2f..10f,
+                        steps = 7,
+                        colors = SliderDefaults.colors(thumbColor = VoidEmerald, activeTrackColor = VoidEmerald),
+                        modifier = Modifier.testTag("slider_view_distance"),
+                    )
+                }
+                item {
                     ToggleRow(stringResource(R.string.settings_toggle_sound), hud.soundEnabled) {
-                        onCommand(GameCommand.UpdateSettings(touchSettings.lookSensitivityMultiplier(), hud.fov, it, hud.showFps, touchSettings.autoJump))
+                        onCommand(GameCommand.UpdateSettings(touchSettings.lookSensitivityMultiplier(), hud.fov, it, hud.showFps, touchSettings.autoJump, hud.viewDistanceChunks))
                     }
                 }
                 item {
                     ToggleRow(stringResource(R.string.settings_toggle_fps), hud.showFps) {
-                        onCommand(GameCommand.UpdateSettings(touchSettings.lookSensitivityMultiplier(), hud.fov, hud.soundEnabled, it, touchSettings.autoJump))
+                        onCommand(GameCommand.UpdateSettings(touchSettings.lookSensitivityMultiplier(), hud.fov, hud.soundEnabled, it, touchSettings.autoJump, hud.viewDistanceChunks))
                     }
                 }
                 item {
