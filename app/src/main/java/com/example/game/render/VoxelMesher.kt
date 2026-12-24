@@ -26,9 +26,29 @@ object VoxelMesher {
     private const val UV_INSET = ProceduralAtlasGenerator.UV_INSET
     private const val UV_INSET_Y = ProceduralAtlasGenerator.UV_INSET_Y
 
-    // Reusable scratch buffers to keep hot-loop GC pressure zero
-    private var opaqueScratch = FloatArray(16384 * FLOATS_PER_VERTEX)
-    private var transScratch = FloatArray(4096 * FLOATS_PER_VERTEX)
+    // Thread-local scratch buffers so async background meshing and immediate GL meshing never race
+    private class MeshScratch {
+        var opaque = FloatArray(16384 * FLOATS_PER_VERTEX)
+        var trans = FloatArray(4096 * FLOATS_PER_VERTEX)
+        val aoVals = FloatArray(4)
+        val skyVals = FloatArray(4)
+        val blkVals = FloatArray(4)
+        val indices = IntArray(6)
+
+        fun ensureOpaque(opLen: Int, vertexCount: Int) {
+            if (opLen + vertexCount * FLOATS_PER_VERTEX >= opaque.size) {
+                opaque = opaque.copyOf(maxOf(opaque.size * 2, opLen + vertexCount * FLOATS_PER_VERTEX + 64))
+            }
+        }
+
+        fun ensureTrans(trLen: Int, vertexCount: Int) {
+            if (trLen + vertexCount * FLOATS_PER_VERTEX >= trans.size) {
+                trans = trans.copyOf(maxOf(trans.size * 2, trLen + vertexCount * FLOATS_PER_VERTEX + 64))
+            }
+        }
+    }
+
+    private val threadScratch = ThreadLocal.withInitial { MeshScratch() }
 
     data class ChunkMeshResult(
         val opaqueBuffer: FloatBuffer?,
@@ -79,12 +99,14 @@ object VoxelMesher {
         val originZ = world.originZ(cz)
         val chunk = world.getChunkBytes(cx, cy, cz) ?: return ChunkMeshResult(null, 0, null, 0)
 
+        val scratch = threadScratch.get()!!
         var opLen = 0
         var trLen = 0
 
-        val aoVals = FloatArray(4)
-        val skyVals = FloatArray(4)
-        val blkVals = FloatArray(4)
+        val aoVals = scratch.aoVals
+        val skyVals = scratch.skyVals
+        val blkVals = scratch.blkVals
+        val indices = scratch.indices
         var shapeSky = 1f
         var shapeBlk = 0f
 
@@ -99,8 +121,8 @@ object VoxelMesher {
                 emissive: Float,
                 light: Float,
             ) {
-                ensureOpaqueCapacity(opLen, 6)
-                opLen = putOpaqueQuad(opLen, x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, nx, ny, nz, u0, vBottom, u1, vTop, emissive, light, shapeSky, shapeBlk)
+                scratch.ensureOpaque(opLen, 6)
+                opLen = putOpaqueQuad(scratch, opLen, x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, nx, ny, nz, u0, vBottom, u1, vTop, emissive, light, shapeSky, shapeBlk)
             }
         }
         val transSink = object : QuadSink {
@@ -114,8 +136,8 @@ object VoxelMesher {
                 emissive: Float,
                 light: Float,
             ) {
-                ensureTransCapacity(trLen, 6)
-                trLen = putTransQuad(trLen, x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, nx, ny, nz, u0, vBottom, u1, vTop, emissive, light, shapeSky, shapeBlk)
+                scratch.ensureTrans(trLen, 6)
+                trLen = putTransQuad(scratch, trLen, x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, nx, ny, nz, u0, vBottom, u1, vTop, emissive, light, shapeSky, shapeBlk)
             }
         }
 
@@ -134,13 +156,13 @@ object VoxelMesher {
                     if (def.renderStyle == RenderStyle.CROSS_QUAD) {
                         val sSky = VoxelLightEngine.sampleSkyLight(world, wx, wy, wz)
                         val sBlk = maxOf(VoxelLightEngine.sampleBlockLight(world, wx, wy, wz), selfBlockEm)
-                        trLen = emitCrossQuad(wx, wy, wz, bid, def.emissive, sSky, sBlk, trLen)
+                        trLen = emitCrossQuad(scratch, wx, wy, wz, bid, def.emissive, sSky, sBlk, trLen)
                         continue
                     }
                     if (def.renderStyle == RenderStyle.CARPET) {
                         val sSky = VoxelLightEngine.sampleSkyLight(world, wx, wy, wz)
                         val sBlk = maxOf(VoxelLightEngine.sampleBlockLight(world, wx, wy, wz), selfBlockEm)
-                        trLen = emitCarpet(world, wx, wy, wz, bid, def.emissive, sSky, sBlk, trLen)
+                        trLen = emitCarpet(scratch, world, wx, wy, wz, bid, def.emissive, sSky, sBlk, trLen)
                         continue
                     }
                     if (def.renderStyle != RenderStyle.CUBE) {
@@ -204,57 +226,53 @@ object VoxelMesher {
                         }
 
                         val flip = WorldGrid.shouldFlipAoQuad(aoVals[0], aoVals[1], aoVals[2], aoVals[3])
-                        val i0 = if (flip) 1 else 0
-                        val i1 = if (flip) 2 else 1
-                        val i2 = if (flip) 3 else 2
-                        val i3 = if (flip) 3 else 0
-                        val i4 = if (flip) 0 else 2
-                        val i5 = if (flip) 1 else 3
-
-                        val indices = intArrayOf(i0, i1, i2, i3, i4, i5)
+                        indices[0] = if (flip) 1 else 0
+                        indices[1] = if (flip) 2 else 1
+                        indices[2] = if (flip) 3 else 2
+                        indices[3] = if (flip) 3 else 0
+                        indices[4] = if (flip) 0 else 2
+                        indices[5] = if (flip) 1 else 3
                         val light = FACE_LIGHT[face]
 
                         if (!isTrans) {
-                            if (opLen + 6 * FLOATS_PER_VERTEX >= opaqueScratch.size) {
-                                opaqueScratch = opaqueScratch.copyOf(opaqueScratch.size * 2)
-                            }
+                            scratch.ensureOpaque(opLen, 6)
+                            val out = scratch.opaque
                             for (vi in indices) {
                                 val cv = corners[vi]
                                 val uv = FACE_UV[vi]
-                                opaqueScratch[opLen++] = wx + cv[0].toFloat()
-                                opaqueScratch[opLen++] = wy + cv[1].toFloat()
-                                opaqueScratch[opLen++] = wz + cv[2].toFloat()
-                                opaqueScratch[opLen++] = n[0]
-                                opaqueScratch[opLen++] = n[1]
-                                opaqueScratch[opLen++] = n[2]
-                                opaqueScratch[opLen++] = tx + UV_INSET + uv[0] * (UV_TILE - 2f * UV_INSET)
-                                opaqueScratch[opLen++] = ty + UV_INSET_Y + uv[1] * (UV_TILE_Y - 2f * UV_INSET_Y)
-                                opaqueScratch[opLen++] = aoVals[vi]
-                                opaqueScratch[opLen++] = def.emissive
-                                opaqueScratch[opLen++] = light
-                                opaqueScratch[opLen++] = skyVals[vi]
-                                opaqueScratch[opLen++] = blkVals[vi]
+                                out[opLen++] = wx + cv[0].toFloat()
+                                out[opLen++] = wy + cv[1].toFloat()
+                                out[opLen++] = wz + cv[2].toFloat()
+                                out[opLen++] = n[0]
+                                out[opLen++] = n[1]
+                                out[opLen++] = n[2]
+                                out[opLen++] = tx + UV_INSET + uv[0] * (UV_TILE - 2f * UV_INSET)
+                                out[opLen++] = ty + UV_INSET_Y + uv[1] * (UV_TILE_Y - 2f * UV_INSET_Y)
+                                out[opLen++] = aoVals[vi]
+                                out[opLen++] = def.emissive
+                                out[opLen++] = light
+                                out[opLen++] = skyVals[vi]
+                                out[opLen++] = blkVals[vi]
                             }
                         } else {
-                            if (trLen + 6 * FLOATS_PER_VERTEX >= transScratch.size) {
-                                transScratch = transScratch.copyOf(transScratch.size * 2)
-                            }
+                            scratch.ensureTrans(trLen, 6)
+                            val out = scratch.trans
                             for (vi in indices) {
                                 val cv = corners[vi]
                                 val uv = FACE_UV[vi]
-                                transScratch[trLen++] = wx + cv[0].toFloat()
-                                transScratch[trLen++] = wy + cv[1].toFloat()
-                                transScratch[trLen++] = wz + cv[2].toFloat()
-                                transScratch[trLen++] = n[0]
-                                transScratch[trLen++] = n[1]
-                                transScratch[trLen++] = n[2]
-                                transScratch[trLen++] = tx + UV_INSET + uv[0] * (UV_TILE - 2f * UV_INSET)
-                                transScratch[trLen++] = ty + UV_INSET_Y + uv[1] * (UV_TILE_Y - 2f * UV_INSET_Y)
-                                transScratch[trLen++] = aoVals[vi]
-                                transScratch[trLen++] = def.emissive
-                                transScratch[trLen++] = light
-                                transScratch[trLen++] = skyVals[vi]
-                                transScratch[trLen++] = blkVals[vi]
+                                out[trLen++] = wx + cv[0].toFloat()
+                                out[trLen++] = wy + cv[1].toFloat()
+                                out[trLen++] = wz + cv[2].toFloat()
+                                out[trLen++] = n[0]
+                                out[trLen++] = n[1]
+                                out[trLen++] = n[2]
+                                out[trLen++] = tx + UV_INSET + uv[0] * (UV_TILE - 2f * UV_INSET)
+                                out[trLen++] = ty + UV_INSET_Y + uv[1] * (UV_TILE_Y - 2f * UV_INSET_Y)
+                                out[trLen++] = aoVals[vi]
+                                out[trLen++] = def.emissive
+                                out[trLen++] = light
+                                out[trLen++] = skyVals[vi]
+                                out[trLen++] = blkVals[vi]
                             }
                         }
                     }
@@ -262,8 +280,8 @@ object VoxelMesher {
             }
         }
 
-        val opBuf = if (opLen > 0) toDirectBuffer(opaqueScratch, opLen) else null
-        val trBuf = if (trLen > 0) toDirectBuffer(transScratch, trLen) else null
+        val opBuf = if (opLen > 0) toDirectBuffer(scratch.opaque, opLen) else null
+        val trBuf = if (trLen > 0) toDirectBuffer(scratch.trans, trLen) else null
         return ChunkMeshResult(
             opaqueBuffer = opBuf,
             opaqueVertexCount = opLen / FLOATS_PER_VERTEX,
@@ -288,19 +306,8 @@ object VoxelMesher {
         )
     }
 
-    private fun ensureOpaqueCapacity(opLen: Int, vertexCount: Int) {
-        if (opLen + vertexCount * FLOATS_PER_VERTEX >= opaqueScratch.size) {
-            opaqueScratch = opaqueScratch.copyOf(maxOf(opaqueScratch.size * 2, opLen + vertexCount * FLOATS_PER_VERTEX + 64))
-        }
-    }
-
-    private fun ensureTransCapacity(trLen: Int, vertexCount: Int) {
-        if (trLen + vertexCount * FLOATS_PER_VERTEX >= transScratch.size) {
-            transScratch = transScratch.copyOf(maxOf(transScratch.size * 2, trLen + vertexCount * FLOATS_PER_VERTEX + 64))
-        }
-    }
-
     private fun emitCrossQuad(
+        scratch: MeshScratch,
         wx: Int,
         wy: Int,
         wz: Int,
@@ -311,7 +318,7 @@ object VoxelMesher {
         startLen: Int,
     ): Int {
         var trLen = startLen
-        ensureTransCapacity(trLen, 24)
+        scratch.ensureTrans(trLen, 24)
         val tile = BlockRegistry.getTileForFace(bid, 0)
         val tx = (tile % 16) * UV_TILE
         val ty = (tile / 16) * UV_TILE_Y
@@ -326,14 +333,15 @@ object VoxelMesher {
         val d = 0.7071f
 
         // Two intersecting diagonal planes, emitted front and back so plants are visible from every angle
-        trLen = putTransQuad(trLen, wx + p0, y0, wz + p0, wx + p1, y0, wz + p1, wx + p1, y1, wz + p1, wx + p0, y1, wz + p0, d, 0f, -d, u0, v1, u1, v0, emissive, 0.94f, skyLight, blockLight)
-        trLen = putTransQuad(trLen, wx + p1, y0, wz + p1, wx + p0, y0, wz + p0, wx + p0, y1, wz + p0, wx + p1, y1, wz + p1, -d, 0f, d, u0, v1, u1, v0, emissive, 0.90f, skyLight, blockLight)
-        trLen = putTransQuad(trLen, wx + p1, y0, wz + p0, wx + p0, y0, wz + p1, wx + p0, y1, wz + p1, wx + p1, y1, wz + p0, d, 0f, d, u0, v1, u1, v0, emissive, 0.94f, skyLight, blockLight)
-        trLen = putTransQuad(trLen, wx + p0, y0, wz + p1, wx + p1, y0, wz + p0, wx + p1, y1, wz + p0, wx + p0, y1, wz + p1, -d, 0f, -d, u0, v1, u1, v0, emissive, 0.90f, skyLight, blockLight)
+        trLen = putTransQuad(scratch, trLen, wx + p0, y0, wz + p0, wx + p1, y0, wz + p1, wx + p1, y1, wz + p1, wx + p0, y1, wz + p0, d, 0f, -d, u0, v1, u1, v0, emissive, 0.94f, skyLight, blockLight)
+        trLen = putTransQuad(scratch, trLen, wx + p1, y0, wz + p1, wx + p0, y0, wz + p0, wx + p0, y1, wz + p0, wx + p1, y1, wz + p1, -d, 0f, d, u0, v1, u1, v0, emissive, 0.90f, skyLight, blockLight)
+        trLen = putTransQuad(scratch, trLen, wx + p1, y0, wz + p0, wx + p0, y0, wz + p1, wx + p0, y1, wz + p1, wx + p1, y1, wz + p0, d, 0f, d, u0, v1, u1, v0, emissive, 0.94f, skyLight, blockLight)
+        trLen = putTransQuad(scratch, trLen, wx + p0, y0, wz + p1, wx + p1, y0, wz + p0, wx + p1, y1, wz + p0, wx + p0, y1, wz + p1, -d, 0f, -d, u0, v1, u1, v0, emissive, 0.90f, skyLight, blockLight)
         return trLen
     }
 
     private fun emitCarpet(
+        scratch: MeshScratch,
         world: WorldGrid,
         wx: Int,
         wy: Int,
@@ -345,7 +353,7 @@ object VoxelMesher {
         startLen: Int,
     ): Int {
         var trLen = startLen
-        ensureTransCapacity(trLen, 36)
+        scratch.ensureTrans(trLen, 36)
         val x0 = wx.toFloat()
         val x1 = wx + 1f
         val y0 = wy.toFloat()
@@ -362,10 +370,10 @@ object VoxelMesher {
         val tv1 = tty + UV_TILE_Y - UV_INSET_Y
 
         // +Y top face
-        trLen = putTransQuad(trLen, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 0f, 1f, 0f, tu0, tv1, tu1, tv0, emissive, FACE_LIGHT[2], skyLight, blockLight)
+        trLen = putTransQuad(scratch, trLen, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 0f, 1f, 0f, tu0, tv1, tu1, tv0, emissive, FACE_LIGHT[2], skyLight, blockLight)
         // -Y bottom face (cull when resting on opaque block)
         if (!BlockRegistry.isOpaque(world.getBlock(wx, wy - 1, wz))) {
-            trLen = putTransQuad(trLen, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0f, -1f, 0f, tu0, tv1, tu1, tv0, emissive, FACE_LIGHT[3], skyLight, blockLight)
+            trLen = putTransQuad(scratch, trLen, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0f, -1f, 0f, tu0, tv1, tu1, tv0, emissive, FACE_LIGHT[3], skyLight, blockLight)
         }
 
         // Crop side UV vertically to the bottom 1/16 strip so pixels stay crisp instead of squashing
@@ -380,27 +388,28 @@ object VoxelMesher {
         // +X
         val nbPx = world.getBlock(wx + 1, wy, wz)
         if (!BlockRegistry.isOpaque(nbPx) && nbPx != bid) {
-            trLen = putTransQuad(trLen, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, 1f, 0f, 0f, su0, svBottom, su1, svTop, emissive, FACE_LIGHT[0], skyLight, blockLight)
+            trLen = putTransQuad(scratch, trLen, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, 1f, 0f, 0f, su0, svBottom, su1, svTop, emissive, FACE_LIGHT[0], skyLight, blockLight)
         }
         // -X
         val nbNx = world.getBlock(wx - 1, wy, wz)
         if (!BlockRegistry.isOpaque(nbNx) && nbNx != bid) {
-            trLen = putTransQuad(trLen, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, -1f, 0f, 0f, su0, svBottom, su1, svTop, emissive, FACE_LIGHT[1], skyLight, blockLight)
+            trLen = putTransQuad(scratch, trLen, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, -1f, 0f, 0f, su0, svBottom, su1, svTop, emissive, FACE_LIGHT[1], skyLight, blockLight)
         }
         // +Z
         val nbPz = world.getBlock(wx, wy, wz + 1)
         if (!BlockRegistry.isOpaque(nbPz) && nbPz != bid) {
-            trLen = putTransQuad(trLen, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 0f, 0f, 1f, su0, svBottom, su1, svTop, emissive, FACE_LIGHT[4], skyLight, blockLight)
+            trLen = putTransQuad(scratch, trLen, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 0f, 0f, 1f, su0, svBottom, su1, svTop, emissive, FACE_LIGHT[4], skyLight, blockLight)
         }
         // -Z
         val nbNz = world.getBlock(wx, wy, wz - 1)
         if (!BlockRegistry.isOpaque(nbNz) && nbNz != bid) {
-            trLen = putTransQuad(trLen, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, 0f, 0f, -1f, su0, svBottom, su1, svTop, emissive, FACE_LIGHT[5], skyLight, blockLight)
+            trLen = putTransQuad(scratch, trLen, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, 0f, 0f, -1f, su0, svBottom, su1, svTop, emissive, FACE_LIGHT[5], skyLight, blockLight)
         }
         return trLen
     }
 
     private fun putTransQuad(
+        scratch: MeshScratch,
         startLen: Int,
         x0: Float, y0: Float, z0: Float,
         x1: Float, y1: Float, z1: Float,
@@ -414,16 +423,17 @@ object VoxelMesher {
         blockLight: Float,
     ): Int {
         var len = startLen
-        len = putTransVertex(len, x0, y0, z0, nx, ny, nz, u0, vBottom, emissive, light, skyLight, blockLight)
-        len = putTransVertex(len, x1, y1, z1, nx, ny, nz, u1, vBottom, emissive, light, skyLight, blockLight)
-        len = putTransVertex(len, x2, y2, z2, nx, ny, nz, u1, vTop, emissive, light, skyLight, blockLight)
-        len = putTransVertex(len, x0, y0, z0, nx, ny, nz, u0, vBottom, emissive, light, skyLight, blockLight)
-        len = putTransVertex(len, x2, y2, z2, nx, ny, nz, u1, vTop, emissive, light, skyLight, blockLight)
-        len = putTransVertex(len, x3, y3, z3, nx, ny, nz, u0, vTop, emissive, light, skyLight, blockLight)
+        len = putTransVertex(scratch.trans, len, x0, y0, z0, nx, ny, nz, u0, vBottom, emissive, light, skyLight, blockLight)
+        len = putTransVertex(scratch.trans, len, x1, y1, z1, nx, ny, nz, u1, vBottom, emissive, light, skyLight, blockLight)
+        len = putTransVertex(scratch.trans, len, x2, y2, z2, nx, ny, nz, u1, vTop, emissive, light, skyLight, blockLight)
+        len = putTransVertex(scratch.trans, len, x0, y0, z0, nx, ny, nz, u0, vBottom, emissive, light, skyLight, blockLight)
+        len = putTransVertex(scratch.trans, len, x2, y2, z2, nx, ny, nz, u1, vTop, emissive, light, skyLight, blockLight)
+        len = putTransVertex(scratch.trans, len, x3, y3, z3, nx, ny, nz, u0, vTop, emissive, light, skyLight, blockLight)
         return len
     }
 
     private fun putOpaqueQuad(
+        scratch: MeshScratch,
         startLen: Int,
         x0: Float, y0: Float, z0: Float,
         x1: Float, y1: Float, z1: Float,
@@ -437,16 +447,17 @@ object VoxelMesher {
         blockLight: Float,
     ): Int {
         var len = startLen
-        len = putOpaqueVertex(len, x0, y0, z0, nx, ny, nz, u0, vBottom, emissive, light, skyLight, blockLight)
-        len = putOpaqueVertex(len, x1, y1, z1, nx, ny, nz, u1, vBottom, emissive, light, skyLight, blockLight)
-        len = putOpaqueVertex(len, x2, y2, z2, nx, ny, nz, u1, vTop, emissive, light, skyLight, blockLight)
-        len = putOpaqueVertex(len, x0, y0, z0, nx, ny, nz, u0, vBottom, emissive, light, skyLight, blockLight)
-        len = putOpaqueVertex(len, x2, y2, z2, nx, ny, nz, u1, vTop, emissive, light, skyLight, blockLight)
-        len = putOpaqueVertex(len, x3, y3, z3, nx, ny, nz, u0, vTop, emissive, light, skyLight, blockLight)
+        len = putOpaqueVertex(scratch.opaque, len, x0, y0, z0, nx, ny, nz, u0, vBottom, emissive, light, skyLight, blockLight)
+        len = putOpaqueVertex(scratch.opaque, len, x1, y1, z1, nx, ny, nz, u1, vBottom, emissive, light, skyLight, blockLight)
+        len = putOpaqueVertex(scratch.opaque, len, x2, y2, z2, nx, ny, nz, u1, vTop, emissive, light, skyLight, blockLight)
+        len = putOpaqueVertex(scratch.opaque, len, x0, y0, z0, nx, ny, nz, u0, vBottom, emissive, light, skyLight, blockLight)
+        len = putOpaqueVertex(scratch.opaque, len, x2, y2, z2, nx, ny, nz, u1, vTop, emissive, light, skyLight, blockLight)
+        len = putOpaqueVertex(scratch.opaque, len, x3, y3, z3, nx, ny, nz, u0, vTop, emissive, light, skyLight, blockLight)
         return len
     }
 
     private fun putOpaqueVertex(
+        out: FloatArray,
         startLen: Int,
         x: Float, y: Float, z: Float,
         nx: Float, ny: Float, nz: Float,
@@ -457,23 +468,24 @@ object VoxelMesher {
         blockLight: Float,
     ): Int {
         var len = startLen
-        opaqueScratch[len++] = x
-        opaqueScratch[len++] = y
-        opaqueScratch[len++] = z
-        opaqueScratch[len++] = nx
-        opaqueScratch[len++] = ny
-        opaqueScratch[len++] = nz
-        opaqueScratch[len++] = u
-        opaqueScratch[len++] = v
-        opaqueScratch[len++] = 1.0f
-        opaqueScratch[len++] = emissive
-        opaqueScratch[len++] = light
-        opaqueScratch[len++] = skyLight
-        opaqueScratch[len++] = blockLight
+        out[len++] = x
+        out[len++] = y
+        out[len++] = z
+        out[len++] = nx
+        out[len++] = ny
+        out[len++] = nz
+        out[len++] = u
+        out[len++] = v
+        out[len++] = 1.0f
+        out[len++] = emissive
+        out[len++] = light
+        out[len++] = skyLight
+        out[len++] = blockLight
         return len
     }
 
     private fun putTransVertex(
+        out: FloatArray,
         startLen: Int,
         x: Float, y: Float, z: Float,
         nx: Float, ny: Float, nz: Float,
@@ -484,19 +496,19 @@ object VoxelMesher {
         blockLight: Float,
     ): Int {
         var len = startLen
-        transScratch[len++] = x
-        transScratch[len++] = y
-        transScratch[len++] = z
-        transScratch[len++] = nx
-        transScratch[len++] = ny
-        transScratch[len++] = nz
-        transScratch[len++] = u
-        transScratch[len++] = v
-        transScratch[len++] = 1.0f
-        transScratch[len++] = emissive
-        transScratch[len++] = light
-        transScratch[len++] = skyLight
-        transScratch[len++] = blockLight
+        out[len++] = x
+        out[len++] = y
+        out[len++] = z
+        out[len++] = nx
+        out[len++] = ny
+        out[len++] = nz
+        out[len++] = u
+        out[len++] = v
+        out[len++] = 1.0f
+        out[len++] = emissive
+        out[len++] = light
+        out[len++] = skyLight
+        out[len++] = blockLight
         return len
     }
 

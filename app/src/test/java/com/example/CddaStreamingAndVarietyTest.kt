@@ -220,4 +220,54 @@ class CddaStreamingAndVarietyTest {
         assertEquals(UrbanDistrict.DERELICT, CddaDistrictGenerator.districtAt(123456L, 24, 24))
         assertEquals(BlockId.ASPHALT, w.getBlock(0, 0, 0))
     }
+
+    @Test
+    fun asyncChunkSchedulerStaggersAndMatchesSyncGeneration() {
+        val seed = WorldSeedCodec.resolveSeed("ASYNC-STREAM-1")
+        val syncWorld = WorldGrid().apply { enableStreaming() }
+        val asyncWorld = WorldGrid().apply { enableStreaming() }
+        val scheduler = com.example.game.core.ChunkStreamScheduler(maxAttachPerTick = 2, maxInFlight = 8)
+        val genSet = HashSet<Long>()
+        try {
+            // Queue radius 2 (25 columns) and verify background worker populates them staggered at <= 2 per tick
+            var maxAttachedInOneTick = 0
+            var totalTicks = 0
+            while (asyncWorld.streamedColumnCount() < 25 && totalTicks < 120) {
+                val delta = scheduler.tick(
+                    world = asyncWorld,
+                    slotId = "test_slot",
+                    playerX = 0.5f,
+                    playerZ = 0.5f,
+                    lookDirX = 0f,
+                    lookDirZ = -1f,
+                    worldSeed = seed,
+                    generatedChunks = genSet,
+                    radiusChunks = 2,
+                    loadColumn = null,
+                    onEvictColumn = null,
+                )
+                if (delta > maxAttachedInOneTick) maxAttachedInOneTick = delta
+                if (asyncWorld.streamedColumnCount() < 25) Thread.sleep(10)
+                totalTicks++
+            }
+            assertEquals("Expected all 25 radius-2 columns to stream in", 25, asyncWorld.streamedColumnCount())
+            assertTrue("Expected staggered attachment <= 2 per tick, got $maxAttachedInOneTick", maxAttachedInOneTick in 1..2)
+
+            // Verify detached off-thread generation matches synchronous generation voxel-for-voxel
+            CddaDistrictGenerator.generateChunkColumn(syncWorld, 1, -2, seed)
+            for (wy in -2..8) {
+                for (wz in -32 until -16) {
+                    for (wx in 16 until 32) {
+                        assertEquals(
+                            "Async vs sync mismatch at ($wx,$wy,$wz)",
+                            syncWorld.getBlock(wx, wy, wz),
+                            asyncWorld.getBlock(wx, wy, wz),
+                        )
+                    }
+                }
+            }
+        } finally {
+            scheduler.shutdown()
+        }
+    }
 }

@@ -666,22 +666,45 @@ object VoxelLightEngine {
         return if (count > 0) (skySum / count) to (blkSum / count) else 0f to 0f
     }
 
+    private class ColumnLightScratch(cap: Int) {
+        var bfsQueue = IntArray(cap)
+        var remQueue = IntArray(cap)
+
+        fun ensureCapacity(needed: Int) {
+            if (needed < bfsQueue.size) return
+            val next = max(bfsQueue.size * 2, needed + 4096)
+            bfsQueue = bfsQueue.copyOf(next)
+            remQueue = remQueue.copyOf(next)
+        }
+    }
+
+    private val columnLightScratch = ThreadLocal.withInitial { ColumnLightScratch(16 * 16 * 32) }
+
     /** Fast column-local sky & block light pass for infinite streaming worlds (works at any signed chunk coord). */
     fun computeColumnLight(world: WorldGrid, cx: Int, cz: Int, furnaceLit: Boolean) {
         val col = world.getColumnOrNull(cx, cz) ?: return
-        val height = (world.maxY - world.minY + 1).coerceAtLeast(1)
-        val ox = world.originX(cx)
-        val oz = world.originZ(cz)
-        val minY = world.minY
-        val maxY = world.maxY
-        for (cy in 0 until world.chunksY) {
+        computeColumnLight(col, world.minY, world.maxY, world.chunksY, furnaceLit)
+    }
+
+    /** Thread-safe detached column lighting pass runnable on background worker threads. */
+    fun computeColumnLight(
+        col: StreamedColumn,
+        minY: Int,
+        maxY: Int,
+        chunksY: Int,
+        furnaceLit: Boolean,
+    ) {
+        val height = (maxY - minY + 1).coerceAtLeast(1)
+        for (cy in 0 until chunksY) {
             col.lights[cy].fill(0)
         }
 
+        val scratch = columnLightScratch.get()!!
         // Local pack: lx (4b) | lz (4b) | ly (8b) = 16 bits inside column
         val cap = 16 * 16 * height
-        ensureBfsCap(cap)
-        ensureRemCap(cap)
+        scratch.ensureCapacity(cap)
+        val bfsQ = scratch.bfsQueue
+        val remQ = scratch.remQueue
         var skyTail = 0
         var blkTail = 0
 
@@ -690,8 +713,8 @@ object VoxelLightEngine {
             for (lx in 0 until 16) {
                 var sky = MAX_LIGHT
                 for (wy in maxY downTo minY) {
-                    val cy = world.toChunkY(wy)
-                    val ly = world.toLocalY(wy)
+                    val cy = (wy - minY) shr 4
+                    val ly = (wy - minY) and 15
                     val vi = WorldGrid.voxelIndex(lx, ly, lz)
                     val id = col.voxels[cy][vi]
                     val atten = VoxelLightProps.skyAttenuationFor(id)
@@ -704,7 +727,9 @@ object VoxelLightEngine {
                     var lightByte = (sky shl 4)
                     if (em > 0) {
                         lightByte = lightByte or em
-                        remQueue[blkTail++] = ((wy - minY) shl 8) or (lz shl 4) or lx
+                        if (blkTail < remQ.size) {
+                            remQ[blkTail++] = ((wy - minY) shl 8) or (lz shl 4) or lx
+                        }
                     }
                     col.lights[cy][vi] = lightByte.toByte()
                 }
@@ -715,9 +740,8 @@ object VoxelLightEngine {
         for (lz in 0 until 16) {
             for (lx in 0 until 16) {
                 for (ry in 0 until height) {
-                    val wy = minY + ry
-                    val cy = world.toChunkY(wy)
-                    val ly = world.toLocalY(wy)
+                    val cy = ry shr 4
+                    val ly = ry and 15
                     val curSky = (col.lights[cy][WorldGrid.voxelIndex(lx, ly, lz)].toInt() ushr 4) and 0x0F
                     if (curSky <= 1) continue
                     var needsSpread = false
@@ -726,9 +750,8 @@ object VoxelLightEngine {
                         val nlz = lz + DZ[d]
                         val nry = ry + DY[d]
                         if (nlx !in 0..15 || nlz !in 0..15 || nry !in 0 until height) continue
-                        val nwy = minY + nry
-                        val ncy = world.toChunkY(nwy)
-                        val nly = world.toLocalY(nwy)
+                        val ncy = nry shr 4
+                        val nly = nry and 15
                         val nvi = WorldGrid.voxelIndex(nlx, nly, nlz)
                         val stepCost = VoxelLightProps.spreadAttenuationFor(col.voxels[ncy][nvi])
                         if (stepCost >= MAX_LIGHT) continue
@@ -738,8 +761,8 @@ object VoxelLightEngine {
                             break
                         }
                     }
-                    if (needsSpread && skyTail < bfsQueue.size) {
-                        bfsQueue[skyTail++] = (ry shl 8) or (lz shl 4) or lx
+                    if (needsSpread && skyTail < bfsQ.size) {
+                        bfsQ[skyTail++] = (ry shl 8) or (lz shl 4) or lx
                     }
                 }
             }
@@ -748,13 +771,12 @@ object VoxelLightEngine {
         // 2. Local skylight BFS bounce (illuminates covered porches, doorways, and interiors softly)
         var skyHead = 0
         while (skyHead < skyTail) {
-            val p = bfsQueue[skyHead++]
+            val p = bfsQ[skyHead++]
             val lx = p and 0xF
             val lz = (p ushr 4) and 0xF
             val ry = p ushr 8
-            val wy = minY + ry
-            val cy = world.toChunkY(wy)
-            val ly = world.toLocalY(wy)
+            val cy = ry shr 4
+            val ly = ry and 15
             val curSky = (col.lights[cy][WorldGrid.voxelIndex(lx, ly, lz)].toInt() ushr 4) and 0x0F
             if (curSky <= 1) continue
             for (d in 0 until 6) {
@@ -762,9 +784,8 @@ object VoxelLightEngine {
                 val nlz = lz + DZ[d]
                 val nry = ry + DY[d]
                 if (nlx !in 0..15 || nlz !in 0..15 || nry !in 0 until height) continue
-                val nwy = minY + nry
-                val ncy = world.toChunkY(nwy)
-                val nly = world.toLocalY(nwy)
+                val ncy = nry shr 4
+                val nly = nry and 15
                 val nvi = WorldGrid.voxelIndex(nlx, nly, nlz)
                 val nid = col.voxels[ncy][nvi]
                 val stepCost = VoxelLightProps.spreadAttenuationFor(nid)
@@ -774,8 +795,8 @@ object VoxelLightEngine {
                 val existingSky = (raw ushr 4) and 0x0F
                 if (nextSky > existingSky) {
                     col.lights[ncy][nvi] = ((nextSky shl 4) or (raw and 0x0F)).toByte()
-                    if (nextSky > 1 && skyTail < bfsQueue.size) {
-                        bfsQueue[skyTail++] = (nry shl 8) or (nlz shl 4) or nlx
+                    if (nextSky > 1 && skyTail < bfsQ.size) {
+                        bfsQ[skyTail++] = (nry shl 8) or (nlz shl 4) or nlx
                     }
                 }
             }
@@ -784,13 +805,12 @@ object VoxelLightEngine {
         // 3. Local block light BFS from emissive blocks inside the column
         var blkHead = 0
         while (blkHead < blkTail) {
-            val p = remQueue[blkHead++]
+            val p = remQ[blkHead++]
             val lx = p and 0xF
             val lz = (p ushr 4) and 0xF
             val ry = p ushr 8
-            val wy = minY + ry
-            val cy = world.toChunkY(wy)
-            val ly = world.toLocalY(wy)
+            val cy = ry shr 4
+            val ly = ry and 15
             val curBlk = col.lights[cy][WorldGrid.voxelIndex(lx, ly, lz)].toInt() and 0x0F
             if (curBlk <= 1) continue
             for (d in 0 until 6) {
@@ -798,9 +818,8 @@ object VoxelLightEngine {
                 val nlz = lz + DZ[d]
                 val nry = ry + DY[d]
                 if (nlx !in 0..15 || nlz !in 0..15 || nry !in 0 until height) continue
-                val nwy = minY + nry
-                val ncy = world.toChunkY(nwy)
-                val nly = world.toLocalY(nwy)
+                val ncy = nry shr 4
+                val nly = nry and 15
                 val nvi = WorldGrid.voxelIndex(nlx, nly, nlz)
                 val nid = col.voxels[ncy][nvi]
                 val stepCost = VoxelLightProps.spreadAttenuationFor(nid)
@@ -810,14 +829,14 @@ object VoxelLightEngine {
                 val existingBlk = raw and 0x0F
                 if (nextBlk > existingBlk) {
                     col.lights[ncy][nvi] = ((raw and 0xF0) or nextBlk).toByte()
-                    if (nextBlk > 1 && blkTail < remQueue.size) {
-                        remQueue[blkTail++] = (nry shl 8) or (nlz shl 4) or nlx
+                    if (nextBlk > 1 && blkTail < remQ.size) {
+                        remQ[blkTail++] = (nry shl 8) or (nlz shl 4) or nlx
                     }
                 }
             }
         }
 
-        for (cy in 0 until world.chunksY) col.dirty[cy] = true
+        for (cy in 0 until chunksY) col.dirty[cy] = true
     }
 
     /** Advances moon phase (0..7) smoothly from elapsed day time / day counter. */

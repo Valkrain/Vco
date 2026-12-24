@@ -15,6 +15,10 @@ import com.example.game.core.TileId
 import com.example.game.core.WorldGrid
 import com.example.game.sim.GameSimulation
 import java.nio.FloatBuffer
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
@@ -121,6 +125,23 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
     private var chunkBuffers = Array(WorldGrid.TOTAL_CHUNKS) { ChunkGpuBuffer() }
     private val streamingBuffers = HashMap<Long, ChunkGpuBuffer>()
+    private data class PendingMeshUpload(
+        val key: Long,
+        val cx: Int,
+        val cy: Int,
+        val cz: Int,
+        val revision: Int,
+        val result: VoxelMesher.ChunkMeshResult,
+    )
+    private val pendingMeshUploads = ConcurrentLinkedQueue<PendingMeshUpload>()
+    private val inFlightMeshKeys: MutableSet<Long> = Collections.newSetFromMap(ConcurrentHashMap())
+    private val meshRevisions = ConcurrentHashMap<Long, Int>()
+    private val meshExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "voidcraft-chunk-mesher").apply {
+            isDaemon = true
+            priority = Thread.NORM_PRIORITY - 1
+        }
+    }
     internal val entityBatch = DynamicVoxelBatch(8192)
     private val cloudBatch = DynamicVoxelBatch(1024)
     private val skyTriBuf: FloatBuffer = WireGeometry.buildFullscreenTriangle()
@@ -290,6 +311,9 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             cb.transVbo = 0; cb.transCount = 0
         }
         streamingBuffers.clear()
+        pendingMeshUploads.clear()
+        inFlightMeshKeys.clear()
+        meshRevisions.clear()
         sim.world.markAllDirty()
         framesSinceSurfaceCreated = 0
         lastFrameNs = System.nanoTime()
@@ -793,6 +817,9 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             if (n > 0) GLES30.glDeleteBuffers(n, ids, 0)
             streamingBuffers.clear()
         }
+        pendingMeshUploads.clear()
+        inFlightMeshKeys.clear()
+        meshRevisions.clear()
         val needed = sim.world.totalChunks
         if (chunkBuffers.size == needed) return
         val ids = IntArray(chunkBuffers.size * 2)
@@ -810,36 +837,92 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         val py = sim.playerY
         val pz = sim.playerZ
         if (sim.world.isStreaming) {
+            // 1. Upload finished off-thread meshes within a tight 2.0 ms / max-3 frame budget
+            val uploadStartNs = System.nanoTime()
+            var uploaded = 0
+            while (uploaded < 3) {
+                if (uploaded > 0 && System.nanoTime() - uploadStartNs >= 2_000_000L) break
+                val item = pendingMeshUploads.poll() ?: break
+                inFlightMeshKeys.remove(item.key)
+                if (!sim.world.hasColumn(item.cx, item.cz)) continue
+                val latestRev = meshRevisions[item.key] ?: 0
+                if (item.revision < latestRev) continue
+                val cb = streamingBuffers.getOrPut(item.key) { ChunkGpuBuffer() }
+                cb.opaqueVbo = uploadVbo(cb.opaqueVbo, item.result.opaqueBuffer, item.result.opaqueVertexCount)
+                cb.opaqueCount = item.result.opaqueVertexCount
+                cb.transVbo = uploadVbo(cb.transVbo, item.result.transBuffer, item.result.transVertexCount)
+                cb.transCount = item.result.transVertexCount
+                uploaded++
+            }
+
+            // 2. Find closest/forward-biased dirty streaming chunks
+            val yawRad = Math.toRadians(sim.yaw.toDouble())
+            val lookX = (-sin(yawRad)).toFloat()
+            val lookZ = (-cos(yawRad)).toFloat()
             val cols = sim.world.snapshotStreamedColumns()
-            var rebuilt = 0
-            while (rebuilt < maxPerFrame) {
+            var directRebuilt = 0
+            var submitted = 0
+            val maxSubmit = minOf(maxPerFrame, 4)
+            while (submitted < maxSubmit && inFlightMeshKeys.size < 8) {
                 var bestCol: com.example.game.core.StreamedColumn? = null
                 var bestCy = 0
-                var bestDist = Float.POSITIVE_INFINITY
+                var bestKey = 0L
+                var bestDistSq = Float.POSITIVE_INFINITY
+                var bestScore = Float.POSITIVE_INFINITY
                 for (col in cols) {
                     val dx = sim.world.originX(col.cx) + 8f - px
                     val dz = sim.world.originZ(col.cz) + 8f - pz
+                    val distHorizSq = dx * dx + dz * dz
+                    val forward = (dx * lookX + dz * lookZ) * 8f
                     for (cy in 0 until sim.world.chunksY) {
                         if (!col.dirty[cy]) continue
+                        val key = WorldGrid.packChunkKey3(col.cx, cy, col.cz)
+                        if (inFlightMeshKeys.contains(key)) continue
                         val dy = sim.world.originY(cy) + 8f - py
-                        val distSq = dx * dx + dy * dy + dz * dz
-                        if (distSq < bestDist) {
-                            bestDist = distSq
+                        val distSq = distHorizSq + dy * dy
+                        val score = distSq - (if (forward > 0f) forward else 0f)
+                        if (score < bestScore) {
+                            bestScore = score
+                            bestDistSq = distSq
                             bestCol = col
                             bestCy = cy
+                            bestKey = key
                         }
                     }
                 }
                 val chosen = bestCol ?: return
                 chosen.dirty[bestCy] = false
-                val key = WorldGrid.packChunkKey3(chosen.cx, bestCy, chosen.cz)
-                val cb = streamingBuffers.getOrPut(key) { ChunkGpuBuffer() }
-                val mesh = VoxelMesher.buildChunkMesh(sim.world, chosen.cx, bestCy, chosen.cz)
-                cb.opaqueVbo = uploadVbo(cb.opaqueVbo, mesh.opaqueBuffer, mesh.opaqueVertexCount)
-                cb.opaqueCount = mesh.opaqueVertexCount
-                cb.transVbo = uploadVbo(cb.transVbo, mesh.transBuffer, mesh.transVertexCount)
-                cb.transCount = mesh.transVertexCount
-                rebuilt++
+                // Immediate 0-frame feedback for player edits right next to the camera
+                if (directRebuilt < 1 && bestDistSq <= 18f * 18f) {
+                    meshRevisions[bestKey] = (meshRevisions[bestKey] ?: 0) + 1
+                    val cb = streamingBuffers.getOrPut(bestKey) { ChunkGpuBuffer() }
+                    val mesh = VoxelMesher.buildChunkMesh(sim.world, chosen.cx, bestCy, chosen.cz)
+                    cb.opaqueVbo = uploadVbo(cb.opaqueVbo, mesh.opaqueBuffer, mesh.opaqueVertexCount)
+                    cb.opaqueCount = mesh.opaqueVertexCount
+                    cb.transVbo = uploadVbo(cb.transVbo, mesh.transBuffer, mesh.transVertexCount)
+                    cb.transCount = mesh.transVertexCount
+                    directRebuilt++
+                    submitted++
+                    continue
+                }
+                // All other streaming chunks mesh asynchronously off the GL thread
+                if (inFlightMeshKeys.add(bestKey)) {
+                    val rev = (meshRevisions[bestKey] ?: 0) + 1
+                    meshRevisions[bestKey] = rev
+                    val mCx = chosen.cx
+                    val mCy = bestCy
+                    val mCz = chosen.cz
+                    val worldRef = sim.world
+                    meshExecutor.execute {
+                        if (!worldRef.hasColumn(mCx, mCz)) {
+                            inFlightMeshKeys.remove(bestKey)
+                            return@execute
+                        }
+                        val mesh = VoxelMesher.buildChunkMesh(worldRef, mCx, mCy, mCz)
+                        pendingMeshUploads.add(PendingMeshUpload(bestKey, mCx, mCy, mCz, rev, mesh))
+                    }
+                }
+                submitted++
             }
             return
         }

@@ -227,6 +227,72 @@ class WorldGrid {
         for (cy in 0 until chunksY) col.dirty[cy] = true
     }
 
+    /** Atomically attaches a pre-built detached column and returns true if it was not already resident. */
+    fun attachColumn(col: StreamedColumn): Boolean = synchronized(streamingLock) {
+        val key = packColumnKey(col.cx, col.cz)
+        if (streamedColumns.containsKey(key)) return false
+        streamedColumns[key] = col
+        true
+    }
+
+    /**
+     * Marks only the vertical slices (`cy`) of adjacent streaming columns whose facing edge actually
+     * touches a non-air voxel in [col], avoiding redundant full-neighbor mesh rebuilds.
+     */
+    fun markNeighborBordersIfNeeded(col: StreamedColumn) {
+        val cx = col.cx
+        val cz = col.cz
+        getColumnOrNull(cx - 1, cz)?.let { nb ->
+            for (cy in 0 until chunksY) {
+                if (edgeHasBlockX(col.voxels[cy], 0) || edgeHasBlockX(nb.voxels[cy], CHUNK_SIZE - 1)) {
+                    nb.dirty[cy] = true
+                }
+            }
+        }
+        getColumnOrNull(cx + 1, cz)?.let { nb ->
+            for (cy in 0 until chunksY) {
+                if (edgeHasBlockX(col.voxels[cy], CHUNK_SIZE - 1) || edgeHasBlockX(nb.voxels[cy], 0)) {
+                    nb.dirty[cy] = true
+                }
+            }
+        }
+        getColumnOrNull(cx, cz - 1)?.let { nb ->
+            for (cy in 0 until chunksY) {
+                if (edgeHasBlockZ(col.voxels[cy], 0) || edgeHasBlockZ(nb.voxels[cy], CHUNK_SIZE - 1)) {
+                    nb.dirty[cy] = true
+                }
+            }
+        }
+        getColumnOrNull(cx, cz + 1)?.let { nb ->
+            for (cy in 0 until chunksY) {
+                if (edgeHasBlockZ(col.voxels[cy], CHUNK_SIZE - 1) || edgeHasBlockZ(nb.voxels[cy], 0)) {
+                    nb.dirty[cy] = true
+                }
+            }
+        }
+    }
+
+    private fun edgeHasBlockX(voxels: ByteArray, lx: Int): Boolean {
+        for (ly in 0 until CHUNK_SIZE) {
+            val yOff = ly * CHUNK_SIZE * CHUNK_SIZE
+            for (lz in 0 until CHUNK_SIZE) {
+                if (voxels[yOff + lz * CHUNK_SIZE + lx] != BlockId.AIR) return true
+            }
+        }
+        return false
+    }
+
+    private fun edgeHasBlockZ(voxels: ByteArray, lz: Int): Boolean {
+        val zOff = lz * CHUNK_SIZE
+        for (ly in 0 until CHUNK_SIZE) {
+            val yOff = ly * CHUNK_SIZE * CHUNK_SIZE + zOff
+            for (lx in 0 until CHUNK_SIZE) {
+                if (voxels[yOff + lx] != BlockId.AIR) return true
+            }
+        }
+        return false
+    }
+
     fun getChunkBytes(cx: Int, cy: Int, cz: Int): ByteArray? {
         if (cy !in 0 until chunksY) return null
         return if (isStreaming) {

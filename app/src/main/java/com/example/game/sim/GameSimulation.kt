@@ -341,6 +341,7 @@ class GameSimulation(
     internal val worldPersistenceSystem = WorldPersistenceSystem(this)
     internal val redstoneAndUtilitySystem = RedstoneAndUtilitySystem(this)
     internal val composterSystem = ComposterSystem(this)
+    internal val chunkStreamScheduler = com.example.game.core.ChunkStreamScheduler()
 
     init {
         world.blockStateLookup = { wx, wy, wz ->
@@ -397,6 +398,7 @@ class GameSimulation(
             trackedAltars.clear()
             trackedFurnaces.clear()
             poweredCoords.clear()
+            chunkStreamScheduler.reset()
         }
         initNewWorld(mode = WorldMode.FORGIVING, saveNow = false)
     }
@@ -558,9 +560,9 @@ class GameSimulation(
             composterSystem.update(simDt)
             progressionAndLootSystem.updateParticles(simDt)
             physicsSystem.updateHungerRegen(simDt)
-            if (worldMode == WorldMode.TIME_FREEZE_DEBUG) {
-                updateCddaExploration()
-            }
+        }
+        if (worldMode == WorldMode.TIME_FREEZE_DEBUG && world.isStreaming) {
+            updateCddaExploration(async = true)
         }
 
         if (saveDirty && hasExistingSave) {
@@ -704,7 +706,7 @@ class GameSimulation(
                     showFps = cmd.showFps
                     autoJump = cmd.autoJump
                     if (world.isStreaming) {
-                        updateCddaExploration()
+                        updateCddaExploration(async = true)
                     }
                     saveDirty = true
                     pushHudSnapshot()
@@ -871,31 +873,57 @@ class GameSimulation(
         onSaveStreamedColumns.invoke(slotId, copies)
     }
 
-    internal fun updateCddaExploration() {
+    internal fun updateCddaExploration(async: Boolean = false) {
         val prevCount = world.streamedColumnCount()
         val pendingEvict = ArrayList<com.example.game.core.StreamedColumn>()
-        val created = com.example.game.core.CddaDistrictGenerator.ensureChunksAroundPlayer(
-            world = world,
-            playerX = playerX,
-            playerZ = playerZ,
-            worldSeed = world.worldSeed,
-            generatedChunks = cddaGeneratedChunks,
-            radiusChunks = viewDistanceChunks,
-            loadColumn = { cx, cz -> onLoadStreamedColumn?.invoke(slotId, cx, cz, world.chunksY) },
-            onEvictColumn = { _, _, col ->
-                if (col.needsSave && onSaveStreamedColumns != null) {
-                    val copy = com.example.game.core.StreamedColumn(col.cx, col.cz, world.chunksY)
-                    for (cy in 0 until world.chunksY) col.voxels[cy].copyInto(copy.voxels[cy])
-                    col.needsSave = false
-                    pendingEvict.add(copy)
-                }
-            },
-        )
+        val changed = if (async && world.isStreaming) {
+            val yawRad = Math.toRadians(yaw.toDouble())
+            val lookX = (-kotlin.math.sin(yawRad)).toFloat()
+            val lookZ = (-kotlin.math.cos(yawRad)).toFloat()
+            chunkStreamScheduler.tick(
+                world = world,
+                slotId = slotId,
+                playerX = playerX,
+                playerZ = playerZ,
+                lookDirX = lookX,
+                lookDirZ = lookZ,
+                worldSeed = world.worldSeed,
+                generatedChunks = cddaGeneratedChunks,
+                radiusChunks = viewDistanceChunks,
+                loadColumn = onLoadStreamedColumn,
+                onEvictColumn = { _, _, col ->
+                    if (col.needsSave && onSaveStreamedColumns != null) {
+                        val copy = com.example.game.core.StreamedColumn(col.cx, col.cz, world.chunksY)
+                        for (cy in 0 until world.chunksY) col.voxels[cy].copyInto(copy.voxels[cy])
+                        col.needsSave = false
+                        pendingEvict.add(copy)
+                    }
+                },
+            )
+        } else {
+            com.example.game.core.CddaDistrictGenerator.ensureChunksAroundPlayer(
+                world = world,
+                playerX = playerX,
+                playerZ = playerZ,
+                worldSeed = world.worldSeed,
+                generatedChunks = cddaGeneratedChunks,
+                radiusChunks = viewDistanceChunks,
+                loadColumn = { cx, cz -> onLoadStreamedColumn?.invoke(slotId, cx, cz, world.chunksY) },
+                onEvictColumn = { _, _, col ->
+                    if (col.needsSave && onSaveStreamedColumns != null) {
+                        val copy = com.example.game.core.StreamedColumn(col.cx, col.cz, world.chunksY)
+                        for (cy in 0 until world.chunksY) col.voxels[cy].copyInto(copy.voxels[cy])
+                        col.needsSave = false
+                        pendingEvict.add(copy)
+                    }
+                },
+            )
+        }
         if (pendingEvict.isNotEmpty()) {
             onSaveStreamedColumns?.invoke(slotId, pendingEvict)
         }
         val nextCount = world.streamedColumnCount()
-        if (created > 0 || nextCount != prevCount) {
+        if (changed > 0 || nextCount != prevCount) {
             pushHudSnapshot()
         }
         val nextDistrict = com.example.game.core.CddaDistrictGenerator.districtAt(

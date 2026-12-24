@@ -135,6 +135,42 @@ object CddaDistrictGenerator {
         return created
     }
 
+    /** Generates a detached [StreamedColumn] off-thread without touching or locking any live [WorldGrid]. */
+    fun generateColumnData(
+        cx: Int,
+        cz: Int,
+        chunksY: Int,
+        minY: Int,
+        maxY: Int,
+        worldSeed: Long,
+    ): StreamedColumn {
+        val col = StreamedColumn(cx, cz, chunksY)
+        val ox = cx * WorldGrid.CHUNK_SIZE
+        val oz = cz * WorldGrid.CHUNK_SIZE
+        val xEnd = ox + WorldGrid.CHUNK_SIZE - 1
+        val zEnd = oz + WorldGrid.CHUNK_SIZE - 1
+        populateColumn(
+            ox = ox,
+            oz = oz,
+            xEnd = xEnd,
+            zEnd = zEnd,
+            minY = minY,
+            maxY = maxY,
+            worldSeed = worldSeed,
+        ) { wx, wy, wz, id ->
+            val cy = (wy - minY) shr 4
+            if (cy in 0 until chunksY) {
+                val lx = wx - ox
+                val ly = (wy - minY) and 15
+                val lz = wz - oz
+                col.voxels[cy][WorldGrid.voxelIndex(lx, ly, lz)] = id
+            }
+        }
+        col.hasGenerated = true
+        col.needsSave = true
+        return col
+    }
+
     /** Populates a single 16x16 world column (cx, cz) with hybrid roads, varied structures, and organic decay. */
     fun generateChunkColumn(world: WorldGrid, cx: Int, cz: Int, worldSeed: Long) {
         if (world.isStreaming) {
@@ -147,81 +183,17 @@ object CddaDistrictGenerator {
             val oz = world.originZ(cz)
             val xEnd = if (world.isStreaming) ox + WorldGrid.CHUNK_SIZE - 1 else minOf(ox + WorldGrid.CHUNK_SIZE - 1, world.maxX)
             val zEnd = if (world.isStreaming) oz + WorldGrid.CHUNK_SIZE - 1 else minOf(oz + WorldGrid.CHUNK_SIZE - 1, world.maxZ)
-
-            // 1. Ground plane & road network
-            for (wz in oz..zEnd) {
-                for (wx in ox..xEnd) {
-                    for (wy in -2..-1) {
-                        if (world.inBounds(wx, wy, wz)) {
-                            world.setBlock(wx, wy, wz, BlockId.CINDER_BLOCK)
-                        }
-                    }
-                    val lx = streetMod(wx)
-                    val lz = streetMod(wz)
-                    val onRoadX = lx in -ROAD_HALF until ROAD_HALF
-                    val onRoadZ = lz in -ROAD_HALF until ROAD_HALF
-                    val onSidewalkX = !onRoadX && lx in -(ROAD_HALF + 2) until (ROAD_HALF + 2)
-                    val onSidewalkZ = !onRoadZ && lz in -(ROAD_HALF + 2) until (ROAD_HALF + 2)
-                    val inSpawnPlaza = abs(wx) <= 7 && abs(wz) <= 7
-
-                    val groundBlock = when {
-                        inSpawnPlaza -> {
-                            if (abs(wx) == 0 && (abs(wz) % 4 < 2) && abs(wz) >= 3) BlockId.ASPHALT_STRIPE
-                            else if (abs(wz) == 0 && (abs(wx) % 4 < 2) && abs(wx) >= 3) BlockId.ASPHALT_STRIPE
-                            else if (abs(wx) == 7 || abs(wz) == 7) BlockId.SIDEWALK
-                            else BlockId.ASPHALT
-                        }
-                        onRoadX || onRoadZ -> {
-                            val isCenterLine = (onRoadX && !onRoadZ && lx == 0 && (abs(wz) % 4 < 2)) ||
-                                (onRoadZ && !onRoadX && lz == 0 && (abs(wx) % 4 < 2))
-                            val grime = hash01(worldSeed, wx, wz, 7)
-                            when {
-                                isCenterLine -> BlockId.ASPHALT_STRIPE
-                                grime > 0.96f -> BlockId.RUBBLE
-                                else -> BlockId.ASPHALT
-                            }
-                        }
-                        onSidewalkX || onSidewalkZ -> BlockId.SIDEWALK
-                        else -> lotGroundFor(districtAt(worldSeed, wx, wz), worldSeed, wx, wz)
-                    }
-                    if (world.inBounds(wx, 0, wz)) {
-                        world.setBlock(wx, 0, wz, groundBlock)
-                    }
-                }
-            }
-
-            // 2. City block structures for each 28x28 cell overlapping this chunk (clipped per chunk for order independence)
-            val minCellX = floor((ox - 14).toDouble() / GRID_PERIOD).toInt()
-            val maxCellX = floor((xEnd + 14).toDouble() / GRID_PERIOD).toInt()
-            val minCellZ = floor((oz - 14).toDouble() / GRID_PERIOD).toInt()
-            val maxCellZ = floor((zEnd + 14).toDouble() / GRID_PERIOD).toInt()
-
-            for (cellZ in minCellZ..maxCellZ) {
-                for (cellX in minCellX..maxCellX) {
-                    val lotMinX = cellX * GRID_PERIOD + ROAD_HALF + 3
-                    val lotMaxX = (cellX + 1) * GRID_PERIOD - ROAD_HALF - 4
-                    val lotMinZ = cellZ * GRID_PERIOD + ROAD_HALF + 3
-                    val lotMaxZ = (cellZ + 1) * GRID_PERIOD - ROAD_HALF - 4
-                    if (lotMaxX < ox || lotMinX > xEnd || lotMaxZ < oz || lotMinZ > zEnd) continue
-
-                    val cxMid = (lotMinX + lotMaxX) / 2
-                    val czMid = (lotMinZ + lotMaxZ) / 2
-                    val district = districtAt(worldSeed, cxMid, czMid)
-
-                    CddaBuildingVariants.stampLot(
-                        worldSeed = worldSeed,
-                        district = district,
-                        cellX = cellX,
-                        cellZ = cellZ,
-                        lotMinX = lotMinX,
-                        lotMaxX = lotMaxX,
-                        lotMinZ = lotMinZ,
-                        lotMaxZ = lotMaxZ,
-                    ) { wx, wy, wz, id ->
-                        if (wx in ox..xEnd && wz in oz..zEnd && world.inBounds(wx, wy, wz)) {
-                            world.setBlock(wx, wy, wz, id)
-                        }
-                    }
+            populateColumn(
+                ox = ox,
+                oz = oz,
+                xEnd = xEnd,
+                zEnd = zEnd,
+                minY = world.minY,
+                maxY = world.maxY,
+                worldSeed = worldSeed,
+            ) { wx, wy, wz, id ->
+                if (world.inBounds(wx, wy, wz)) {
+                    world.setBlock(wx, wy, wz, id)
                 }
             }
 
@@ -235,6 +207,94 @@ object CddaDistrictGenerator {
             }
         } finally {
             world.suppressBlockEvents = prevSuppress
+        }
+    }
+
+    private inline fun populateColumn(
+        ox: Int,
+        oz: Int,
+        xEnd: Int,
+        zEnd: Int,
+        minY: Int,
+        maxY: Int,
+        worldSeed: Long,
+        crossinline put: (wx: Int, wy: Int, wz: Int, id: Byte) -> Unit,
+    ) {
+        // 1. Ground plane & road network
+        for (wz in oz..zEnd) {
+            for (wx in ox..xEnd) {
+                for (wy in -2..-1) {
+                    if (wy in minY..maxY) {
+                        put(wx, wy, wz, BlockId.CINDER_BLOCK)
+                    }
+                }
+                val lx = streetMod(wx)
+                val lz = streetMod(wz)
+                val onRoadX = lx in -ROAD_HALF until ROAD_HALF
+                val onRoadZ = lz in -ROAD_HALF until ROAD_HALF
+                val onSidewalkX = !onRoadX && lx in -(ROAD_HALF + 2) until (ROAD_HALF + 2)
+                val onSidewalkZ = !onRoadZ && lz in -(ROAD_HALF + 2) until (ROAD_HALF + 2)
+                val inSpawnPlaza = abs(wx) <= 7 && abs(wz) <= 7
+
+                val groundBlock = when {
+                    inSpawnPlaza -> {
+                        if (abs(wx) == 0 && (abs(wz) % 4 < 2) && abs(wz) >= 3) BlockId.ASPHALT_STRIPE
+                        else if (abs(wz) == 0 && (abs(wx) % 4 < 2) && abs(wx) >= 3) BlockId.ASPHALT_STRIPE
+                        else if (abs(wx) == 7 || abs(wz) == 7) BlockId.SIDEWALK
+                        else BlockId.ASPHALT
+                    }
+                    onRoadX || onRoadZ -> {
+                        val isCenterLine = (onRoadX && !onRoadZ && lx == 0 && (abs(wz) % 4 < 2)) ||
+                            (onRoadZ && !onRoadX && lz == 0 && (abs(wx) % 4 < 2))
+                        val grime = hash01(worldSeed, wx, wz, 7)
+                        when {
+                            isCenterLine -> BlockId.ASPHALT_STRIPE
+                            grime > 0.96f -> BlockId.RUBBLE
+                            else -> BlockId.ASPHALT
+                        }
+                    }
+                    onSidewalkX || onSidewalkZ -> BlockId.SIDEWALK
+                    else -> lotGroundFor(districtAt(worldSeed, wx, wz), worldSeed, wx, wz)
+                }
+                if (0 in minY..maxY) {
+                    put(wx, 0, wz, groundBlock)
+                }
+            }
+        }
+
+        // 2. City block structures for each 28x28 cell overlapping this chunk (clipped per chunk for order independence)
+        val minCellX = floor((ox - 14).toDouble() / GRID_PERIOD).toInt()
+        val maxCellX = floor((xEnd + 14).toDouble() / GRID_PERIOD).toInt()
+        val minCellZ = floor((oz - 14).toDouble() / GRID_PERIOD).toInt()
+        val maxCellZ = floor((zEnd + 14).toDouble() / GRID_PERIOD).toInt()
+
+        for (cellZ in minCellZ..maxCellZ) {
+            for (cellX in minCellX..maxCellX) {
+                val lotMinX = cellX * GRID_PERIOD + ROAD_HALF + 3
+                val lotMaxX = (cellX + 1) * GRID_PERIOD - ROAD_HALF - 4
+                val lotMinZ = cellZ * GRID_PERIOD + ROAD_HALF + 3
+                val lotMaxZ = (cellZ + 1) * GRID_PERIOD - ROAD_HALF - 4
+                if (lotMaxX < ox || lotMinX > xEnd || lotMaxZ < oz || lotMinZ > zEnd) continue
+
+                val cxMid = (lotMinX + lotMaxX) / 2
+                val czMid = (lotMinZ + lotMaxZ) / 2
+                val district = districtAt(worldSeed, cxMid, czMid)
+
+                CddaBuildingVariants.stampLot(
+                    worldSeed = worldSeed,
+                    district = district,
+                    cellX = cellX,
+                    cellZ = cellZ,
+                    lotMinX = lotMinX,
+                    lotMaxX = lotMaxX,
+                    lotMinZ = lotMinZ,
+                    lotMaxZ = lotMaxZ,
+                ) { wx, wy, wz, id ->
+                    if (wx in ox..xEnd && wz in oz..zEnd && wy in minY..maxY) {
+                        put(wx, wy, wz, id)
+                    }
+                }
+            }
         }
     }
 
