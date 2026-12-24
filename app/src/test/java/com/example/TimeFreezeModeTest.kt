@@ -34,19 +34,16 @@ class TimeFreezeModeTest {
     }
 
     @Test
-    fun debugWorldIsFlatSingleBlockPlainWithVariedShowcaseMobs() {
+    fun debugWorldIsUrbanCityWithClearSpawnIntersectionAndVariedShowcaseMobs() {
         val sim = newPlayingTimeFreezeSim()
         assertEquals(WorldMode.TIME_FREEZE_DEBUG, sim.worldMode)
 
-        // Entire flat plain uses one uniform block type with clear sky above
-        for (wz in listOf(-48, -20, 0, 20, 47)) {
-            for (wx in listOf(-48, -20, 0, 20, 47)) {
-                assertEquals(TimeFreezeDebugWorldGenerator.PLAIN_BLOCK, sim.world.getBlock(wx, 0, wz))
-                assertEquals(TimeFreezeDebugWorldGenerator.PLAIN_BLOCK, sim.world.getBlock(wx, -1, wz))
-                assertEquals(TimeFreezeDebugWorldGenerator.PLAIN_BLOCK, sim.world.getBlock(wx, -2, wz))
-                assertEquals(BlockId.AIR, sim.world.getBlock(wx, 1, wz))
-            }
-        }
+        // Central spawn intersection has asphalt/stripe road beneath clear sky
+        val spawnGround = sim.world.getBlock(0, 0, 0)
+        assertTrue(spawnGround == BlockId.ASPHALT || spawnGround == BlockId.ASPHALT_STRIPE)
+        assertEquals(BlockId.AIR, sim.world.getBlock(0, 1, 0))
+        assertEquals(BlockId.CINDER_BLOCK, sim.world.getBlock(0, -1, 0))
+        assertEquals(BlockId.CINDER_BLOCK, sim.world.getBlock(0, -2, 0))
 
         // Showcase mobs include walking, turning, idling, and airborne hopping/fluttering states
         assertTrue("Expected at least 10 showcase mobs", sim.animals.size >= 10)
@@ -321,10 +318,16 @@ class TimeFreezeModeTest {
         // 5. Frag Grenade showcase detonates after holding WAIT past its fuse
         val grenadeCountBefore = sim.projectiles.count { it.kind == com.example.game.sim.ProjectileKind.GRENADE }
         assertEquals(1, grenadeCountBefore)
+        var sawBlastEffect = false
         sim.input.waitHeld = true
-        repeat(30) { sim.step(0.05f) }
+        repeat(30) {
+            sim.step(0.05f)
+            if (sim.shockwaves.isNotEmpty() || sim.particles.isNotEmpty()) {
+                sawBlastEffect = true
+            }
+        }
         sim.input.waitHeld = false
         assertEquals(0, sim.projectiles.count { it.kind == com.example.game.sim.ProjectileKind.GRENADE })
-        assertTrue("Expected blast shockwave or particles after grenade detonation", sim.shockwaves.isNotEmpty() || sim.particles.isNotEmpty())
+        assertTrue("Expected blast shockwave or particles after grenade detonation", sawBlastEffect)
     }
 }

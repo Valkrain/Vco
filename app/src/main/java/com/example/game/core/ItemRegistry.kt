@@ -18,6 +18,7 @@ enum class IconStyle {
     LEVER, BREAD, LEATHER, FEATHER, FISH, SEED_BAG, BIOME_SEED,
     PISTOL, SHOTGUN, RIFLE, AMMO_BOX, SHELL, GRENADE, FLASHLIGHT, CROWBAR,
     BANDAGE, MEDKIT, CAN_FOOD, WATER_BOTTLE, SCRAP_METAL, DUCT_TAPE, BATTERY,
+    WOOD_PLANK, PLASTIC, CLOTH_RAG, GLASS_SHARD, RUBBER, WIRE, NAILS, EMPTY_CAN, GUNPOWDER_CAN,
 }
 
 object ItemId {
@@ -212,6 +213,23 @@ object ItemId {
     const val SCRAP_METAL = 433
     const val DUCT_TAPE = 434
     const val BATTERY = 435
+
+    // CDDA base crafting resources (436..444)
+    const val WOOD_PLANK = 436
+    const val PLASTIC_SCRAP = 437
+    const val CLOTH_RAG = 438
+    const val GLASS_SHARD = 439
+    const val RUBBER = 440
+    const val COPPER_WIRE = 441
+    const val NAILS = 442
+    const val EMPTY_CAN = 443
+    const val CASING_POWDER = 444
+
+    // Non-overlapping ItemIds for CDDA blocks whose BlockIds sit at 180..183 (APPLE..BREAD)
+    const val CDDA_STORE_SHELF = 445
+    const val CDDA_TOOL_BIN = 446
+    const val CDDA_PARK_BENCH = 447
+    const val CDDA_SCRAP_PANEL = 448
 }
 
 data class ItemDef(
@@ -231,6 +249,7 @@ data class ItemDef(
     val secondaryColor: Int = 0xFF475569.toInt(),
     val iconStyle: IconStyle = IconStyle.BLOCK_CUBE,
     val bossTier: Int = -1,
+    val scope: ContentScope = ContentScope.SHARED,
 )
 
 object ItemRegistry {
@@ -268,6 +287,8 @@ object ItemRegistry {
             BlockId.SAPLING_ACACIA, BlockId.SAPLING_DARK_OAK, BlockId.SAPLING_CHERRY, BlockId.SAPLING_PALE_OAK,
             BlockId.PORTAL_FRAME, BlockId.PORTAL_VORTEX, BlockId.DRAGON_EGG, BlockId.FARMLAND_WET,
             BlockId.REDSTONE_WIRE,
+            // Registered explicitly at ItemId 445..448 inside CddaItemCatalog so APPLE..BREAD (180..183) stay untouched
+            BlockId.STORE_SHELF, BlockId.TOOL_BIN, BlockId.PARK_BENCH, BlockId.SCRAP_PANEL,
         )
         for (id in 1..BlockId.MAX_ID) {
             val b = BlockRegistry.get(id.toByte())
@@ -298,6 +319,7 @@ object ItemRegistry {
                         primaryColor = b.colorRgb,
                         secondaryColor = darken(b.colorRgb, 0.72f),
                         iconStyle = style,
+                        scope = b.scope,
                     )
                 )
             }
@@ -443,22 +465,25 @@ object ItemRegistry {
         val oliveDark = 0xFF394226.toInt()
         val brass = 0xFFC89E44.toInt()
         val brassDark = 0xFF7B5C21.toInt()
-        reg(ItemDef(ItemId.PISTOL, "Pistol", ItemCategory.WEAPON, maxStack = 1, attackDamage = 7.5f, primaryColor = steel, secondaryColor = brass, iconStyle = IconStyle.PISTOL))
-        reg(ItemDef(ItemId.SHOTGUN, "Shotgun", ItemCategory.WEAPON, maxStack = 1, attackDamage = 17.5f, primaryColor = olive, secondaryColor = steelDark, iconStyle = IconStyle.SHOTGUN))
-        reg(ItemDef(ItemId.RIFLE, "Rifle", ItemCategory.WEAPON, maxStack = 1, attackDamage = 14.0f, primaryColor = steel, secondaryColor = olive, iconStyle = IconStyle.RIFLE))
-        reg(ItemDef(ItemId.AMMO_9MM, "9mm Ammo", ItemCategory.MATERIAL, maxStack = 64, primaryColor = olive, secondaryColor = brass, iconStyle = IconStyle.AMMO_BOX))
-        reg(ItemDef(ItemId.SHOTGUN_SHELLS, "Shotgun Shells", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFB83A32.toInt(), secondaryColor = brass, iconStyle = IconStyle.SHELL))
-        reg(ItemDef(ItemId.RIFLE_ROUNDS, "Rifle Rounds", ItemCategory.MATERIAL, maxStack = 64, primaryColor = brass, secondaryColor = steelDark, iconStyle = IconStyle.AMMO_BOX))
-        reg(ItemDef(ItemId.CROWBAR, "Crowbar", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.PICKAXE, toolTier = ToolTier.IRON, attackDamage = 6.0f, primaryColor = 0xFF9F352E.toInt(), secondaryColor = steel, iconStyle = IconStyle.CROWBAR))
-        reg(ItemDef(ItemId.FLASHLIGHT, "Flashlight", ItemCategory.TOOL, maxStack = 1, primaryColor = steel, secondaryColor = 0xFFFDE68A.toInt(), iconStyle = IconStyle.FLASHLIGHT))
-        reg(ItemDef(ItemId.FRAG_GRENADE, "Frag Grenade", ItemCategory.WEAPON, maxStack = 16, attackDamage = 16.0f, primaryColor = olive, secondaryColor = brass, iconStyle = IconStyle.GRENADE))
-        reg(ItemDef(ItemId.BANDAGE, "Bandage", ItemCategory.FOOD, maxStack = 16, healAmount = 6.0f, primaryColor = 0xFFF1ECE1.toInt(), secondaryColor = 0xFFC53D36.toInt(), iconStyle = IconStyle.BANDAGE))
-        reg(ItemDef(ItemId.MEDKIT, "Medkit", ItemCategory.FOOD, maxStack = 4, healAmount = 14.0f, primaryColor = 0xFFF4F1EA.toInt(), secondaryColor = 0xFFC53D36.toInt(), iconStyle = IconStyle.MEDKIT))
-        reg(ItemDef(ItemId.CANNED_FOOD, "Canned Food", ItemCategory.FOOD, maxStack = 16, healAmount = 2.0f, hungerAmount = 7.0f, primaryColor = olive, secondaryColor = steel, iconStyle = IconStyle.CAN_FOOD))
-        reg(ItemDef(ItemId.WATER_BOTTLE, "Water Bottle", ItemCategory.FOOD, maxStack = 16, hungerAmount = 4.0f, primaryColor = 0xFF56B4D3.toInt(), secondaryColor = oliveDark, iconStyle = IconStyle.WATER_BOTTLE))
-        reg(ItemDef(ItemId.SCRAP_METAL, "Scrap Metal", ItemCategory.MATERIAL, maxStack = 64, primaryColor = steel, secondaryColor = brassDark, iconStyle = IconStyle.SCRAP_METAL))
-        reg(ItemDef(ItemId.DUCT_TAPE, "Duct Tape", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF94A0AD.toInt(), secondaryColor = steelDark, iconStyle = IconStyle.DUCT_TAPE))
-        reg(ItemDef(ItemId.BATTERY, "Battery", ItemCategory.MATERIAL, maxStack = 16, primaryColor = olive, secondaryColor = brass, iconStyle = IconStyle.BATTERY))
+        reg(ItemDef(ItemId.PISTOL, "Pistol", ItemCategory.WEAPON, maxStack = 1, attackDamage = 7.5f, primaryColor = steel, secondaryColor = brass, iconStyle = IconStyle.PISTOL, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.SHOTGUN, "Shotgun", ItemCategory.WEAPON, maxStack = 1, attackDamage = 17.5f, primaryColor = olive, secondaryColor = steelDark, iconStyle = IconStyle.SHOTGUN, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.RIFLE, "Rifle", ItemCategory.WEAPON, maxStack = 1, attackDamage = 14.0f, primaryColor = steel, secondaryColor = olive, iconStyle = IconStyle.RIFLE, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.AMMO_9MM, "9mm Ammo", ItemCategory.MATERIAL, maxStack = 64, primaryColor = olive, secondaryColor = brass, iconStyle = IconStyle.AMMO_BOX, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.SHOTGUN_SHELLS, "Shotgun Shells", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFB83A32.toInt(), secondaryColor = brass, iconStyle = IconStyle.SHELL, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.RIFLE_ROUNDS, "Rifle Rounds", ItemCategory.MATERIAL, maxStack = 64, primaryColor = brass, secondaryColor = steelDark, iconStyle = IconStyle.AMMO_BOX, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.CROWBAR, "Crowbar", ItemCategory.TOOL, maxStack = 1, toolType = ToolType.PICKAXE, toolTier = ToolTier.IRON, attackDamage = 6.0f, primaryColor = 0xFF9F352E.toInt(), secondaryColor = steel, iconStyle = IconStyle.CROWBAR, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.FLASHLIGHT, "Flashlight", ItemCategory.TOOL, maxStack = 1, primaryColor = steel, secondaryColor = 0xFFFDE68A.toInt(), iconStyle = IconStyle.FLASHLIGHT, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.FRAG_GRENADE, "Frag Grenade", ItemCategory.WEAPON, maxStack = 16, attackDamage = 16.0f, primaryColor = olive, secondaryColor = brass, iconStyle = IconStyle.GRENADE, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.BANDAGE, "Bandage", ItemCategory.FOOD, maxStack = 16, healAmount = 6.0f, primaryColor = 0xFFF1ECE1.toInt(), secondaryColor = 0xFFC53D36.toInt(), iconStyle = IconStyle.BANDAGE, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.MEDKIT, "Medkit", ItemCategory.FOOD, maxStack = 4, healAmount = 14.0f, primaryColor = 0xFFF4F1EA.toInt(), secondaryColor = 0xFFC53D36.toInt(), iconStyle = IconStyle.MEDKIT, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.CANNED_FOOD, "Canned Food", ItemCategory.FOOD, maxStack = 16, healAmount = 2.0f, hungerAmount = 7.0f, primaryColor = olive, secondaryColor = steel, iconStyle = IconStyle.CAN_FOOD, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.WATER_BOTTLE, "Water Bottle", ItemCategory.FOOD, maxStack = 16, hungerAmount = 4.0f, primaryColor = 0xFF56B4D3.toInt(), secondaryColor = oliveDark, iconStyle = IconStyle.WATER_BOTTLE, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.SCRAP_METAL, "Scrap Metal", ItemCategory.MATERIAL, maxStack = 64, primaryColor = steel, secondaryColor = brassDark, iconStyle = IconStyle.SCRAP_METAL, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.DUCT_TAPE, "Duct Tape", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF94A0AD.toInt(), secondaryColor = steelDark, iconStyle = IconStyle.DUCT_TAPE, scope = ContentScope.CDDA))
+        reg(ItemDef(ItemId.BATTERY, "Battery", ItemCategory.MATERIAL, maxStack = 16, primaryColor = olive, secondaryColor = brass, iconStyle = IconStyle.BATTERY, scope = ContentScope.CDDA))
+
+        // CDDA base crafting resources (436..444)
+        CddaItemCatalog.registerAll(::reg)
     }
 
     private fun registerToolSet(baseId: Int, tier: ToolTier, primary: Int, secondary: Int) {
@@ -476,7 +501,12 @@ object ItemRegistry {
     }
 
     private fun reg(def: ItemDef) {
-        map[def.id] = def
+        val scoped = if (def.scope == ContentScope.SHARED && def.id !in 1..BlockId.MAX_ID) {
+            def.copy(scope = ContentScope.FANTASY)
+        } else {
+            def
+        }
+        map[scoped.id] = scoped
     }
 
     fun paintingVariantForItemId(itemId: Int): Int =

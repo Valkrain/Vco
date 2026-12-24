@@ -15,7 +15,9 @@ import com.example.game.core.WorldGrid
  */
 internal object VoxelShapeMeshers {
     private const val UV_TILE = ProceduralAtlasGenerator.UV_TILE
+    private const val UV_TILE_Y = ProceduralAtlasGenerator.UV_TILE_Y
     private const val UV_INSET = ProceduralAtlasGenerator.UV_INSET
+    private const val UV_INSET_Y = ProceduralAtlasGenerator.UV_INSET_Y
 
     private val FACE_LIGHT = floatArrayOf(0.92f, 0.86f, 1.0f, 0.72f, 0.90f, 0.84f)
 
@@ -228,11 +230,11 @@ internal object VoxelShapeMeshers {
             def.frontTile
         }
         val tx = (tile % 16) * UV_TILE
-        val ty = (tile / 16) * UV_TILE
+        val ty = (tile / 16) * UV_TILE_Y
         val u0 = tx + UV_INSET
-        val v0 = ty + UV_INSET
+        val v0 = ty + UV_INSET_Y
         val u1 = tx + UV_TILE - UV_INSET
-        val v1 = ty + UV_TILE - UV_INSET
+        val v1 = ty + UV_TILE_Y - UV_INSET_Y
 
         when (facing) {
             BlockOrientation.FACING_WEST -> {
@@ -271,11 +273,11 @@ internal object VoxelShapeMeshers {
         val tile = if (powered) TileId.REDSTONE_WIRE_ON else TileId.REDSTONE_WIRE_OFF
         val em = if (powered) 0.85f else 0.10f
         val tx = (tile % 16) * UV_TILE
-        val ty = (tile / 16) * UV_TILE
+        val ty = (tile / 16) * UV_TILE_Y
         val u0 = tx + UV_INSET
-        val v0 = ty + UV_INSET
+        val v0 = ty + UV_INSET_Y
         val u1 = tx + UV_TILE - UV_INSET
-        val v1 = ty + UV_TILE - UV_INSET
+        val v1 = ty + UV_TILE_Y - UV_INSET_Y
         val y = wy + 0.03f
         sink.putQuad(
             wx.toFloat(), y, wz + 1f,
@@ -487,17 +489,18 @@ internal object VoxelShapeMeshers {
 
         fun uvRect(tile: Int, uStart: Float, uEnd: Float, vStart: Float, vEnd: Float): FloatArray {
             val tx = (tile % 16) * UV_TILE
-            val ty = (tile / 16) * UV_TILE
+            val ty = (tile / 16) * UV_TILE_Y
             val span = UV_TILE - 2f * UV_INSET
+            val spanY = UV_TILE_Y - 2f * UV_INSET_Y
             val us = if (fullFaceUv) 0f else uStart
             val ue = if (fullFaceUv) 1f else uEnd
             val vs = if (fullFaceUv) 0f else vStart
             val ve = if (fullFaceUv) 1f else vEnd
             return floatArrayOf(
                 tx + UV_INSET + us * span,
-                ty + UV_INSET + (1f - vs) * span, // bottom V
+                ty + UV_INSET_Y + (1f - vs) * spanY, // bottom V
                 tx + UV_INSET + ue * span,
-                ty + UV_INSET + (1f - ve) * span, // top V
+                ty + UV_INSET_Y + (1f - ve) * spanY, // top V
             )
         }
 

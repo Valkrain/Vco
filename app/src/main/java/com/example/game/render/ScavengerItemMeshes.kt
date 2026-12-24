@@ -10,7 +10,7 @@ import com.example.game.core.TileId
  * MAT_BRASS, MAT_CRIMSON_LACQUER, SWATCH_WHITE).
  */
 internal object ScavengerItemMeshes {
-    fun isScavengerItem(id: Int): Boolean = id in ItemId.PISTOL..ItemId.BATTERY
+    fun isScavengerItem(id: Int): Boolean = id in ItemId.PISTOL..ItemId.CASING_POWDER
 
     fun isFirearm(id: Int): Boolean =
         id == ItemId.PISTOL || id == ItemId.SHOTGUN || id == ItemId.RIFLE
@@ -160,6 +160,43 @@ internal object ScavengerItemMeshes {
                 box(b, 0f, 0.08f, 0f, 0.168f, 0.06f, 0.168f, brass)
                 box(b, 0f, -0.12f, 0f, 0.168f, 0.05f, 0.168f, steel)
                 box(b, 0f, 0.14f, 0f, 0.08f, 0.05f, 0.08f, brass)
+            }
+            ItemId.WOOD_PLANK -> {
+                rbox(b, 0f, 0f, 0f, 0.34f, 0.065f, 0.18f, 6f, 12f, -10f, TileId.MAT_TURNED_WOOD)
+                rbox(b, 0.02f, 0.055f, 0.02f, 0.30f, 0.055f, 0.14f, -4f, -8f, 6f, TileId.MAT_TURNED_WOOD)
+            }
+            ItemId.PLASTIC_SCRAP -> {
+                rbox(b, 0f, 0f, 0f, 0.26f, 0.06f, 0.20f, 10f, -16f, 8f, TileId.SWATCH_TIDE)
+                box(b, -0.05f, 0.04f, 0.02f, 0.12f, 0.04f, 0.10f, steel)
+            }
+            ItemId.CLOTH_RAG -> {
+                box(b, 0f, -0.01f, 0f, 0.24f, 0.08f, 0.20f, ivory)
+                box(b, 0.02f, 0.03f, -0.02f, 0.18f, 0.05f, 0.15f, TileId.MAT_WOVEN_BURLAP)
+            }
+            ItemId.GLASS_SHARD -> {
+                rbox(b, 0f, 0.02f, 0f, 0.14f, 0.26f, 0.032f, 0f, 12f, 18f, TileId.SWATCH_TIDE, 0.35f)
+            }
+            ItemId.RUBBER -> {
+                rbox(b, 0f, 0f, 0f, 0.28f, 0.09f, 0.16f, 8f, 0f, -10f, TileId.MAT_FORGED_IRON)
+            }
+            ItemId.COPPER_WIRE -> {
+                box(b, 0f, 0f, 0f, 0.22f, 0.10f, 0.22f, TileId.MAT_BRUSHED_COPPER)
+                box(b, 0f, 0.02f, 0f, 0.11f, 0.11f, 0.11f, olive)
+            }
+            ItemId.NAILS -> {
+                for (dx in floatArrayOf(-0.06f, 0f, 0.06f)) {
+                    rbox(b, dx, 0f, 0f, 0.03f, 0.22f, 0.03f, 8f, 0f, dx * 80f, steel)
+                    box(b, dx, 0.11f, 0f, 0.06f, 0.025f, 0.06f, steel)
+                }
+            }
+            ItemId.EMPTY_CAN -> {
+                box(b, 0f, 0f, 0f, 0.18f, 0.22f, 0.18f, steel)
+                box(b, 0f, 0.115f, 0f, 0.14f, 0.025f, 0.14f, TileId.MAT_FORGED_IRON)
+            }
+            ItemId.CASING_POWDER -> {
+                box(b, 0f, -0.02f, 0f, 0.20f, 0.24f, 0.16f, olive)
+                box(b, 0f, 0f, 0.088f, 0.14f, 0.09f, 0.016f, brass)
+                box(b, 0f, 0.13f, 0f, 0.09f, 0.06f, 0.09f, brass)
             }
         }
     }

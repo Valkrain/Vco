@@ -404,6 +404,7 @@ data class HudSnapshot(
     val worldSeed: Long = 0L,
     val timeScale: Float = 1f,
     val timeFreezeState: TimeFreezeState = TimeFreezeState.NONE,
+    val currentDistrict: UrbanDistrict = UrbanDistrict.COMMERCIAL,
     val blocksMined: Int = 0,
     val phaseIndex: Int = 0,
     val phaseName: String = "Plains",

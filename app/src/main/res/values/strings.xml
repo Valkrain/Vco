@@ -25,8 +25,8 @@
     <string name="title_mode_traditional_badge">160×160 · 64 DEEP</string>
     <string name="title_mode_traditional_desc">Full generated world with 6 connected biomes, elevation, ocean water level, winding caves, ore veins, lava lakes, abandoned mineshafts, a Void Altar, and a deep End Portal shrine.</string>
     <string name="title_mode_time_freeze_name">TIME FREEZE DEBUG</string>
-    <string name="title_mode_time_freeze_badge">FLAT · SUPERHOT</string>
-    <string name="title_mode_time_freeze_desc">Flat single-block plain with mobs and suspended mid-arc projectiles. Time freezes at 0× when idle, flows with movement or full action swings, stays live mid-air, or advances while holding WAIT.</string>
+    <string name="title_mode_time_freeze_badge">URBAN · SUPERHOT</string>
+    <string name="title_mode_time_freeze_desc">CDDA-style urban survival city with Residential, Industrial, Commercial, Social, and Derelict districts. Scavenge containers, craft survival gear, and control time with movement, actions, or WAIT.</string>
     <string name="action_cancel">CANCEL</string>
     <string name="action_close">CLOSE</string>
     <string name="action_save">SAVE</string>
@@ -391,7 +391,9 @@
     <string name="toast_composter_working">Composting... %1$ds left</string>
     <string name="toast_composter_ready">Compost ready! Collect 1× Dirt.</string>
     <string name="toast_composter_collected">Collected 1× Dirt!</string>
-    <string name="toast_new_world_time_freeze">Time Freeze Debug: move or hold WAIT to flow time!</string>
+    <string name="toast_new_world_time_freeze">CDDA Time Freeze: explore districts, scavenge &amp; hold WAIT to flow time!</string>
+    <string name="toast_entered_district">Entered %1$s district</string>
+    <string name="toast_cdda_looted">Scavenged %1$s</string>
     <string name="toast_need_ammo">Out of %1$s!</string>
     <string name="toast_flashlight_on">Flashlight ON</string>
     <string name="toast_flashlight_off">Flashlight OFF</string>

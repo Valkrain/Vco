@@ -28,6 +28,7 @@ data class BlockDef(
     val wrongToolDropCount: Int = 0,
     val frontTile: Int = sideTile,
     val renderStyle: RenderStyle = RenderStyle.CUBE,
+    val scope: ContentScope = ContentScope.SHARED,
 )
 
 object BlockRegistry {
@@ -225,7 +226,29 @@ object BlockRegistry {
         register(BlockDef(BlockId.REDSTONE_TORCH, "Redstone Torch", TileId.REDSTONE_TORCH, TileId.REDSTONE_TORCH, TileId.REDSTONE_TORCH, 0.05f, emissive = 0.65f, solid = false, xpDrop = 0, colorRgb = 0xFFEF4444.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.TORCH))
         register(BlockDef(BlockId.LEVER, "Lever", TileId.LEVER_OFF, TileId.LEVER_OFF, TileId.LEVER_OFF, 0.25f, solid = false, xpDrop = 0, colorRgb = 0xFF94A3B8.toInt(), sound = SoundKind.STONE, renderStyle = RenderStyle.LEVER))
         register(BlockDef(BlockId.COPPER_BLOCK, "Copper Block", TileId.COPPER_BLOCK, TileId.COPPER_BLOCK, TileId.COPPER_BLOCK, 1.9f, ToolType.PICKAXE, xpDrop = 4, colorRgb = 0xFFE07A4B.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.STONE))
-        register(BlockDef(BlockId.COMPOSTER, "Composter", TileId.COMPOSTER_TOP, TileId.COMPOSTER_SIDE, TileId.OAK_PLANKS, 0.85f, ToolType.AXE, xpDrop = 2, colorRgb = 0xFF8C5B32.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.COMPOSTER))
+        register(BlockDef(BlockId.COMPOSTER, "Composter", TileId.COMPOSTER_TOP, TileId.COMPOSTER_SIDE, TileId.OAK_PLANKS, 0.85f, ToolType.AXE, xpDrop = 2, colorRgb = 0xFF8C5B32.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.COMPOSTER, scope = ContentScope.FANTASY))
+
+        // CDDA urban blocks & lootable district containers (164..183)
+        register(BlockDef(BlockId.ASPHALT, "Asphalt", CddaTileId.ASPHALT, CddaTileId.ASPHALT, CddaTileId.ASPHALT, 1.35f, ToolType.PICKAXE, xpDrop = 0, colorRgb = 0xFF3E444E.toInt(), sound = SoundKind.STONE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.ASPHALT_STRIPE, "Road Stripe", CddaTileId.ASPHALT_STRIPE, CddaTileId.ASPHALT, CddaTileId.ASPHALT, 1.35f, ToolType.PICKAXE, xpDrop = 0, colorRgb = 0xFFD4A34A.toInt(), sound = SoundKind.STONE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.SIDEWALK, "Sidewalk", CddaTileId.SIDEWALK, CddaTileId.STREET_CURB, CddaTileId.CINDER_BLOCK, 1.25f, ToolType.PICKAXE, xpDrop = 0, colorRgb = 0xFF9AA3AE.toInt(), sound = SoundKind.STONE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.URBAN_BRICK, "Urban Brick", CddaTileId.BRICK_WALL, CddaTileId.BRICK_WALL, CddaTileId.CINDER_BLOCK, 1.45f, ToolType.PICKAXE, xpDrop = 1, colorRgb = 0xFF8C4E41.toInt(), sound = SoundKind.STONE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.DRYWALL, "Drywall", CddaTileId.DRYWALL, CddaTileId.DRYWALL, CddaTileId.DRYWALL, 0.7f, ToolType.PICKAXE, xpDrop = 1, colorRgb = 0xFFC7C2B6.toInt(), sound = SoundKind.WOOD, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.CORRUGATED_STEEL, "Steel Sheet", CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, 1.6f, ToolType.PICKAXE, dropItemId = ItemId.SCRAP_METAL, dropMin = 1, dropMax = 2, xpDrop = 2, colorRgb = 0xFF5D6A79.toInt(), sound = SoundKind.ORE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.CINDER_BLOCK, "Cinder Block", CddaTileId.CINDER_BLOCK, CddaTileId.CINDER_BLOCK, CddaTileId.CINDER_BLOCK, 1.55f, ToolType.PICKAXE, xpDrop = 1, colorRgb = 0xFF7B8188.toInt(), sound = SoundKind.STONE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.PLYWOOD_BARRICADE, "Barricade", CddaTileId.PLYWOOD_BOARD, CddaTileId.PLYWOOD_BOARD, CddaTileId.PLYWOOD_BOARD, 0.8f, ToolType.AXE, dropItemId = ItemId.WOOD_PLANK, dropMin = 1, dropMax = 2, xpDrop = 1, colorRgb = 0xFF9F7A4F.toInt(), sound = SoundKind.WOOD, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.CRACKED_GLASS, "Cracked Glass", CddaTileId.CRACKED_GLASS, CddaTileId.CRACKED_GLASS, CddaTileId.CRACKED_GLASS, 0.35f, ToolType.NONE, translucent = true, dropItemId = ItemId.GLASS_SHARD, dropMin = 1, dropMax = 2, xpDrop = 1, colorRgb = 0xFF8FB8C9.toInt(), sound = SoundKind.GLASS, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.INDUSTRIAL_FLOOR, "Factory Floor", CddaTileId.INDUSTRIAL_FLOOR, CddaTileId.CINDER_BLOCK, CddaTileId.CINDER_BLOCK, 1.4f, ToolType.PICKAXE, xpDrop = 1, colorRgb = 0xFF565E68.toInt(), sound = SoundKind.STONE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.DEAD_TURF, "Dead Turf", CddaTileId.DEAD_TURF, CddaTileId.DEAD_TURF, TileId.DIRT, 0.55f, ToolType.SHOVEL, xpDrop = 0, colorRgb = 0xFF6B6A4A.toInt(), sound = SoundKind.GRASS, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.RUBBLE, "Rubble", CddaTileId.RUBBLE, CddaTileId.RUBBLE, CddaTileId.RUBBLE, 0.85f, ToolType.SHOVEL, dropItemId = ItemId.SCRAP_METAL, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFF73767A.toInt(), sound = SoundKind.STONE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.COMMERCIAL_AWNING, "Awning", CddaTileId.AWNING, CddaTileId.AWNING, CddaTileId.AWNING, 0.5f, ToolType.AXE, dropItemId = ItemId.CLOTH_RAG, dropMin = 1, dropMax = 2, xpDrop = 1, colorRgb = 0xFF537A8A.toInt(), sound = SoundKind.GRASS, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.CHAINLINK_FENCE, "Chainlink", CddaTileId.CHAINLINK, CddaTileId.CHAINLINK, CddaTileId.CHAINLINK, 0.9f, ToolType.PICKAXE, translucent = true, dropItemId = ItemId.SCRAP_METAL, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFF6E7A85.toInt(), sound = SoundKind.ORE, renderStyle = RenderStyle.FENCE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.SUPPLY_CRATE, "Supply Crate", CddaTileId.CRATE_SIDE, CddaTileId.CRATE_SIDE, CddaTileId.CRATE_SIDE, 0.7f, ToolType.AXE, dropItemId = 0, xpDrop = 4, colorRgb = 0xFF8C734B.toInt(), sound = SoundKind.CHEST, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.METAL_LOCKER, "Metal Locker", CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, 0.85f, ToolType.PICKAXE, dropItemId = 0, xpDrop = 4, colorRgb = 0xFF5A6875.toInt(), sound = SoundKind.CHEST, frontTile = CddaTileId.LOCKER_FRONT, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.STORE_SHELF, "Store Shelf", CddaTileId.CRATE_SIDE, CddaTileId.CRATE_SIDE, CddaTileId.CRATE_SIDE, 0.65f, ToolType.AXE, dropItemId = 0, xpDrop = 4, colorRgb = 0xFF8B959E.toInt(), sound = SoundKind.CHEST, frontTile = CddaTileId.SHELF_FRONT, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.TOOL_BIN, "Tool Bin", CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, 0.75f, ToolType.PICKAXE, dropItemId = 0, xpDrop = 4, colorRgb = 0xFF9F352E.toInt(), sound = SoundKind.CHEST, frontTile = CddaTileId.TOOLBIN_FRONT, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.PARK_BENCH, "Park Bench", CddaTileId.BENCH_WOOD, CddaTileId.BENCH_WOOD, CddaTileId.BENCH_WOOD, 0.65f, ToolType.AXE, dropItemId = ItemId.WOOD_PLANK, dropMin = 2, dropMax = 3, xpDrop = 1, colorRgb = 0xFF7C5A3C.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.SLAB, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.SCRAP_PANEL, "Scrap Panel", CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, 1.3f, ToolType.PICKAXE, dropItemId = ItemId.CDDA_SCRAP_PANEL, xpDrop = 2, colorRgb = 0xFF5D6670.toInt(), sound = SoundKind.ORE, scope = ContentScope.CDDA))
     }
 
     private fun register(def: BlockDef) {

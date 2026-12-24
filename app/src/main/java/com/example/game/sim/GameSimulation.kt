@@ -311,6 +311,8 @@ class GameSimulation(
     var simTime = 0f
     var timeScale = 1f
     var timeFreezeState = TimeFreezeState.NONE
+    var currentDistrict: com.example.game.core.UrbanDistrict = com.example.game.core.UrbanDistrict.COMMERCIAL
+    internal val cddaGeneratedChunks = HashSet<Long>()
     var hitFlashAlpha = 0f
     var voidRescueAlpha = 0f
     var bossSkyBlend = 0f
@@ -553,6 +555,9 @@ class GameSimulation(
             composterSystem.update(simDt)
             progressionAndLootSystem.updateParticles(simDt)
             physicsSystem.updateHungerRegen(simDt)
+            if (worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                updateCddaExploration()
+            }
         }
 
         if (saveDirty && hasExistingSave) {
@@ -841,4 +846,33 @@ class GameSimulation(
     internal fun tryFireBow(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Boolean =
         combatAndAiSystem.tryFireBow(ox, oy, oz, dx, dy, dz)
     internal fun updateProjectilesAndShockwaves(dt: Float) = combatAndAiSystem.updateProjectilesAndShockwaves(dt)
+
+    internal fun updateCddaExploration() {
+        val created = com.example.game.core.CddaDistrictGenerator.ensureChunksAroundPlayer(
+            world = world,
+            playerX = playerX,
+            playerZ = playerZ,
+            worldSeed = world.worldSeed,
+            generatedChunks = cddaGeneratedChunks,
+            radiusChunks = 2,
+        )
+        if (created > 0) {
+            world.markAllDirty()
+        }
+        val nextDistrict = com.example.game.core.CddaDistrictGenerator.districtAt(
+            worldSeed = world.worldSeed,
+            wx = kotlin.math.floor(playerX).toInt(),
+            wz = kotlin.math.floor(playerZ).toInt(),
+        )
+        if (nextDistrict != currentDistrict) {
+            currentDistrict = nextDistrict
+            showToast(
+                R.string.toast_entered_district,
+                nextDistrict.accentHex,
+                nextDistrict.label,
+                fallback = "Entered ${nextDistrict.label} district",
+            )
+            pushHudSnapshot()
+        }
+    }
 }

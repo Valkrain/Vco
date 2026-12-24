@@ -134,9 +134,14 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
     }
 
     fun handleCraft(recipeId: String, station: CraftStation = CraftStation.WORKBENCH) {
-        val recipe = ProgressionRegistry.recipes.find { it.id == recipeId } ?: return
+        val isCdda = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
+        val recipe = if (isCdda) {
+            com.example.game.core.CddaRecipeCatalog.findById(recipeId)
+        } else {
+            ProgressionRegistry.recipes.find { it.id == recipeId }
+        } ?: return
         val baseOutName = ItemRegistry.nameOf(recipe.outputItemId)
-        if (station == CraftStation.INVENTORY && recipe.requiredStation == CraftStation.WORKBENCH) {
+        if (!isCdda && station == CraftStation.INVENTORY && recipe.requiredStation == CraftStation.WORKBENCH) {
             sim.showToast(R.string.toast_need_workbench, 0xFFF59E0B, baseOutName, fallback = "Use a placed Workbench to craft $baseOutName!")
             return
         }
@@ -144,14 +149,14 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.showToast(R.string.toast_missing_ingredients, 0xFFEF4444, fallback = "Missing ingredients")
             return
         }
-        val actualOutputId = if (recipe.id == "painting") {
+        val actualOutputId = if (!isCdda && recipe.id == "painting") {
             ItemId.PAINTING_POOL_START + sim.rng.nextInt(ItemId.PAINTING_POOL_COUNT)
         } else {
             recipe.outputItemId
         }
         val outName = ItemRegistry.nameOf(actualOutputId)
         val outDef = ItemRegistry.get(actualOutputId)
-        val enchantableTool = recipe.outputCount == 1 && outDef != null &&
+        val enchantableTool = !isCdda && recipe.outputCount == 1 && outDef != null &&
             outDef.toolType != ToolType.NONE && outDef.toolType != ToolType.SWORD
         val rolledEnchant = if (enchantableTool) {
             val bookshelfPower = sim.redstoneAndUtilitySystem.countNearbyBookshelves()

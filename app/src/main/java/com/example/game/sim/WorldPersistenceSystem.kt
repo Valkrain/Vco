@@ -154,11 +154,21 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.pitch = -8f
             sim.input.isSneaking = false
         } else if (mode == WorldMode.TIME_FREEZE_DEBUG) {
-            val showcaseMobs = TimeFreezeDebugWorldGenerator.generate(sim.world)
+            val seed = worldSeed ?: TimeFreezeDebugWorldGenerator.DEFAULT_SEED
+            val showcaseMobs = TimeFreezeDebugWorldGenerator.generate(
+                world = sim.world,
+                worldSeed = seed,
+                generatedChunks = sim.cddaGeneratedChunks,
+            )
             sim.animals.addAll(showcaseMobs)
             sim.nextAnimalId = (showcaseMobs.maxOfOrNull { it.id } ?: 0) + 1
             sim.projectiles.addAll(TimeFreezeDebugWorldGenerator.buildShowcaseProjectiles())
             sim.dayTime = 0.25f
+            sim.currentDistrict = com.example.game.core.CddaDistrictGenerator.districtAt(
+                worldSeed = sim.world.worldSeed,
+                wx = floor(sim.world.spawnX).toInt(),
+                wz = floor(sim.world.spawnZ).toInt(),
+            )
             // Scavenger hotbar (slots 0..8)
             sim.slots[0] = InventorySlot(ItemId.CROWBAR, 1)
             sim.slots[1] = InventorySlot(ItemId.PISTOL, 1)
@@ -169,7 +179,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.slots[6] = InventorySlot(ItemId.BANDAGE, 6)
             sim.slots[7] = InventorySlot(ItemId.CANNED_FOOD, 6)
             sim.slots[8] = InventorySlot(ItemId.WATER_BOTTLE, 6)
-            // Scavenger backpack (slots 9..15)
+            // Scavenger & crafting backpack (slots 9..23)
             sim.slots[9] = InventorySlot(ItemId.AMMO_9MM, 48)
             sim.slots[10] = InventorySlot(ItemId.SHOTGUN_SHELLS, 24)
             sim.slots[11] = InventorySlot(ItemId.RIFLE_ROUNDS, 24)
@@ -177,6 +187,14 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.slots[13] = InventorySlot(ItemId.SCRAP_METAL, 12)
             sim.slots[14] = InventorySlot(ItemId.DUCT_TAPE, 6)
             sim.slots[15] = InventorySlot(ItemId.BATTERY, 4)
+            sim.slots[16] = InventorySlot(ItemId.WOOD_PLANK, 8)
+            sim.slots[17] = InventorySlot(ItemId.PLASTIC_SCRAP, 6)
+            sim.slots[18] = InventorySlot(ItemId.CLOTH_RAG, 8)
+            sim.slots[19] = InventorySlot(ItemId.NAILS, 16)
+            sim.slots[20] = InventorySlot(ItemId.CASING_POWDER, 10)
+            sim.slots[21] = InventorySlot(ItemId.EMPTY_CAN, 4)
+            sim.slots[22] = InventorySlot(ItemId.COPPER_WIRE, 6)
+            sim.slots[23] = InventorySlot(ItemId.RUBBER, 4)
             sim.selectedHotbarIndex = 1 // Spawn holding the Pistol
             sim.playerX = sim.world.spawnX
             sim.playerY = sim.world.spawnY
@@ -341,7 +359,22 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 bytes.copyInto(sim.world.chunks[targetIdx])
             }
         }
-        if (!sim.world.isTraditional) {
+        if (m.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            sim.cddaGeneratedChunks.clear()
+            for (cz in 0 until sim.world.chunksZ) {
+                for (cx in 0 until sim.world.chunksX) {
+                    val cIdx = sim.world.chunkIndex(cx, 0, cz)
+                    if (cIdx in 0 until sim.world.totalChunks && sim.world.chunks[cIdx].any { it != BlockId.AIR }) {
+                        sim.cddaGeneratedChunks.add(com.example.game.core.CddaDistrictGenerator.packChunkKey(cx, cz))
+                    }
+                }
+            }
+            sim.currentDistrict = com.example.game.core.CddaDistrictGenerator.districtAt(
+                worldSeed = sim.world.worldSeed,
+                wx = floor(sim.playerX).toInt(),
+                wz = floor(sim.playerZ).toInt(),
+            )
+        } else if (!sim.world.isTraditional) {
             ensureSolidCoreBlock()
         }
         sim.world.markAllDirty()
@@ -730,6 +763,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 worldSeed = sim.world.worldSeed,
                 timeScale = sim.timeScale,
                 timeFreezeState = sim.timeFreezeState,
+                currentDistrict = sim.currentDistrict,
                 blocksMined = sim.blocksMined,
                 phaseIndex = sim.phaseIndex,
                 phaseName = curPhase.name,

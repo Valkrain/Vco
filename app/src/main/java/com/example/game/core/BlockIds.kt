@@ -519,5 +519,30 @@ object BlockId {
     const val COPPER_BLOCK: Byte = (162).toByte()
     const val COMPOSTER: Byte = (163).toByte()
 
-    const val MAX_ID: Int = 163
+    // CDDA urban blocks & lootable containers (164..183)
+    const val ASPHALT: Byte = (164).toByte()
+    const val ASPHALT_STRIPE: Byte = (165).toByte()
+    const val SIDEWALK: Byte = (166).toByte()
+    const val URBAN_BRICK: Byte = (167).toByte()
+    const val DRYWALL: Byte = (168).toByte()
+    const val CORRUGATED_STEEL: Byte = (169).toByte()
+    const val CINDER_BLOCK: Byte = (170).toByte()
+    const val PLYWOOD_BARRICADE: Byte = (171).toByte()
+    const val CRACKED_GLASS: Byte = (172).toByte()
+    const val INDUSTRIAL_FLOOR: Byte = (173).toByte()
+    const val DEAD_TURF: Byte = (174).toByte()
+    const val RUBBLE: Byte = (175).toByte()
+    const val COMMERCIAL_AWNING: Byte = (176).toByte()
+    const val CHAINLINK_FENCE: Byte = (177).toByte()
+    const val SUPPLY_CRATE: Byte = (178).toByte()
+    const val METAL_LOCKER: Byte = (179).toByte()
+    const val STORE_SHELF: Byte = (180).toByte()
+    const val TOOL_BIN: Byte = (181).toByte()
+    const val PARK_BENCH: Byte = (182).toByte()
+    const val SCRAP_PANEL: Byte = (183).toByte()
+
+    const val MAX_ID: Int = 183
+
+    fun isCddaContainer(id: Byte): Boolean =
+        id == SUPPLY_CRATE || id == METAL_LOCKER || id == STORE_SHELF || id == TOOL_BIN
 }

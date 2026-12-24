@@ -167,6 +167,17 @@ internal fun BoxScope.HudTopChrome(
                         color = pillFg,
                     )
                 }
+                val districtAccent = Color(hud.currentDistrict.accentHex)
+                Text(
+                    text = hud.currentDistrict.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = districtAccent,
+                    modifier = Modifier
+                        .testTag("hud_district_pill")
+                        .background(ObsidianSlateDeep.copy(alpha = 0.78f), RoundedCornerShape(4.dp))
+                        .border(1.dp, districtAccent.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                )
             }
             if (hud.isSprinting) {
                 Text(

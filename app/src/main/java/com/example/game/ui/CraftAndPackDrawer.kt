@@ -42,6 +42,8 @@ import com.example.game.core.ArmorSlot
 import com.example.game.core.BlockId
 import com.example.game.core.CraftStation
 import com.example.game.core.CraftTab
+import com.example.game.core.CddaCraftTab
+import com.example.game.core.CddaRecipeCatalog
 import com.example.game.core.GameCommand
 import com.example.game.core.HudSnapshot
 import com.example.game.core.InventoryOps
@@ -50,6 +52,7 @@ import com.example.game.core.ItemRegistry
 import com.example.game.core.ProgressionRegistry
 import com.example.game.core.ToolEnchant
 import com.example.game.core.ToolType
+import com.example.game.core.WorldMode
 import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.CrispIvory
 import com.example.ui.theme.MutedMist
@@ -66,9 +69,11 @@ internal fun CraftAndPackContent(
     station: CraftStation,
     onCommand: (GameCommand) -> Unit,
 ) {
+    val isCdda = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG
     var selectedTab by remember(station) {
         mutableStateOf(if (station == CraftStation.INVENTORY) CraftTab.BLOCKS else CraftTab.TOOLS)
     }
+    var selectedCddaTab by remember { mutableStateOf(CddaCraftTab.SALVAGE) }
     var inspectedItem by remember {
         mutableStateOf(hud.slots.getOrNull(hud.selectedHotbarIndex)?.takeIf { !it.isEmpty })
     }
@@ -170,43 +175,70 @@ internal fun CraftAndPackContent(
 
         // Right: Categorized Crafting
         Column(modifier = Modifier.weight(1.1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                CraftTab.entries.forEach { tab ->
-                    val active = tab == selectedTab
-                    val hasRecipes = remember(station, tab) {
-                        ProgressionRegistry.recipesForStation(station, tab).isNotEmpty()
+            if (isCdda) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CddaCraftTab.entries.forEach { tab ->
+                        val active = tab == selectedCddaTab
+                        val accent = androidx.compose.ui.graphics.Color(0xFF38BDF8)
+                        Box(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (active) accent.copy(alpha = 0.25f) else SteelSurface)
+                                .border(1.dp, if (active) accent else SteelBorder, RoundedCornerShape(6.dp))
+                                .clickable { selectedCddaTab = tab }
+                                .testTag("cdda_craft_tab_${tab.name.lowercase()}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) accent else CrispIvory,
+                            )
+                        }
                     }
-                    Box(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .weight(1f)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (active) VoidEmerald.copy(alpha = 0.25f) else SteelSurface)
-                            .border(1.dp, if (active) VoidEmerald else SteelBorder, RoundedCornerShape(6.dp))
-                            .clickable { selectedTab = tab }
-                            .testTag("craft_tab_${tab.name.lowercase()}"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = when {
-                                active -> VoidEmerald
-                                hasRecipes -> CrispIvory
-                                else -> MutedMist
-                            },
-                        )
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CraftTab.entries.forEach { tab ->
+                        val active = tab == selectedTab
+                        val hasRecipes = remember(station, tab) {
+                            ProgressionRegistry.recipesForStation(station, tab).isNotEmpty()
+                        }
+                        Box(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (active) VoidEmerald.copy(alpha = 0.25f) else SteelSurface)
+                                .border(1.dp, if (active) VoidEmerald else SteelBorder, RoundedCornerShape(6.dp))
+                                .clickable { selectedTab = tab }
+                                .testTag("craft_tab_${tab.name.lowercase()}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = when {
+                                    active -> VoidEmerald
+                                    hasRecipes -> CrispIvory
+                                    else -> MutedMist
+                                },
+                            )
+                        }
                     }
                 }
             }
-            val recipes = remember(station, selectedTab) {
-                ProgressionRegistry.recipesForStation(station, selectedTab)
+            val recipes = remember(isCdda, station, selectedTab, selectedCddaTab) {
+                if (isCdda) CddaRecipeCatalog.recipesForTab(selectedCddaTab)
+                else ProgressionRegistry.recipesForStation(station, selectedTab)
             }
             LazyColumn(
                 modifier = Modifier.weight(1f).testTag("craft_recipe_list"),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (station == CraftStation.WORKBENCH && selectedTab == CraftTab.TOOLS) {
+                if (!isCdda && station == CraftStation.WORKBENCH && selectedTab == CraftTab.TOOLS) {
                     item(key = "enchant_bar") {
                         val heldSlot = hud.slots.getOrNull(hud.selectedHotbarIndex)
                         val heldDef = heldSlot?.let { ItemRegistry.get(it.itemId) }
@@ -296,7 +328,7 @@ internal fun CraftAndPackContent(
                         }
                     }
                 }
-                if (recipes.isEmpty() && station == CraftStation.INVENTORY) {
+                if (!isCdda && recipes.isEmpty() && station == CraftStation.INVENTORY) {
                     item(key = "workbench_required_notice") {
                         Column(
                             modifier = Modifier

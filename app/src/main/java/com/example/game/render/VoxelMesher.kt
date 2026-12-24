@@ -22,7 +22,9 @@ object VoxelMesher {
 
     // 1-texel UV inset at 1024x1024 isolates mipmapped linear filtering per 64x64 tile
     private const val UV_TILE = ProceduralAtlasGenerator.UV_TILE
+    private const val UV_TILE_Y = ProceduralAtlasGenerator.UV_TILE_Y
     private const val UV_INSET = ProceduralAtlasGenerator.UV_INSET
+    private const val UV_INSET_Y = ProceduralAtlasGenerator.UV_INSET_Y
 
     // Reusable scratch buffers to keep hot-loop GC pressure zero
     private var opaqueScratch = FloatArray(16384 * FLOATS_PER_VERTEX)
@@ -162,7 +164,7 @@ object VoxelMesher {
 
                         val tile = BlockRegistry.getTileForFace(bid, face, cubeState)
                         val tx = (tile % 16) * UV_TILE
-                        val ty = (tile / 16) * UV_TILE
+                        val ty = (tile / 16) * UV_TILE_Y
                         val corners = FACE_CORNERS[face]
 
                         // Compute per-vertex AO and smooth dual-channel light in the plane of the neighbor cell
@@ -226,7 +228,7 @@ object VoxelMesher {
                                 opaqueScratch[opLen++] = n[1]
                                 opaqueScratch[opLen++] = n[2]
                                 opaqueScratch[opLen++] = tx + UV_INSET + uv[0] * (UV_TILE - 2f * UV_INSET)
-                                opaqueScratch[opLen++] = ty + UV_INSET + uv[1] * (UV_TILE - 2f * UV_INSET)
+                                opaqueScratch[opLen++] = ty + UV_INSET_Y + uv[1] * (UV_TILE_Y - 2f * UV_INSET_Y)
                                 opaqueScratch[opLen++] = aoVals[vi]
                                 opaqueScratch[opLen++] = def.emissive
                                 opaqueScratch[opLen++] = light
@@ -247,7 +249,7 @@ object VoxelMesher {
                                 transScratch[trLen++] = n[1]
                                 transScratch[trLen++] = n[2]
                                 transScratch[trLen++] = tx + UV_INSET + uv[0] * (UV_TILE - 2f * UV_INSET)
-                                transScratch[trLen++] = ty + UV_INSET + uv[1] * (UV_TILE - 2f * UV_INSET)
+                                transScratch[trLen++] = ty + UV_INSET_Y + uv[1] * (UV_TILE_Y - 2f * UV_INSET_Y)
                                 transScratch[trLen++] = aoVals[vi]
                                 transScratch[trLen++] = def.emissive
                                 transScratch[trLen++] = light
@@ -312,11 +314,11 @@ object VoxelMesher {
         ensureTransCapacity(trLen, 24)
         val tile = BlockRegistry.getTileForFace(bid, 0)
         val tx = (tile % 16) * UV_TILE
-        val ty = (tile / 16) * UV_TILE
+        val ty = (tile / 16) * UV_TILE_Y
         val u0 = tx + UV_INSET
-        val v0 = ty + UV_INSET
+        val v0 = ty + UV_INSET_Y
         val u1 = tx + UV_TILE - UV_INSET
-        val v1 = ty + UV_TILE - UV_INSET
+        val v1 = ty + UV_TILE_Y - UV_INSET_Y
         val p0 = CROSS_PAD
         val p1 = 1f - CROSS_PAD
         val y0 = wy.toFloat()
@@ -353,11 +355,11 @@ object VoxelMesher {
 
         val topTile = BlockRegistry.getTileForFace(bid, 2)
         val ttx = (topTile % 16) * UV_TILE
-        val tty = (topTile / 16) * UV_TILE
+        val tty = (topTile / 16) * UV_TILE_Y
         val tu0 = ttx + UV_INSET
-        val tv0 = tty + UV_INSET
+        val tv0 = tty + UV_INSET_Y
         val tu1 = ttx + UV_TILE - UV_INSET
-        val tv1 = tty + UV_TILE - UV_INSET
+        val tv1 = tty + UV_TILE_Y - UV_INSET_Y
 
         // +Y top face
         trLen = putTransQuad(trLen, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 0f, 1f, 0f, tu0, tv1, tu1, tv0, emissive, FACE_LIGHT[2], skyLight, blockLight)
@@ -369,11 +371,11 @@ object VoxelMesher {
         // Crop side UV vertically to the bottom 1/16 strip so pixels stay crisp instead of squashing
         val sideTile = BlockRegistry.getTileForFace(bid, 0)
         val stx = (sideTile % 16) * UV_TILE
-        val sty = (sideTile / 16) * UV_TILE
+        val sty = (sideTile / 16) * UV_TILE_Y
         val su0 = stx + UV_INSET
         val su1 = stx + UV_TILE - UV_INSET
-        val svBottom = sty + UV_TILE - UV_INSET
-        val svTop = svBottom - (UV_TILE - 2f * UV_INSET) * CARPET_HEIGHT
+        val svBottom = sty + UV_TILE_Y - UV_INSET_Y
+        val svTop = svBottom - (UV_TILE_Y - 2f * UV_INSET_Y) * CARPET_HEIGHT
 
         // +X
         val nbPx = world.getBlock(wx + 1, wy, wz)

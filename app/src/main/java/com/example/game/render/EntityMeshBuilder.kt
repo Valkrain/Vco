@@ -221,11 +221,13 @@ class DynamicVoxelBatch(maxVertices: Int = 6000) {
     ) {
         val grid = ProceduralAtlasGenerator.GRID
         val uvTile = ProceduralAtlasGenerator.UV_TILE
+        val uvTileY = ProceduralAtlasGenerator.UV_TILE_Y
         val inset = ProceduralAtlasGenerator.UV_INSET
+        val insetY = ProceduralAtlasGenerator.UV_INSET_Y
         val u0 = (tile % grid) * uvTile + inset
-        val v0 = (tile / grid) * uvTile + inset
+        val v0 = (tile / grid) * uvTileY + insetY
         val u1 = u0 + uvTile - 2f * inset
-        val v1 = v0 + uvTile - 2f * inset
+        val v1 = v0 + uvTileY - 2f * insetY
 
         putVertex(ax, ay, az, nx, ny, nz, u0, v1, emissive, light)
         putVertex(bx, by, bz, nx, ny, nz, u1, v1, emissive, light)

@@ -388,6 +388,20 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             }
             sim.addXp(def.xpDrop)
             sim.showToast(R.string.toast_milestone_chest, 0xFFFBBF24, fallback = "Milestone Chest opened!")
+        } else if (BlockId.isCddaContainer(blockId)) {
+            sim.audio.playChest()
+            val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
+            val drops = com.example.game.core.CddaLootTables.rollLoot(blockId, district, sim.rng)
+            for (d in drops) {
+                sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, d.itemId, d.count)
+            }
+            sim.addXp(def.xpDrop)
+            sim.showToast(
+                R.string.toast_cdda_looted,
+                district.accentHex,
+                BlockRegistry.get(blockId).name,
+                fallback = "Scavenged ${BlockRegistry.get(blockId).name}",
+            )
         } else if (blockId == BlockId.CHEST) {
             sim.redstoneAndUtilitySystem.dropChestContentsOnBreak(packed, bx, by, bz)
             sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, BlockId.CHEST.toInt() and 0xFF, 1)

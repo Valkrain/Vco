@@ -15,7 +15,9 @@ import kotlin.math.sqrt
 internal object ProceduralAtlasNormalBaker {
     private const val T = ProceduralAtlasGenerator.TILE_SIZE
     private const val GRID = ProceduralAtlasGenerator.GRID
-    private const val ATLAS_SIZE = ProceduralAtlasGenerator.ATLAS_SIZE
+    private const val GRID_ROWS = ProceduralAtlasGenerator.GRID_ROWS
+    private const val ATLAS_SIZE = ProceduralAtlasGenerator.ATLAS_WIDTH
+    private const val ATLAS_HEIGHT = ProceduralAtlasGenerator.ATLAS_HEIGHT
     const val NEUTRAL_NORMAL_ARGB: Int = 0xFF8080FF.toInt() // (128, 128, 255)
 
     /**
@@ -33,12 +35,12 @@ internal object ProceduralAtlasNormalBaker {
     }
 
     /**
-     * Bakes all 256 tile slots into a 1024x1024 tangent-space normal ARGB IntArray.
+     * Bakes all 512 tile slots into a 1024x2048 tangent-space normal ARGB IntArray.
      * Each 64x64 tile uses edge-clamped 3x3 Sobel gradients so neighboring tiles never bleed.
      */
     fun bakeNormalPixels(heights: FloatArray, strength: Float = 2.6f): IntArray {
-        val out = IntArray(ATLAS_SIZE * ATLAS_SIZE) { NEUTRAL_NORMAL_ARGB }
-        val totalTiles = GRID * GRID
+        val out = IntArray(ATLAS_SIZE * ATLAS_HEIGHT) { NEUTRAL_NORMAL_ARGB }
+        val totalTiles = GRID * GRID_ROWS
 
         for (tileId in 0 until totalTiles) {
             if (tileId in EXCLUDED_TILES) continue

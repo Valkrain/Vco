@@ -14,6 +14,8 @@ import kotlin.math.sqrt
 class NormalMapAtlasTest {
     private val bundle by lazy { ProceduralAtlasGenerator.generatePixelBundle() }
     private val size = ProceduralAtlasGenerator.ATLAS_SIZE
+    private val width = ProceduralAtlasGenerator.ATLAS_WIDTH
+    private val height = ProceduralAtlasGenerator.ATLAS_HEIGHT
     private val tileSize = ProceduralAtlasGenerator.TILE_SIZE
     private val grid = ProceduralAtlasGenerator.GRID
 
@@ -50,8 +52,8 @@ class NormalMapAtlasTest {
 
     @Test
     fun bundleHasMatchingFullAtlasDimensions() {
-        assertEquals(size * size, bundle.color.size)
-        assertEquals(size * size, bundle.normal.size)
+        assertEquals(width * height, bundle.color.size)
+        assertEquals(width * height, bundle.normal.size)
     }
 
     @Test
@@ -118,19 +120,19 @@ class NormalMapAtlasTest {
 
     @Test
     fun flatBakerInputProducesNeutralOutputAndRespectsOrientation() {
-        val flat = FloatArray(size * size) { 0.5f }
+        val flat = FloatArray(width * height) { 0.5f }
         val flatNormals = ProceduralAtlasNormalBaker.bakeNormalPixels(flat)
         assertTrue(flatNormals.all { it == ProceduralAtlasNormalBaker.NEUTRAL_NORMAL_ARGB })
 
         // Ramp rising toward +x inside TileId.STONE (tile 0): normal should tilt toward -x (R < 128)
-        val rampX = FloatArray(size * size) { 0.5f }
+        val rampX = FloatArray(width * height) { 0.5f }
         val tx = (TileId.STONE % grid) * tileSize
         val ty = (TileId.STONE / grid) * tileSize
         for (ly in 0 until tileSize) for (lx in 0 until tileSize) {
-            rampX[(ty + ly) * size + (tx + lx)] = lx / (tileSize - 1f)
+            rampX[(ty + ly) * width + (tx + lx)] = lx / (tileSize - 1f)
         }
         val rampNormals = ProceduralAtlasNormalBaker.bakeNormalPixels(rampX)
-        val center = rampNormals[(ty + 32) * size + (tx + 32)]
+        val center = rampNormals[(ty + 32) * width + (tx + 32)]
         val r = (center ushr 16) and 0xFF
         val g = (center ushr 8) and 0xFF
         assertTrue("Rising +x slope should tilt normal left (R < 128), got R=$r", r < 128)

@@ -9,16 +9,23 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Deterministic flat single-block test world for exercising Superhot-style time freeze mechanics
- * alongside varied passive mob states (walking, turning, idling, and mid-air hopping/fluttering).
+ * Deterministic CDDA urban survival world replacing the old flat Time Freeze debug plain.
+ * Preserves Superhot-style time freeze mechanics, showcase mobs, and frozen mid-arc projectiles
+ * inside a structured street grid surrounded by Residential, Industrial, Commercial, Social,
+ * and Derelict districts.
  */
 object TimeFreezeDebugWorldGenerator {
-    const val HALF_EXTENT = 48
+    const val HALF_EXTENT = 56
     const val SURFACE_Y = 0
     const val FLOOR_MIN_Y = -2
-    val PLAIN_BLOCK: Byte = BlockId.GRASS
+    const val DEFAULT_SEED = 40491L
+    val PLAIN_BLOCK: Byte = BlockId.ASPHALT
 
-    fun generate(world: WorldGrid): List<PassiveAnimalEntityState> {
+    fun generate(
+        world: WorldGrid,
+        worldSeed: Long = DEFAULT_SEED,
+        generatedChunks: MutableSet<Long>? = null,
+    ): List<PassiveAnimalEntityState> {
         world.resize(
             newChunksX = WorldGrid.CHUNKS_X,
             newChunksY = WorldGrid.CHUNKS_Y,
@@ -27,7 +34,7 @@ object TimeFreezeDebugWorldGenerator {
             traditional = false,
         )
         world.clear()
-        world.worldSeed = 0L
+        world.worldSeed = worldSeed
         world.altarX = WorldGrid.ALTAR_X
         world.altarY = WorldGrid.ALTAR_Y
         world.altarZ = WorldGrid.ALTAR_Z
@@ -38,13 +45,16 @@ object TimeFreezeDebugWorldGenerator {
         world.spawnY = (SURFACE_Y + 1).toFloat()
         world.spawnZ = 0.5f
 
-        for (wy in FLOOR_MIN_Y..SURFACE_Y) {
-            for (wz in -HALF_EXTENT until HALF_EXTENT) {
-                for (wx in -HALF_EXTENT until HALF_EXTENT) {
-                    world.setBlock(wx, wy, wz, PLAIN_BLOCK)
-                }
-            }
-        }
+        val chunkSet = generatedChunks ?: HashSet()
+        chunkSet.clear()
+        CddaDistrictGenerator.ensureChunksAroundPlayer(
+            world = world,
+            playerX = world.spawnX,
+            playerZ = world.spawnZ,
+            worldSeed = worldSeed,
+            generatedChunks = chunkSet,
+            radiusChunks = 3,
+        )
 
         world.furnacesLit = false
         VoxelLightEngine.recomputeAll(world, furnaceLit = false)

@@ -130,26 +130,31 @@ internal class AtlasCanvas(
 
 object ProceduralAtlasGenerator {
     const val GRID = 16
+    const val GRID_ROWS = 32
     const val TILE_SIZE = 64
-    const val ATLAS_SIZE = GRID * TILE_SIZE // 1024
+    const val ATLAS_SIZE = GRID * TILE_SIZE // 1024 (width)
+    const val ATLAS_WIDTH = ATLAS_SIZE
+    const val ATLAS_HEIGHT = GRID_ROWS * TILE_SIZE // 2048 (height)
     const val UV_TILE = 1f / GRID
+    const val UV_TILE_Y = 1f / GRID_ROWS
     // One-texel inset keeps bilinear & capped mipmap filtering cleanly isolated per tile
     const val UV_INSET = 1.0f / ATLAS_SIZE
+    const val UV_INSET_Y = 1.0f / ATLAS_HEIGHT
 
     fun generate(): Bitmap =
-        Bitmap.createBitmap(generatePixels(), ATLAS_SIZE, ATLAS_SIZE, Bitmap.Config.ARGB_8888)
+        Bitmap.createBitmap(generatePixels(), ATLAS_WIDTH, ATLAS_HEIGHT, Bitmap.Config.ARGB_8888)
 
     fun generateBundle(): AtlasBitmaps {
         val bundle = generatePixelBundle()
         return AtlasBitmaps(
-            color = Bitmap.createBitmap(bundle.color, ATLAS_SIZE, ATLAS_SIZE, Bitmap.Config.ARGB_8888),
-            normal = Bitmap.createBitmap(bundle.normal, ATLAS_SIZE, ATLAS_SIZE, Bitmap.Config.ARGB_8888),
+            color = Bitmap.createBitmap(bundle.color, ATLAS_WIDTH, ATLAS_HEIGHT, Bitmap.Config.ARGB_8888),
+            normal = Bitmap.createBitmap(bundle.normal, ATLAS_WIDTH, ATLAS_HEIGHT, Bitmap.Config.ARGB_8888),
         )
     }
 
     /** Pure-Kotlin atlas pixel generator shared by GPU upload and 64x64 UI icon baking. */
     fun generatePixels(): IntArray {
-        val pixels = IntArray(ATLAS_SIZE * ATLAS_SIZE)
+        val pixels = IntArray(ATLAS_WIDTH * ATLAS_HEIGHT)
         val c = AtlasCanvas(pixels)
         paintAll(c)
         return pixels
@@ -157,8 +162,8 @@ object ProceduralAtlasGenerator {
 
     /** Pure-Kotlin paired color + tangent-space normal atlas generator. */
     fun generatePixelBundle(): AtlasPixelBundle {
-        val pixels = IntArray(ATLAS_SIZE * ATLAS_SIZE)
-        val heights = FloatArray(ATLAS_SIZE * ATLAS_SIZE) { 0.5f }
+        val pixels = IntArray(ATLAS_WIDTH * ATLAS_HEIGHT)
+        val heights = FloatArray(ATLAS_WIDTH * ATLAS_HEIGHT) { 0.5f }
         val c = AtlasCanvas(pixels, heights)
         paintAll(c)
         val normals = ProceduralAtlasNormalBaker.bakeNormalPixels(heights)
@@ -565,5 +570,6 @@ object ProceduralAtlasGenerator {
         ProceduralAtlasExtraTiles.paint(c)
         ProceduralAtlasItemMaterials.paint(c)
         ProceduralAtlasMobTextures.paint(c)
+        ProceduralAtlasCddaTiles.paint(c)
     }
 }

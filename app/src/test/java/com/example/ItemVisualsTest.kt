@@ -39,7 +39,7 @@ class ItemVisualsTest {
         assertEquals((230..243).toList(), materialTiles)
         val pixels = ProceduralAtlasGenerator.generatePixels()
         assertEquals(
-            ProceduralAtlasGenerator.ATLAS_SIZE * ProceduralAtlasGenerator.ATLAS_SIZE,
+            ProceduralAtlasGenerator.ATLAS_WIDTH * ProceduralAtlasGenerator.ATLAS_HEIGHT,
             pixels.size,
         )
         for (tid in materialTiles + listOf(TileId.MAT_WORN_STEEL, TileId.MAT_OLIVE_DRAB, TileId.MAT_BRASS)) {

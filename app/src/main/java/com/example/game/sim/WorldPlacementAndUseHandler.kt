@@ -322,6 +322,28 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     sim.showToast(R.string.toast_loot_chest_hint, 0xFFFBBF24, fallback = "Hold Mine to break open Loot Chest!")
                     return
                 }
+                BlockId.SUPPLY_CRATE, BlockId.METAL_LOCKER, BlockId.STORE_SHELF, BlockId.TOOL_BIN -> {
+                    val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, hit.x, hit.z)
+                    val drops = com.example.game.core.CddaLootTables.rollLoot(hitBlock, district, sim.rng)
+                    sim.world.setBlock(hit.x, hit.y, hit.z, BlockId.AIR)
+                    sim.audio.playChest()
+                    for (d in drops) {
+                        val added = InventoryOps.addItem(sim.slots, d.itemId, d.count)
+                        if (added < d.count) {
+                            sim.spawnLootDrop(hit.x + 0.5f, hit.y + 0.8f, hit.z + 0.5f, d.itemId, d.count - added)
+                        }
+                    }
+                    sim.spawnBlockParticles(hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f, BlockRegistry.get(hitBlock).sideTile, 10, 0f)
+                    sim.showToast(
+                        R.string.toast_cdda_looted,
+                        district.accentHex,
+                        BlockRegistry.get(hitBlock).name,
+                        fallback = "Scavenged ${BlockRegistry.get(hitBlock).name}",
+                    )
+                    sim.saveDirty = true
+                    sim.pushHudSnapshot()
+                    return
+                }
                 BlockId.CHEST -> { sim.redstoneAndUtilitySystem.openChest(hit.x, hit.y, hit.z); return }
                 BlockId.SIGN -> { sim.redstoneAndUtilitySystem.openSign(hit.x, hit.y, hit.z); return }
                 BlockId.WOOD_DOOR -> { sim.redstoneAndUtilitySystem.toggleWoodDoor(hit.x, hit.y, hit.z); return }
