@@ -539,7 +539,8 @@ object InventoryOps {
 
     fun countOf(slots: Array<InventorySlot>, itemId: Int): Int {
         var total = 0
-        for (i in 0 until TOTAL_SLOTS) {
+        val limit = minOf(TOTAL_SLOTS, slots.size)
+        for (i in 0 until limit) {
             if (slots[i].itemId == itemId) total += slots[i].count
         }
         return total
@@ -554,7 +555,8 @@ object InventoryOps {
     fun countFor(slots: Array<InventorySlot>, cost: RecipeIngredient): Int {
         if (!cost.anyPlanks && !cost.anyStone) return countOf(slots, cost.itemId)
         var total = 0
-        for (i in 0 until TOTAL_SLOTS) {
+        val limit = minOf(TOTAL_SLOTS, slots.size)
+        for (i in 0 until limit) {
             if (matches(slots[i].itemId, cost)) total += slots[i].count
         }
         return total
@@ -598,7 +600,8 @@ object InventoryOps {
         if (!canAfford(slots, costs)) return false
         for (cost in costs) {
             var rem = cost.count
-            for (i in 0 until TOTAL_SLOTS) {
+            val limit = minOf(TOTAL_SLOTS, slots.size)
+            for (i in 0 until limit) {
                 if (rem <= 0) break
                 if (matches(slots[i].itemId, cost)) {
                     val take = minOf(rem, slots[i].count)

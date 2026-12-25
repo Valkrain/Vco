@@ -6,6 +6,7 @@ import com.example.game.core.CddaMoveMode
 import com.example.game.core.CddaMovementAndTime
 import com.example.game.core.CommandBus
 import com.example.game.core.InputState
+import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemId
 import com.example.game.core.TimeFreezeState
@@ -72,8 +73,8 @@ class CddaMovementAndTimeTest {
         assertTrue("Exhausted player should be slower", exhausted < healthy)
         assertTrue("Slowed player should be slower", slowed < healthy)
 
-        val lightPack = Array(40) { if (it < 16) InventorySlot(ItemId.SCRAP_METAL, 1) else InventorySlot() }
-        val heavyPack = Array(40) { if (it < 34) InventorySlot(ItemId.SCRAP_METAL, 1) else InventorySlot() }
+        val lightPack = Array(InventoryOps.TOTAL_SLOTS) { if (it < 16) InventorySlot(ItemId.SCRAP_METAL, 1) else InventorySlot() }
+        val heavyPack = Array(InventoryOps.TOTAL_SLOTS) { if (it < 34) InventorySlot(ItemId.SCRAP_METAL, 1) else InventorySlot() }
         assertEquals(0, CddaMovementAndTime.encumbranceMoveCost(lightPack))
         assertEquals(30, CddaMovementAndTime.encumbranceMoveCost(heavyPack))
     }

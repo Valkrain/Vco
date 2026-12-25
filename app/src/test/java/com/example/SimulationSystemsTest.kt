@@ -1037,7 +1037,7 @@ class SimulationSystemsTest {
             val silkOut = BlockMechanics.resolveBlockHarvest(flower, ToolType.PICKAXE, ToolTier.DIAMOND, ToolEnchant.SILK_TOUCH, rng)
             assertEquals("Silk Touch on $flower must drop self", listOf(expectedItemId to 1), silkOut.drops)
             assertNotNull("Dropped item $expectedItemId must exist in ItemRegistry", com.example.game.core.ItemRegistry.get(expectedItemId))
-            val testSlots = Array(40) { InventorySlot() }
+            val testSlots = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
             assertEquals(1, InventoryOps.addItem(testSlots, expectedItemId, 1))
             assertEquals(1, InventoryOps.countOf(testSlots, expectedItemId))
         }
