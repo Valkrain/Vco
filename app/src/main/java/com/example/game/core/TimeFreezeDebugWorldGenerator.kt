@@ -38,9 +38,10 @@ object TimeFreezeDebugWorldGenerator {
         world.portalX = WorldGrid.PORTAL_X
         world.portalY = WorldGrid.PORTAL_Y
         world.portalZ = WorldGrid.PORTAL_Z
-        world.spawnX = 0.5f
-        world.spawnY = (SURFACE_Y + 1).toFloat()
-        world.spawnZ = 0.5f
+        val spawn = CddaDistrictGenerator.pickSpawnPoint(worldSeed)
+        world.spawnX = spawn.x
+        world.spawnY = spawn.y
+        world.spawnZ = spawn.z
 
         val chunkSet = generatedChunks ?: HashSet()
         chunkSet.clear()
@@ -53,10 +54,25 @@ object TimeFreezeDebugWorldGenerator {
             radiusChunks = initialRadiusChunks.coerceIn(2, 10),
         )
 
+        // Ensure clear standing headroom around the randomized spawn tile without touching ground strata
+        val spX = kotlin.math.floor(world.spawnX).toInt()
+        val spY = kotlin.math.floor(world.spawnY).toInt()
+        val spZ = kotlin.math.floor(world.spawnZ).toInt()
+        for (dz in -2..2) {
+            for (dx in -2..2) {
+                for (dy in 0..2) {
+                    val wy = spY + dy
+                    if (wy in world.minY..world.maxY && world.getBlock(spX + dx, wy, spZ + dz) != BlockId.AIR) {
+                        world.setBlock(spX + dx, wy, spZ + dz, BlockId.AIR)
+                    }
+                }
+            }
+        }
+
         world.furnacesLit = false
         world.markAllDirty()
 
-        return buildShowcaseMobs()
+        return buildShowcaseMobs(worldSeed, world.spawnX, world.spawnY, world.spawnZ)
     }
 
     private data class MobBlueprint(
@@ -74,7 +90,13 @@ object TimeFreezeDebugWorldGenerator {
         val hopCooldown: Float = 0.9f,
     )
 
-    private fun buildShowcaseMobs(): List<PassiveAnimalEntityState> {
+    private fun buildShowcaseMobs(
+        worldSeed: Long,
+        originX: Float,
+        originY: Float,
+        originZ: Float,
+    ): List<PassiveAnimalEntityState> {
+        val baseGroundY = originY - 1f
         val blueprints = listOf(
             // Forward row: immediately visible from spawn (player faces -Z)
             MobBlueprint(AnimalKind.FROG, -2.5f, 1.55f, -5.0f, 35f, 45f, moving = true, vy = 3.1f, airborne = true, animPhase = 1.1f, hopCooldown = 1.1f),
@@ -96,6 +118,18 @@ object TimeFreezeDebugWorldGenerator {
         )
 
         return blueprints.mapIndexed { idx, bp ->
+            val mx = originX + (bp.x - 0.5f)
+            val mz = originZ + (bp.z - 0.5f)
+            val localGroundY = CddaDistrictGenerator.surfaceYAt(
+                worldSeed,
+                kotlin.math.floor(mx).toInt(),
+                kotlin.math.floor(mz).toInt(),
+            ).coerceAtLeast(0)
+            val my = if (bp.airborne) {
+                maxOf(localGroundY + 1f, baseGroundY + bp.y)
+            } else {
+                localGroundY + 1f
+            }
             val rad = bp.headingDeg * (PI.toFloat() / 180f)
             val dx = if (bp.moving) sin(rad) else 0f
             val dz = if (bp.moving) -cos(rad) else 0f
@@ -107,9 +141,9 @@ object TimeFreezeDebugWorldGenerator {
             PassiveAnimalEntityState(
                 id = idx + 1,
                 kind = bp.kind,
-                x = bp.x,
-                y = bp.y,
-                z = bp.z,
+                x = mx,
+                y = my,
+                z = mz,
                 yaw = ((bp.headingDeg % 360f) + 360f) % 360f,
                 hp = 8f,
                 fedTimer = 0f,
@@ -129,31 +163,38 @@ object TimeFreezeDebugWorldGenerator {
         }
     }
 
-    /** Pre-spawns crossing bullet tracers, a fanned 5-pellet buckshot spread, and a mid-air frag grenade with cool arc trails. */
-    fun buildShowcaseProjectiles(): List<Projectile> {
+    /** Pre-spawns crossing bullet tracers, a fanned 5-pellet buckshot spread, and a mid-air frag grenade relative to spawn. */
+    fun buildShowcaseProjectiles(
+        originX: Float = 0.5f,
+        originY: Float = 1.0f,
+        originZ: Float = 0.5f,
+    ): List<Projectile> {
+        val oxOff = originX - 0.5f
+        val oyOff = originY - 1.0f
+        val ozOff = originZ - 0.5f
         val list = ArrayList<Projectile>(8)
         // 1. Foreground high-speed brass bullet tracer crossing left-to-right
         val b1 = Projectile(
-            x = -1.9f, y = 2.52f, z = -4.0f,
+            x = -1.9f + oxOff, y = 2.52f + oyOff, z = -4.0f + ozOff,
             vx = 34f, vy = 0.6f, vz = -2.2f,
             damage = 7.5f, life = 2.4f,
             tileId = TileId.MAT_BRASS,
             fromPlayer = true, gravity = 2.5f,
             kind = ProjectileKind.BULLET,
         )
-        b1.seedBallisticTrail(steps = 12, stepDt = 0.008f, minY = 0.12f)
+        b1.seedBallisticTrail(steps = 12, stepDt = 0.008f, minY = 0.12f + oyOff)
         list.add(b1)
 
         // 2. Mid-range rifle tracer streaking right-to-left
         val b2 = Projectile(
-            x = 2.5f, y = 2.18f, z = -5.5f,
+            x = 2.5f + oxOff, y = 2.18f + oyOff, z = -5.5f + ozOff,
             vx = -42f, vy = 1.1f, vz = 1.4f,
             damage = 14.0f, life = 2.6f,
             tileId = TileId.MAT_BRASS,
             fromPlayer = true, gravity = 1.5f,
             kind = ProjectileKind.BULLET,
         )
-        b2.seedBallisticTrail(steps = 12, stepDt = 0.007f, minY = 0.12f)
+        b2.seedBallisticTrail(steps = 12, stepDt = 0.007f, minY = 0.12f + oyOff)
         list.add(b2)
 
         // 3. Fanned 5-pellet buckshot spread frozen mid-flight
@@ -166,20 +207,20 @@ object TimeFreezeDebugWorldGenerator {
         )
         for ((ox, oy, oz) in spreadOffsets) {
             val pellet = Projectile(
-                x = 0.2f + ox, y = 2.95f + oy, z = -7.2f + oz,
+                x = 0.2f + ox + oxOff, y = 2.95f + oy + oyOff, z = -7.2f + oz + ozOff,
                 vx = 24f + ox * 14f, vy = 1.0f + oy * 10f, vz = -4.5f + oz * 8f,
                 damage = 3.5f, life = 2.0f,
                 tileId = TileId.MAT_WORN_STEEL,
                 fromPlayer = true, gravity = 4.0f,
                 kind = ProjectileKind.PELLET,
             )
-            pellet.seedBallisticTrail(steps = 10, stepDt = 0.009f, minY = 0.12f)
+            pellet.seedBallisticTrail(steps = 10, stepDt = 0.009f, minY = 0.12f + oyOff)
             list.add(pellet)
         }
 
         // 4. Lobbed Frag Grenade arcing across foreground right-to-left mid-fuse
         val grenade = Projectile(
-            x = 1.4f, y = 2.38f, z = -4.6f,
+            x = 1.4f + oxOff, y = 2.38f + oyOff, z = -4.6f + ozOff,
             vx = -6.8f, vy = 2.6f, vz = -1.6f,
             damage = 16.0f, life = 3.2f,
             tileId = TileId.MAT_OLIVE_DRAB,
@@ -188,7 +229,7 @@ object TimeFreezeDebugWorldGenerator {
             fuseTimer = 0.9f,
             bouncesLeft = 2,
         )
-        grenade.seedBallisticTrail(steps = Projectile.TRAIL_MAX_POINTS, stepDt = Projectile.TRAIL_SAMPLE_INTERVAL, minY = 0.12f)
+        grenade.seedBallisticTrail(steps = Projectile.TRAIL_MAX_POINTS, stepDt = Projectile.TRAIL_SAMPLE_INTERVAL, minY = 0.12f + oyOff)
         list.add(grenade)
 
         return list

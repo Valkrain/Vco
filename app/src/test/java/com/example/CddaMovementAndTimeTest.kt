@@ -82,8 +82,20 @@ class CddaMovementAndTimeTest {
     @Test
     fun movementModesApplyCddaPaceAndStaminaDrain() {
         val sim = newCddaSim()
+        // Lay a clear flat asphalt runway in front of the randomized spawn so physics aren't blocked by trees/walls
+        val sx = kotlin.math.floor(sim.playerX).toInt()
+        val sy = kotlin.math.floor(sim.playerY).toInt() - 1
+        val sz = kotlin.math.floor(sim.playerZ).toInt()
+        for (dz in -25..5) {
+            for (dx in -2..2) {
+                sim.world.setBlock(sx + dx, sy, sz + dz, BlockId.ASPHALT)
+                sim.world.setBlock(sx + dx, sy + 1, sz + dz, BlockId.AIR)
+                sim.world.setBlock(sx + dx, sy + 2, sz + dz, BlockId.AIR)
+            }
+        }
+        sim.yaw = 0f
 
-        // Walk forward on spawn asphalt (explicit WALK without joystick auto-sprint)
+        // Walk forward on clear asphalt (explicit WALK without joystick auto-sprint)
         sim.input.sprintUsingJoystick = false
         sim.input.moveY = 1.0f
         sim.input.isSprinting = false
@@ -171,5 +183,71 @@ class CddaMovementAndTimeTest {
 
         assertTrue("Injured/exhausted speed (${injuredSim.cddaSpeed}) should be < 100", injuredSim.cddaSpeed < 100)
         assertTrue("Injured duration ($injuredDur) should be longer than healthy ($healthyDur)", injuredDur > healthyDur)
+    }
+
+    @Test
+    fun worldTimeUnaffectedByPlayerMoveSpeedOrEncumbrance() {
+        val walkSim = newCddaSim()
+        val crouchSim = newCddaSim()
+        val runSim = newCddaSim()
+        val encumberedSim = newCddaSim()
+
+        // Make encumberedSim heavily overburdened (3 security safes = 54 kg > 45 kg STR 8 limit)
+        for (i in 0 until InventoryOps.TOTAL_SLOTS) encumberedSim.slots[i] = InventorySlot()
+        encumberedSim.slots[com.example.game.core.ArmorSlot.BACK.slotIndex] = InventorySlot(ItemId.SCAVENGER_BACKPACK, 1)
+        encumberedSim.slots[0] = InventorySlot(ItemId.CDDA_SECURITY_SAFE, 3)
+
+        val sims = listOf(walkSim, crouchSim, runSim, encumberedSim)
+        for (s in sims) {
+            s.input.sprintUsingJoystick = false
+            s.input.moveY = 1.0f
+            s.input.moveX = 0f
+        }
+        crouchSim.input.isSneaking = true
+        runSim.input.isSprinting = true
+
+        val t0Walk = walkSim.worldElapsedSeconds
+        val t0Crouch = crouchSim.worldElapsedSeconds
+        val t0Run = runSim.worldElapsedSeconds
+        val t0Enc = encumberedSim.worldElapsedSeconds
+
+        val d0Walk = walkSim.dayTime
+        val d0Crouch = crouchSim.dayTime
+        val d0Run = runSim.dayTime
+        val d0Enc = encumberedSim.dayTime
+
+        val dt = 0.05f
+        val steps = 12 // 0.60s real time at full stick -> 0.60s world time for all modes
+        repeat(steps) {
+            walkSim.step(dt)
+            crouchSim.step(dt)
+            runSim.step(dt)
+            encumberedSim.step(dt)
+        }
+
+        // All modes keep regular 1.0x world time scale while moving at full stick
+        assertEquals(1.0f, walkSim.timeScale, 1e-5f)
+        assertEquals(1.0f, crouchSim.timeScale, 1e-5f)
+        assertEquals(1.0f, runSim.timeScale, 1e-5f)
+        assertEquals(1.0f, encumberedSim.timeScale, 1e-5f)
+
+        val expectedElapsed = steps * dt.toDouble()
+        assertEquals(expectedElapsed, walkSim.worldElapsedSeconds - t0Walk, 1e-3)
+        assertEquals(expectedElapsed, crouchSim.worldElapsedSeconds - t0Crouch, 1e-3)
+        assertEquals(expectedElapsed, runSim.worldElapsedSeconds - t0Run, 1e-3)
+        assertEquals(expectedElapsed, encumberedSim.worldElapsedSeconds - t0Enc, 1e-3)
+
+        assertEquals(walkSim.dayTime - d0Walk, crouchSim.dayTime - d0Crouch, 1e-5f)
+        assertEquals(walkSim.dayTime - d0Walk, runSim.dayTime - d0Run, 1e-5f)
+        assertEquals(walkSim.dayTime - d0Walk, encumberedSim.dayTime - d0Enc, 1e-5f)
+
+        // Meanwhile, player velocity still obeys CDDA speed / move-cost differences
+        val walkVel = kotlin.math.hypot(walkSim.velX, walkSim.velZ)
+        val crouchVel = kotlin.math.hypot(crouchSim.velX, crouchSim.velZ)
+        val runVel = kotlin.math.hypot(runSim.velX, runSim.velZ)
+        val encVel = kotlin.math.hypot(encumberedSim.velX, encumberedSim.velZ)
+        assertTrue("Crouch velocity ($crouchVel) should be slower than walk ($walkVel)", crouchVel < walkVel * 0.6f)
+        assertTrue("Run velocity ($runVel) should be faster than walk ($walkVel)", runVel > walkVel * 1.25f)
+        assertTrue("Overburdened velocity ($encVel) should be slower than walk ($walkVel)", encVel < walkVel)
     }
 }

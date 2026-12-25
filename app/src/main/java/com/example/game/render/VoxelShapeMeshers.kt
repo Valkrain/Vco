@@ -28,7 +28,9 @@ internal object VoxelShapeMeshers {
     const val CONN_NEG_Z = 8
 
     fun fenceConnectsTo(neighbor: Byte): Boolean =
-        neighbor == BlockId.FENCE || BlockRegistry.isFullCubeSolid(neighbor)
+        neighbor == BlockId.FENCE ||
+            neighbor == BlockId.CHAINLINK_FENCE ||
+            BlockRegistry.isFullCubeSolid(neighbor)
 
     fun fenceConnectionMask(world: WorldGrid, wx: Int, wy: Int, wz: Int): Int {
         var mask = 0
@@ -111,6 +113,12 @@ internal object VoxelShapeMeshers {
         val tile = def.sideTile
         val em = def.emissive
 
+        val mask = fenceConnectionMask(world, wx, wy, wz)
+        if (def.id == BlockId.CHAINLINK_FENCE) {
+            emitChainlinkFence(wx, wy, wz, def, mask, sink)
+            return
+        }
+
         // Central vertical timber post
         emitBox(
             sink = sink,
@@ -122,7 +130,6 @@ internal object VoxelShapeMeshers {
             fullFaceUv = false,
         )
 
-        val mask = fenceConnectionMask(world, wx, wy, wz)
         // +X (East) twin horizontal rails
         if ((mask and CONN_POS_X) != 0) {
             emitBox(sink, wx, wy, wz, 0.625f, 0.75f, 0.4375f, 1.0f, 0.9375f, 0.5625f, tile, tile, tile, tile, em, false)
@@ -142,6 +149,89 @@ internal object VoxelShapeMeshers {
         if ((mask and CONN_NEG_Z) != 0) {
             emitBox(sink, wx, wy, wz, 0.4375f, 0.75f, 0.0f, 0.5625f, 0.9375f, 0.375f, tile, tile, tile, tile, em, false)
             emitBox(sink, wx, wy, wz, 0.4375f, 0.375f, 0.0f, 0.5625f, 0.5625f, 0.375f, tile, tile, tile, tile, em, false)
+        }
+    }
+
+    /**
+     * Chain-link fence emitter: slim galvanized steel post + continuous top/bottom tubular rails
+     * + double-sided diamond-wire mesh panels bridging to each connected cardinal neighbor.
+     */
+    private fun emitChainlinkFence(
+        wx: Int,
+        wy: Int,
+        wz: Int,
+        def: BlockDef,
+        mask: Int,
+        sink: VoxelMesher.QuadSink,
+    ) {
+        val postTile = TileId.MAT_WORN_STEEL
+        val meshTile = def.sideTile
+        val em = def.emissive
+
+        // Slim steel center post (always rendered so isolated ends & corners stay anchored)
+        emitBox(
+            sink = sink,
+            wx = wx, wy = wy, wz = wz,
+            x0 = 0.4375f, y0 = 0f, z0 = 0.4375f,
+            x1 = 0.5625f, y1 = 1f, z1 = 0.5625f,
+            topTile = postTile, sideTile = postTile, bottomTile = postTile, frontTile = postTile,
+            emissive = em,
+            fullFaceUv = false,
+        )
+
+        val tx = (meshTile % 16) * UV_TILE
+        val ty = (meshTile / 16) * UV_TILE_Y
+        val spanU = UV_TILE - 2f * UV_INSET
+        val spanV = UV_TILE_Y - 2f * UV_INSET_Y
+        val uBase = tx + UV_INSET
+        val vBot = ty + UV_INSET_Y + spanV
+        val vTop = ty + UV_INSET_Y
+        val yBot = wy + 0.0625f
+        val yTop = wy + 0.9375f
+        val zMid = wz + 0.5f
+        val xMid = wx + 0.5f
+
+        fun meshPanelX(x0: Float, x1: Float, u0Norm: Float, u1Norm: Float) {
+            val u0 = uBase + u0Norm * spanU
+            val u1 = uBase + u1Norm * spanU
+            // +Z face
+            sink.putQuad(x0, yBot, zMid, x1, yBot, zMid, x1, yTop, zMid, x0, yTop, zMid, 0f, 0f, 1f, u0, vBot, u1, vTop, em, FACE_LIGHT[4])
+            // -Z face
+            sink.putQuad(x1, yBot, zMid, x0, yBot, zMid, x0, yTop, zMid, x1, yTop, zMid, 0f, 0f, -1f, u0, vBot, u1, vTop, em, FACE_LIGHT[5])
+        }
+
+        fun meshPanelZ(z0: Float, z1: Float, u0Norm: Float, u1Norm: Float) {
+            val u0 = uBase + u0Norm * spanU
+            val u1 = uBase + u1Norm * spanU
+            // +X face
+            sink.putQuad(xMid, yBot, z1, xMid, yBot, z0, xMid, yTop, z0, xMid, yTop, z1, 1f, 0f, 0f, u0, vBot, u1, vTop, em, FACE_LIGHT[0])
+            // -X face
+            sink.putQuad(xMid, yBot, z0, xMid, yBot, z1, xMid, yTop, z1, xMid, yTop, z0, -1f, 0f, 0f, u0, vBot, u1, vTop, em, FACE_LIGHT[1])
+        }
+
+        // +X (East)
+        if ((mask and CONN_POS_X) != 0) {
+            emitBox(sink, wx, wy, wz, 0.5625f, 0.90f, 0.46f, 1.0f, 0.98f, 0.54f, postTile, postTile, postTile, postTile, em, false)
+            emitBox(sink, wx, wy, wz, 0.5625f, 0.02f, 0.46f, 1.0f, 0.09f, 0.54f, postTile, postTile, postTile, postTile, em, false)
+            meshPanelX(wx + 0.5625f, wx + 1.0f, 0.5625f, 1.0f)
+        }
+        // -X (West)
+        if ((mask and CONN_NEG_X) != 0) {
+            emitBox(sink, wx, wy, wz, 0.0f, 0.90f, 0.46f, 0.4375f, 0.98f, 0.54f, postTile, postTile, postTile, postTile, em, false)
+            emitBox(sink, wx, wy, wz, 0.0f, 0.02f, 0.46f, 0.4375f, 0.09f, 0.54f, postTile, postTile, postTile, postTile, em, false)
+            meshPanelX(wx.toFloat(), wx + 0.4375f, 0.0f, 0.4375f)
+        }
+        // +Z (South)
+        if ((mask and CONN_POS_Z) != 0) {
+            emitBox(sink, wx, wy, wz, 0.46f, 0.90f, 0.5625f, 0.54f, 0.98f, 1.0f, postTile, postTile, postTile, postTile, em, false)
+            emitBox(sink, wx, wy, wz, 0.46f, 0.02f, 0.5625f, 0.54f, 0.09f, 1.0f, postTile, postTile, postTile, postTile, em, false)
+            meshPanelZ(wz + 0.5625f, wz + 1.0f, 0.5625f, 1.0f)
+        }
+        // -Z (North)
+        if ((mask and CONN_NEG_Z) != 0) {
+            emitBox(sink, wx, wy, wz, 0.46f, 0.90f, 0.0f, 0.54f, 0.98f, 0.4375f, postTile, postTile, postTile, postTile, em, false)
+            emitBox(sink, wx, wy, wz, 0.46f, 0.02f, 0.0f, 0.54f, 0.09f, 0.4375f, postTile, postTile, postTile, postTile, em, false)
+            meshPanelZ(wz.toFloat(), wz + 0.4375f, 0.0f, 0.4375f)
         }
     }
 

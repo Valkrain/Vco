@@ -73,7 +73,7 @@ class CddaBiomesAndBushesTest {
                 }
                 if (CddaDistrictGenerator.isRiverAt(seed, wx, wz)) {
                     foundRiver = true
-                    if (CddaDistrictGenerator.isRoadAt(wx, wz)) {
+                    if (CddaDistrictGenerator.isRoadAt(seed, wx, wz)) {
                         val cx = w.toChunkX(wx)
                         val cz = w.toChunkZ(wz)
                         if (!w.hasColumn(cx, cz)) CddaDistrictGenerator.generateChunkColumn(w, cx, cz, seed)
@@ -87,11 +87,11 @@ class CddaBiomesAndBushesTest {
             }
         }
 
-        // Also scan along the grid roads directly for a guaranteed river crossing
+        // Also scan along active grid roads directly for a guaranteed river crossing
         if (!foundBridge) {
-            for (roadCoord in 140..1000 step 28) {
-                for (t in 140..1000 step 2) {
-                    if (CddaDistrictGenerator.isRiverAt(seed, t, roadCoord)) {
+            for (roadCoord in -800..800 step 28) {
+                for (t in -800..800 step 2) {
+                    if (CddaDistrictGenerator.isRiverAt(seed, t, roadCoord) && CddaDistrictGenerator.isRoadAt(seed, t, roadCoord)) {
                         val cx = w.toChunkX(t)
                         val cz = w.toChunkZ(roadCoord)
                         if (!w.hasColumn(cx, cz)) CddaDistrictGenerator.generateChunkColumn(w, cx, cz, seed)
@@ -126,9 +126,9 @@ class CddaBiomesAndBushesTest {
         )
         sim.worldPersistenceSystem.initNewWorld(WorldMode.TIME_FREEZE_DEBUG, saveNow = false, worldSeed = 555777L)
 
-        val bx = 2
-        val by = 1
-        val bz = 2
+        val bx = kotlin.math.floor(sim.world.spawnX).toInt() + 2
+        val by = kotlin.math.floor(sim.world.spawnY).toInt()
+        val bz = kotlin.math.floor(sim.world.spawnZ).toInt() + 2
         sim.world.setBlock(bx, by, bz, BlockId.FORAGE_BUSH_FULL)
         sim.drops.clear()
 

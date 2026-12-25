@@ -2,35 +2,37 @@ package com.example.game.core
 
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /**
- * Infinite hybrid urban district generator combining:
- * 1) A structured 28-block street grid with asphalt avenues, dashed lane stripes, sidewalks, and varied buildings.
- * 2) Multi-octave deterministic noise blending Residential, Industrial, Commercial, Social, and Derelict zones
- *    beyond the guaranteed central start plaza.
+ * Deterministic starting location picked inside a procedurally generated CDDA world.
+ */
+data class CddaSpawnPoint(
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val district: UrbanDistrict,
+    val onRoad: Boolean,
+)
+
+/**
+ * Infinite hybrid urban/rural/wild world generator featuring:
+ * 1) Organic non-checkered street networks with merged 2x1 / 1x2 long blocks, straight corridors,
+ *    and T-junctions in urban zones (and sparse lanes in rural zones — NO checkered dirt roads in wilderness).
+ * 2) Pure domain-warped macro noise for districts, rivers, ponds, and subtle hills with no fixed (0,0) center.
+ * 3) Continuous subsurface dirt -> stone strata beneath the entire world (ready for future subsurface rooms).
+ * 4) Deterministic random procedural starting points per world seed.
  */
 object CddaDistrictGenerator {
     const val GRID_PERIOD = 28
-    const val ROAD_HALF = 3 // 6-block wide avenue: offsets -3..2 relative to center
+    const val ROAD_HALF = 3 // 6-block wide avenue: offsets -3..2 relative to road centerline
+    const val DIRT_LAYER_THICKNESS = 3
 
     fun packChunkKey(cx: Int, cz: Int): Long = WorldGrid.packColumnKey(cx, cz)
 
     /** Returns the urban, rural, or wild biome/district at any world (wx, wz) coordinate. */
     fun districtAt(worldSeed: Long, wx: Int, wz: Int): UrbanDistrict {
-        // Guarantee central spawn plaza is Commercial with main-street shop strips along the central avenues
-        if (abs(wx) <= 13 && abs(wz) <= 13) return UrbanDistrict.COMMERCIAL
-        // Large starter neighborhoods (4+ city blocks deep in each quadrant) so biomes feel like real areas immediately
-        if (wx in -108..108 && wz in -108..108) {
-            return when {
-                // Continuous Commercial shop strip lining BOTH sides of the main east-west avenue (covers lot centers at wz=-14 and wz=13)
-                abs(wz) <= 18 && abs(wx) <= 108 -> UrbanDistrict.COMMERCIAL
-                wx < 0 && wz < 0 -> UrbanDistrict.RESIDENTIAL
-                wx >= 0 && wz < 0 -> UrbanDistrict.INDUSTRIAL
-                wx < 0 && wz >= 0 -> UrbanDistrict.SOCIAL
-                else -> UrbanDistrict.DERELICT
-            }
-        }
-        // Low-frequency domain-warped macro noise (~180-260 block / 6-9 street wide organic districts/biomes)
+        // Low-frequency domain-warped macro noise (~180-260 block organic districts/biomes)
         val warpX = (valueNoise2D(worldSeed xor 0x19B3L, wx * 0.0045f, wz * 0.0045f) - 0.5f) * 65f
         val warpZ = (valueNoise2D(worldSeed xor 0x7E41L, wx * 0.0045f + 31.7f, wz * 0.0045f - 19.4f) - 0.5f) * 65f
         val sx = wx + warpX
@@ -66,7 +68,6 @@ object CddaDistrictGenerator {
 
     /** Normalized distance to the nearest winding river centerline (smaller = closer to river). */
     fun riverDistanceAt(worldSeed: Long, wx: Int, wz: Int): Float {
-        if (abs(wx) <= 112 && abs(wz) <= 112) return 10f
         val warpA = (valueNoise2D(worldSeed xor 0x4B2FL, wx * 0.004f, wz * 0.004f) - 0.5f) * 2.2f
         val warpB = (valueNoise2D(worldSeed xor 0x91D3L, wx * 0.004f + 23.1f, wz * 0.004f - 14.7f) - 0.5f) * 2.2f
         val offA = (hash01(worldSeed, 3, 7, 19) - 0.5f) * 1.4f
@@ -80,21 +81,218 @@ object CddaDistrictGenerator {
     fun isRiverAt(worldSeed: Long, wx: Int, wz: Int): Boolean =
         riverDistanceAt(worldSeed, wx, wz) < 0.015f
 
-    /** True if (wx, wz) is on a road or sidewalk corridor. */
-    fun isRoadAt(wx: Int, wz: Int): Boolean {
+    /**
+     * Picks a deterministic-per-seed random starting point inside the procedural world.
+     * Guarantees dry ground, safe river clearance, and either an open road or a flat natural clearing.
+     */
+    fun pickSpawnPoint(worldSeed: Long): CddaSpawnPoint {
+        val randX = ((hash01(worldSeed, 17, 43, 901) - 0.5f) * 1024f).roundToInt()
+        val randZ = ((hash01(worldSeed, 61, 29, 907) - 0.5f) * 1024f).roundToInt()
+
+        // Search outward along a deterministic spiral for a safe dry road or open natural tile
+        for (ring in 0..24) {
+            val step = 6
+            val span = ring * step
+            val candidates = if (ring == 0) {
+                listOf(randX to randZ)
+            } else {
+                listOf(
+                    (randX - span) to (randZ - span),
+                    randX to (randZ - span),
+                    (randX + span) to (randZ - span),
+                    (randX + span) to randZ,
+                    (randX + span) to (randZ + span),
+                    randX to (randZ + span),
+                    (randX - span) to (randZ + span),
+                    (randX - span) to randZ,
+                )
+            }
+            for ((cx, cz) in candidates) {
+                if (isSafeSpawnCandidate(worldSeed, cx, cz)) {
+                    val dist = districtAt(worldSeed, cx, cz)
+                    val sy = surfaceYAt(worldSeed, cx, cz)
+                    return CddaSpawnPoint(
+                        x = cx + 0.5f,
+                        y = (sy + 1).toFloat(),
+                        z = cz + 0.5f,
+                        district = dist,
+                        onRoad = isRoadAt(worldSeed, cx, cz),
+                    )
+                }
+            }
+        }
+
+        // Guaranteed fallback: snap to the nearest road line outside water
+        val lineX = cellCoord(randX) * GRID_PERIOD
+        val lineZ = cellCoord(randZ) * GRID_PERIOD
+        val fallbackX = lineX
+        val fallbackZ = lineZ
+        val sy = surfaceYAt(worldSeed, fallbackX, fallbackZ).coerceAtLeast(0)
+        return CddaSpawnPoint(
+            x = fallbackX + 0.5f,
+            y = (sy + 1).toFloat(),
+            z = fallbackZ + 0.5f,
+            district = districtAt(worldSeed, fallbackX, fallbackZ),
+            onRoad = true,
+        )
+    }
+
+    private fun isSafeSpawnCandidate(worldSeed: Long, wx: Int, wz: Int): Boolean {
+        if (waterBasinDepthAt(worldSeed, wx, wz) < 0) return false
+        if (riverDistanceAt(worldSeed, wx, wz) < 0.030f) return false
+        val baseY = surfaceYAt(worldSeed, wx, wz)
+        val dist = districtAt(worldSeed, wx, wz)
+        val onRoad = isRoadAt(worldSeed, wx, wz)
+        // Prefer an active road/street in urban zones (never spawn inside a building footprint)
+        if (dist.isUrban && !onRoad) return false
+        // In rural/wild zones, allow natural open ground outside building lot centers
+        if (!dist.isUrban && !onRoad && isInsideLotFootprint(wx, wz)) return false
+        // Ensure a flat 5x5 dry patch around spawn so showcase mobs and player stand cleanly
+        for (dz in -2..2 step 2) {
+            for (dx in -2..2 step 2) {
+                if (waterBasinDepthAt(worldSeed, wx + dx, wz + dz) < 0) return false
+                if (abs(surfaceYAt(worldSeed, wx + dx, wz + dz) - baseY) > 1) return false
+            }
+        }
+        return true
+    }
+
+    private fun isInsideLotFootprint(wx: Int, wz: Int): Boolean {
+        val cx = cellCoord(wx)
+        val cz = cellCoord(wz)
+        val lotMinX = cx * GRID_PERIOD + ROAD_HALF + 3
+        val lotMaxX = (cx + 1) * GRID_PERIOD - ROAD_HALF - 4
+        val lotMinZ = cz * GRID_PERIOD + ROAD_HALF + 3
+        val lotMaxZ = (cz + 1) * GRID_PERIOD - ROAD_HALF - 4
+        return wx in (lotMinX - 1)..(lotMaxX + 1) && wz in (lotMinZ - 1)..(lotMaxZ + 1)
+    }
+
+    /**
+     * Deterministic urban 2x2 macro-tile block layout breaking up the strict checkered grid.
+     * - Even road lines act as continuous through-avenues (long straight corridors with no forced dead-ends).
+     * - Odd road segments inside each 2x2 macro tile are selectively dropped to form 2x1 and 1x2 long blocks
+     *   plus T-junctions.
+     */
+    private fun macroLayoutMode(worldSeed: Long, mx: Int, mz: Int): Int {
+        // 0..2: 4-way grid | 3..4: two 2x1 H-blocks | 5..6: two 1x2 V-blocks
+        // 7: top 2x1 + bottom pair | 8: top pair + bottom 2x1 | 9: left 1x2 + right pair | 10: left pair + right 1x2
+        val r = hash01(worldSeed xor 0x6F13L, mx, mz, 31)
+        return (r * 11f).toInt().coerceIn(0, 10)
+    }
+
+    private fun districtForCell(worldSeed: Long, cellX: Int, cellZ: Int): UrbanDistrict {
+        val midX = cellX * GRID_PERIOD + GRID_PERIOD / 2
+        val midZ = cellZ * GRID_PERIOD + GRID_PERIOD / 2
+        return districtAt(worldSeed, midX, midZ)
+    }
+
+    /**
+     * True if there is an active North–South road segment running along grid line [lineX]
+     * between cell `(lineX - 1, cellZ)` and cell `(lineX, cellZ)`.
+     */
+    fun hasVerticalRoadEdge(worldSeed: Long, lineX: Int, cellZ: Int): Boolean {
+        val leftDist = districtForCell(worldSeed, lineX - 1, cellZ)
+        val rightDist = districtForCell(worldSeed, lineX, cellZ)
+
+        // Wilderness has NO checkered dirt roads
+        if (leftDist.isWild && rightDist.isWild) return false
+
+        // Rural biomes get sparse country lanes rather than a tight checkerboard
+        if (!leftDist.isUrban && !rightDist.isUrban) {
+            return floorMod(lineX, 3) == 0 && hash01(worldSeed xor 0x2279L, lineX, cellZ, 17) > 0.25f
+        }
+
+        // At least one side is urban: even lines are continuous through-avenues
+        if (floorMod(lineX, 2) == 0) return true
+
+        // Odd internal line inside a 2x2 macro block: drop segments to form longer 2x1 blocks & T-junctions
+        val mx = floorDiv(lineX - 1, 2)
+        val mz = floorDiv(cellZ, 2)
+        val isTopRow = floorMod(cellZ, 2) == 0
+        val mode = macroLayoutMode(worldSeed, mx, mz)
+        return when (mode) {
+            3, 4 -> false // both rows merged horizontally (two long 2x1 blocks)
+            7 -> !isTopRow // top row merged horizontally (T-junction)
+            8 -> isTopRow // bottom row merged horizontally (T-junction)
+            else -> true
+        }
+    }
+
+    /**
+     * True if there is an active East–West road segment running along grid line [lineZ]
+     * between cell `(cellX, lineZ - 1)` and cell `(cellX, lineZ)`.
+     */
+    fun hasHorizontalRoadEdge(worldSeed: Long, cellX: Int, lineZ: Int): Boolean {
+        val northDist = districtForCell(worldSeed, cellX, lineZ - 1)
+        val southDist = districtForCell(worldSeed, cellX, lineZ)
+
+        // Wilderness has NO checkered dirt roads
+        if (northDist.isWild && southDist.isWild) return false
+
+        // Rural biomes get sparse country lanes rather than a tight checkerboard
+        if (!northDist.isUrban && !southDist.isUrban) {
+            return floorMod(lineZ, 3) == 0 && hash01(worldSeed xor 0x5581L, cellX, lineZ, 23) > 0.25f
+        }
+
+        // At least one side is urban: even lines are continuous through-avenues
+        if (floorMod(lineZ, 2) == 0) return true
+
+        // Odd internal line inside a 2x2 macro block: drop segments to form longer 1x2 blocks & T-junctions
+        val mx = floorDiv(cellX, 2)
+        val mz = floorDiv(lineZ - 1, 2)
+        val isLeftCol = floorMod(cellX, 2) == 0
+        val mode = macroLayoutMode(worldSeed, mx, mz)
+        return when (mode) {
+            5, 6 -> false // both cols merged vertically (two long 1x2 blocks)
+            9 -> !isLeftCol // left col merged vertically (T-junction)
+            10 -> isLeftCol // right col merged vertically (T-junction)
+            else -> true
+        }
+    }
+
+    /** True if the road intersection corner `(lineX, lineZ)` connects to at least one active road segment. */
+    private fun hasRoadCorner(worldSeed: Long, lineX: Int, lineZ: Int): Boolean =
+        hasVerticalRoadEdge(worldSeed, lineX, lineZ - 1) ||
+            hasVerticalRoadEdge(worldSeed, lineX, lineZ) ||
+            hasHorizontalRoadEdge(worldSeed, lineX - 1, lineZ) ||
+            hasHorizontalRoadEdge(worldSeed, lineX, lineZ)
+
+    /** True if (wx, wz) lies on an active road or country lane corridor in this world. */
+    fun isRoadAt(worldSeed: Long, wx: Int, wz: Int): Boolean {
         val lx = streetMod(wx)
         val lz = streetMod(wz)
-        return lx in -ROAD_HALF until ROAD_HALF || lz in -ROAD_HALF until ROAD_HALF
+        val inBandX = lx in -ROAD_HALF until ROAD_HALF
+        val inBandZ = lz in -ROAD_HALF until ROAD_HALF
+        if (!inBandX && !inBandZ) return false
+        val lineX = cellCoord(wx)
+        val lineZ = cellCoord(wz)
+        return when {
+            inBandX && inBandZ -> hasRoadCorner(worldSeed, lineX, lineZ)
+            inBandX -> hasVerticalRoadEdge(worldSeed, lineX, lineZ)
+            else -> hasHorizontalRoadEdge(worldSeed, lineX, lineZ)
+        }
+    }
+
+    /** True if (wx, wz) lies on an active road OR its adjacent sidewalk shoulder. */
+    fun isRoadOrSidewalkAt(worldSeed: Long, wx: Int, wz: Int): Boolean {
+        if (isRoadAt(worldSeed, wx, wz)) return true
+        val lx = streetMod(wx)
+        val lz = streetMod(wz)
+        val nearX = lx in -(ROAD_HALF + 2) until (ROAD_HALF + 2)
+        val nearZ = lz in -(ROAD_HALF + 2) until (ROAD_HALF + 2)
+        if (!nearX && !nearZ) return false
+        val sx = if (lx < -ROAD_HALF) wx + 2 else if (lx >= ROAD_HALF) wx - 2 else wx
+        val sz = if (lz < -ROAD_HALF) wz + 2 else if (lz >= ROAD_HALF) wz - 2 else wz
+        return isRoadAt(worldSeed, sx, sz)
     }
 
     /** Returns negative basin bed depth (-1 or -2) for rivers, ponds, lakes, and swamp pools, or 0 if dry. */
     fun waterBasinDepthAt(worldSeed: Long, wx: Int, wz: Int): Int {
-        if (abs(wx) <= 112 && abs(wz) <= 112) return 0
         val rDist = riverDistanceAt(worldSeed, wx, wz)
         if (rDist < 0.008f) return -2
         if (rDist < 0.015f) return -1
 
-        if (isRoadAt(wx, wz)) return 0
+        if (isRoadAt(worldSeed, wx, wz)) return 0
         val district = districtAt(worldSeed, wx, wz)
         if (district.isUrban) return 0
         val pond = valueNoise2D(worldSeed xor 0x62A1L, wx * 0.036f, wz * 0.036f)
@@ -122,15 +320,11 @@ object CddaDistrictGenerator {
     fun surfaceYAt(worldSeed: Long, wx: Int, wz: Int): Int {
         val basin = waterBasinDepthAt(worldSeed, wx, wz)
         if (basin < 0) return basin
-        if (abs(wx) <= 112 && abs(wz) <= 112) return 0
         val district = districtAt(worldSeed, wx, wz)
         if (district != UrbanDistrict.WOODS && district != UrbanDistrict.FOREST) return 0
 
-        // Smooth blend down to y=0 near roads and rivers so bridges/lanes never meet sheer walls
-        val lx = abs(streetMod(wx))
-        val lz = abs(streetMod(wz))
-        val roadClear = (minOf(lx, lz) - (ROAD_HALF + 2)).coerceAtLeast(0)
-        val roadBlend = (roadClear / 3.5f).coerceIn(0f, 1f)
+        // Blend smoothly down to y=0 near any active road or river (wilderness has no road grid, so hills flow naturally!)
+        val roadBlend = if (isNearAnyActiveRoad(worldSeed, wx, wz)) 0f else 1f
         val riverClear = ((riverDistanceAt(worldSeed, wx, wz) - 0.017f) / 0.020f).coerceIn(0f, 1f)
         val blend = roadBlend * riverClear
         if (blend <= 0.15f) return 0
@@ -139,6 +333,18 @@ object CddaDistrictGenerator {
         val maxH = if (district == UrbanDistrict.FOREST) 3.0f else 2.4f
         val h = ((hill - 0.25f).coerceAtLeast(0f) / 0.65f) * maxH * blend
         return kotlin.math.round(h).toInt().coerceIn(0, 3)
+    }
+
+    private fun isNearAnyActiveRoad(worldSeed: Long, wx: Int, wz: Int): Boolean {
+        val lx = streetMod(wx)
+        val lz = streetMod(wz)
+        val nearX = abs(lx) <= ROAD_HALF + 3
+        val nearZ = abs(lz) <= ROAD_HALF + 3
+        if (!nearX && !nearZ) return false
+        val lineX = cellCoord(wx + 2)
+        val lineZ = cellCoord(wz + 2)
+        return (nearX && hasVerticalRoadEdge(worldSeed, lineX, lineZ)) ||
+            (nearZ && hasHorizontalRoadEdge(worldSeed, lineX, lineZ))
     }
 
     /**
@@ -280,7 +486,7 @@ object CddaDistrictGenerator {
         return col
     }
 
-    /** Populates a single 16x16 world column (cx, cz) with hybrid roads, varied structures, and organic decay. */
+    /** Populates a single 16x16 world column (cx, cz) with subsurface dirt->stone, organic roads, structures, and flora. */
     fun generateChunkColumn(world: WorldGrid, cx: Int, cz: Int, worldSeed: Long) {
         if (world.isStreaming) {
             world.ensureColumnAllocated(cx, cz)
@@ -331,17 +537,20 @@ object CddaDistrictGenerator {
         crossinline getBlock: (wx: Int, wy: Int, wz: Int) -> Byte,
         crossinline put: (wx: Int, wy: Int, wz: Int, id: Byte) -> Unit,
     ) {
-        // 1. Ground plane, hills, water basins, roads, country lanes & auto-bridges over rivers
+        // 1. Subsurface strata (Stone bottom -> Dirt cap), water basins, organic roads, lanes & auto-bridges
         for (wz in oz..zEnd) {
             for (wx in ox..xEnd) {
                 val lx = streetMod(wx)
                 val lz = streetMod(wz)
-                val onRoadX = lx in -ROAD_HALF until ROAD_HALF
-                val onRoadZ = lz in -ROAD_HALF until ROAD_HALF
-                val onRoad = onRoadX || onRoadZ
-                val onSidewalkX = !onRoadX && lx in -(ROAD_HALF + 2) until (ROAD_HALF + 2)
-                val onSidewalkZ = !onRoadZ && lz in -(ROAD_HALF + 2) until (ROAD_HALF + 2)
-                val inSpawnPlaza = abs(wx) <= 7 && abs(wz) <= 7
+                val lineX = cellCoord(wx)
+                val lineZ = cellCoord(wz)
+                val inBandX = lx in -ROAD_HALF until ROAD_HALF
+                val inBandZ = lz in -ROAD_HALF until ROAD_HALF
+                val onRoadX = inBandX && hasVerticalRoadEdge(worldSeed, lineX, lineZ)
+                val onRoadZ = inBandZ && hasHorizontalRoadEdge(worldSeed, lineX, lineZ)
+                val onCorner = inBandX && inBandZ && hasRoadCorner(worldSeed, lineX, lineZ)
+                val onRoad = onRoadX || onRoadZ || onCorner
+                val onSidewalk = !onRoad && isRoadOrSidewalkAt(worldSeed, wx, wz)
 
                 val district = districtAt(worldSeed, wx, wz)
                 val rDist = riverDistanceAt(worldSeed, wx, wz)
@@ -350,12 +559,14 @@ object CddaDistrictGenerator {
                 val basin = waterBasinDepthAt(worldSeed, wx, wz)
                 val surfY = surfaceYAt(worldSeed, wx, wz)
 
-                val subBlock = if (district.isUrban) BlockId.CINDER_BLOCK else BlockId.DIRT
+                // Continuous subsurface layers underneath the ENTIRE world:
+                // Stone from world bottom (minY) up to (floorTarget - 4), then Dirt for 3 blocks below surface.
                 val floorTarget = if (basin < 0) basin else surfY
-                val subStart = minOf(-3, floorTarget - 1)
-                for (wy in subStart until floorTarget) {
+                val dirtBottom = floorTarget - DIRT_LAYER_THICKNESS
+                for (wy in minY until floorTarget) {
                     if (wy in minY..maxY) {
-                        put(wx, wy, wz, subBlock)
+                        val strataBlock = if (wy < dirtBottom) BlockId.STONE else BlockId.DIRT
+                        put(wx, wy, wz, strataBlock)
                     }
                 }
 
@@ -370,7 +581,7 @@ object CddaDistrictGenerator {
                     for (wy in (basin + 1)..0) {
                         if (wy in minY..maxY) put(wx, wy, wz, BlockId.WATER)
                     }
-                    // Simple wooden bridge deck + low guardrails where streets/lanes cross a river
+                    // Wooden bridge deck + low guardrails where active streets/lanes cross a river
                     if (onRoad && riverHere) {
                         if (0 in minY..maxY) put(wx, 0, wz, BlockId.BRIDGE_DECK)
                         val isEdge = (onRoadX && !onRoadZ && (lx == -ROAD_HALF || lx == ROAD_HALF - 1)) ||
@@ -387,12 +598,6 @@ object CddaDistrictGenerator {
                     }
                 } else {
                     val groundBlock = when {
-                        inSpawnPlaza -> {
-                            if (abs(wx) == 0 && (abs(wz) % 4 < 2) && abs(wz) >= 3) BlockId.ASPHALT_STRIPE
-                            else if (abs(wz) == 0 && (abs(wx) % 4 < 2) && abs(wx) >= 3) BlockId.ASPHALT_STRIPE
-                            else if (abs(wx) == 7 || abs(wz) == 7) BlockId.SIDEWALK
-                            else BlockId.ASPHALT
-                        }
                         onRoad && district.isUrban -> {
                             val isCenterLine = (onRoadX && !onRoadZ && lx == 0 && (abs(wz) % 4 < 2)) ||
                                 (onRoadZ && !onRoadX && lz == 0 && (abs(wx) % 4 < 2))
@@ -404,23 +609,17 @@ object CddaDistrictGenerator {
                             }
                         }
                         onRoad -> {
-                            // Country dirt/gravel lane through rural & wild biomes
+                            // Sparse country dirt/gravel lane in rural zones (wilderness has none!)
                             if (hash01(worldSeed, wx, wz, 13) > 0.72f) BlockId.GRAVEL else BlockId.COARSE_DIRT
                         }
-                        (onSidewalkX || onSidewalkZ) && district.isUrban -> BlockId.SIDEWALK
-                        (onSidewalkX || onSidewalkZ) -> if (district == UrbanDistrict.SWAMP) BlockId.SWAMP_MUD else BlockId.PASTURE_TURF
+                        onSidewalk && district.isUrban -> BlockId.SIDEWALK
+                        onSidewalk -> if (district == UrbanDistrict.SWAMP) BlockId.SWAMP_MUD else BlockId.PASTURE_TURF
                         riverBank -> when (district) {
                             UrbanDistrict.SWAMP -> BlockId.SWAMP_MUD
                             UrbanDistrict.WOODS, UrbanDistrict.FOREST -> if (hash01(worldSeed, wx, wz, 29) > 0.55f) BlockId.SAND else BlockId.DIRT
                             else -> BlockId.SAND
                         }
                         else -> lotGroundFor(district, worldSeed, wx, wz)
-                    }
-                    // Fill raised hill core underneath elevated woods/forest ground
-                    if (surfY > 0) {
-                        for (wy in 0 until surfY) {
-                            if (wy in minY..maxY) put(wx, wy, wz, BlockId.DIRT)
-                        }
                     }
                     if (surfY in minY..maxY) {
                         put(wx, surfY, wz, groundBlock)
@@ -447,7 +646,6 @@ object CddaDistrictGenerator {
                 val czMid = (lotMinZ + lotMaxZ) / 2
                 val district = districtAt(worldSeed, cxMid, czMid)
 
-                // Check center + corners for river/lake overlap or hill slope before placing rigid lot structures
                 val samplePts = listOf(
                     cxMid to czMid,
                     lotMinX to lotMinZ,
@@ -486,11 +684,7 @@ object CddaDistrictGenerator {
             maxY = maxY,
             worldSeed = worldSeed,
             districtAt = { wx, wz -> districtAt(worldSeed, wx, wz) },
-            isRoadOrSidewalk = { wx, wz ->
-                val lx = streetMod(wx)
-                val lz = streetMod(wz)
-                lx in -(ROAD_HALF + 2) until (ROAD_HALF + 2) || lz in -(ROAD_HALF + 2) until (ROAD_HALF + 2)
-            },
+            isRoadOrSidewalk = { wx, wz -> isRoadOrSidewalkAt(worldSeed, wx, wz) },
             isWaterAt = { wx, wz -> waterBasinDepthAt(worldSeed, wx, wz) < 0 },
             surfaceYAt = { wx, wz -> surfaceYAt(worldSeed, wx, wz) },
             getBlock = { wx, wy, wz -> getBlock(wx, wy, wz) },
@@ -522,6 +716,12 @@ object CddaDistrictGenerator {
             }
         }
     }
+
+    private fun cellCoord(v: Int): Int = floor((v + ROAD_HALF).toDouble() / GRID_PERIOD).toInt()
+
+    private fun floorDiv(a: Int, b: Int): Int = Math.floorDiv(a, b)
+
+    private fun floorMod(a: Int, b: Int): Int = Math.floorMod(a, b)
 
     private fun streetMod(v: Int): Int {
         val m = ((v % GRID_PERIOD) + GRID_PERIOD) % GRID_PERIOD

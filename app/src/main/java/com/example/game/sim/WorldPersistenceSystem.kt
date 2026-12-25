@@ -169,7 +169,13 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             )
             sim.animals.addAll(showcaseMobs)
             sim.nextAnimalId = (showcaseMobs.maxOfOrNull { it.id } ?: 0) + 1
-            sim.projectiles.addAll(TimeFreezeDebugWorldGenerator.buildShowcaseProjectiles())
+            sim.projectiles.addAll(
+                TimeFreezeDebugWorldGenerator.buildShowcaseProjectiles(
+                    originX = sim.world.spawnX,
+                    originY = sim.world.spawnY,
+                    originZ = sim.world.spawnZ,
+                ),
+            )
             sim.dayTime = 0.25f
             sim.currentDistrict = com.example.game.core.CddaDistrictGenerator.districtAt(
                 worldSeed = sim.world.worldSeed,

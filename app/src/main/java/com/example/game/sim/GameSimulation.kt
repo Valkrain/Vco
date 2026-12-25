@@ -700,8 +700,9 @@ class GameSimulation(
                 }
                 moveMag > 0.03f -> {
                     refreshCddaMovementStats()
-                    val tempo = com.example.game.core.CddaMovementAndTime.movementSpeedMultiplier(cddaSpeed, currentMoveCost)
-                    timeScale = (moveMag * tempo).coerceIn(0.15f, 2.0f)
+                    // World time follows analog movement gating (moveMag) only — player move speed
+                    // (sneaking, sprinting, encumbrance, terrain, injury) scales player velocity alone.
+                    timeScale = moveMag
                     timeFreezeState = TimeFreezeState.FLOW
                 }
                 mineHeld || swingProgress > 0f -> {

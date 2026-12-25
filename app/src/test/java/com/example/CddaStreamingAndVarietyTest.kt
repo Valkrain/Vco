@@ -210,15 +210,21 @@ class CddaStreamingAndVarietyTest {
     }
 
     @Test
-    fun guaranteedStartPlazaStillMatchesCommercialCenterAndAdjacentQuadrants() {
-        val w = WorldGrid()
-        TimeFreezeDebugWorldGenerator.generate(w, worldSeed = 123456L, initialRadiusChunks = 3)
-        assertEquals(UrbanDistrict.COMMERCIAL, CddaDistrictGenerator.districtAt(123456L, 0, 0))
-        assertEquals(UrbanDistrict.RESIDENTIAL, CddaDistrictGenerator.districtAt(123456L, -24, -24))
-        assertEquals(UrbanDistrict.INDUSTRIAL, CddaDistrictGenerator.districtAt(123456L, 24, -24))
-        assertEquals(UrbanDistrict.SOCIAL, CddaDistrictGenerator.districtAt(123456L, -24, 24))
-        assertEquals(UrbanDistrict.DERELICT, CddaDistrictGenerator.districtAt(123456L, 24, 24))
-        assertEquals(BlockId.ASPHALT, w.getBlock(0, 0, 0))
+    fun randomizedProceduralSpawnLandsOnSafeDryGroundWithDirtAndStoneBelow() {
+        val w1 = WorldGrid()
+        val w2 = WorldGrid()
+        TimeFreezeDebugWorldGenerator.generate(w1, worldSeed = 123456L, initialRadiusChunks = 3)
+        TimeFreezeDebugWorldGenerator.generate(w2, worldSeed = 987654L, initialRadiusChunks = 3)
+        val sameSpot = w1.spawnX == w2.spawnX && w1.spawnZ == w2.spawnZ
+        assertTrue("Different seeds should produce different procedural starting points", !sameSpot)
+        val sx = kotlin.math.floor(w1.spawnX).toInt()
+        val sy = kotlin.math.floor(w1.spawnY).toInt()
+        val sz = kotlin.math.floor(w1.spawnZ).toInt()
+        val ground = w1.getBlock(sx, sy - 1, sz)
+        assertTrue("Spawn ground must be solid dry block, got $ground", ground != BlockId.AIR && ground != BlockId.WATER)
+        assertEquals(BlockId.AIR, w1.getBlock(sx, sy, sz))
+        assertEquals(BlockId.DIRT, w1.getBlock(sx, sy - 2, sz))
+        assertEquals(BlockId.STONE, w1.getBlock(sx, w1.minY, sz))
     }
 
     @Test
@@ -274,24 +280,17 @@ class CddaStreamingAndVarietyTest {
     @Test
     fun continuousShopStripAndLargeDistrictNeighborhoodsHaveHousesAndFactories() {
         val seed = 123456L
-        // Both sides of the main east-west avenue (lot centers wz=-14 and wz=13) form a continuous commercial shop strip
-        for (cellX in -3..2) {
-            val lotCenterX = cellX * CddaDistrictGenerator.GRID_PERIOD + 13
-            assertEquals("North avenue strip cell $cellX", UrbanDistrict.COMMERCIAL, CddaDistrictGenerator.districtAt(seed, lotCenterX, -14))
-            assertEquals("South avenue strip cell $cellX", UrbanDistrict.COMMERCIAL, CddaDistrictGenerator.districtAt(seed, lotCenterX, 13))
-        }
-        // Behind the strip, each quadrant spans multiple full city blocks of the same district
-        for (cellZ in -4..-2) {
+        // Sample macro grid to confirm pure procedural generation produces large urban zones of all types
+        val seenUrban = HashSet<UrbanDistrict>()
+        for (cellZ in -30..30 step 2) {
             val czMid = cellZ * CddaDistrictGenerator.GRID_PERIOD + 13
-            for (cellX in -4..-2) {
+            for (cellX in -30..30 step 2) {
                 val cxMid = cellX * CddaDistrictGenerator.GRID_PERIOD + 13
-                assertEquals("NW residential block ($cellX,$cellZ)", UrbanDistrict.RESIDENTIAL, CddaDistrictGenerator.districtAt(seed, cxMid, czMid))
-            }
-            for (cellX in 1..3) {
-                val cxMid = cellX * CddaDistrictGenerator.GRID_PERIOD + 13
-                assertEquals("NE industrial block ($cellX,$cellZ)", UrbanDistrict.INDUSTRIAL, CddaDistrictGenerator.districtAt(seed, cxMid, czMid))
+                val d = CddaDistrictGenerator.districtAt(seed, cxMid, czMid)
+                if (d.isUrban) seenUrban.add(d)
             }
         }
+        assertEquals(UrbanDistrict.entries.filter { it.isUrban }.toSet(), seenUrban)
         // Verify residential houses have tall gabled roofs (y >= 11) and mega-factories have smokestacks (y >= 16)
         var maxResY = 0
         var maxIndY = 0

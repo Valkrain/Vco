@@ -38,12 +38,18 @@ class TimeFreezeModeTest {
         val sim = newPlayingTimeFreezeSim()
         assertEquals(WorldMode.TIME_FREEZE_DEBUG, sim.worldMode)
 
-        // Central spawn intersection has asphalt/stripe road beneath clear sky
-        val spawnGround = sim.world.getBlock(0, 0, 0)
-        assertTrue(spawnGround == BlockId.ASPHALT || spawnGround == BlockId.ASPHALT_STRIPE)
-        assertEquals(BlockId.AIR, sim.world.getBlock(0, 1, 0))
-        assertEquals(BlockId.CINDER_BLOCK, sim.world.getBlock(0, -1, 0))
-        assertEquals(BlockId.CINDER_BLOCK, sim.world.getBlock(0, -2, 0))
+        // Randomized procedural spawn has solid ground beneath clear sky and dirt->stone subsurface strata
+        val spX = kotlin.math.floor(sim.world.spawnX).toInt()
+        val spY = kotlin.math.floor(sim.world.spawnY).toInt()
+        val spZ = kotlin.math.floor(sim.world.spawnZ).toInt()
+        val groundY = spY - 1
+        val spawnGround = sim.world.getBlock(spX, groundY, spZ)
+        assertTrue("Expected solid ground under spawn, got $spawnGround", spawnGround != BlockId.AIR && spawnGround != BlockId.WATER)
+        assertEquals(BlockId.AIR, sim.world.getBlock(spX, spY, spZ))
+        assertEquals(BlockId.DIRT, sim.world.getBlock(spX, groundY - 1, spZ))
+        assertEquals(BlockId.DIRT, sim.world.getBlock(spX, groundY - 3, spZ))
+        assertEquals(BlockId.STONE, sim.world.getBlock(spX, groundY - 4, spZ))
+        assertEquals(BlockId.STONE, sim.world.getBlock(spX, sim.world.minY, spZ))
 
         // Showcase mobs include walking, turning, idling, and airborne hopping/fluttering states
         assertTrue("Expected at least 10 showcase mobs", sim.animals.size >= 10)

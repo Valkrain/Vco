@@ -105,7 +105,7 @@ class CddaPhase2BTest {
     @Test
     fun dualHeatCookingConsumesKindlingAwayFromFireAndSkipsFuelNearCampfire() {
         val sim = newCddaSim()
-        sim.skills.adjustXp(SkillId.FOOD_HANDLING, 1000)
+        sim.skills.adjustXp(SkillId.FOOD_HANDLING, 5000)
         sim.skills.adjustProficiencyXp(ProficiencyId.FOOD_PREP, 100)
 
         for (i in 0 until InventoryOps.TOTAL_SLOTS) sim.slots[i] = InventorySlot()

@@ -70,14 +70,16 @@ class CddaToolsAndSkillsTest {
     @Test
     fun wrongToolCapsCrackAnimationAtFirstCoupleFramesAndProtectsBlock() {
         val sim = newCddaSim()
-        val tx = 0
-        val ty = 2
-        val tz = -2
+        val spX = kotlin.math.floor(sim.world.spawnX).toInt()
+        val spY = kotlin.math.floor(sim.world.spawnY).toInt()
+        val spZ = kotlin.math.floor(sim.world.spawnZ).toInt()
+        val tx = spX
+        val ty = spY + 1
+        val tz = spZ - 2
         sim.world.setBlock(tx, ty, tz, BlockId.PLYWOOD_BARRICADE)
-        // Player stands at (0.5, 1.0, 0.5) looking directly at (0.5, 2.5, -1.5)
-        sim.playerX = 0.5f
-        sim.playerY = 1.0f
-        sim.playerZ = 0.5f
+        sim.playerX = sim.world.spawnX
+        sim.playerY = sim.world.spawnY
+        sim.playerZ = sim.world.spawnZ
         sim.yaw = 0f
         sim.pitch = 0f
         // Hold Crowbar (Iron Pickaxe) which is wrong tool type for Plywood Barricade (requires Axe/Hatchet)
