@@ -553,10 +553,21 @@ object BlockId {
     const val FORAGE_BUSH_BARE: Byte = (192).toByte()
     const val WILD_GRASS_TUFT: Byte = (193).toByte()
 
-    const val MAX_ID: Int = 193
+    // Phase 2A Devices & Mechanics blocks (194..196)
+    const val SECURITY_SAFE: Byte = (194).toByte()
+    const val REINFORCED_FRAME: Byte = (195).toByte()
+    const val SNARE_TRAP: Byte = (196).toByte()
+
+    const val MAX_ID: Int = 196
 
     fun isCddaContainer(id: Byte): Boolean =
-        id == SUPPLY_CRATE || id == METAL_LOCKER || id == STORE_SHELF || id == TOOL_BIN
+        id == SUPPLY_CRATE || id == METAL_LOCKER || id == STORE_SHELF || id == TOOL_BIN || id == SECURITY_SAFE
+
+    fun isLockableContainer(id: Byte): Boolean =
+        id == METAL_LOCKER || id == TOOL_BIN || id == SECURITY_SAFE
+
+    fun isCddaTrap(id: Byte): Boolean =
+        id == SNARE_TRAP
 
     fun isForageBush(id: Byte): Boolean =
         id == FORAGE_BUSH_FULL || id == FORAGE_BUSH_BARE

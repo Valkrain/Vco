@@ -37,6 +37,19 @@ internal object CddaResourceSprites {
             IconStyle.HERBAL_POULTICE -> paintHerbalPoultice(b)
             IconStyle.TINDER_BUNDLE -> paintTinderBundle(b)
             IconStyle.WILD_BERRIES -> paintWildBerries(b)
+            IconStyle.LOCKPICK -> paintLockpick(b)
+            IconStyle.LOCKPICK_KIT -> paintLockpickKit(b)
+            IconStyle.STEEL_HARDWARE -> paintSteelHardware(b)
+            IconStyle.WRENCH -> paintWrench(b)
+            IconStyle.WELDING_TORCH -> paintWeldingTorch(b)
+            IconStyle.ENGINE_PART -> paintEnginePart(b)
+            IconStyle.CHEMICAL_REAGENT -> paintChemicalReagent(b)
+            IconStyle.ANTISEPTIC_VIAL -> paintAntisepticVial(b)
+            IconStyle.REFINED_ALLOY -> paintRefinedAlloy(b)
+            IconStyle.TRAUMA_KIT -> paintTraumaKit(b)
+            IconStyle.SIGNAL_RADIO -> paintSignalRadio(b)
+            IconStyle.DRIED_BERRIES -> paintDriedBerries(b)
+            IconStyle.CAMP_FLARE -> paintCampFlare(b)
             else -> return false
         }
         return true
@@ -329,5 +342,201 @@ internal object CddaResourceSprites {
             b.fillCircle(bx - 0.8f, by - 0.9f, r * 0.78f, berryMid)
             b.fillCircle(bx - 2.6f, by - 2.8f, r * 0.30f, berryHi)
         }
+    }
+
+    private fun paintLockpick(b: ItemIconSprites.SpriteBuf) {
+        // Bent spring-steel hairpin pick + tension wrench angled cleanly
+        b.line(13f, 50f, 44f, 18f, 4.4f, INK)
+        b.line(13f, 50f, 44f, 18f, 2.4f, STEEL_HI)
+        b.line(44f, 18f, 52f, 16f, 4.0f, INK)
+        b.line(44f, 18f, 52f, 16f, 2.2f, STEEL_SPEC)
+        b.fillCircle(13f, 50f, 4.5f, INK)
+        b.fillCircle(13f, 50f, 2.6f, 0xFFA78BFA.toInt())
+        // Tension bar crossed underneath
+        b.line(22f, 48f, 49f, 34f, 3.6f, INK)
+        b.line(22f, 48f, 49f, 34f, 1.8f, STEEL_MID)
+        b.line(49f, 34f, 52f, 28f, 3.4f, INK)
+        b.line(49f, 34f, 52f, 28f, 1.6f, STEEL_HI)
+    }
+
+    private fun paintLockpickKit(b: ItemIconSprites.SpriteBuf) {
+        val caseDark = 0xFF282236.toInt()
+        val caseMid = 0xFF4B3D6B.toInt()
+        val accent = 0xFFA78BFA.toInt()
+        b.fillRoundRect(11f, 16f, 53f, 51f, 5f, INK)
+        b.fillRoundRect(13f, 18f, 51f, 49f, 4f, caseDark)
+        b.fillRoundRect(15f, 20f, 49f, 47f, 3f, caseMid)
+        // Three slotted steel picks peeking neatly
+        for (px in floatArrayOf(22f, 32f, 42f)) {
+            b.line(px, 44f, px, 23f, 3.4f, INK)
+            b.line(px, 44f, px, 24f, 1.9f, STEEL_HI)
+            b.fillCircle(px, 23f, 2.2f, STEEL_SPEC)
+        }
+        // Fastener strap
+        b.fillRoundRect(15f, 37f, 49f, 44f, 1.5f, INK)
+        b.fillRoundRect(17f, 38.5f, 47f, 42.5f, 1f, accent)
+    }
+
+    private fun paintSteelHardware(b: ItemIconSprites.SpriteBuf) {
+        // Hex nut + thick steel bolt
+        b.line(17f, 47f, 43f, 21f, 6.2f, INK)
+        b.line(17f, 47f, 43f, 21f, 3.8f, STEEL_HI)
+        b.fillCircle(44f, 20f, 8.8f, INK)
+        b.fillCircle(44f, 20f, 6.8f, STEEL_MID)
+        b.fillCircle(42.5f, 18.5f, 2.4f, STEEL_SPEC)
+        // Secondary hex nut in corner
+        b.fillCircle(24f, 26f, 7.6f, INK)
+        b.fillCircle(24f, 26f, 5.6f, STEEL_HI)
+        b.fillCircle(24f, 26f, 2.6f, INK)
+    }
+
+    private fun paintWrench(b: ItemIconSprites.SpriteBuf) {
+        val grip = 0xFFEA8C55.toInt()
+        b.line(16f, 49f, 44f, 21f, 7.8f, INK)
+        b.line(16f, 49f, 44f, 21f, 4.8f, STEEL_HI)
+        b.line(17f, 48f, 30f, 35f, 5.2f, grip)
+        // C-shaped open jaw head
+        b.fillCircle(45f, 19f, 10.5f, INK)
+        b.fillCircle(45f, 19f, 8.2f, STEEL_MID)
+        b.fillCircle(49f, 15f, 4.5f, 0)
+        b.fillCircle(15f, 49f, 6.2f, INK)
+        b.fillCircle(15f, 49f, 4.0f, STEEL_MID)
+        b.fillCircle(15f, 49f, 1.8f, INK)
+    }
+
+    private fun paintWeldingTorch(b: ItemIconSprites.SpriteBuf) {
+        val tankDark = 0xFF9A3412.toInt()
+        val tankMid = 0xFFEA8C55.toInt()
+        // Fuel cylinder + brass nozzle + cyan arc flame
+        b.fillRoundRect(12f, 22f, 31f, 54f, 6f, INK)
+        b.fillRoundRect(14f, 24f, 29f, 52f, 5f, tankDark)
+        b.fillRoundRect(16f, 25f, 24f, 50f, 3f, tankMid)
+        b.line(21f, 22f, 21f, 14f, 4.4f, INK)
+        b.line(21f, 14f, 42f, 14f, 4.4f, INK)
+        b.line(21f, 14f, 42f, 14f, 2.2f, BRASS_HI)
+        // Bright cyan welding flame tip
+        b.fillCircle(48f, 14f, 7.2f, 0xFF0284C7.toInt())
+        b.fillCircle(49f, 14f, 4.6f, 0xFF38BDF8.toInt())
+        b.fillCircle(50f, 14f, 2.4f, 0xFFE0F2FE.toInt())
+    }
+
+    private fun paintEnginePart(b: ItemIconSprites.SpriteBuf) {
+        val bronze = 0xFFB06D43.toInt()
+        // Heavy machined piston/gear housing
+        b.fillCircle(32f, 32f, 18f, INK)
+        for (i in 0 until 8) {
+            val ang = i * (Math.PI / 4.0)
+            val tx = (32.0 + Math.cos(ang) * 19.0).toFloat()
+            val ty = (32.0 + Math.sin(ang) * 19.0).toFloat()
+            b.fillCircle(tx, ty, 4.6f, INK)
+            b.fillCircle(tx, ty, 3.0f, STEEL_MID)
+        }
+        b.fillCircle(32f, 32f, 15.2f, STEEL_MID)
+        b.fillCircle(32f, 32f, 11.2f, bronze)
+        b.fillCircle(32f, 32f, 6.2f, INK)
+        b.fillCircle(31f, 31f, 3.2f, STEEL_SPEC)
+    }
+
+    private fun paintChemicalReagent(b: ItemIconSprites.SpriteBuf) {
+        val glass = 0xFFCBD5E1.toInt()
+        val liqDark = 0xFF0F766E.toInt()
+        val liqMid = 0xFF2DD4BF.toInt()
+        val liqHi = 0xFFCCFBF1.toInt()
+        // Erlenmeyer flask silhouette
+        b.fillPoly(floatArrayOf(27f, 37f, 37f, 51f, 13f, 27f), floatArrayOf(11f, 11f, 25f, 51f, 51f, 25f), INK)
+        b.fillPoly(floatArrayOf(29f, 35f, 35f, 48f, 16f, 29f), floatArrayOf(13f, 13f, 26f, 49f, 49f, 26f), glass)
+        b.fillPoly(floatArrayOf(21f, 43f, 48f, 16f), floatArrayOf(35f, 35f, 49f, 49f), liqDark)
+        b.fillPoly(floatArrayOf(22f, 42f, 46f, 18f), floatArrayOf(36f, 36f, 47f, 47f), liqMid)
+        b.fillCircle(28f, 41f, 2.5f, liqHi)
+        b.fillRoundRect(25f, 9f, 39f, 14f, 1.5f, INK)
+    }
+
+    private fun paintAntisepticVial(b: ItemIconSprites.SpriteBuf) {
+        val teal = 0xFF2DD4BF.toInt()
+        b.fillRoundRect(21f, 17f, 43f, 52f, 5f, INK)
+        b.fillRoundRect(23f, 19f, 41f, 50f, 4f, 0xFFE2E8F0.toInt())
+        b.fillRoundRect(23f, 30f, 41f, 49f, 3f, teal)
+        // Clinical white label & cross
+        b.fillRoundRect(24f, 24f, 40f, 37f, 1.5f, 0xFFF8FAFC.toInt())
+        b.fillRoundRect(30.5f, 26.5f, 33.5f, 34.5f, 0.5f, 0xFF0F766E.toInt())
+        b.fillRoundRect(28f, 29f, 36f, 32f, 0.5f, 0xFF0F766E.toInt())
+        // Cap
+        b.fillRoundRect(25f, 10f, 39f, 18f, 2f, INK)
+        b.fillRoundRect(27f, 12f, 37f, 16f, 1f, 0xFF38BDF8.toInt())
+    }
+
+    private fun paintRefinedAlloy(b: ItemIconSprites.SpriteBuf) {
+        val dark = 0xFF334155.toInt()
+        val mid = 0xFF7D95AE.toInt()
+        val hi = 0xFFDCEBFA.toInt()
+        // Sharp chamfered industrial alloy ingot
+        b.fillPoly(floatArrayOf(10f, 43f, 55f, 22f), floatArrayOf(36f, 15f, 26f, 49f), INK)
+        b.fillPoly(floatArrayOf(13f, 42f, 52f, 23f), floatArrayOf(35f, 18f, 26f, 46f), dark)
+        b.fillPoly(floatArrayOf(15f, 41f, 48f, 23f), floatArrayOf(34f, 20f, 25f, 40f), mid)
+        b.line(18f, 33f, 41f, 21f, 2.2f, hi)
+        b.line(23f, 42f, 50f, 28f, 1.2f, STEEL_SPEC)
+    }
+
+    private fun paintTraumaKit(b: ItemIconSprites.SpriteBuf) {
+        val bodyDark = 0xFF065F46.toInt()
+        val bodyMid = 0xFF10B981.toInt()
+        b.fillRoundRect(10f, 18f, 54f, 50f, 6f, INK)
+        b.fillRoundRect(12f, 20f, 52f, 48f, 5f, bodyDark)
+        b.fillRoundRect(14f, 22f, 50f, 45f, 4f, bodyMid)
+        // Carry handle
+        b.fillRoundRect(23f, 11f, 41f, 20f, 3f, INK)
+        b.fillRoundRect(26f, 14f, 38f, 18f, 1.5f, 0)
+        // High-contrast red medical cross badge
+        b.fillCircle(32f, 34f, 10.5f, 0xFFF8FAFC.toInt())
+        b.fillRoundRect(29.5f, 26.5f, 34.5f, 41.5f, 1f, 0xFFDC2626.toInt())
+        b.fillRoundRect(24.5f, 31.5f, 39.5f, 36.5f, 1f, 0xFFDC2626.toInt())
+    }
+
+    private fun paintSignalRadio(b: ItemIconSprites.SpriteBuf) {
+        // Rugged handheld transceiver with antenna & glowing frequency dial
+        b.line(44f, 20f, 49f, 8f, 4.0f, INK)
+        b.line(44f, 20f, 49f, 8f, 2.0f, STEEL_HI)
+        b.fillRoundRect(18f, 18f, 46f, 53f, 5f, INK)
+        b.fillRoundRect(20f, 20f, 44f, 51f, 4f, STEEL_MID)
+        // Frequency LCD screen
+        b.fillRoundRect(23f, 24f, 41f, 35f, 2f, INK)
+        b.fillRoundRect(25f, 26f, 39f, 33f, 1.5f, 0xFF0284C7.toInt())
+        b.line(26f, 29.5f, 38f, 29.5f, 1.4f, 0xFFBAE6FD.toInt())
+        // Speaker grille slots
+        for (sy in floatArrayOf(39f, 43f, 47f)) {
+            b.line(24f, sy, 40f, sy, 1.8f, INK)
+        }
+        b.fillCircle(48f, 8f, 2.5f, 0xFF38BDF8.toInt())
+    }
+
+    private fun paintDriedBerries(b: ItemIconSprites.SpriteBuf) {
+        val pouchDark = 0xFF6E4B23.toInt()
+        val pouchMid = 0xFFB88644.toInt()
+        val berry = 0xFF7E223B.toInt()
+        val hi = 0xFFCE5974.toInt()
+        // Compact tied ration pouch spilling dark dried berries
+        b.fillRoundRect(15f, 20f, 49f, 52f, 6f, INK)
+        b.fillRoundRect(17f, 22f, 47f, 50f, 5f, pouchDark)
+        b.fillRoundRect(19f, 24f, 45f, 48f, 4f, pouchMid)
+        b.fillRoundRect(21f, 17f, 43f, 25f, 3f, INK)
+        for ((bx, by) in listOf(27f to 36f, 37f to 36f, 32f to 42f)) {
+            b.fillCircle(bx, by, 4.4f, INK)
+            b.fillCircle(bx, by, 3.2f, berry)
+            b.fillCircle(bx - 0.9f, by - 0.9f, 1.1f, hi)
+        }
+    }
+
+    private fun paintCampFlare(b: ItemIconSprites.SpriteBuf) {
+        val redDark = 0xFF7F1D1D.toInt()
+        val redMid = 0xFFEF4444.toInt()
+        // Diagonal red signal flare tube + blazing ember head
+        b.line(15f, 49f, 42f, 22f, 11.5f, INK)
+        b.line(15f, 49f, 42f, 22f, 8.2f, redDark)
+        b.line(15f, 49f, 40f, 24f, 5.2f, redMid)
+        b.line(23f, 41f, 31f, 33f, 8.6f, BRASS_MID)
+        // Bright flare ignition spark
+        b.fillCircle(45f, 19f, 8.6f, 0xFFEA580C.toInt())
+        b.fillCircle(46f, 18f, 5.6f, 0xFFFACC15.toInt())
+        b.fillCircle(47f, 17f, 2.8f, 0xFFFFFFFF.toInt())
     }
 }

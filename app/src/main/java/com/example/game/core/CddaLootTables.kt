@@ -14,6 +14,7 @@ object CddaLootTables {
     fun rollLoot(containerBlockId: Byte, district: UrbanDistrict, rng: Random): List<Drop> {
         val pool = poolFor(containerBlockId, district)
         val rollCount = when (containerBlockId) {
+            BlockId.SECURITY_SAFE -> 4
             BlockId.SUPPLY_CRATE -> 3
             BlockId.STORE_SHELF -> 3
             else -> 2
@@ -74,6 +75,9 @@ object CddaLootTables {
             BlockId.FARM_LOAM -> { add(ItemId.WILD_HERBS, 1, 1) }
             BlockId.SWAMP_MUD -> { add(ItemId.WILD_HERBS, 0, 1); add(ItemId.KINDLING, 0, 1) }
             BlockId.BARN_PLANK, BlockId.BRIDGE_DECK -> { add(ItemId.WOOD_PLANK, 1, 3); add(ItemId.NAILS, 1, 2) }
+            BlockId.SECURITY_SAFE -> { add(ItemId.REFINED_ALLOY, 1, 2); add(ItemId.STEEL_HARDWARE, 2, 4); add(ItemId.SCRAP_METAL, 2, 4) }
+            BlockId.REINFORCED_FRAME -> { add(ItemId.REFINED_ALLOY, 1, 2); add(ItemId.STEEL_HARDWARE, 2, 3); add(ItemId.SCRAP_METAL, 1, 2) }
+            BlockId.SNARE_TRAP -> { add(ItemId.SCRAP_METAL, 1, 2); add(ItemId.COPPER_WIRE, 1, 2); add(ItemId.STEEL_HARDWARE, 0, 1) }
             else -> {
                 val def = BlockRegistry.get(blockId)
                 if (def.sound == SoundKind.WOOD) {
@@ -88,9 +92,26 @@ object CddaLootTables {
     }
 
     private fun poolFor(containerBlockId: Byte, district: UrbanDistrict): List<PoolEntry> = when (containerBlockId) {
+        BlockId.SECURITY_SAFE -> listOf(
+            PoolEntry(ItemId.REFINED_ALLOY, 1, 3, 18),
+            PoolEntry(ItemId.LOCKPICK_KIT, 1, 1, 10),
+            PoolEntry(ItemId.ANTISEPTIC_VIAL, 1, 2, 14),
+            PoolEntry(ItemId.TRAUMA_KIT, 1, 1, 10),
+            PoolEntry(ItemId.CIRCUIT_BOARD, 1, 2, 14),
+            PoolEntry(ItemId.ENGINE_PART, 1, 2, 12),
+            PoolEntry(ItemId.CHEMICAL_REAGENT, 1, 3, 14),
+            PoolEntry(ItemId.SIGNAL_RADIO, 1, 1, 8),
+            PoolEntry(ItemId.AMMO_9MM, 8, 18, 16),
+            PoolEntry(ItemId.RIFLE_ROUNDS, 6, 14, 14),
+            PoolEntry(ItemId.MEDKIT, 1, 1, 10),
+        )
         BlockId.TOOL_BIN -> listOf(
             PoolEntry(ItemId.SCRAP_METAL, 2, 5, 20),
             PoolEntry(ItemId.NAILS, 4, 10, 18),
+            PoolEntry(ItemId.STEEL_HARDWARE, 2, 5, 16),
+            PoolEntry(ItemId.IMPROVISED_LOCKPICK, 1, 2, 10),
+            PoolEntry(ItemId.WRENCH, 1, 1, 6),
+            PoolEntry(ItemId.ENGINE_PART, 1, 1, 8),
             PoolEntry(ItemId.COPPER_WIRE, 2, 4, 14),
             PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 2, 12),
             PoolEntry(ItemId.CIRCUIT_BOARD, 1, 1, 6),
@@ -103,6 +124,8 @@ object CddaLootTables {
             PoolEntry(ItemId.CANNED_FOOD, 1, 3, 22),
             PoolEntry(ItemId.WATER_BOTTLE, 1, 3, 20),
             PoolEntry(ItemId.BANDAGE, 1, 2, 12),
+            PoolEntry(ItemId.ANTISEPTIC_VIAL, 1, 1, 8),
+            PoolEntry(ItemId.CHEMICAL_REAGENT, 1, 2, 8),
             PoolEntry(ItemId.PLASTIC_SCRAP, 2, 4, 12),
             PoolEntry(ItemId.EMPTY_CAN, 1, 3, 10),
             PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 1, 8),
@@ -116,6 +139,8 @@ object CddaLootTables {
             PoolEntry(ItemId.RIFLE_ROUNDS, 4, 10, 10),
             PoolEntry(ItemId.CLOTH_RAG, 2, 5, 14),
             PoolEntry(ItemId.BANDAGE, 1, 2, 14),
+            PoolEntry(ItemId.ANTISEPTIC_VIAL, 1, 1, 8),
+            PoolEntry(ItemId.IMPROVISED_LOCKPICK, 1, 2, 8),
             PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 2, 10),
             PoolEntry(ItemId.CASING_POWDER, 2, 4, 10),
             PoolEntry(ItemId.FLASHLIGHT, 1, 1, 6),
@@ -124,6 +149,9 @@ object CddaLootTables {
         else -> when (district) {
             UrbanDistrict.INDUSTRIAL -> listOf(
                 PoolEntry(ItemId.SCRAP_METAL, 2, 6, 20),
+                PoolEntry(ItemId.STEEL_HARDWARE, 2, 5, 16),
+                PoolEntry(ItemId.ENGINE_PART, 1, 1, 10),
+                PoolEntry(ItemId.CHEMICAL_REAGENT, 1, 2, 10),
                 PoolEntry(ItemId.COPPER_WIRE, 2, 5, 14),
                 PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 2, 14),
                 PoolEntry(ItemId.CIRCUIT_BOARD, 1, 1, 8),

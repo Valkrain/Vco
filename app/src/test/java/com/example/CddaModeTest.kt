@@ -73,7 +73,8 @@ class CddaModeTest {
                 tid == CddaTileId.SWAMP_REEDS ||
                 tid == CddaTileId.FORAGE_BUSH_FULL ||
                 tid == CddaTileId.FORAGE_BUSH_BARE ||
-                tid == CddaTileId.WILD_GRASS_TUFT
+                tid == CddaTileId.WILD_GRASS_TUFT ||
+                tid == CddaTileId.SNARE_TRAP
             if (!isCutout) {
                 assertEquals("Urban tile $tid should be opaque", 4096, opaque)
             } else {

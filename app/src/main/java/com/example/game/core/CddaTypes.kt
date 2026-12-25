@@ -32,8 +32,11 @@ object CddaTileId {
     const val FORAGE_BUSH_FULL = 283
     const val FORAGE_BUSH_BARE = 284
     const val WILD_GRASS_TUFT = 285
+    const val SECURITY_SAFE = 286
+    const val REINFORCED_FRAME = 287
+    const val SNARE_TRAP = 288
     const val FIRST = 256
-    const val LAST = 285
+    const val LAST = 288
 }
 
 /** Content scope separates fantasy Skyblock/Survival content from grounded CDDA urban content. */

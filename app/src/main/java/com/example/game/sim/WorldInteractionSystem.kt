@@ -62,11 +62,33 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             successProfXp = if (blockId == BlockId.PLYWOOD_BARRICADE) 18 else 12,
             failProfXp = 3,
         )
-        blockId == BlockId.CORRUGATED_STEEL ||
-            blockId == BlockId.CHAINLINK_FENCE ||
+        blockId == BlockId.SECURITY_SAFE ||
+            blockId == BlockId.REINFORCED_FRAME ||
             blockId == BlockId.METAL_LOCKER ||
             blockId == BlockId.TOOL_BIN ||
-            blockId == BlockId.SCRAP_PANEL -> com.example.game.core.SkillActionSpec(
+            blockId == BlockId.SCRAP_PANEL ||
+            blockId == BlockId.CORRUGATED_STEEL -> com.example.game.core.SkillActionSpec(
+            skill = com.example.game.core.SkillId.MECHANICS,
+            difficulty = if (blockId == BlockId.SECURITY_SAFE || blockId == BlockId.REINFORCED_FRAME) 2 else 1,
+            requiredProficiencies = listOf(
+                if (blockId == BlockId.REINFORCED_FRAME) com.example.game.core.ProficiencyId.WELDING
+                else com.example.game.core.ProficiencyId.BASIC_MECHANICS,
+            ),
+            successSkillXp = 22,
+            failSkillXp = 3,
+            successProfXp = 18,
+            failProfXp = 4,
+        )
+        blockId == BlockId.SNARE_TRAP -> com.example.game.core.SkillActionSpec(
+            skill = com.example.game.core.SkillId.DEVICES,
+            difficulty = 1,
+            requiredProficiencies = listOf(com.example.game.core.ProficiencyId.TRAP_DISARMING),
+            successSkillXp = 20,
+            failSkillXp = 3,
+            successProfXp = 16,
+            failProfXp = 4,
+        )
+        blockId == BlockId.CHAINLINK_FENCE -> com.example.game.core.SkillActionSpec(
             skill = com.example.game.core.SkillId.FABRICATION,
             difficulty = 1,
             requiredProficiencies = listOf(com.example.game.core.ProficiencyId.METALWORKING),
@@ -254,6 +276,25 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             val heldToolType = heldDef?.toolType ?: ToolType.NONE
             val heldToolTier = heldDef?.toolTier ?: ToolTier.HAND
             val isCdda = sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG
+            if (isCdda && blockId == BlockId.SECURITY_SAFE &&
+                com.example.game.core.CddaLockSystem.isLocked(sim.world.worldSeed, hit.x, hit.y, hit.z, blockId, sim.unlockedContainers)
+            ) {
+                sim.breakProgress = (sim.breakProgress + dt * 0.40f).coerceAtMost(0.16f)
+                sim.miningHitSoundTimer -= dt
+                if (sim.miningHitSoundTimer <= 0f) {
+                    sim.miningHitSoundTimer = 0.28f
+                    sim.audio.playHit(def.sound)
+                    sim.spawnBlockParticles(hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f, def.sideTile, 2, 0f)
+                }
+                wrongToolToastTimer -= dt
+                if (wrongToolToastTimer <= 0f) {
+                    wrongToolToastTimer = 1.25f
+                    val xpRes = sim.adjustSkillXp(com.example.game.core.SkillId.DEVICES, 2, announce = false)
+                    sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.SAFECRACKING, 2, announce = false)
+                    sim.showToast("Safe is locked! Use CRACK SAFE (+${xpRes.delta} Devices XP)", com.example.game.core.SkillId.DEVICES.accentHex)
+                }
+                return
+            }
             val failureReason = if (isCdda) BlockMechanics.toolFailureReason(def, heldToolType, heldToolTier) else null
             if (isCdda && failureReason != null) {
                 // Keep cracking animation locked to the first couple frames (stages 0..1) and block dismantling
@@ -323,6 +364,15 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             ContextActionKind.CYCLE_JUKEBOX -> hit?.let { sim.redstoneAndUtilitySystem.cycleJukeboxTrack(it.x, it.y, it.z) }
             ContextActionKind.USE_COMPOSTER -> hit?.let { sim.composterSystem.interact(it.x, it.y, it.z) }
             ContextActionKind.FORAGE_BUSH -> hit?.let { handleForageBush(it.x, it.y, it.z) }
+            ContextActionKind.PICK_LOCK -> hit?.let {
+                sim.progressionAndLootSystem.startLockAction(it.x, it.y, it.z, sim.world.getBlock(it.x, it.y, it.z))
+            }
+            ContextActionKind.CRACK_SAFE -> hit?.let {
+                sim.progressionAndLootSystem.startLockAction(it.x, it.y, it.z, BlockId.SECURITY_SAFE)
+            }
+            ContextActionKind.DISARM_TRAP -> hit?.let {
+                sim.progressionAndLootSystem.startLockAction(it.x, it.y, it.z, BlockId.SNARE_TRAP)
+            }
             ContextActionKind.NONE -> Unit
         }
     }
@@ -441,6 +491,26 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 BlockId.FORAGE_BUSH_FULL -> return ContextActionPrompt(
                     ContextActionKind.FORAGE_BUSH,
                     UiText.Resource(R.string.prompt_forage_bush, fallback = "FORAGE BUSH"),
+                )
+                BlockId.SECURITY_SAFE -> {
+                    if (com.example.game.core.CddaLockSystem.isLocked(sim.world.worldSeed, hit.x, hit.y, hit.z, hitBlock, sim.unlockedContainers)) {
+                        return ContextActionPrompt(
+                            ContextActionKind.CRACK_SAFE,
+                            UiText.Resource(R.string.prompt_crack_safe, fallback = "CRACK SAFE"),
+                        )
+                    }
+                }
+                BlockId.METAL_LOCKER, BlockId.TOOL_BIN -> {
+                    if (com.example.game.core.CddaLockSystem.isLocked(sim.world.worldSeed, hit.x, hit.y, hit.z, hitBlock, sim.unlockedContainers)) {
+                        return ContextActionPrompt(
+                            ContextActionKind.PICK_LOCK,
+                            UiText.Resource(R.string.prompt_pick_lock, fallback = "PICK LOCK"),
+                        )
+                    }
+                }
+                BlockId.SNARE_TRAP -> return ContextActionPrompt(
+                    ContextActionKind.DISARM_TRAP,
+                    UiText.Resource(R.string.prompt_disarm_trap, fallback = "DISARM TRAP"),
                 )
             }
         }
@@ -563,10 +633,15 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             sim.addXp(def.xpDrop)
             sim.showToast(R.string.toast_milestone_chest, 0xFFFBBF24, fallback = "Milestone Chest opened!")
         } else if (BlockId.isCddaContainer(blockId)) {
+            val wasLocked = com.example.game.core.CddaLockSystem.isLocked(
+                sim.world.worldSeed, bx, by, bz, blockId, sim.unlockedContainers,
+            )
+            if (wasLocked) sim.unlockedContainers.add(com.example.game.core.ContainerCoord(bx, by, bz))
             sim.audio.playChest()
             val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
             val drops = com.example.game.core.CddaLootTables.rollLoot(blockId, district, sim.rng)
-            for (d in drops) {
+            val keptDrops = if (wasLocked && drops.size > 1) drops.dropLast(1) else drops
+            for (d in keptDrops) {
                 sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, d.itemId, d.count)
             }
             val matDrops = com.example.game.core.CddaLootTables.dismantleDropsFor(blockId, sim.rng)

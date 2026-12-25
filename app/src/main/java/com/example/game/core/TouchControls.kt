@@ -93,6 +93,9 @@ enum class ContextActionKind {
     CYCLE_JUKEBOX,
     USE_COMPOSTER,
     FORAGE_BUSH,
+    PICK_LOCK,
+    CRACK_SAFE,
+    DISARM_TRAP,
 }
 
 data class ContextActionPrompt(

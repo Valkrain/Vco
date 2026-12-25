@@ -2,6 +2,7 @@ package com.example.game.sim
 
 import com.example.R
 import com.example.game.core.BiomeRegistry
+import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
 import com.example.game.core.CraftStation
 import com.example.game.core.InventoryOps
@@ -27,12 +28,26 @@ import kotlin.math.sqrt
  * Owns crafting, furnace smelting, tool enchanting, island upgrades, slot equipping,
  * XP leveling, dropped loot magnetism/physics, and block particle emitters.
  */
+enum class TimedActionKind {
+    CRAFT,
+    PICK_LOCK,
+    CRACK_SAFE,
+    DISARM_TRAP,
+}
+
 data class ActiveCraftState(
     val recipeId: String,
     val station: CraftStation,
     val ingredients: List<RecipeIngredient>,
     var elapsed: Float,
     val duration: Float,
+    val actionKind: TimedActionKind = TimedActionKind.CRAFT,
+    val labelOverride: String? = null,
+    val targetX: Int = 0,
+    val targetY: Int = 0,
+    val targetZ: Int = 0,
+    val targetBlockId: Byte = BlockId.AIR,
+    val lockPreview: com.example.game.core.LockActionPreview? = null,
 )
 
 internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
@@ -144,11 +159,67 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         }
     }
 
+    fun startLockAction(bx: Int, by: Int, bz: Int, blockId: Byte): Boolean {
+        if (sim.activeCraft != null) {
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return false
+        }
+        val hasKit = InventoryOps.countOf(sim.slots, ItemId.LOCKPICK_KIT) > 0
+        val hasPick = InventoryOps.countOf(sim.slots, ItemId.IMPROVISED_LOCKPICK) > 0
+        val preview = com.example.game.core.CddaLockSystem.previewAction(blockId, sim.skills, hasKit, hasPick)
+        val kind = when (blockId) {
+            BlockId.SECURITY_SAFE -> TimedActionKind.CRACK_SAFE
+            BlockId.SNARE_TRAP -> TimedActionKind.DISARM_TRAP
+            else -> TimedActionKind.PICK_LOCK
+        }
+        val label = when (kind) {
+            TimedActionKind.CRACK_SAFE -> "Cracking Safe (${preview.successPercent}%)"
+            TimedActionKind.DISARM_TRAP -> "Disarming Trap (${preview.successPercent}%)"
+            else -> "Picking Lock (${preview.successPercent}%)"
+        }
+        sim.activeCraft = ActiveCraftState(
+            recipeId = "lock_${blockId.toInt() and 0xFF}",
+            station = CraftStation.INVENTORY,
+            ingredients = emptyList(),
+            elapsed = 0f,
+            duration = preview.durationSeconds,
+            actionKind = kind,
+            labelOverride = label,
+            targetX = bx,
+            targetY = by,
+            targetZ = bz,
+            targetBlockId = blockId,
+            lockPreview = preview,
+        )
+        sim.audio.playHit(com.example.game.core.SoundKind.ORE)
+        val missNote = if (preview.missingProficiencies.isNotEmpty()) {
+            " · missing ${preview.missingProficiencies.joinToString(", ") { it.label }}"
+        } else ""
+        sim.showToast("$label$missNote", com.example.game.core.SkillId.DEVICES.accentHex)
+        sim.pushHudSnapshot()
+        return true
+    }
+
     fun updateActiveCraft(dt: Float) {
         val active = sim.activeCraft ?: return
+        if (active.actionKind != TimedActionKind.CRAFT) {
+            val dx = sim.playerX - (active.targetX + 0.5f)
+            val dy = sim.playerY - active.targetY
+            val dz = sim.playerZ - (active.targetZ + 0.5f)
+            if (dx * dx + dy * dy + dz * dz > 56f) {
+                sim.activeCraft = null
+                sim.showToast("Action cancelled — moved too far away", 0xFF94A3B8)
+                sim.pushHudSnapshot()
+                return
+            }
+        }
         active.elapsed += dt.coerceAtLeast(0f)
         if (active.elapsed >= active.duration) {
             sim.activeCraft = null
+            if (active.actionKind != TimedActionKind.CRAFT) {
+                completeLockAction(active)
+                return
+            }
             val recipe = com.example.game.core.CddaRecipeCatalog.findById(active.recipeId)
             val spec = com.example.game.core.CddaRecipeCatalog.skillSpecForRecipe(active.recipeId)
             if (recipe == null) {
@@ -165,12 +236,94 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         }
     }
 
+    private fun completeLockAction(active: ActiveCraftState) {
+        val preview = active.lockPreview ?: run {
+            sim.pushHudSnapshot()
+            return
+        }
+        val bx = active.targetX
+        val by = active.targetY
+        val bz = active.targetZ
+        val blockId = active.targetBlockId
+        val outcome = com.example.game.core.CddaLockSystem.resolveAction(preview, sim.rng)
+        val skillRes = sim.adjustSkillXp(preview.spec.skill, outcome.skillXpGain, announce = false)
+        val masteredLabels = ArrayList<String>()
+        for ((prof, xpGain) in outcome.profXpGains) {
+            val pRes = sim.adjustProficiencyXp(prof, xpGain, announce = false)
+            if (pRes.newlyMastered) masteredLabels += prof.label
+        }
+        val milestone = buildString {
+            if (skillRes.leveledUp) append(" · Devices Lv.${skillRes.newLevel}!")
+            if (masteredLabels.isNotEmpty()) append(" · Mastered ${masteredLabels.joinToString(", ")}!")
+        }
+
+        if (!outcome.succeeded) {
+            if (outcome.brokeImprovisedPick) {
+                InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(ItemId.IMPROVISED_LOCKPICK, 1)))
+            }
+            if (skillRes.leveledUp || masteredLabels.isNotEmpty()) sim.audio.playLevelUp() else sim.audio.playHit(com.example.game.core.SoundKind.ORE)
+            val pickNote = if (outcome.brokeImprovisedPick) " · lockpick snapped!" else ""
+            val failWord = when (active.actionKind) {
+                TimedActionKind.CRACK_SAFE -> "Safe dial jammed"
+                TimedActionKind.DISARM_TRAP -> "Trap slipped free"
+                else -> "Lock resisted"
+            }
+            sim.showToast("$failWord$pickNote (+${skillRes.delta} Devices XP)$milestone", 0xFFF59E0B)
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+            return
+        }
+
+        if (active.actionKind == TimedActionKind.DISARM_TRAP) {
+            if (sim.world.inBounds(bx, by, bz) && sim.world.getBlock(bx, by, bz) == BlockId.SNARE_TRAP) {
+                sim.world.setBlock(bx, by, bz, BlockId.AIR)
+                val drops = com.example.game.core.CddaLootTables.dismantleDropsFor(BlockId.SNARE_TRAP, sim.rng)
+                for (d in drops) {
+                    val added = InventoryOps.addItem(sim.slots, d.itemId, d.count)
+                    if (added < d.count) {
+                        spawnLootDrop(bx + 0.5f, by + 0.7f, bz + 0.5f, d.itemId, d.count - added)
+                    }
+                }
+                sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, BlockRegistry.get(BlockId.SNARE_TRAP).sideTile, 8, 0f)
+            }
+            if (skillRes.leveledUp || masteredLabels.isNotEmpty()) sim.audio.playLevelUp() else sim.audio.playPickup()
+            sim.showToast("Disarmed Snare Trap (+${skillRes.delta} Devices XP)$milestone", com.example.game.core.SkillId.DEVICES.accentHex)
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+            return
+        }
+
+        // Lock picked or safe cracked! Mark coordinate permanently unlocked and award loot.
+        sim.unlockedContainers.add(com.example.game.core.ContainerCoord(bx, by, bz))
+        if (sim.world.inBounds(bx, by, bz) && sim.world.getBlock(bx, by, bz) == blockId) {
+            val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
+            val drops = com.example.game.core.CddaLootTables.rollLoot(blockId, district, sim.rng)
+            sim.world.setBlock(bx, by, bz, BlockId.AIR)
+            for (d in drops) {
+                val added = InventoryOps.addItem(sim.slots, d.itemId, d.count)
+                if (added < d.count) {
+                    spawnLootDrop(bx + 0.5f, by + 0.8f, bz + 0.5f, d.itemId, d.count - added)
+                }
+            }
+            sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, BlockRegistry.get(blockId).sideTile, 12, 0f)
+        }
+        if (skillRes.leveledUp || masteredLabels.isNotEmpty()) sim.audio.playLevelUp() else sim.audio.playChest()
+        val verb = if (active.actionKind == TimedActionKind.CRACK_SAFE) "Cracked Safe" else "Unlocked ${BlockRegistry.get(blockId).name}"
+        sim.showToast("$verb (+${skillRes.delta} Devices XP)$milestone", com.example.game.core.SkillId.DEVICES.accentHex)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
     fun handleCancelCraft() {
         val active = sim.activeCraft ?: return
         sim.activeCraft = null
-        refundIngredients(active.ingredients)
+        if (active.actionKind == TimedActionKind.CRAFT) {
+            refundIngredients(active.ingredients)
+            sim.showToast("Craft cancelled — ingredients returned", 0xFF94A3B8)
+        } else {
+            sim.showToast("Action cancelled", 0xFF94A3B8)
+        }
         sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
-        sim.showToast("Craft cancelled — ingredients returned", 0xFF94A3B8)
         sim.saveDirty = true
         sim.pushHudSnapshot()
     }
@@ -368,13 +521,26 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.pushHudSnapshot()
         } else if (def.category == ItemCategory.FOOD) {
             val isCdda = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
-            val isMedical = def.id == ItemId.BANDAGE || def.id == ItemId.MEDKIT || def.id == ItemId.HERBAL_POULTICE
+            val isMedical = def.id == ItemId.BANDAGE ||
+                def.id == ItemId.MEDKIT ||
+                def.id == ItemId.HERBAL_POULTICE ||
+                def.id == ItemId.ANTISEPTIC_VIAL ||
+                def.id == ItemId.TRAUMA_KIT
             if (isCdda && isMedical) {
                 val missingHp = (sim.maxHealth - sim.health).coerceAtLeast(0f)
                 val med = SkillActionResolver.resolveMedicalUse(def.healAmount, missingHp, sim.skills)
                 sim.health = (sim.health + med.healedAmount).coerceAtMost(sim.maxHealth)
+                if (def.id == ItemId.MEDKIT || def.id == ItemId.TRAUMA_KIT || def.id == ItemId.ANTISEPTIC_VIAL) {
+                    sim.burnTimer = 0f
+                    sim.poisonTimer = 0f
+                    sim.slowTimer = 0f
+                }
                 val skillRes = sim.adjustSkillXp(com.example.game.core.SkillId.HEALTH_CARE, med.skillXpGain, announce = false)
                 val profRes = sim.adjustProficiencyXp(ProficiencyId.WOUND_CARE, med.woundCareXpGain, announce = false)
+                if (def.id == ItemId.ANTISEPTIC_VIAL) {
+                    sim.adjustSkillXp(com.example.game.core.SkillId.APPLIED_SCIENCE, 8, announce = false)
+                    sim.adjustProficiencyXp(ProficiencyId.PHARMACEUTICALS, 6, announce = false)
+                }
                 val nc = s.count - 1
                 sim.slots[slotIndex] = if (nc <= 0) InventorySlot() else s.copy(count = nc)
                 if (skillRes.leveledUp || profRes.newlyMastered) sim.audio.playLevelUp() else sim.audio.playPickup()

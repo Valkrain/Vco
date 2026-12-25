@@ -47,6 +47,24 @@ enum class SkillId(
         description = "Foraging wild materials, preparing rations, and building firestarters.",
         accentHex = 0xFF84CC16,
     ),
+    DEVICES(
+        label = "Devices",
+        category = SkillCategory.SOCIAL_TECH,
+        description = "Picking locked containers, cracking safes, and disarming traps.",
+        accentHex = 0xFFA78BFA,
+    ),
+    MECHANICS(
+        label = "Mechanics",
+        category = SkillCategory.CRAFTING,
+        description = "Machining hardware, welding reinforced frames, and salvaging engine parts.",
+        accentHex = 0xFFEA8C55,
+    ),
+    APPLIED_SCIENCE(
+        label = "Applied Science",
+        category = SkillCategory.CRAFTING,
+        description = "Mixing reagents, synthesizing antiseptics, smelting alloys, and loading powder.",
+        accentHex = 0xFF2DD4BF,
+    ),
 }
 
 /**
@@ -112,6 +130,60 @@ enum class ProficiencyId(
         parentSkill = SkillId.SURVIVAL,
         xpToMaster = 100,
         description = "Building reliable tinder bundles and heating survival rations.",
+    ),
+    LOCKPICKING(
+        label = "Lockpicking",
+        parentSkill = SkillId.DEVICES,
+        xpToMaster = 100,
+        description = "Working tumblers on locked lockers and heavy tool bins.",
+    ),
+    SAFECRACKING(
+        label = "Safecracking",
+        parentSkill = SkillId.DEVICES,
+        xpToMaster = 100,
+        description = "Manipulating reinforced dial vaults and high-security safes.",
+    ),
+    TRAP_DISARMING(
+        label = "Trap Disarming",
+        parentSkill = SkillId.DEVICES,
+        xpToMaster = 100,
+        description = "Safely disabling tripwires, snares, and rigged alarm traps.",
+    ),
+    BASIC_MECHANICS(
+        label = "Basic Mechanics",
+        parentSkill = SkillId.MECHANICS,
+        xpToMaster = 100,
+        description = "Assembling bolts, hinges, wrenches, and simple assemblies.",
+    ),
+    WELDING(
+        label = "Welding",
+        parentSkill = SkillId.MECHANICS,
+        xpToMaster = 100,
+        description = "Joining structural steel frames, grates, and reinforced plating.",
+    ),
+    VEHICLE_REPAIR(
+        label = "Vehicle Repair",
+        parentSkill = SkillId.MECHANICS,
+        xpToMaster = 100,
+        description = "Rebuilding and maintaining salvaged engine parts and drivetrains.",
+    ),
+    PRINCIPLES_OF_CHEMISTRY(
+        label = "Principles of Chemistry",
+        parentSkill = SkillId.APPLIED_SCIENCE,
+        xpToMaster = 100,
+        description = "Handling solvents, reagents, and volatile powder mixtures safely.",
+    ),
+    PHARMACEUTICALS(
+        label = "Pharmaceuticals",
+        parentSkill = SkillId.APPLIED_SCIENCE,
+        xpToMaster = 100,
+        description = "Compounding clean antiseptics and clinical-grade medical supplies.",
+    ),
+    METALLURGY(
+        label = "Metallurgy",
+        parentSkill = SkillId.APPLIED_SCIENCE,
+        xpToMaster = 100,
+        description = "Refining scrap into dense, high-strength alloy stock.",
     ),
 }
 

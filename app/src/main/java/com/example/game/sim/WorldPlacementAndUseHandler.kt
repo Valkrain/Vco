@@ -322,7 +322,11 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     sim.showToast(R.string.toast_loot_chest_hint, 0xFFFBBF24, fallback = "Hold Mine to break open Loot Chest!")
                     return
                 }
-                BlockId.SUPPLY_CRATE, BlockId.METAL_LOCKER, BlockId.STORE_SHELF, BlockId.TOOL_BIN -> {
+                BlockId.SUPPLY_CRATE, BlockId.METAL_LOCKER, BlockId.STORE_SHELF, BlockId.TOOL_BIN, BlockId.SECURITY_SAFE -> {
+                    if (com.example.game.core.CddaLockSystem.isLocked(sim.world.worldSeed, hit.x, hit.y, hit.z, hitBlock, sim.unlockedContainers)) {
+                        sim.progressionAndLootSystem.startLockAction(hit.x, hit.y, hit.z, hitBlock)
+                        return
+                    }
                     val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, hit.x, hit.z)
                     val drops = com.example.game.core.CddaLootTables.rollLoot(hitBlock, district, sim.rng)
                     sim.world.setBlock(hit.x, hit.y, hit.z, BlockId.AIR)
@@ -342,6 +346,10 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     )
                     sim.saveDirty = true
                     sim.pushHudSnapshot()
+                    return
+                }
+                BlockId.SNARE_TRAP -> {
+                    sim.progressionAndLootSystem.startLockAction(hit.x, hit.y, hit.z, hitBlock)
                     return
                 }
                 BlockId.CHEST -> { sim.redstoneAndUtilitySystem.openChest(hit.x, hit.y, hit.z); return }

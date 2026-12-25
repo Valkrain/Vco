@@ -1,0 +1,181 @@
+package com.example.game.core
+
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+/** Immutable world coordinate key for unlocked containers and active world-targeted actions. */
+data class ContainerCoord(val x: Int, val y: Int, val z: Int)
+
+/** Result preview computed for lockpicking, safecracking, or trap disarming. */
+data class LockActionPreview(
+    val blockId: Byte,
+    val spec: SkillActionSpec,
+    val successChance: Float,
+    val durationSeconds: Float,
+    val missingProficiencies: List<ProficiencyId>,
+    val usedKit: Boolean,
+    val usedImprovisedPick: Boolean,
+) {
+    val successPercent: Int get() = (successChance * 100f).roundToInt().coerceIn(0, 100)
+}
+
+data class LockActionOutcome(
+    val succeeded: Boolean,
+    val preview: LockActionPreview,
+    val skillXpGain: Int,
+    val profXpGains: Map<ProficiencyId, Int>,
+    val brokeImprovisedPick: Boolean,
+)
+
+/**
+ * Pure, deterministic rules for locked containers, security safes, and snare traps.
+ * Standing rule: failed pick/crack/disarm attempts never lower XP; they grant smaller positive XP.
+ */
+object CddaLockSystem {
+
+    fun isInitiallyLocked(worldSeed: Long, x: Int, y: Int, z: Int, blockId: Byte): Boolean = when (blockId) {
+        BlockId.SECURITY_SAFE -> true
+        BlockId.METAL_LOCKER -> hashRoll(worldSeed, x, y, z) < 45
+        BlockId.TOOL_BIN -> hashRoll(worldSeed, x, y, z) < 35
+        else -> false
+    }
+
+    fun isLocked(
+        worldSeed: Long,
+        x: Int,
+        y: Int,
+        z: Int,
+        blockId: Byte,
+        unlocked: Set<ContainerCoord>,
+    ): Boolean {
+        if (!BlockId.isLockableContainer(blockId)) return false
+        if (ContainerCoord(x, y, z) in unlocked) return false
+        return isInitiallyLocked(worldSeed, x, y, z, blockId)
+    }
+
+    fun specForBlock(blockId: Byte): SkillActionSpec = when (blockId) {
+        BlockId.SECURITY_SAFE -> SkillActionSpec(
+            skill = SkillId.DEVICES,
+            difficulty = 3,
+            requiredProficiencies = listOf(ProficiencyId.SAFECRACKING, ProficiencyId.LOCKPICKING),
+            successSkillXp = 42,
+            failSkillXp = 10,
+            successProfXp = 28,
+            failProfXp = 9,
+        )
+        BlockId.SNARE_TRAP -> SkillActionSpec(
+            skill = SkillId.DEVICES,
+            difficulty = 1,
+            requiredProficiencies = listOf(ProficiencyId.TRAP_DISARMING),
+            successSkillXp = 24,
+            failSkillXp = 6,
+            successProfXp = 20,
+            failProfXp = 7,
+        )
+        else -> SkillActionSpec(
+            skill = SkillId.DEVICES,
+            difficulty = 1,
+            requiredProficiencies = listOf(ProficiencyId.LOCKPICKING),
+            successSkillXp = 26,
+            failSkillXp = 7,
+            successProfXp = 22,
+            failProfXp = 7,
+        )
+    }
+
+    fun previewAction(
+        blockId: Byte,
+        skills: PlayerSkills,
+        hasLockpickKit: Boolean,
+        hasImprovisedPick: Boolean,
+    ): LockActionPreview {
+        val spec = specForBlock(blockId)
+        val base = SkillActionResolver.preview(spec, skills)
+        val toolBonus = when {
+            blockId == BlockId.SNARE_TRAP -> if (hasLockpickKit) 0.14f else 0.04f
+            hasLockpickKit -> 0.18f
+            hasImprovisedPick -> 0.05f
+            else -> 0f
+        }
+        val chance = (base.successChance + toolBonus).coerceIn(0.20f, 0.98f)
+        val baseDuration = when (blockId) {
+            BlockId.SECURITY_SAFE -> 3.6f
+            BlockId.SNARE_TRAP -> 1.8f
+            else -> 2.4f
+        }
+        val speedFactor = when {
+            hasLockpickKit -> 0.72f
+            hasImprovisedPick -> 0.92f
+            else -> 1.15f
+        }
+        val profPenalty = base.missingProficiencies.size * 0.45f
+        val duration = ((baseDuration + profPenalty) * speedFactor).coerceIn(1.1f, 5.2f)
+        return LockActionPreview(
+            blockId = blockId,
+            spec = spec,
+            successChance = chance,
+            durationSeconds = duration,
+            missingProficiencies = base.missingProficiencies,
+            usedKit = hasLockpickKit,
+            usedImprovisedPick = !hasLockpickKit && hasImprovisedPick,
+        )
+    }
+
+    fun resolveAction(preview: LockActionPreview, rng: Random): LockActionOutcome {
+        val succeeded = rng.nextFloat() < preview.successChance
+        val skillGain = if (succeeded) preview.spec.successSkillXp.coerceAtLeast(1) else preview.spec.failSkillXp.coerceAtLeast(1)
+        val profGainEach = if (succeeded) preview.spec.successProfXp.coerceAtLeast(1) else preview.spec.failProfXp.coerceAtLeast(1)
+        val profGains = LinkedHashMap<ProficiencyId, Int>()
+        for (p in preview.spec.requiredProficiencies) {
+            profGains[p] = profGainEach
+        }
+        val brokePick = !succeeded && preview.usedImprovisedPick && preview.blockId != BlockId.SNARE_TRAP && rng.nextFloat() < 0.60f
+        return LockActionOutcome(
+            succeeded = succeeded,
+            preview = preview,
+            skillXpGain = skillGain,
+            profXpGains = profGains,
+            brokeImprovisedPick = brokePick,
+        )
+    }
+
+    /** Encodes unlocked container coordinates as `u:x:y:z` tokens appended to the CSV skills blob. */
+    fun encodeUnlocked(unlocked: Set<ContainerCoord>): String {
+        if (unlocked.isEmpty()) return ""
+        return unlocked.joinToString(",") { "u:${it.x}:${it.y}:${it.z}" }
+    }
+
+    /** Decodes all `u:x:y:z` tokens from the shared CSV skills blob, ignoring skill/proficiency tokens. */
+    fun decodeUnlocked(blob: String): MutableSet<ContainerCoord> {
+        val out = HashSet<ContainerCoord>()
+        if (blob.isBlank()) return out
+        for (part in blob.split(',')) {
+            val tokens = part.trim().split(':')
+            if (tokens.size != 4 || tokens[0] != "u") continue
+            val x = tokens[1].toIntOrNull() ?: continue
+            val y = tokens[2].toIntOrNull() ?: continue
+            val z = tokens[3].toIntOrNull() ?: continue
+            out += ContainerCoord(x, y, z)
+        }
+        return out
+    }
+
+    /** Combines encoded skill/proficiency CSV with unlocked container coordinates. */
+    fun mergeSaveBlob(skillsBlob: String, unlocked: Set<ContainerCoord>): String {
+        val unlockedPart = encodeUnlocked(unlocked)
+        return when {
+            skillsBlob.isBlank() -> unlockedPart
+            unlockedPart.isBlank() -> skillsBlob
+            else -> "$skillsBlob,$unlockedPart"
+        }
+    }
+
+    private fun hashRoll(seed: Long, x: Int, y: Int, z: Int): Int {
+        var h = seed xor 0x5DEECE66DL
+        h = (h xor (x.toLong() * 341873128712L)) * -4658895280553007687L
+        h = (h xor (y.toLong() * 132897987541L)) * -7723592293110705685L
+        h = (h xor (z.toLong() * 754981239871L)) * -7046029254386353131L
+        h = h xor (h ushr 31)
+        return ((h and 0x7FFFFFFFL) % 100L).toInt()
+    }
+}

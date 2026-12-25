@@ -249,6 +249,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.skills.reset()
         sim.activeCraft = null
         sim.bushRegrowthTimers.clear()
+        sim.unlockedContainers.clear()
         sim.selectedHotbarIndex = 0
         sim.breakProgress = 0f
         sim.hitFlashAlpha = 0f
@@ -347,6 +348,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.xp = m.xp.coerceAtLeast(0)
         sim.level = m.level.coerceAtLeast(1)
         sim.skills.decode(m.skillsBlob)
+        sim.unlockedContainers.clear()
+        sim.unlockedContainers.addAll(com.example.game.core.CddaLockSystem.decodeUnlocked(m.skillsBlob))
         sim.selectedHotbarIndex = m.selectedHotbarIndex.coerceIn(0, 8)
         sim.cameraMode = m.cameraMode
         sim.autoJump = m.autoJump
@@ -707,7 +710,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             burnTimer = sim.burnTimer,
             poisonTimer = sim.poisonTimer,
             slowTimer = sim.slowTimer,
-            skillsBlob = sim.skills.encode(),
+            skillsBlob = com.example.game.core.CddaLockSystem.mergeSaveBlob(sim.skills.encode(), sim.unlockedContainers),
         )
         sim.onRequestSave(
             SaveSnapshot(
@@ -852,8 +855,10 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 skills = sim.skills.toSkillHudEntries(),
                 proficiencies = sim.skills.toProficiencyHudEntries(),
                 activeCraft = sim.activeCraft?.let { ac ->
-                    val name = com.example.game.core.CddaRecipeCatalog.findById(ac.recipeId)
-                        ?.let { ItemRegistry.nameOf(it.outputItemId) } ?: "Item"
+                    val name = ac.labelOverride
+                        ?: com.example.game.core.CddaRecipeCatalog.findById(ac.recipeId)
+                            ?.let { "Crafting ${ItemRegistry.nameOf(it.outputItemId)}" }
+                        ?: "Crafting Item"
                     com.example.game.core.ActiveCraftHudState(
                         recipeId = ac.recipeId,
                         recipeName = name,

@@ -52,6 +52,9 @@ internal object ProceduralAtlasCddaTiles {
         paintForageBush(c, CddaTileId.FORAGE_BUSH_FULL, bare = false)
         paintForageBush(c, CddaTileId.FORAGE_BUSH_BARE, bare = true)
         paintWildGrassTuft(c, CddaTileId.WILD_GRASS_TUFT)
+        paintSecuritySafe(c, CddaTileId.SECURITY_SAFE)
+        paintReinforcedFrame(c, CddaTileId.REINFORCED_FRAME)
+        paintSnareTrap(c, CddaTileId.SNARE_TRAP)
     }
 
     private fun paintAsphalt(c: AtlasCanvas, tid: Int, withStripe: Boolean) {
@@ -642,5 +645,97 @@ internal object ProceduralAtlasCddaTiles {
             c.paintLine64(tid, bx + lean * 0.55f, 63f - bh * 0.55f, bx + lean, 63f - bh, 1.2f, hi)
             c.paintHeightLine64(tid, bx, 63f, bx + lean, 63f - bh, 2.0f, 0.72f)
         }
+    }
+
+    private fun paintSecuritySafe(c: AtlasCanvas, tid: Int) {
+        val dark = 0xFF232931.toInt()
+        val mid = 0xFF39424E.toInt()
+        val hi = 0xFF566374.toInt()
+        val brassDark = 0xFF7B5C21.toInt()
+        val brassMid = 0xFFC89E44.toInt()
+        val brassHi = 0xFFF2D680.toInt()
+        c.fillCelBands(tid, dark, mid, hi, 1131, period = 8)
+        c.fillHeightBands(tid, 1131, period = 8, base = 0.50f, amp = 0.04f)
+        c.paintBevel64(tid, 2, hi, dark)
+        // Recessed heavy vault door seam
+        c.paintRect64(tid, 8f, 8f, 56f, 56f, 2.0f, dark)
+        c.paintRect64(tid, 10f, 10f, 54f, 54f, 1.0f, hi)
+        // Steel hinges on left edge
+        c.paintRect64(tid, 7f, 15f, 13f, 22f, 1.0f, brassDark)
+        c.paintRect64(tid, 7f, 42f, 13f, 49f, 1.0f, brassDark)
+        // Brass dial wheel + handle spokes
+        c.paintCircle64(tid, 34f, 32f, 11.5f, dark)
+        c.paintCircle64(tid, 34f, 32f, 9.8f, brassDark)
+        c.paintCircle64(tid, 34f, 32f, 8.2f, brassMid)
+        c.paintCircle64(tid, 34f, 32f, 4.0f, dark)
+        c.paintCircle64(tid, 33.2f, 31.2f, 2.0f, brassHi)
+        c.paintHeightDome64(tid, 34f, 32f, 10f, 0.55f, 0.88f)
+        // Diagonal glint ticks on dial
+        c.paintLine64(tid, 34f, 22f, 34f, 42f, 1.4f, brassHi)
+        c.paintLine64(tid, 24f, 32f, 44f, 32f, 1.4f, brassHi)
+        // Lever bar beside dial
+        c.paintLine64(tid, 49f, 26f, 49f, 38f, 3.0f, dark)
+        c.paintLine64(tid, 49f, 26f, 49f, 38f, 1.6f, brassHi)
+        // Corner bolts
+        for ((bx, by) in listOf(12f to 12f, 52f to 12f, 12f to 52f, 52f to 52f)) {
+            c.paintCircle64(tid, bx, by, 2.2f, dark)
+            c.paintCircle64(tid, bx - 0.5f, by - 0.5f, 1.0f, hi)
+        }
+    }
+
+    private fun paintReinforcedFrame(c: AtlasCanvas, tid: Int) {
+        val dark = 0xFF282F38.toInt()
+        val mid = 0xFF454E59.toInt()
+        val hi = 0xFF6B7785.toInt()
+        val weld = 0xFFEA8C55.toInt()
+        val plateDark = 0xFF1E242B.toInt()
+        c.fillCelBands(tid, plateDark, dark, mid, 1132, period = 7)
+        c.fillHeightBands(tid, 1132, period = 7, base = 0.42f, amp = 0.05f)
+        // Diagonal cross-bracing steel struts
+        c.paintLine64(tid, 4f, 4f, 60f, 60f, 11.0f, dark)
+        c.paintLine64(tid, 4f, 4f, 60f, 60f, 7.2f, mid)
+        c.paintLine64(tid, 4f, 3f, 59f, 58f, 1.6f, hi)
+        c.paintLine64(tid, 60f, 4f, 4f, 60f, 11.0f, dark)
+        c.paintLine64(tid, 60f, 4f, 4f, 60f, 7.2f, mid)
+        c.paintLine64(tid, 60f, 3f, 5f, 58f, 1.6f, hi)
+        // Outer welded girder border
+        c.paintBevel64(tid, 4, hi, dark)
+        c.paintRect64(tid, 2f, 2f, 62f, 62f, 2.0f, mid)
+        // Center gusset plate with warm weld corners & bolts
+        c.paintHeightRect64(tid, 22f, 22f, 42f, 42f, 1.5f, 0.72f)
+        c.paintRect64(tid, 22f, 22f, 42f, 42f, 2.2f, weld)
+        c.paintCircle64(tid, 32f, 32f, 9.0f, dark)
+        c.paintCircle64(tid, 32f, 32f, 7.2f, mid)
+        for ((bx, by) in listOf(7f to 7f, 57f to 7f, 7f to 57f, 57f to 57f, 32f to 32f)) {
+            c.paintCircle64(tid, bx, by, 2.6f, dark)
+            c.paintCircle64(tid, bx - 0.6f, by - 0.6f, 1.2f, hi)
+        }
+    }
+
+    private fun paintSnareTrap(c: AtlasCanvas, tid: Int) {
+        c.clearTile(tid, 0)
+        c.clearHeightTile(tid, 0f)
+        val ink = 0xFF1F242B.toInt()
+        val steel = 0xFF7A8591.toInt()
+        val hi = 0xFFD9E3EE.toInt()
+        val warn = 0xFFA78BFA.toInt()
+        // Low ground-level wire loop + toothed jaws + trip pin
+        c.paintLine64(tid, 6f, 58f, 58f, 58f, 6.0f, ink)
+        c.paintLine64(tid, 8f, 58f, 56f, 58f, 3.6f, steel)
+        c.paintLine64(tid, 10f, 56f, 54f, 56f, 1.4f, hi)
+        // Left & right raised jaw spikes
+        for (tx in floatArrayOf(12f, 20f, 28f, 36f, 44f, 52f)) {
+            c.paintLine64(tid, tx, 56f, tx, 45f, 3.2f, ink)
+            c.paintLine64(tid, tx, 56f, tx, 46f, 1.8f, steel)
+            c.paintLine64(tid, tx, 48f, tx, 45f, 1.2f, hi)
+        }
+        // Tension spring coils & purple alarm wire arc
+        c.paintCircle64(tid, 32f, 53f, 8.0f, ink)
+        c.paintCircle64(tid, 32f, 53f, 5.5f, warn)
+        c.paintLine64(tid, 14f, 44f, 32f, 31f, 2.8f, ink)
+        c.paintLine64(tid, 32f, 31f, 50f, 44f, 2.8f, ink)
+        c.paintLine64(tid, 14f, 44f, 32f, 31f, 1.5f, warn)
+        c.paintLine64(tid, 32f, 31f, 50f, 44f, 1.5f, warn)
+        c.paintHeightLine64(tid, 10f, 56f, 54f, 56f, 4.0f, 0.70f)
     }
 }

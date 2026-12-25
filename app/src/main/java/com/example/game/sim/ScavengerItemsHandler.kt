@@ -227,26 +227,46 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                 // Do NOT set swingProgress so toggling light keeps Time Freeze at 0.00x
                 true
             }
-            ItemId.BANDAGE -> {
-                if (sim.health >= sim.maxHealth) return true
-                sim.health = (sim.health + 6.0f).coerceAtMost(sim.maxHealth)
+            ItemId.BANDAGE, ItemId.MEDKIT, ItemId.ANTISEPTIC_VIAL, ItemId.TRAUMA_KIT -> {
+                val hasStatus = sim.burnTimer > 0f || sim.poisonTimer > 0f || sim.slowTimer > 0f
+                val clearsStatus = itemId != ItemId.BANDAGE
+                if (sim.health >= sim.maxHealth && (!clearsStatus || !hasStatus)) return true
+                val def = ItemRegistry.get(itemId)
+                val baseHeal = when (itemId) {
+                    ItemId.BANDAGE -> 6.0f
+                    ItemId.MEDKIT -> 14.0f
+                    ItemId.ANTISEPTIC_VIAL -> 5.0f
+                    else -> 18.0f
+                }
+                val missingHp = (sim.maxHealth - sim.health).coerceAtLeast(0f)
+                val med = com.example.game.core.SkillActionResolver.resolveMedicalUse(baseHeal, missingHp, sim.skills)
+                sim.health = (sim.health + med.healedAmount).coerceAtMost(sim.maxHealth)
+                if (clearsStatus) {
+                    sim.burnTimer = 0f
+                    sim.poisonTimer = 0f
+                    sim.slowTimer = 0f
+                }
+                sim.adjustSkillXp(com.example.game.core.SkillId.HEALTH_CARE, med.skillXpGain, announce = false)
+                sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.WOUND_CARE, med.woundCareXpGain, announce = false)
+                if (itemId == ItemId.ANTISEPTIC_VIAL) {
+                    sim.adjustSkillXp(com.example.game.core.SkillId.APPLIED_SCIENCE, 8, announce = false)
+                    sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.PHARMACEUTICALS, 6, announce = false)
+                }
                 consumeOne(held)
                 sim.swingProgress = 1f
                 sim.audio.playPickup()
-                sim.showToast(R.string.toast_used_item, 0xFF34D399, "Bandage", fallback = "Used Bandage")
+                val label = def?.name ?: "Medical Supply"
+                sim.showToast("Used $label: +${"%.1f".format(med.healedAmount)} HP (+${med.skillXpGain} XP)", 0xFF34D399)
                 true
             }
-            ItemId.MEDKIT -> {
-                val hasStatus = sim.burnTimer > 0f || sim.poisonTimer > 0f || sim.slowTimer > 0f
-                if (sim.health >= sim.maxHealth && !hasStatus) return true
-                sim.health = (sim.health + 14.0f).coerceAtMost(sim.maxHealth)
-                sim.burnTimer = 0f
-                sim.poisonTimer = 0f
-                sim.slowTimer = 0f
+            ItemId.DRIED_BERRIES -> {
+                if (sim.health >= sim.maxHealth && sim.hunger >= 20f) return true
+                sim.hunger = (sim.hunger + 5.0f).coerceAtMost(20f)
+                sim.health = (sim.health + 3.0f).coerceAtMost(sim.maxHealth)
                 consumeOne(held)
                 sim.swingProgress = 1f
                 sim.audio.playPickup()
-                sim.showToast(R.string.toast_used_item, 0xFF34D399, "Medkit", fallback = "Used Medkit")
+                sim.showToast(R.string.toast_ate_food, 0xFF34D399, "Dried Berries", fallback = "Ate Dried Berries")
                 true
             }
             ItemId.CANNED_FOOD -> {

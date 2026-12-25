@@ -20,6 +20,9 @@ enum class IconStyle {
     BANDAGE, MEDKIT, CAN_FOOD, WATER_BOTTLE, SCRAP_METAL, DUCT_TAPE, BATTERY,
     WOOD_PLANK, PLASTIC, CLOTH_RAG, GLASS_SHARD, RUBBER, WIRE, NAILS, EMPTY_CAN, GUNPOWDER_CAN,
     BROKEN_ELECTRONICS, CIRCUIT_BOARD, WILD_HERBS, KINDLING, HERBAL_POULTICE, TINDER_BUNDLE, WILD_BERRIES,
+    LOCKPICK, LOCKPICK_KIT, STEEL_HARDWARE, WRENCH, WELDING_TORCH, ENGINE_PART,
+    CHEMICAL_REAGENT, ANTISEPTIC_VIAL, REFINED_ALLOY, TRAUMA_KIT, SIGNAL_RADIO,
+    DRIED_BERRIES, CAMP_FLARE,
 }
 
 object ItemId {
@@ -242,6 +245,25 @@ object ItemId {
     const val HERBAL_POULTICE = 455
     const val TINDER_BUNDLE = 456
     const val WILD_BERRIES = 457
+
+    // Phase 2A Devices, Mechanics, Applied Science & Phase 1 expansion items (458..473)
+    const val IMPROVISED_LOCKPICK = 458
+    const val LOCKPICK_KIT = 459
+    const val STEEL_HARDWARE = 460
+    const val WRENCH = 461
+    const val WELDING_TORCH = 462
+    const val ENGINE_PART = 463
+    const val CHEMICAL_REAGENT = 464
+    const val ANTISEPTIC_VIAL = 465
+    const val REFINED_ALLOY = 466
+    const val TRAUMA_KIT = 467
+    const val SIGNAL_RADIO = 468
+    const val DRIED_BERRIES = 469
+    const val CAMP_FLARE = 470
+    const val REINFORCED_CROWBAR = 471
+    const val CDDA_SECURITY_SAFE = 472
+    const val CDDA_REINFORCED_FRAME = 473
+    const val CDDA_SNARE_TRAP = 474
 }
 
 data class ItemDef(
@@ -305,6 +327,8 @@ object ItemRegistry {
             BlockId.FARM_LOAM, BlockId.CROP_ROW, BlockId.PASTURE_TURF, BlockId.SWAMP_MUD, BlockId.SWAMP_REEDS,
             BlockId.BARN_PLANK, BlockId.BRIDGE_DECK, BlockId.FORAGE_BUSH_FULL, BlockId.FORAGE_BUSH_BARE,
             BlockId.WILD_GRASS_TUFT,
+            // Phase 2A blocks sit at 194..196 where WHEAT_SEEDS..BONE_MEAL live
+            BlockId.SECURITY_SAFE, BlockId.REINFORCED_FRAME, BlockId.SNARE_TRAP,
         )
         for (id in 1..BlockId.MAX_ID) {
             val b = BlockRegistry.get(id.toByte())

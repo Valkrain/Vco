@@ -440,6 +440,7 @@ object CddaBuildingVariants {
                 c.put(2, 1, 2, BlockId.METAL_LOCKER)
                 c.put(w - 3, 1, 2, BlockId.METAL_LOCKER)
                 c.put(2, 5, d - 4, BlockId.SUPPLY_CRATE)
+                c.put(w - 3, 5, d - 4, BlockId.SECURITY_SAFE)
                 c.put(w - 3, 8, d - 4, BlockId.STORE_SHELF)
             }
             else -> {
@@ -521,6 +522,7 @@ object CddaBuildingVariants {
                 c.put(w - 3, 2, 3, BlockId.SUPPLY_CRATE)
                 c.put(w - 3, 1, d - 4, BlockId.TOOL_BIN)
                 c.put(w - 4, 1, d - 4, BlockId.METAL_LOCKER)
+                c.put(w - 5, 1, d - 4, BlockId.SECURITY_SAFE)
             }
             2 -> {
                 // Two-Story Manufacturing Plant with smokestack, exterior pipe bay & office wing
@@ -535,6 +537,7 @@ object CddaBuildingVariants {
                 c.put(4, 1, 3, BlockId.TOOL_BIN)
                 c.put(w - 5, 5, d - 4, BlockId.SUPPLY_CRATE)
                 c.put(w - 4, 5, d - 4, BlockId.METAL_LOCKER)
+                c.put(w - 3, 5, d - 4, BlockId.SECURITY_SAFE)
                 if (rDet % 2 == 0) {
                     for (u in 0 until w) c.put(u, 1, 0, BlockId.CHAINLINK_FENCE)
                 }
@@ -695,6 +698,8 @@ object CddaBuildingVariants {
                 c.put(midU - 1, 1, midV, BlockId.SUPPLY_CRATE)
                 c.put(midU + 1, 1, midV, BlockId.METAL_LOCKER)
                 c.put(midU, 1, midV + 2, BlockId.TOOL_BIN)
+                c.put(midU - 2, 1, midV + 2, BlockId.SECURITY_SAFE)
+                c.put(midU, 1, midV - 3, BlockId.SNARE_TRAP)
             }
         }
     }

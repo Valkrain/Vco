@@ -204,7 +204,9 @@ internal object CddaRuralWildBiomeBuilder {
                 c.put(w - 3, 2, d - 3, BlockId.FENCE)
                 c.put(3, 1, 3, BlockId.METAL_LOCKER)
                 c.put(w - 4, 1, 3, BlockId.STORE_SHELF)
+                c.put(w - 4, 1, 5, BlockId.SECURITY_SAFE)
                 c.put(1, 1, d - 2, BlockId.FORAGE_BUSH_FULL)
+                c.put(w - 2, 1, d - 2, BlockId.SNARE_TRAP)
             }
             else -> {
                 // Hay barn & small paddock

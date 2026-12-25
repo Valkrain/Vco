@@ -202,7 +202,7 @@
     <string name="craft_action">CRAFT</string>
     <string name="craft_more_at_workbench">%1$d MORE RECIPES AT A WORKBENCH</string>
     <string name="craft_more_at_workbench_body">Place and interact with a Workbench to craft other recipes requiring 4+ ingredients.</string>
-    <string name="craft_active_progress">Crafting %1$s (%2$.1fs left)</string>
+    <string name="craft_active_progress">%1$s (%2$.1fs left)</string>
     <string name="craft_cancel_action">CANCEL</string>
     <string name="skill_recipe_tag_diff">%1$s · Diff %2$d · %3$d%% success · %4$d%% keep</string>
     <string name="skill_recipe_missing_penalty"> (%1$.1fs delay · waste risk)</string>
@@ -324,6 +324,9 @@
     <string name="prompt_composter_working">COMPOSTING (%1$ds)</string>
     <string name="prompt_composter_collect">COLLECT DIRT</string>
     <string name="prompt_forage_bush">FORAGE BUSH</string>
+    <string name="prompt_pick_lock">PICK LOCK</string>
+    <string name="prompt_crack_safe">CRACK SAFE</string>
+    <string name="prompt_disarm_trap">DISARM TRAP</string>
     <string name="common_number">%1$d</string>
 
     <!-- Simulation Gameplay Toasts -->

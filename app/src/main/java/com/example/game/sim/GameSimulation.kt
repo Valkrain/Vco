@@ -291,6 +291,7 @@ class GameSimulation(
 
     var activeCraft: ActiveCraftState? = null
     val bushRegrowthTimers = HashMap<BushCoord, Float>()
+    val unlockedContainers = HashSet<com.example.game.core.ContainerCoord>()
 
     fun updateBushRegrowth(dt: Float) {
         if (dt <= 0f || bushRegrowthTimers.isEmpty()) return
