@@ -179,6 +179,41 @@ internal fun BoxScope.HudTopChrome(
                         .border(1.dp, districtAccent.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 6.dp, vertical = 1.dp),
                 )
+                Text(
+                    text = stringResource(
+                        R.string.hud_cdda_stats,
+                        hud.cddaSpeed,
+                        hud.cddaMoveCost,
+                        hud.cddaMoveModeLabel,
+                        hud.cddaClockLabel,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CrispIvory,
+                    modifier = Modifier
+                        .testTag("hud_cdda_speed_pill")
+                        .background(ObsidianSlateDeep.copy(alpha = 0.82f), RoundedCornerShape(4.dp))
+                        .border(1.dp, SteelBorder, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+                val enc = hud.encumbrance
+                if (enc.overburdened || enc.overVolume) {
+                    val warnRes = when {
+                        enc.overburdened && enc.overVolume -> R.string.hud_enc_both
+                        enc.overburdened -> R.string.hud_enc_overweight
+                        else -> R.string.hud_enc_over_volume
+                    }
+                    Text(
+                        text = stringResource(warnRes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrispIvory,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        modifier = Modifier
+                            .testTag("hud_enc_warning_pill")
+                            .background(Color(0xFFB91C1C), RoundedCornerShape(4.dp))
+                            .border(1.dp, Color(0xFFFCA5A5), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
             }
             if (hud.isSprinting) {
                 Text(

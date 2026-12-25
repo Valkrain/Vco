@@ -55,6 +55,7 @@ internal object ProceduralAtlasCddaTiles {
         paintSecuritySafe(c, CddaTileId.SECURITY_SAFE)
         paintReinforcedFrame(c, CddaTileId.REINFORCED_FRAME)
         paintSnareTrap(c, CddaTileId.SNARE_TRAP)
+        paintCampfire(c, CddaTileId.CAMPFIRE)
     }
 
     private fun paintAsphalt(c: AtlasCanvas, tid: Int, withStripe: Boolean) {
@@ -737,5 +738,44 @@ internal object ProceduralAtlasCddaTiles {
         c.paintLine64(tid, 14f, 44f, 32f, 31f, 1.5f, warn)
         c.paintLine64(tid, 32f, 31f, 50f, 44f, 1.5f, warn)
         c.paintHeightLine64(tid, 10f, 56f, 54f, 56f, 4.0f, 0.70f)
+    }
+
+    private fun paintCampfire(c: AtlasCanvas, tid: Int) {
+        c.clearTile(tid, 0)
+        c.clearHeightTile(tid, 0f)
+        val ink = 0xFF1F242B.toInt()
+        val woodDark = 0xFF3E2918.toInt()
+        val woodMid = 0xFF6B4728.toInt()
+        val stoneDark = 0xFF474E56.toInt()
+        val stoneMid = 0xFF7B838C.toInt()
+        val stoneHi = 0xFFAAB2BC.toInt()
+        val flameOuter = 0xFFD9531E.toInt()
+        val flameMid = 0xFFF59E0B.toInt()
+        val flameCore = 0xFFFDE68A.toInt()
+        // Outer cel-shaded flame plumes
+        c.paintLine64(tid, 32f, 46f, 32f, 16f, 16.0f, ink)
+        c.paintLine64(tid, 22f, 46f, 25f, 25f, 10.5f, ink)
+        c.paintLine64(tid, 42f, 46f, 39f, 24f, 10.5f, ink)
+        c.paintLine64(tid, 32f, 46f, 32f, 18f, 12.6f, flameOuter)
+        c.paintLine64(tid, 23f, 46f, 25f, 27f, 7.6f, flameOuter)
+        c.paintLine64(tid, 41f, 46f, 39f, 26f, 7.6f, flameOuter)
+        c.paintLine64(tid, 32f, 47f, 32f, 24f, 8.6f, flameMid)
+        c.paintLine64(tid, 26f, 47f, 28f, 32f, 4.6f, flameMid)
+        c.paintLine64(tid, 38f, 47f, 36f, 31f, 4.6f, flameMid)
+        c.paintCircle64(tid, 32f, 42f, 6.2f, flameCore)
+        c.paintLine64(tid, 32f, 42f, 32f, 30f, 4.0f, flameCore)
+        // Crossed charred logs
+        c.paintLine64(tid, 12f, 52f, 52f, 44f, 8.5f, ink)
+        c.paintLine64(tid, 12f, 44f, 52f, 52f, 8.5f, ink)
+        c.paintLine64(tid, 14f, 51f, 50f, 45f, 5.2f, woodDark)
+        c.paintLine64(tid, 14f, 45f, 50f, 51f, 5.2f, woodMid)
+        // Low ring of fire-pit stones
+        for ((sx, sy) in listOf(11f to 54f, 21f to 57f, 32f to 58f, 43f to 57f, 53f to 54f)) {
+            c.paintCircle64(tid, sx, sy, 5.8f, ink)
+            c.paintCircle64(tid, sx, sy, 4.4f, stoneDark)
+            c.paintCircle64(tid, sx - 0.8f, sy - 0.8f, 3.0f, stoneMid)
+            c.paintCircle64(tid, sx - 1.5f, sy - 1.5f, 1.3f, stoneHi)
+            c.paintHeightDome64(tid, sx, sy, 4.4f, 0.42f, 0.78f)
+        }
     }
 }

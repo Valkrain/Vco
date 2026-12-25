@@ -228,6 +228,41 @@ internal fun BoxScope.HudStatusAndHotbar(
                     Text(stringResource(R.string.common_number, hud.armorDefense.roundToInt()), style = MaterialTheme.typography.labelMedium, color = ArmorSilver)
                 }
             }
+            if (hud.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                val stamFrac = (hud.stamina / hud.maxStamina.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                val stamColor = when {
+                    stamFrac < 0.25f -> CrimsonHeart
+                    stamFrac < 0.50f -> SolarGold
+                    else -> Color(0xFF38BDF8)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .testTag("hud_stamina_bar")
+                        .semantics { contentDescription = "Stamina ${(stamFrac * 100f).roundToInt()} percent" },
+                ) {
+                    Text(
+                        stringResource(R.string.hud_stamina_short),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = stamColor,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(44.dp)
+                            .height(5.dp)
+                            .background(ObsidianSlateDeep, RoundedCornerShape(2.dp))
+                            .border(0.5.dp, SteelBorder, RoundedCornerShape(2.dp)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(stamFrac)
+                                .background(stamColor, RoundedCornerShape(2.dp)),
+                        )
+                    }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     stringResource(R.string.hud_level_compact, hud.level),

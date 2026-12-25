@@ -267,6 +267,9 @@ object BlockRegistry {
         register(BlockDef(BlockId.SECURITY_SAFE, "Security Safe", CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, 2.4f, ToolType.PICKAXE, dropItemId = ItemId.REFINED_ALLOY, dropMin = 1, dropMax = 2, xpDrop = 6, colorRgb = 0xFF39424E.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.IRON, frontTile = CddaTileId.SECURITY_SAFE, scope = ContentScope.CDDA))
         register(BlockDef(BlockId.REINFORCED_FRAME, "Reinforced Frame", CddaTileId.REINFORCED_FRAME, CddaTileId.REINFORCED_FRAME, CddaTileId.REINFORCED_FRAME, 2.0f, ToolType.PICKAXE, dropItemId = ItemId.REFINED_ALLOY, dropMin = 1, dropMax = 2, xpDrop = 3, colorRgb = 0xFF454E59.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.STONE, scope = ContentScope.CDDA))
         register(BlockDef(BlockId.SNARE_TRAP, "Snare Trap", CddaTileId.SNARE_TRAP, CddaTileId.SNARE_TRAP, CddaTileId.SNARE_TRAP, 0.35f, ToolType.NONE, translucent = true, solid = false, dropItemId = ItemId.SCRAP_METAL, dropMin = 1, dropMax = 1, xpDrop = 2, colorRgb = 0xFF7A8591.toInt(), sound = SoundKind.ORE, renderStyle = RenderStyle.CROSS_QUAD, scope = ContentScope.CDDA))
+
+        // Phase 2B Food Handling placeable campfire (197)
+        register(BlockDef(BlockId.CAMPFIRE, "Campfire", CddaTileId.CAMPFIRE, CddaTileId.CAMPFIRE, CddaTileId.CAMPFIRE, 0.45f, ToolType.NONE, emissive = 0.9f, translucent = true, solid = false, dropItemId = ItemId.KINDLING, dropMin = 1, dropMax = 2, xpDrop = 2, colorRgb = 0xFFF59E0B.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.CROSS_QUAD, scope = ContentScope.CDDA))
     }
 
     private fun register(def: BlockDef) {

@@ -33,11 +33,16 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             else -> ItemId.RIFLE_ROUNDS
         }
         val ammoName = ItemRegistry.nameOf(ammoId)
-        if (InventoryOps.countOf(sim.slots, ammoId) <= 0) {
-            sim.showToast(R.string.toast_need_ammo, 0xFFF59E0B, ammoName, fallback = "Out of $ammoName!")
-            return false
+        val held = sim.slots[sim.selectedHotbarIndex]
+        if (held.itemId == itemId && held.durability > 0) {
+            sim.slots[sim.selectedHotbarIndex] = held.copy(durability = (held.durability - 1).coerceAtLeast(0))
+        } else {
+            if (InventoryOps.countOf(sim.slots, ammoId) <= 0) {
+                sim.showToast(R.string.toast_need_ammo, 0xFFF59E0B, ammoName, fallback = "Out of $ammoName!")
+                return false
+            }
+            if (!InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(ammoId, 1)))) return false
         }
-        if (!InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(ammoId, 1)))) return false
 
         val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.001f)
         val ndx = dx / len
@@ -217,6 +222,10 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
         val held = sim.slots[sim.selectedHotbarIndex]
         return when (itemId) {
             ItemId.FLASHLIGHT -> {
+                if (!sim.flashlightOn && sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG && held.durability <= 0) {
+                    sim.showToast("No battery loaded — reload in Pack!", 0xFFF59E0B)
+                    return true
+                }
                 sim.flashlightOn = !sim.flashlightOn
                 if (sim.flashlightOn) {
                     sim.showToast(R.string.toast_flashlight_on, 0xFFFDE68A, fallback = "Flashlight ON")
@@ -252,17 +261,28 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                     sim.adjustSkillXp(com.example.game.core.SkillId.APPLIED_SCIENCE, 8, announce = false)
                     sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.PHARMACEUTICALS, 6, announce = false)
                 }
+                val medSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
+                    com.example.game.core.CddaMovementAndTime.COST_USE_MEDICAL,
+                    sim.cddaSpeed,
+                )
+                sim.advanceCddaTime(medSec)
                 consumeOne(held)
                 sim.swingProgress = 1f
                 sim.audio.playPickup()
                 val label = def?.name ?: "Medical Supply"
-                sim.showToast("Used $label: +${"%.1f".format(med.healedAmount)} HP (+${med.skillXpGain} XP)", 0xFF34D399)
+                sim.showToast("Used $label: +${"%.1f".format(med.healedAmount)} HP (+${med.skillXpGain} XP · +${"%.1f".format(medSec)}s)", 0xFF34D399)
                 true
             }
             ItemId.DRIED_BERRIES -> {
                 if (sim.health >= sim.maxHealth && sim.hunger >= 20f) return true
                 sim.hunger = (sim.hunger + 5.0f).coerceAtMost(20f)
                 sim.health = (sim.health + 3.0f).coerceAtMost(sim.maxHealth)
+                sim.advanceCddaTime(
+                    com.example.game.core.CddaMovementAndTime.actionSeconds(
+                        com.example.game.core.CddaMovementAndTime.COST_EAT_FOOD,
+                        sim.cddaSpeed,
+                    ),
+                )
                 consumeOne(held)
                 sim.swingProgress = 1f
                 sim.audio.playPickup()
@@ -273,6 +293,12 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                 if (sim.health >= sim.maxHealth && sim.hunger >= 20f) return true
                 sim.hunger = (sim.hunger + 7.0f).coerceAtMost(20f)
                 sim.health = (sim.health + 2.0f).coerceAtMost(sim.maxHealth)
+                sim.advanceCddaTime(
+                    com.example.game.core.CddaMovementAndTime.actionSeconds(
+                        com.example.game.core.CddaMovementAndTime.COST_EAT_FOOD,
+                        sim.cddaSpeed,
+                    ),
+                )
                 consumeOne(held)
                 sim.swingProgress = 1f
                 sim.audio.playPickup()
@@ -283,10 +309,57 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                 if (sim.hunger >= 20f && sim.burnTimer <= 0f) return true
                 sim.hunger = (sim.hunger + 4.0f).coerceAtMost(20f)
                 sim.burnTimer = 0f
+                sim.advanceCddaTime(
+                    com.example.game.core.CddaMovementAndTime.actionSeconds(
+                        com.example.game.core.CddaMovementAndTime.COST_EAT_FOOD,
+                        sim.cddaSpeed,
+                    ),
+                )
                 consumeOne(held)
                 sim.swingProgress = 1f
                 sim.audio.playPickup()
                 sim.showToast(R.string.toast_used_item, 0xFF38BDF8, "Water Bottle", fallback = "Drank Water Bottle")
+                true
+            }
+            ItemId.MURKY_WATER -> {
+                sim.hunger = (sim.hunger + 1.5f).coerceAtMost(20f)
+                sim.poisonTimer = maxOf(sim.poisonTimer, 4.0f)
+                sim.advanceCddaTime(
+                    com.example.game.core.CddaMovementAndTime.actionSeconds(
+                        com.example.game.core.CddaMovementAndTime.COST_EAT_FOOD,
+                        sim.cddaSpeed,
+                    ),
+                )
+                consumeOne(held)
+                sim.swingProgress = 1f
+                sim.audio.playPickup()
+                sim.showToast("Drank Murky Water — boil it first next time!", 0xFFF59E0B)
+                true
+            }
+            ItemId.HERBAL_TEA,
+            ItemId.COOKED_RATION,
+            ItemId.BERRY_JAM,
+            ItemId.PICKLED_HERBS,
+            ItemId.CANNED_STEW,
+            -> {
+                val def = ItemRegistry.get(held.itemId) ?: return false
+                if (sim.health >= sim.maxHealth && sim.hunger >= 20f && sim.stamina >= sim.maxStamina) return true
+                sim.hunger = (sim.hunger + def.hungerAmount).coerceAtMost(20f)
+                sim.health = (sim.health + def.healAmount).coerceAtMost(sim.maxHealth)
+                if (held.itemId == ItemId.HERBAL_TEA) {
+                    sim.stamina = (sim.stamina + 25f).coerceAtMost(sim.maxStamina)
+                }
+                sim.adjustSkillXp(com.example.game.core.SkillId.FOOD_HANDLING, 6, announce = false)
+                sim.advanceCddaTime(
+                    com.example.game.core.CddaMovementAndTime.actionSeconds(
+                        com.example.game.core.CddaMovementAndTime.COST_EAT_FOOD,
+                        sim.cddaSpeed,
+                    ),
+                )
+                consumeOne(held)
+                sim.swingProgress = 1f
+                sim.audio.playPickup()
+                sim.showToast(R.string.toast_ate_food, 0xFF34D399, def.name, fallback = "Consumed ${def.name}")
                 true
             }
             else -> false

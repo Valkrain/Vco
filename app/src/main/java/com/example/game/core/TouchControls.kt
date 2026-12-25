@@ -96,6 +96,7 @@ enum class ContextActionKind {
     PICK_LOCK,
     CRACK_SAFE,
     DISARM_TRAP,
+    COLLECT_WATER,
 }
 
 data class ContextActionPrompt(

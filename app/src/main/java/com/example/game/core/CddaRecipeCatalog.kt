@@ -13,8 +13,22 @@ data class CddaCraftRecipe(
     val tab: CddaCraftTab,
     val recipe: CraftRecipe,
     val skillSpec: SkillActionSpec? = null,
+    val requiresHeat: Boolean = false,
+    val fuelItemId: Int = ItemId.KINDLING,
 ) {
     val skill: SkillId? get() = skillSpec?.skill
+
+    /**
+     * Returns the ingredients required for this recipe.
+     * For [requiresHeat] recipes, crafting away from a lit campfire consumes 1 unit of [fuelItemId];
+     * standing near a placed campfire removes the extra fuel requirement.
+     */
+    fun effectiveIngredients(nearCampfire: Boolean): List<RecipeIngredient> =
+        if (!requiresHeat || nearCampfire || recipe.ingredients.any { it.itemId == fuelItemId }) {
+            recipe.ingredients
+        } else {
+            recipe.ingredients + RecipeIngredient(fuelItemId, 1)
+        }
 }
 
 /**
@@ -232,6 +246,33 @@ object CddaRecipeCatalog {
                 failProfXp = 7,
             ),
         ),
+        // Phase 2B: Tailoring base materials
+        cdda(
+            "cdda_cordage", CddaCraftTab.SALVAGE, ItemId.CORDAGE, 2,
+            listOf(RecipeIngredient(ItemId.CLOTH_RAG, 2)),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 0,
+                requiredProficiencies = listOf(ProficiencyId.SEWING),
+                successSkillXp = 18,
+                failSkillXp = 5,
+                successProfXp = 16,
+                failProfXp = 6,
+            ),
+        ),
+        cdda(
+            "cdda_fabric_patch", CddaCraftTab.SALVAGE, ItemId.FABRIC_PATCH, 2,
+            listOf(RecipeIngredient(ItemId.CLOTH_RAG, 2), RecipeIngredient(ItemId.CORDAGE, 1)),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 0,
+                requiredProficiencies = listOf(ProficiencyId.SEWING),
+                successSkillXp = 20,
+                failSkillXp = 5,
+                successProfXp = 16,
+                failProfXp = 6,
+            ),
+        ),
 
         // Medical & Survival supplies
         cdda(
@@ -324,6 +365,95 @@ object CddaRecipeCatalog {
                 successProfXp = 24,
                 failProfXp = 9,
             ),
+        ),
+        // Phase 2B: Food Handling cooking & water purification (dual-heat: Kindling OR nearby Campfire)
+        cdda(
+            "cdda_purify_water", CddaCraftTab.MEDICAL, ItemId.WATER_BOTTLE, 1,
+            listOf(RecipeIngredient(ItemId.MURKY_WATER, 1)),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.FOOD_HANDLING,
+                difficulty = 0,
+                requiredProficiencies = listOf(ProficiencyId.FOOD_PREP),
+                successSkillXp = 20,
+                failSkillXp = 5,
+                successProfXp = 16,
+                failProfXp = 6,
+            ),
+            requiresHeat = true,
+        ),
+        cdda(
+            "cdda_herbal_tea", CddaCraftTab.MEDICAL, ItemId.HERBAL_TEA, 1,
+            listOf(RecipeIngredient(ItemId.WATER_BOTTLE, 1), RecipeIngredient(ItemId.WILD_HERBS, 2)),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.FOOD_HANDLING,
+                difficulty = 0,
+                requiredProficiencies = listOf(ProficiencyId.FOOD_PREP),
+                successSkillXp = 22,
+                failSkillXp = 6,
+                successProfXp = 18,
+                failProfXp = 6,
+            ),
+            requiresHeat = true,
+        ),
+        cdda(
+            "cdda_cooked_ration", CddaCraftTab.MEDICAL, ItemId.COOKED_RATION, 1,
+            listOf(RecipeIngredient(ItemId.CANNED_FOOD, 1), RecipeIngredient(ItemId.WILD_HERBS, 1)),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.FOOD_HANDLING,
+                difficulty = 1,
+                requiredProficiencies = listOf(ProficiencyId.FOOD_PREP),
+                successSkillXp = 24,
+                failSkillXp = 6,
+                successProfXp = 18,
+                failProfXp = 7,
+            ),
+            requiresHeat = true,
+        ),
+        cdda(
+            "cdda_berry_jam", CddaCraftTab.MEDICAL, ItemId.BERRY_JAM, 2,
+            listOf(RecipeIngredient(ItemId.WILD_BERRIES, 3), RecipeIngredient(ItemId.WATER_BOTTLE, 1)),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.FOOD_HANDLING,
+                difficulty = 1,
+                requiredProficiencies = listOf(ProficiencyId.FOOD_PRESERVATION),
+                successSkillXp = 26,
+                failSkillXp = 6,
+                successProfXp = 20,
+                failProfXp = 7,
+            ),
+            requiresHeat = true,
+        ),
+        cdda(
+            "cdda_pickled_herbs", CddaCraftTab.MEDICAL, ItemId.PICKLED_HERBS, 2,
+            listOf(RecipeIngredient(ItemId.WILD_HERBS, 3), RecipeIngredient(ItemId.WATER_BOTTLE, 1)),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.FOOD_HANDLING,
+                difficulty = 2,
+                requiredProficiencies = listOf(ProficiencyId.FERMENTATION, ProficiencyId.FOOD_PRESERVATION),
+                successSkillXp = 28,
+                failSkillXp = 7,
+                successProfXp = 22,
+                failProfXp = 8,
+            ),
+        ),
+        cdda(
+            "cdda_canned_stew", CddaCraftTab.MEDICAL, ItemId.CANNED_STEW, 1,
+            listOf(
+                RecipeIngredient(ItemId.CANNED_FOOD, 1),
+                RecipeIngredient(ItemId.WILD_BERRIES, 1),
+                RecipeIngredient(ItemId.WILD_HERBS, 1),
+                RecipeIngredient(ItemId.EMPTY_CAN, 1),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.FOOD_HANDLING,
+                difficulty = 2,
+                requiredProficiencies = listOf(ProficiencyId.FOOD_PREP, ProficiencyId.FOOD_PRESERVATION),
+                successSkillXp = 30,
+                failSkillXp = 7,
+                successProfXp = 22,
+                failProfXp = 8,
+            ),
+            requiresHeat = true,
         ),
 
         // Gear & Tools
@@ -459,6 +589,122 @@ object CddaRecipeCatalog {
                 failProfXp = 9,
             ),
         ),
+        // Phase 2B: Tailoring kits, Scavenger Backpack & 4-piece armor set
+        cdda(
+            "cdda_sewing_kit", CddaCraftTab.GEAR, ItemId.SEWING_KIT, 1,
+            listOf(
+                RecipeIngredient(ItemId.CORDAGE, 2),
+                RecipeIngredient(ItemId.NAILS, 2),
+                RecipeIngredient(ItemId.PLASTIC_SCRAP, 1),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 1,
+                requiredProficiencies = listOf(ProficiencyId.SEWING, ProficiencyId.REPAIRING_FABRICS),
+                successSkillXp = 24,
+                failSkillXp = 6,
+                successProfXp = 18,
+                failProfXp = 7,
+            ),
+        ),
+        cdda(
+            "cdda_repair_kit", CddaCraftTab.GEAR, ItemId.REPAIR_KIT, 1,
+            listOf(
+                RecipeIngredient(ItemId.SEWING_KIT, 1),
+                RecipeIngredient(ItemId.FABRIC_PATCH, 2),
+                RecipeIngredient(ItemId.DUCT_TAPE, 1),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 2,
+                requiredProficiencies = listOf(ProficiencyId.REPAIRING_FABRICS, ProficiencyId.SEWING),
+                successSkillXp = 28,
+                failSkillXp = 7,
+                successProfXp = 22,
+                failProfXp = 8,
+            ),
+        ),
+        cdda(
+            "cdda_scavenger_backpack", CddaCraftTab.GEAR, ItemId.SCAVENGER_BACKPACK, 1,
+            listOf(
+                RecipeIngredient(ItemId.FABRIC_PATCH, 4),
+                RecipeIngredient(ItemId.CORDAGE, 4),
+                RecipeIngredient(ItemId.DUCT_TAPE, 2),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 2,
+                requiredProficiencies = listOf(ProficiencyId.SEWING, ProficiencyId.LEATHERWORKING),
+                successSkillXp = 32,
+                failSkillXp = 8,
+                successProfXp = 24,
+                failProfXp = 9,
+            ),
+        ),
+        cdda(
+            "cdda_cloth_hood", CddaCraftTab.GEAR, ItemId.CLOTH_HOOD, 1,
+            listOf(RecipeIngredient(ItemId.FABRIC_PATCH, 2), RecipeIngredient(ItemId.CORDAGE, 2)),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 1,
+                requiredProficiencies = listOf(ProficiencyId.SEWING),
+                successSkillXp = 24,
+                failSkillXp = 6,
+                successProfXp = 18,
+                failProfXp = 7,
+            ),
+        ),
+        cdda(
+            "cdda_padded_vest", CddaCraftTab.GEAR, ItemId.PADDED_VEST, 1,
+            listOf(
+                RecipeIngredient(ItemId.FABRIC_PATCH, 4),
+                RecipeIngredient(ItemId.CORDAGE, 3),
+                RecipeIngredient(ItemId.DUCT_TAPE, 1),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 2,
+                requiredProficiencies = listOf(ProficiencyId.SEWING, ProficiencyId.LEATHERWORKING),
+                successSkillXp = 30,
+                failSkillXp = 7,
+                successProfXp = 22,
+                failProfXp = 8,
+            ),
+        ),
+        cdda(
+            "cdda_cargo_pants", CddaCraftTab.GEAR, ItemId.CARGO_PANTS, 1,
+            listOf(
+                RecipeIngredient(ItemId.FABRIC_PATCH, 3),
+                RecipeIngredient(ItemId.CORDAGE, 2),
+                RecipeIngredient(ItemId.CLOTH_RAG, 2),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 2,
+                requiredProficiencies = listOf(ProficiencyId.SEWING),
+                successSkillXp = 28,
+                failSkillXp = 7,
+                successProfXp = 20,
+                failProfXp = 8,
+            ),
+        ),
+        cdda(
+            "cdda_canvas_boots", CddaCraftTab.GEAR, ItemId.CANVAS_BOOTS, 1,
+            listOf(
+                RecipeIngredient(ItemId.FABRIC_PATCH, 2),
+                RecipeIngredient(ItemId.RUBBER, 2),
+                RecipeIngredient(ItemId.CORDAGE, 2),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 1,
+                requiredProficiencies = listOf(ProficiencyId.LEATHERWORKING),
+                successSkillXp = 24,
+                failSkillXp = 6,
+                successProfXp = 18,
+                failProfXp = 7,
+            ),
+        ),
 
         // Ammo crafting (Applied Science)
         cdda(
@@ -580,6 +826,23 @@ object CddaRecipeCatalog {
                 failProfXp = 7,
             ),
         ),
+        cdda(
+            "cdda_campfire", CddaCraftTab.BUILD, ItemId.CDDA_CAMPFIRE, 1,
+            listOf(
+                RecipeIngredient(ItemId.KINDLING, 3),
+                RecipeIngredient(ItemId.TINDER_BUNDLE, 1),
+                RecipeIngredient(BlockId.RUBBLE.toInt() and 0xFF, 2),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.SURVIVAL,
+                difficulty = 1,
+                requiredProficiencies = listOf(ProficiencyId.FIRECRAFT),
+                successSkillXp = 24,
+                failSkillXp = 6,
+                successProfXp = 18,
+                failProfXp = 7,
+            ),
+        ),
     )
 
     val allRecipes: List<CraftRecipe> get() = entries.map { it.recipe }
@@ -606,6 +869,8 @@ object CddaRecipeCatalog {
         outputCount: Int,
         ingredients: List<RecipeIngredient>,
         skillSpec: SkillActionSpec? = null,
+        requiresHeat: Boolean = false,
+        fuelItemId: Int = ItemId.KINDLING,
     ) = CddaCraftRecipe(
         tab = tab,
         recipe = CraftRecipe(
@@ -617,5 +882,7 @@ object CddaRecipeCatalog {
             requiredStation = CraftStation.INVENTORY,
         ),
         skillSpec = skillSpec,
+        requiresHeat = requiresHeat,
+        fuelItemId = fuelItemId,
     )
 }

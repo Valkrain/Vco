@@ -558,7 +558,10 @@ object BlockId {
     const val REINFORCED_FRAME: Byte = (195).toByte()
     const val SNARE_TRAP: Byte = (196).toByte()
 
-    const val MAX_ID: Int = 196
+    // Phase 2B Food Handling campfire (197)
+    const val CAMPFIRE: Byte = (197).toByte()
+
+    const val MAX_ID: Int = 197
 
     fun isCddaContainer(id: Byte): Boolean =
         id == SUPPLY_CRATE || id == METAL_LOCKER || id == STORE_SHELF || id == TOOL_BIN || id == SECURITY_SAFE

@@ -7,9 +7,10 @@ import com.example.game.core.BossDef
 class LootDrop(
     var x: Float, var y: Float, var z: Float,
     var vx: Float, var vy: Float, var vz: Float,
-    val itemId: Int, val count: Int,
+    val itemId: Int, var count: Int,
     var age: Float = 0f,
     var active: Boolean = true,
+    val id: Long = 0L,
 )
 
 class Particle(

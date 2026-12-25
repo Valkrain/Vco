@@ -78,6 +78,7 @@ object CddaLootTables {
             BlockId.SECURITY_SAFE -> { add(ItemId.REFINED_ALLOY, 1, 2); add(ItemId.STEEL_HARDWARE, 2, 4); add(ItemId.SCRAP_METAL, 2, 4) }
             BlockId.REINFORCED_FRAME -> { add(ItemId.REFINED_ALLOY, 1, 2); add(ItemId.STEEL_HARDWARE, 2, 3); add(ItemId.SCRAP_METAL, 1, 2) }
             BlockId.SNARE_TRAP -> { add(ItemId.SCRAP_METAL, 1, 2); add(ItemId.COPPER_WIRE, 1, 2); add(ItemId.STEEL_HARDWARE, 0, 1) }
+            BlockId.CAMPFIRE -> { add(ItemId.KINDLING, 1, 2); add(ItemId.TINDER_BUNDLE, 0, 1) }
             else -> {
                 val def = BlockRegistry.get(blockId)
                 if (def.sound == SoundKind.WOOD) {
@@ -132,6 +133,9 @@ object CddaLootTables {
             PoolEntry(ItemId.BATTERY, 1, 2, 8),
             PoolEntry(ItemId.MEDKIT, 1, 1, 6),
             PoolEntry(ItemId.WILD_HERBS, 1, 2, 6),
+            PoolEntry(ItemId.CANNED_STEW, 1, 2, 10),
+            PoolEntry(ItemId.BERRY_JAM, 1, 1, 8),
+            PoolEntry(ItemId.SEWING_KIT, 1, 1, 6),
         )
         BlockId.METAL_LOCKER -> listOf(
             PoolEntry(ItemId.AMMO_9MM, 6, 14, 16),
@@ -181,6 +185,10 @@ object CddaLootTables {
                 PoolEntry(ItemId.KINDLING, 1, 3, 8),
                 PoolEntry(ItemId.DUCT_TAPE, 1, 2, 8),
                 PoolEntry(ItemId.NAILS, 3, 8, 6),
+                PoolEntry(ItemId.CORDAGE, 1, 3, 10),
+                PoolEntry(ItemId.FABRIC_PATCH, 1, 2, 10),
+                PoolEntry(ItemId.SEWING_KIT, 1, 1, 6),
+                PoolEntry(ItemId.MURKY_WATER, 1, 2, 8),
             )
             UrbanDistrict.SOCIAL -> listOf(
                 PoolEntry(ItemId.WOOD_PLANK, 2, 5, 18),
@@ -262,6 +270,8 @@ object CddaLootTables {
                 PoolEntry(ItemId.SCRAP_METAL, 1, 2, 10),
                 PoolEntry(ItemId.WATER_BOTTLE, 1, 2, 8),
                 PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 1, 6),
+                PoolEntry(ItemId.MURKY_WATER, 1, 3, 14),
+                PoolEntry(ItemId.CORDAGE, 1, 2, 8),
             )
         }
     }

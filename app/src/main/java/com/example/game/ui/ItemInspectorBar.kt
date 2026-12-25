@@ -2,25 +2,34 @@ package com.example.game.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.game.core.CddaInventoryControls
+import com.example.game.core.CddaWeightAndEncumbrance
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemCategory
 import com.example.game.core.ItemDef
@@ -30,13 +39,16 @@ import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.CrispIvory
 import com.example.ui.theme.MutedMist
 import com.example.ui.theme.ObsidianSlateDeep
+import com.example.ui.theme.SolarGold
 import com.example.ui.theme.SteelBorder
+import com.example.ui.theme.SteelSurface
 import com.example.ui.theme.VoidEmerald
 import kotlin.math.roundToInt
 
 /**
- * Compact dark-slate item readout showing an item's icon, full name, and quick stats
- * (category, tier, defense/heal, enchant, and stack count) inside inventory and chest drawers.
+ * Compact dark-slate item readout showing an item's icon, full name, and quick stats.
+ * In CDDA mode, also displays physical weight/volume, worn pocket capacity, loaded
+ * magazine/battery charge, and a comfortable 48.dp action strip (MOVE, UNLOAD, RELOAD, OFF, DROP).
  */
 @Composable
 internal fun ItemInspectorBar(
@@ -45,6 +57,13 @@ internal fun ItemInspectorBar(
     cardTag: String,
     nameTag: String,
     modifier: Modifier = Modifier,
+    isCdda: Boolean = false,
+    isWornSlot: Boolean = false,
+    onMove: (() -> Unit)? = null,
+    onUnload: (() -> Unit)? = null,
+    onReload: (() -> Unit)? = null,
+    onUnequip: (() -> Unit)? = null,
+    onDrop: (() -> Unit)? = null,
 ) {
     val activeSlot = slot?.takeIf { !it.isEmpty }
     val def = activeSlot?.let { ItemRegistry.get(it.itemId) }
@@ -55,56 +74,210 @@ internal fun ItemInspectorBar(
         else -> SteelBorder
     }
 
-    Row(
+    val gearSpec = if (isCdda && activeSlot != null) CddaInventoryControls.loadedGearSpecFor(activeSlot.itemId) else null
+    val loadedUnits = if (gearSpec != null && activeSlot != null) CddaInventoryControls.loadedUnits(activeSlot, gearSpec) else 0
+    val showUnload = gearSpec != null && loadedUnits > 0 && onUnload != null
+    val showReload = gearSpec != null && loadedUnits < gearSpec.maxUnits && onReload != null
+    val hasCddaActions = isCdda && activeSlot != null && (onMove != null || showUnload || showReload || (isWornSlot && onUnequip != null) || onDrop != null)
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 42.dp)
+            .heightIn(min = 48.dp)
             .background(ObsidianSlateDeep, RoundedCornerShape(6.dp))
             .border(1.dp, borderColor, RoundedCornerShape(6.dp))
             .padding(horizontal = 8.dp, vertical = 5.dp)
             .testTag(cardTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        if (activeSlot != null) {
-            PixelItemIcon(
-                itemId = activeSlot.itemId,
-                modifier = Modifier.size(30.dp),
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
-                val baseName = def?.name ?: ItemRegistry.nameOf(activeSlot.itemId)
-                Text(
-                    text = baseName,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isEnchanted) ArcaneAmethyst else CrispIvory,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag(nameTag),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (activeSlot != null) {
+                PixelItemIcon(
+                    itemId = activeSlot.itemId,
+                    modifier = Modifier.size(30.dp),
                 )
-                val metaParts = buildInspectorMeta(def, activeSlot)
-                if (metaParts.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    val baseName = def?.name ?: ItemRegistry.nameOf(activeSlot.itemId)
                     Text(
-                        text = metaParts,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isEnchanted) ArcaneAmethyst.copy(alpha = 0.9f) else MutedMist,
+                        text = baseName,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isEnchanted) ArcaneAmethyst else CrispIvory,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(nameTag),
                     )
+                    val metaParts = buildInspectorMeta(def, activeSlot)
+                    if (metaParts.isNotEmpty()) {
+                        Text(
+                            text = metaParts,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isEnchanted) ArcaneAmethyst.copy(alpha = 0.9f) else MutedMist,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (isCdda) {
+                        val spec = CddaWeightAndEncumbrance.specFor(activeSlot.itemId)
+                        val physLine = stringResource(
+                            R.string.cdda_inspector_phys,
+                            CddaWeightAndEncumbrance.formatWeight(spec.weightGrams * activeSlot.count),
+                            CddaWeightAndEncumbrance.formatVolume(spec.volumeMl * activeSlot.count),
+                        )
+                        val loadLabel = CddaInventoryControls.loadedStatusLabel(activeSlot)
+                        val gear = CddaWeightAndEncumbrance.wornGearFor(activeSlot.itemId)
+                        val gearLine = if (gear != null) {
+                            if (gear.storageVolumeMl > 0) {
+                                stringResource(
+                                    R.string.cdda_inspector_worn_storage,
+                                    CddaWeightAndEncumbrance.formatVolume(gear.storageVolumeMl),
+                                    gear.layer.label,
+                                    gear.baseEncumbrance,
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.cdda_inspector_worn_no_storage,
+                                    gear.layer.label,
+                                    gear.baseEncumbrance,
+                                )
+                            }
+                        } else ""
+                        val extra = listOfNotNull(
+                            loadLabel,
+                            gearLine.takeIf { it.isNotEmpty() },
+                        ).joinToString(" · ")
+                        Text(
+                            text = if (extra.isNotEmpty()) "$physLine · $extra" else physLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (gear != null && gear.storageVolumeMl > 0) Color(0xFF38BDF8) else SolarGold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("${cardTag}_cdda_meta"),
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = emptyHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedMist,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp),
+                )
+            }
+        }
+        if (hasCddaActions) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onMove != null) {
+                    Button(
+                        onClick = onMove,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SolarGold.copy(alpha = 0.22f),
+                            contentColor = SolarGold,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_move_inspected"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_move),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (showUnload) {
+                    Button(
+                        onClick = onUnload,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF0C4A6E),
+                            contentColor = CrispIvory,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_unload_inspected"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_unload),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (showReload) {
+                    Button(
+                        onClick = onReload,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VoidEmerald.copy(alpha = 0.24f),
+                            contentColor = VoidEmerald,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_reload_inspected"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_reload),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (isWornSlot && onUnequip != null) {
+                    Button(
+                        onClick = onUnequip,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SteelSurface,
+                            contentColor = CrispIvory,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_unequip_inspected"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_unequip),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onDrop != null) {
+                    Button(
+                        onClick = onDrop,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF7F1D1D),
+                            contentColor = CrispIvory,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_drop_inspected"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_drop),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
-        } else {
-            Text(
-                text = emptyHint,
-                style = MaterialTheme.typography.labelSmall,
-                color = MutedMist,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 2.dp),
-            )
         }
     }
 }

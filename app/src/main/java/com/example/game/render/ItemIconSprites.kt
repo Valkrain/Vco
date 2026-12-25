@@ -420,6 +420,8 @@ internal object ItemIconSprites {
                 b.fillRoundRect(41f, 22f, 49f, 42f, 2f, base)
                 b.fillRoundRect(37f, 47f, 58f, 53f, 2f, coolShadow(sec, 0.4f))
             }
+            ArmorSlot.BACK -> Unit
+            ArmorSlot.BACK -> Unit
             null -> paintLeatherHide(b, base, sec, hi, sh)
         }
     }

@@ -140,6 +140,8 @@ internal object ViewmodelItemMeshes {
                     box(b, side, 0.14f, -0.02f, 0.14f, 0.04f, 0.15f, trim, em)
                 }
             }
+            ArmorSlot.BACK -> {}
+            ArmorSlot.BACK -> {}
             null -> {}
         }
     }

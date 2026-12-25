@@ -9,6 +9,7 @@ enum class ArmorSlot(val slotIndex: Int, val label: String) {
     CHEST(37, "Chest"),
     LEGS(38, "Legs"),
     BOOTS(39, "Boots"),
+    BACK(40, "Back"),
 }
 
 enum class IconStyle {
@@ -23,6 +24,9 @@ enum class IconStyle {
     LOCKPICK, LOCKPICK_KIT, STEEL_HARDWARE, WRENCH, WELDING_TORCH, ENGINE_PART,
     CHEMICAL_REAGENT, ANTISEPTIC_VIAL, REFINED_ALLOY, TRAUMA_KIT, SIGNAL_RADIO,
     DRIED_BERRIES, CAMP_FLARE,
+    CORDAGE, FABRIC_PATCH, SEWING_KIT, REPAIR_KIT, BACKPACK,
+    CLOTH_HOOD, PADDED_VEST, CARGO_PANTS, CANVAS_BOOTS,
+    MURKY_WATER, HERBAL_TEA, COOKED_RATION, BERRY_JAM, PICKLED_HERBS, CANNED_STEW, CAMPFIRE,
 }
 
 object ItemId {
@@ -264,6 +268,24 @@ object ItemId {
     const val CDDA_SECURITY_SAFE = 472
     const val CDDA_REINFORCED_FRAME = 473
     const val CDDA_SNARE_TRAP = 474
+
+    // Phase 2B Tailoring (475..483) & Food Handling (484..490)
+    const val CORDAGE = 475
+    const val FABRIC_PATCH = 476
+    const val SEWING_KIT = 477
+    const val REPAIR_KIT = 478
+    const val SCAVENGER_BACKPACK = 479
+    const val CLOTH_HOOD = 480
+    const val PADDED_VEST = 481
+    const val CARGO_PANTS = 482
+    const val CANVAS_BOOTS = 483
+    const val MURKY_WATER = 484
+    const val HERBAL_TEA = 485
+    const val COOKED_RATION = 486
+    const val BERRY_JAM = 487
+    const val PICKLED_HERBS = 488
+    const val CANNED_STEW = 489
+    const val CDDA_CAMPFIRE = 490
 }
 
 data class ItemDef(
@@ -329,6 +351,8 @@ object ItemRegistry {
             BlockId.WILD_GRASS_TUFT,
             // Phase 2A blocks sit at 194..196 where WHEAT_SEEDS..BONE_MEAL live
             BlockId.SECURITY_SAFE, BlockId.REINFORCED_FRAME, BlockId.SNARE_TRAP,
+            // Phase 2B campfire sits at 197 where SAPLING_OAK lives
+            BlockId.CAMPFIRE,
         )
         for (id in 1..BlockId.MAX_ID) {
             val b = BlockRegistry.get(id.toByte())

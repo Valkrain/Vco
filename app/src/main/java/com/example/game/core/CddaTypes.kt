@@ -35,8 +35,9 @@ object CddaTileId {
     const val SECURITY_SAFE = 286
     const val REINFORCED_FRAME = 287
     const val SNARE_TRAP = 288
+    const val CAMPFIRE = 289
     const val FIRST = 256
-    const val LAST = 288
+    const val LAST = 289
 }
 
 /** Content scope separates fantasy Skyblock/Survival content from grounded CDDA urban content. */

@@ -65,6 +65,24 @@ enum class SkillId(
         description = "Mixing reagents, synthesizing antiseptics, smelting alloys, and loading powder.",
         accentHex = 0xFF2DD4BF,
     ),
+    TAILORING(
+        label = "Tailoring",
+        category = SkillCategory.CRAFTING,
+        description = "Sewing cordage, patches, scavenger backpacks, and padded survival armor.",
+        accentHex = 0xFFE879A0,
+    ),
+    FOOD_HANDLING(
+        label = "Food Handling",
+        category = SkillCategory.SURVIVAL,
+        description = "Purifying murky water, cooking rations, and preserving wild harvests.",
+        accentHex = 0xFFF59E0B,
+    ),
+    ATHLETICS(
+        label = "Athletics",
+        category = SkillCategory.SURVIVAL,
+        description = "Conditioning speed, sprint endurance, jumping height, and rough-terrain agility.",
+        accentHex = 0xFF38BDF8,
+    ),
 }
 
 /**
@@ -184,6 +202,54 @@ enum class ProficiencyId(
         parentSkill = SkillId.APPLIED_SCIENCE,
         xpToMaster = 100,
         description = "Refining scrap into dense, high-strength alloy stock.",
+    ),
+    SEWING(
+        label = "Sewing",
+        parentSkill = SkillId.TAILORING,
+        xpToMaster = 100,
+        description = "Stitching cordage, patches, backpacks, and padded cloth gear cleanly.",
+    ),
+    LEATHERWORKING(
+        label = "Leatherworking",
+        parentSkill = SkillId.TAILORING,
+        xpToMaster = 100,
+        description = "Reinforcing scavenger armor plates, straps, and heavy boots.",
+    ),
+    REPAIRING_FABRICS(
+        label = "Repairing Fabrics",
+        parentSkill = SkillId.TAILORING,
+        xpToMaster = 100,
+        description = "Mending torn garments and assembling reliable field repair kits.",
+    ),
+    FOOD_PREP(
+        label = "Food Prep",
+        parentSkill = SkillId.FOOD_HANDLING,
+        xpToMaster = 100,
+        description = "Boiling murky water, steeping tea, and cooking hearty camp rations.",
+    ),
+    FOOD_PRESERVATION(
+        label = "Food Preservation",
+        parentSkill = SkillId.FOOD_HANDLING,
+        xpToMaster = 100,
+        description = "Simmering jams and canning stews that stay safe for travel.",
+    ),
+    FERMENTATION(
+        label = "Fermentation",
+        parentSkill = SkillId.FOOD_HANDLING,
+        xpToMaster = 100,
+        description = "Pickling wild herbs and botanicals for steady nutrition.",
+    ),
+    ATHLETES_FORM(
+        label = "Athlete's Form",
+        parentSkill = SkillId.ATHLETICS,
+        xpToMaster = 100,
+        description = "Efficient stride and breathing that cut sprint stamina drain and boost recovery.",
+    ),
+    PARKOUR_EXPERT(
+        label = "Parkour Expert",
+        parentSkill = SkillId.ATHLETICS,
+        xpToMaster = 100,
+        description = "Explosive jumps and fluid footwork across rubble, reeds, and mud.",
     ),
 }
 
@@ -411,6 +477,41 @@ object SkillActionResolver {
             woundCareXpGain = profXp,
             bonusPercent = ((mult - 1f) * 100f).roundToInt().coerceAtLeast(0),
         )
+    }
+}
+
+/**
+ * Athletics scaling modifiers wired into CDDA movement, stamina, and jump formulas.
+ * Moderate base speed bonus (+1.5/lv, capped at +15 → SPD 100..115) paired with
+ * substantial stamina efficiency, regen, jump height, and rough-terrain agility gains.
+ */
+data class AthleticsModifiers(
+    val speedBonus: Int,
+    val sprintDrainMultiplier: Float,
+    val staminaRegenMultiplier: Float,
+    val jumpVelocityMultiplier: Float,
+    val roughTerrainReduction: Float,
+) {
+    companion object {
+        fun from(skills: PlayerSkills): AthleticsModifiers {
+            val lv = skills.getLevel(SkillId.ATHLETICS).coerceIn(0, SkillProgress.MAX_LEVEL)
+            val formProg = skills.getProficiencyProgress(ProficiencyId.ATHLETES_FORM).progress
+            val parkourProg = skills.getProficiencyProgress(ProficiencyId.PARKOUR_EXPERT).progress
+
+            val speedBonus = (lv * 1.5f).roundToInt().coerceIn(0, 15)
+            val sprintDrainMult = (1.0f - lv * 0.04f - formProg * 0.15f).coerceIn(0.45f, 1.0f)
+            val staminaRegenMult = (1.0f + lv * 0.025f + formProg * 0.10f).coerceIn(1.0f, 1.35f)
+            val jumpVelocityMult = (1.0f + lv * 0.011f + parkourProg * 0.05f).coerceIn(1.0f, 1.16f)
+            val roughReduction = (lv * 0.025f + parkourProg * 0.15f).coerceIn(0f, 0.40f)
+
+            return AthleticsModifiers(
+                speedBonus = speedBonus,
+                sprintDrainMultiplier = sprintDrainMult,
+                staminaRegenMultiplier = staminaRegenMult,
+                jumpVelocityMultiplier = jumpVelocityMult,
+                roughTerrainReduction = roughReduction,
+            )
+        }
     }
 }
 

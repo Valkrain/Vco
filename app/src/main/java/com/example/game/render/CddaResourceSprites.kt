@@ -50,6 +50,22 @@ internal object CddaResourceSprites {
             IconStyle.SIGNAL_RADIO -> paintSignalRadio(b)
             IconStyle.DRIED_BERRIES -> paintDriedBerries(b)
             IconStyle.CAMP_FLARE -> paintCampFlare(b)
+            IconStyle.CORDAGE -> paintCordage(b)
+            IconStyle.FABRIC_PATCH -> paintFabricPatch(b)
+            IconStyle.SEWING_KIT -> paintSewingKit(b)
+            IconStyle.REPAIR_KIT -> paintRepairKit(b)
+            IconStyle.BACKPACK -> paintBackpack(b)
+            IconStyle.CLOTH_HOOD -> paintClothHood(b)
+            IconStyle.PADDED_VEST -> paintPaddedVest(b)
+            IconStyle.CARGO_PANTS -> paintCargoPants(b)
+            IconStyle.CANVAS_BOOTS -> paintCanvasBoots(b)
+            IconStyle.MURKY_WATER -> paintMurkyWater(b)
+            IconStyle.HERBAL_TEA -> paintHerbalTea(b)
+            IconStyle.COOKED_RATION -> paintCookedRation(b)
+            IconStyle.BERRY_JAM -> paintBerryJam(b)
+            IconStyle.PICKLED_HERBS -> paintPickledHerbs(b)
+            IconStyle.CANNED_STEW -> paintCannedStew(b)
+            IconStyle.CAMPFIRE -> paintCampfireIcon(b)
             else -> return false
         }
         return true
@@ -538,5 +554,258 @@ internal object CddaResourceSprites {
         b.fillCircle(45f, 19f, 8.6f, 0xFFEA580C.toInt())
         b.fillCircle(46f, 18f, 5.6f, 0xFFFACC15.toInt())
         b.fillCircle(47f, 17f, 2.8f, 0xFFFFFFFF.toInt())
+    }
+
+    private fun paintCordage(b: ItemIconSprites.SpriteBuf) {
+        val ropeDark = 0xFF7D633E.toInt()
+        val ropeMid = 0xFFC2A374.toInt()
+        val ropeHi = 0xFFE3CEA8.toInt()
+        b.fillCircle(32f, 32f, 20f, INK)
+        b.fillCircle(32f, 32f, 17f, ropeDark)
+        b.fillCircle(32f, 32f, 14.5f, ropeMid)
+        b.fillCircle(32f, 32f, 8.5f, INK)
+        b.fillCircle(32f, 32f, 6.2f, 0)
+        // Twisted diagonal strand highlights
+        for (y in 18..44 step 6) {
+            b.line(18f, y.toFloat(), 27f, (y - 3).toFloat(), 1.6f, ropeHi)
+            b.line(37f, y.toFloat(), 46f, (y - 3).toFloat(), 1.6f, ropeDark)
+        }
+        b.line(42f, 44f, 52f, 53f, 5.5f, INK)
+        b.line(42f, 44f, 52f, 53f, 3.0f, ropeMid)
+    }
+
+    private fun paintFabricPatch(b: ItemIconSprites.SpriteBuf) {
+        val cloth = 0xFFD2C7B4.toInt()
+        val clothShade = 0xFF9C9180.toInt()
+        val accent = 0xFFE879A0.toInt()
+        b.fillRoundRect(11f, 14f, 53f, 50f, 5f, INK)
+        b.fillRoundRect(13f, 16f, 51f, 48f, 4f, clothShade)
+        b.fillRoundRect(15f, 18f, 49f, 46f, 3f, cloth)
+        // Contrasting stitched cross-patch
+        b.fillRoundRect(22f, 24f, 42f, 42f, 3f, INK)
+        b.fillRoundRect(24f, 26f, 40f, 40f, 2f, accent)
+        for (x in 19..45 step 7) {
+            b.line(x.toFloat(), 21f, (x + 3).toFloat(), 21f, 1.5f, INK)
+            b.line(x.toFloat(), 45f, (x + 3).toFloat(), 45f, 1.5f, INK)
+        }
+    }
+
+    private fun paintSewingKit(b: ItemIconSprites.SpriteBuf) {
+        val spool = 0xFFD65A7C.toInt()
+        val wood = 0xFF9F7A4F.toInt()
+        // Spool of pink thread + steel needle
+        b.fillRoundRect(15f, 17f, 41f, 24f, 3f, INK)
+        b.fillRoundRect(15f, 42f, 41f, 49f, 3f, INK)
+        b.fillRoundRect(18f, 22f, 38f, 44f, 2f, INK)
+        b.fillRoundRect(20f, 24f, 36f, 42f, 1.5f, spool)
+        b.fillRoundRect(17f, 19f, 39f, 23f, 2f, wood)
+        b.fillRoundRect(17f, 43f, 39f, 47f, 2f, wood)
+        for (sy in 28..39 step 4) b.line(21f, sy.toFloat(), 35f, (sy - 1).toFloat(), 1.3f, 0xFFF9A8D4.toInt())
+        // Diagonal silver needle
+        b.line(35f, 49f, 52f, 15f, 4.6f, INK)
+        b.line(35f, 49f, 52f, 15f, 2.2f, STEEL_SPEC)
+    }
+
+    private fun paintRepairKit(b: ItemIconSprites.SpriteBuf) {
+        // Olive canvas roll with brass clasp & stitched tools
+        b.fillRoundRect(11f, 18f, 53f, 48f, 5f, INK)
+        b.fillRoundRect(13f, 20f, 51f, 46f, 4f, OLIVE_DARK)
+        b.fillRoundRect(15f, 22f, 49f, 44f, 3f, OLIVE_MID)
+        b.fillRoundRect(11f, 18f, 53f, 31f, 4f, INK)
+        b.fillRoundRect(13f, 20f, 51f, 29f, 3f, lerpColor(OLIVE_MID, STEEL_HI, 0.16f))
+        b.fillRoundRect(28f, 26f, 36f, 37f, 2f, INK)
+        b.fillRoundRect(30f, 28f, 34f, 35f, 1.5f, BRASS_MID)
+        b.fillCircle(32f, 31.5f, 1.6f, BRASS_HI)
+        b.line(22f, 13f, 22f, 22f, 3.0f, STEEL_HI)
+        b.line(42f, 13f, 42f, 22f, 3.0f, 0xFFE879A0.toInt())
+    }
+
+    private fun paintBackpack(b: ItemIconSprites.SpriteBuf) {
+        val packDark = 0xFF474E30.toInt()
+        val packMid = 0xFF6B7748.toInt()
+        val leather = 0xFF8C5E34.toInt()
+        // Top handle & shoulder strap accents
+        b.fillRoundRect(24f, 9f, 40f, 18f, 3f, INK)
+        b.fillRoundRect(27f, 12f, 37f, 17f, 1.5f, 0)
+        // Main olive pack body
+        b.fillRoundRect(14f, 15f, 50f, 54f, 7f, INK)
+        b.fillRoundRect(16f, 17f, 48f, 52f, 6f, packDark)
+        b.fillRoundRect(18f, 19f, 46f, 50f, 5f, packMid)
+        // Leather vertical straps
+        b.fillRoundRect(21f, 17f, 26f, 52f, 1.5f, leather)
+        b.fillRoundRect(38f, 17f, 43f, 52f, 1.5f, leather)
+        // Front pocket & brass buckles
+        b.fillRoundRect(19f, 34f, 45f, 49f, 3f, INK)
+        b.fillRoundRect(21f, 36f, 43f, 47f, 2f, packDark)
+        b.fillRoundRect(21f, 32f, 26f, 36f, 1f, BRASS_MID)
+        b.fillRoundRect(38f, 32f, 43f, 36f, 1f, BRASS_MID)
+    }
+
+    private fun paintClothHood(b: ItemIconSprites.SpriteBuf) {
+        val cDark = 0xFF474E3E.toInt()
+        val cMid = 0xFF7B856E.toInt()
+        val cHi = 0xFFA5B096.toInt()
+        b.fillPoly(floatArrayOf(13f, 22f, 42f, 51f, 48f, 16f), floatArrayOf(47f, 15f, 15f, 47f, 52f, 52f), INK)
+        b.fillPoly(floatArrayOf(16f, 24f, 40f, 48f, 45f, 19f), floatArrayOf(46f, 18f, 18f, 46f, 49f, 49f), cDark)
+        b.fillPoly(floatArrayOf(18f, 25f, 39f, 45f, 42f, 21f), floatArrayOf(44f, 20f, 20f, 44f, 47f, 47f), cMid)
+        // Inner dark hood opening
+        b.fillCircle(32f, 35f, 10.5f, INK)
+        b.fillCircle(32f, 36f, 8.2f, 0xFF1F242B.toInt())
+        b.line(23f, 21f, 38f, 21f, 1.8f, cHi)
+    }
+
+    private fun paintPaddedVest(b: ItemIconSprites.SpriteBuf) {
+        val vDark = 0xFF3E4630.toInt()
+        val vMid = 0xFF6E7A56.toInt()
+        val vHi = 0xFF97A47B.toInt()
+        b.fillPoly(floatArrayOf(16f, 24f, 29f, 35f, 40f, 48f, 50f, 46f, 18f, 14f), floatArrayOf(14f, 14f, 22f, 22f, 14f, 14f, 28f, 52f, 52f, 28f), INK)
+        b.fillPoly(floatArrayOf(18f, 24f, 29f, 35f, 40f, 46f, 47f, 44f, 20f, 17f), floatArrayOf(16f, 16f, 24f, 24f, 16f, 16f, 28f, 50f, 50f, 28f), vDark)
+        b.fillPoly(floatArrayOf(20f, 24f, 29f, 35f, 40f, 44f, 45f, 42f, 22f, 19f), floatArrayOf(18f, 18f, 26f, 26f, 18f, 18f, 28f, 48f, 48f, 28f), vMid)
+        // Quilted horizontal padding lines + center zipper
+        for (y in 29..44 step 6) b.line(21f, y.toFloat(), 43f, y.toFloat(), 1.4f, vDark)
+        b.line(32f, 26f, 32f, 49f, 2.2f, INK)
+        b.line(22f, 19f, 26f, 19f, 1.4f, vHi)
+    }
+
+    private fun paintCargoPants(b: ItemIconSprites.SpriteBuf) {
+        val pDark = 0xFF524634.toInt()
+        val pMid = 0xFF8A795E.toInt()
+        b.fillRoundRect(16f, 12f, 48f, 26f, 3f, INK)
+        b.fillRoundRect(16f, 22f, 30f, 54f, 3f, INK)
+        b.fillRoundRect(34f, 22f, 48f, 54f, 3f, INK)
+        b.fillRoundRect(18f, 14f, 46f, 25f, 2f, pDark)
+        b.fillRoundRect(18f, 23f, 28f, 52f, 2f, pMid)
+        b.fillRoundRect(36f, 23f, 46f, 52f, 2f, pMid)
+        // Side cargo pockets + brass belt buckle
+        b.fillRoundRect(18f, 31f, 23f, 42f, 1.5f, pDark)
+        b.fillRoundRect(41f, 31f, 46f, 42f, 1.5f, pDark)
+        b.fillRoundRect(28f, 14f, 36f, 19f, 1f, BRASS_MID)
+    }
+
+    private fun paintCanvasBoots(b: ItemIconSprites.SpriteBuf) {
+        val bDark = 0xFF3D2B1E.toInt()
+        val bMid = 0xFF7A563C.toInt()
+        val sole = 0xFF282F38.toInt()
+        // Left & right staggered work boots
+        for (ox in floatArrayOf(0f, 16f)) {
+            val oy = if (ox > 0f) 4f else 0f
+            b.fillRoundRect(11f + ox, 18f + oy, 26f + ox, 48f + oy, 3f, INK)
+            b.fillRoundRect(11f + ox, 37f + oy, 35f + ox, 49f + oy, 4f, INK)
+            b.fillRoundRect(13f + ox, 20f + oy, 24f + ox, 45f + oy, 2f, bDark)
+            b.fillRoundRect(13f + ox, 39f + oy, 33f + ox, 45f + oy, 3f, bMid)
+            b.fillRoundRect(12f + ox, 44f + oy, 34f + ox, 48f + oy, 2f, sole)
+            b.line(18f + ox, 25f + oy, 24f + ox, 25f + oy, 1.4f, BRASS_MID)
+            b.line(18f + ox, 30f + oy, 24f + ox, 30f + oy, 1.4f, BRASS_MID)
+        }
+    }
+
+    private fun paintMurkyWater(b: ItemIconSprites.SpriteBuf) {
+        val wDark = 0xFF3F4A34.toInt()
+        val wMid = 0xFF6A7B56.toInt()
+        val wHi = 0xFF9AA87D.toInt()
+        b.fillRoundRect(25f, 10f, 39f, 19f, 2f, INK)
+        b.fillRoundRect(27f, 12f, 37f, 18f, 1.5f, STEEL_MID)
+        b.fillRoundRect(18f, 18f, 46f, 54f, 6f, INK)
+        b.fillRoundRect(20f, 20f, 44f, 52f, 5f, wDark)
+        b.fillRoundRect(22f, 29f, 42f, 50f, 4f, wMid)
+        b.line(25f, 32f, 39f, 32f, 1.8f, wHi)
+        b.fillCircle(28f, 40f, 2.2f, wHi)
+        b.fillCircle(36f, 45f, 1.6f, wDark)
+    }
+
+    private fun paintHerbalTea(b: ItemIconSprites.SpriteBuf) {
+        val mug = 0xFFD9B277.toInt()
+        val mugDark = 0xFF8C6B3E.toInt()
+        val tea = 0xFF6E994B.toInt()
+        // Cup handle
+        b.fillCircle(45f, 37f, 8.5f, INK)
+        b.fillCircle(45f, 37f, 5.2f, 0)
+        // Warm ceramic mug body
+        b.fillRoundRect(14f, 22f, 44f, 52f, 5f, INK)
+        b.fillRoundRect(16f, 24f, 42f, 50f, 4f, mugDark)
+        b.fillRoundRect(18f, 26f, 40f, 48f, 3f, mug)
+        // Steeping green tea surface + steam curls
+        b.fillRoundRect(19f, 25f, 39f, 31f, 2f, tea)
+        b.line(24f, 18f, 26f, 10f, 2.0f, 0xFFE2E8F0.toInt())
+        b.line(33f, 18f, 31f, 11f, 2.0f, 0xFFE2E8F0.toInt())
+    }
+
+    private fun paintCookedRation(b: ItemIconSprites.SpriteBuf) {
+        val tinDark = 0xFF3E454E.toInt()
+        val tinMid = 0xFF6E7782.toInt()
+        val meal = 0xFFC98B44.toInt()
+        val sear = 0xFF6E441E.toInt()
+        val herb = 0xFF6E994B.toInt()
+        // Camp mess tin holding hot roasted ration
+        b.fillRoundRect(10f, 24f, 54f, 50f, 6f, INK)
+        b.fillRoundRect(12f, 26f, 52f, 48f, 5f, tinDark)
+        b.fillRoundRect(14f, 28f, 50f, 46f, 4f, tinMid)
+        b.fillRoundRect(16f, 28f, 48f, 43f, 4f, meal)
+        b.fillRoundRect(19f, 31f, 34f, 40f, 3f, sear)
+        b.fillCircle(41f, 35f, 4.0f, herb)
+        b.fillCircle(39f, 34f, 1.8f, 0xFF9CD175.toInt())
+        b.line(22f, 20f, 24f, 12f, 1.8f, 0xFFE2E8F0.toInt())
+        b.line(36f, 20f, 34f, 13f, 1.8f, 0xFFE2E8F0.toInt())
+    }
+
+    private fun paintBerryJam(b: ItemIconSprites.SpriteBuf) {
+        val glass = 0xFFE6D5B8.toInt()
+        val jamDark = 0xFF6B1839.toInt()
+        val jamMid = 0xFFA22C57.toInt()
+        val jamHi = 0xFFE56B94.toInt()
+        b.fillRoundRect(20f, 12f, 44f, 21f, 3f, INK)
+        b.fillRoundRect(22f, 14f, 42f, 20f, 2f, BRASS_MID)
+        b.fillRoundRect(16f, 20f, 48f, 54f, 6f, INK)
+        b.fillRoundRect(18f, 22f, 46f, 52f, 5f, jamDark)
+        b.fillRoundRect(20f, 24f, 44f, 50f, 4f, jamMid)
+        // Label band
+        b.fillRoundRect(20f, 33f, 44f, 44f, 1f, glass)
+        b.fillCircle(32f, 38.5f, 3.0f, jamMid)
+        b.line(23f, 27f, 39f, 27f, 1.6f, jamHi)
+    }
+
+    private fun paintPickledHerbs(b: ItemIconSprites.SpriteBuf) {
+        val jar = 0xFFD9E6DD.toInt()
+        val brine = 0xFF5D9468.toInt()
+        val leafDark = 0xFF2D5434.toInt()
+        b.fillRoundRect(20f, 12f, 44f, 21f, 3f, INK)
+        b.fillRoundRect(22f, 14f, 42f, 20f, 2f, STEEL_HI)
+        b.fillRoundRect(16f, 20f, 48f, 54f, 6f, INK)
+        b.fillRoundRect(18f, 22f, 46f, 52f, 5f, leafDark)
+        b.fillRoundRect(20f, 24f, 44f, 50f, 4f, brine)
+        b.line(26f, 46f, 36f, 29f, 3.2f, leafDark)
+        b.line(38f, 46f, 29f, 31f, 2.8f, 0xFF9CD175.toInt())
+        b.line(22f, 26f, 22f, 46f, 1.6f, jar)
+    }
+
+    private fun paintCannedStew(b: ItemIconSprites.SpriteBuf) {
+        val label = 0xFFB85A34.toInt()
+        val labelHi = 0xFFE58C5A.toInt()
+        b.fillRoundRect(16f, 14f, 48f, 52f, 4f, INK)
+        b.fillRoundRect(18f, 16f, 46f, 50f, 3f, STEEL_MID)
+        b.fillRoundRect(18f, 23f, 46f, 43f, 1f, label)
+        b.fillRoundRect(19f, 16f, 45f, 21f, 2f, STEEL_HI)
+        b.fillRoundRect(19f, 45f, 45f, 50f, 2f, STEEL_MID)
+        b.fillCircle(32f, 33f, 7.2f, 0xFF4A2212.toInt())
+        b.fillCircle(32f, 33f, 5.2f, labelHi)
+        b.fillCircle(30f, 32f, 1.8f, 0xFFFDE68A.toInt())
+    }
+
+    private fun paintCampfireIcon(b: ItemIconSprites.SpriteBuf) {
+        val woodDark = 0xFF3E2918.toInt()
+        val woodMid = 0xFF6B4728.toInt()
+        b.line(32f, 42f, 32f, 13f, 16f, INK)
+        b.line(22f, 42f, 25f, 24f, 10f, INK)
+        b.line(42f, 42f, 39f, 23f, 10f, INK)
+        b.line(32f, 42f, 32f, 15f, 12.2f, 0xFFD9531E.toInt())
+        b.line(23f, 42f, 25f, 25f, 7.2f, 0xFFD9531E.toInt())
+        b.line(41f, 42f, 39f, 24f, 7.2f, 0xFFD9531E.toInt())
+        b.line(32f, 43f, 32f, 22f, 8.2f, 0xFFF59E0B.toInt())
+        b.fillCircle(32f, 38f, 5.6f, 0xFFFDE68A.toInt())
+        // Crossed logs
+        b.line(12f, 50f, 52f, 41f, 8.6f, INK)
+        b.line(12f, 41f, 52f, 50f, 8.6f, INK)
+        b.line(14f, 49f, 50f, 42f, 5.0f, woodDark)
+        b.line(14f, 42f, 50f, 49f, 5.0f, woodMid)
     }
 }

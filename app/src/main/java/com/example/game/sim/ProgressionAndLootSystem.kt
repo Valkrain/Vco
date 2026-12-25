@@ -154,6 +154,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.audio.playPickup()
             val outName = ItemRegistry.nameOf(recipe.outputItemId)
             sim.showToast(R.string.toast_smelted_item, 0xFFFB923C, outName, fallback = "Smelted 1× $outName!")
+            sim.refreshCddaMovementStats()
             sim.saveDirty = true
             sim.pushHudSnapshot()
         }
@@ -177,12 +178,14 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             TimedActionKind.DISARM_TRAP -> "Disarming Trap (${preview.successPercent}%)"
             else -> "Picking Lock (${preview.successPercent}%)"
         }
+        sim.refreshCddaMovementStats()
+        val scaledDuration = com.example.game.core.CddaMovementAndTime.scaleDurationForSpeed(preview.durationSeconds, sim.cddaSpeed)
         sim.activeCraft = ActiveCraftState(
             recipeId = "lock_${blockId.toInt() and 0xFF}",
             station = CraftStation.INVENTORY,
             ingredients = emptyList(),
             elapsed = 0f,
-            duration = preview.durationSeconds,
+            duration = scaledDuration,
             actionKind = kind,
             labelOverride = label,
             targetX = bx,
@@ -213,7 +216,13 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 return
             }
         }
-        active.elapsed += dt.coerceAtLeast(0f)
+        val stepDt = dt.coerceAtLeast(0f)
+        active.elapsed += stepDt
+        // When the game world is unpaused, GameSimulation.step() already advances simDt at 1.0x ACTION.
+        // When crafting inside a paused drawer, explicitly forward CDDA clock, dayTime, and regrowth.
+        if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG && sim.input.simPaused && stepDt > 0f) {
+            sim.advanceCddaTime(stepDt)
+        }
         if (active.elapsed >= active.duration) {
             sim.activeCraft = null
             if (active.actionKind != TimedActionKind.CRAFT) {
@@ -279,7 +288,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 sim.world.setBlock(bx, by, bz, BlockId.AIR)
                 val drops = com.example.game.core.CddaLootTables.dismantleDropsFor(BlockId.SNARE_TRAP, sim.rng)
                 for (d in drops) {
-                    val added = InventoryOps.addItem(sim.slots, d.itemId, d.count)
+                    val added = sim.addCddaItem(d.itemId, d.count)
                     if (added < d.count) {
                         spawnLootDrop(bx + 0.5f, by + 0.7f, bz + 0.5f, d.itemId, d.count - added)
                     }
@@ -300,7 +309,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             val drops = com.example.game.core.CddaLootTables.rollLoot(blockId, district, sim.rng)
             sim.world.setBlock(bx, by, bz, BlockId.AIR)
             for (d in drops) {
-                val added = InventoryOps.addItem(sim.slots, d.itemId, d.count)
+                val added = sim.addCddaItem(d.itemId, d.count)
                 if (added < d.count) {
                     spawnLootDrop(bx + 0.5f, by + 0.8f, bz + 0.5f, d.itemId, d.count - added)
                 }
@@ -340,8 +349,9 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
 
     fun handleCraft(recipeId: String, station: CraftStation = CraftStation.WORKBENCH) {
         val isCdda = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
+        val cddaEntry = if (isCdda) com.example.game.core.CddaRecipeCatalog.findEntryById(recipeId) else null
         val recipe = if (isCdda) {
-            com.example.game.core.CddaRecipeCatalog.findById(recipeId)
+            cddaEntry?.recipe
         } else {
             ProgressionRegistry.recipes.find { it.id == recipeId }
         } ?: return
@@ -356,24 +366,41 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.showToast("Already crafting $curName — wait or cancel", 0xFFF59E0B)
             return
         }
-        if (!InventoryOps.deduct(sim.slots, recipe.ingredients)) {
-            sim.showToast(R.string.toast_missing_ingredients, 0xFFEF4444, fallback = "Missing ingredients")
+        val nearCampfire = isCdda && cddaEntry?.requiresHeat == true && sim.isNearCampfire()
+        val requiredIngredients = if (cddaEntry != null) {
+            cddaEntry.effectiveIngredients(nearCampfire)
+        } else {
+            recipe.ingredients
+        }
+        if (!InventoryOps.deduct(sim.slots, requiredIngredients)) {
+            if (cddaEntry?.requiresHeat == true && !nearCampfire &&
+                InventoryOps.canAfford(sim.slots, recipe.ingredients)
+            ) {
+                val fuelName = ItemRegistry.nameOf(cddaEntry.fuelItemId)
+                sim.showToast("Need 1× $fuelName or stand beside a lit Campfire!", 0xFFF59E0B)
+            } else {
+                sim.showToast(R.string.toast_missing_ingredients, 0xFFEF4444, fallback = "Missing ingredients")
+            }
             return
         }
-        val recipeSpec = if (isCdda) com.example.game.core.CddaRecipeCatalog.skillSpecForRecipe(recipe.id) else null
+        val recipeSpec = cddaEntry?.skillSpec
         if (recipeSpec != null) {
             val preview = SkillActionResolver.preview(recipeSpec, sim.skills)
             if (preview.delaySeconds > 0f) {
+                sim.refreshCddaMovementStats()
+                val rawDelay = if (nearCampfire) preview.delaySeconds * 0.75f else preview.delaySeconds
+                val scaledDelay = com.example.game.core.CddaMovementAndTime.scaleDurationForSpeed(rawDelay, sim.cddaSpeed)
                 sim.activeCraft = ActiveCraftState(
                     recipeId = recipe.id,
                     station = station,
-                    ingredients = recipe.ingredients,
+                    ingredients = requiredIngredients,
                     elapsed = 0f,
-                    duration = preview.delaySeconds,
+                    duration = scaledDelay,
                 )
                 sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
                 val missLabel = preview.missingProficiencies.joinToString(", ") { it.label }
-                sim.showToast("Crafting $baseOutName (${"%.1f".format(preview.delaySeconds)}s · missing $missLabel)", 0xFFF59E0B)
+                val fireTag = if (nearCampfire) " · Campfire speed bonus" else ""
+                sim.showToast("Crafting $baseOutName (${"%.1f".format(scaledDelay)}s$fireTag · missing $missLabel)", 0xFFF59E0B)
                 sim.pushHudSnapshot()
                 return
             }
@@ -382,7 +409,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             recipe = recipe,
             isCdda = isCdda,
             recipeSpec = recipeSpec,
-            consumedIngredients = recipe.ingredients,
+            consumedIngredients = requiredIngredients,
         )
     }
 
@@ -423,7 +450,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 return
             }
             val outName = ItemRegistry.nameOf(recipe.outputItemId)
-            val added = InventoryOps.addItem(sim.slots, recipe.outputItemId, recipe.outputCount)
+            val added = sim.addCddaItem(recipe.outputItemId, recipe.outputCount)
             if (added < recipe.outputCount) {
                 spawnLootDrop(sim.playerX, sim.playerY + 1.0f, sim.playerZ, recipe.outputItemId, recipe.outputCount - added)
             }
@@ -517,6 +544,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.slots[slotIndex] = old
             sim.audio.playPlace()
             sim.showToast(R.string.toast_equipped_armor, 0xFF38BDF8, def.name, fallback = "Equipped ${def.name}")
+            sim.refreshCddaMovementStats()
             sim.saveDirty = true
             sim.pushHudSnapshot()
         } else if (def.category == ItemCategory.FOOD) {
@@ -541,6 +569,11 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                     sim.adjustSkillXp(com.example.game.core.SkillId.APPLIED_SCIENCE, 8, announce = false)
                     sim.adjustProficiencyXp(ProficiencyId.PHARMACEUTICALS, 6, announce = false)
                 }
+                val elapsedSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
+                    com.example.game.core.CddaMovementAndTime.COST_USE_MEDICAL,
+                    sim.cddaSpeed,
+                )
+                sim.advanceCddaTime(elapsedSec)
                 val nc = s.count - 1
                 sim.slots[slotIndex] = if (nc <= 0) InventorySlot() else s.copy(count = nc)
                 if (skillRes.leveledUp || profRes.newlyMastered) sim.audio.playLevelUp() else sim.audio.playPickup()
@@ -550,17 +583,43 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                     if (profRes.newlyMastered) append(" · Mastered Wound Care!")
                 }
                 sim.showToast(
-                    "Used ${def.name}: +${"%.1f".format(med.healedAmount)} HP$bonusTag (+${skillRes.delta} XP)$milestone",
+                    "Used ${def.name}: +${"%.1f".format(med.healedAmount)} HP$bonusTag (+${skillRes.delta} XP · +${"%.1f".format(elapsedSec)}s)$milestone",
                     0xFF34D399,
                 )
+            } else if (isCdda && def.id == ItemId.MURKY_WATER) {
+                sim.hunger = (sim.hunger + def.hungerAmount).coerceAtMost(20f)
+                sim.poisonTimer = maxOf(sim.poisonTimer, 4.0f)
+                val elapsedSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
+                    com.example.game.core.CddaMovementAndTime.COST_EAT_FOOD,
+                    sim.cddaSpeed,
+                )
+                sim.advanceCddaTime(elapsedSec)
+                val nc = s.count - 1
+                sim.slots[slotIndex] = if (nc <= 0) InventorySlot() else s.copy(count = nc)
+                sim.audio.playPickup()
+                sim.showToast("Drank Murky Water — boil it first next time!", 0xFFF59E0B)
             } else {
                 sim.health = (sim.health + def.healAmount).coerceAtMost(sim.maxHealth)
                 sim.hunger = (sim.hunger + def.hungerAmount).coerceAtMost(20f)
+                if (isCdda) {
+                    val elapsedSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
+                        com.example.game.core.CddaMovementAndTime.COST_EAT_FOOD,
+                        sim.cddaSpeed,
+                    )
+                    sim.advanceCddaTime(elapsedSec)
+                    if (def.id in setOf(ItemId.HERBAL_TEA, ItemId.COOKED_RATION, ItemId.BERRY_JAM, ItemId.PICKLED_HERBS, ItemId.CANNED_STEW)) {
+                        sim.adjustSkillXp(com.example.game.core.SkillId.FOOD_HANDLING, 6, announce = false)
+                        if (def.id == ItemId.HERBAL_TEA) {
+                            sim.stamina = (sim.stamina + 25f).coerceAtMost(sim.maxStamina)
+                        }
+                    }
+                }
                 val nc = s.count - 1
                 sim.slots[slotIndex] = if (nc <= 0) InventorySlot() else s.copy(count = nc)
                 sim.audio.playPickup()
                 sim.showToast(R.string.toast_healed_with, 0xFF34D399, def.name, fallback = "Healed with ${def.name}")
             }
+            sim.refreshCddaMovementStats()
             sim.saveDirty = true
             sim.pushHudSnapshot()
         } else if (def.id == ItemId.RANDOM_SEED_BAG) {
@@ -595,12 +654,26 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 d.y += (dy / dist) * pull
                 d.z += (dz / dist) * pull
                 if (dist < 0.75f) {
-                    val added = InventoryOps.addItem(sim.slots, d.itemId, d.count)
+                    val added = sim.addCddaItem(d.itemId, d.count)
                     if (added > 0) {
+                        if (added < d.count) {
+                            d.count -= added
+                        } else {
+                            it.remove()
+                        }
                         sim.audio.playPickup()
                         sim.saveDirty = true
-                        it.remove()
                         continue
+                    } else if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG && d.age > 0.6f) {
+                        val state = sim.cddaEncumbrance
+                        val spec = com.example.game.core.CddaWeightAndEncumbrance.specFor(d.itemId)
+                        val msg = if (state.carriedWeightGrams + spec.weightGrams > state.maxPickupCapacityGrams) {
+                            "Too heavy to carry! Drop items first."
+                        } else {
+                            "Not enough pocket space! Wear clothing or a backpack."
+                        }
+                        sim.showToast(msg, 0xFFF59E0B)
+                        d.age = -2.0f
                     }
                 }
             } else {
@@ -646,10 +719,230 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         }
     }
 
+    fun handleDropSlot(slotIndex: Int, count: Int = -1) {
+        if (slotIndex !in sim.slots.indices) return
+        val s = sim.slots[slotIndex]
+        if (s.isEmpty) return
+        val dropCount = if (count <= 0) s.count else count.coerceAtMost(s.count)
+        val remaining = s.count - dropCount
+        sim.slots[slotIndex] = if (remaining <= 0) InventorySlot() else s.copy(count = remaining)
+        val yawRad = Math.toRadians(sim.yaw.toDouble()).toFloat()
+        val fx = kotlin.math.sin(yawRad)
+        val fz = -kotlin.math.cos(yawRad)
+        sim.drops.add(
+            LootDrop(
+                x = sim.playerX + fx * 1.15f,
+                y = sim.playerY + 0.85f,
+                z = sim.playerZ + fz * 1.15f,
+                vx = fx * 1.3f,
+                vy = 1.8f,
+                vz = fz * 1.3f,
+                itemId = s.itemId,
+                count = dropCount,
+                age = -2.0f,
+                id = sim.nextDropId++,
+            ),
+        )
+        val itemName = ItemRegistry.nameOf(s.itemId)
+        sim.refreshCddaMovementStats()
+        sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+        sim.showToast("Dropped ${dropCount}× $itemName", 0xFF94A3B8)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun handleUnequipSlot(armorSlotIndex: Int) {
+        val armorSlot = com.example.game.core.ArmorSlot.entries.find { it.slotIndex == armorSlotIndex } ?: return
+        val worn = sim.slots[armorSlot.slotIndex]
+        if (worn.isEmpty) return
+        val itemName = ItemRegistry.nameOf(worn.itemId)
+        var placed = false
+        for (i in 0 until 36) {
+            if (sim.slots[i].isEmpty) {
+                sim.slots[i] = worn
+                sim.slots[armorSlot.slotIndex] = InventorySlot()
+                placed = true
+                break
+            }
+        }
+        if (!placed) {
+            handleDropSlot(armorSlot.slotIndex, worn.count)
+            return
+        }
+        sim.refreshCddaMovementStats()
+        sim.audio.playPlace()
+        val capNote = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG && sim.cddaEncumbrance.overVolume) {
+            " (over pocket space!)"
+        } else ""
+        sim.showToast("Removed $itemName$capNote", 0xFF38BDF8)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun handleSortPack(mode: com.example.game.core.PackSortMode) {
+        com.example.game.core.CddaInventoryControls.sortBackpack(sim.slots, mode)
+        sim.refreshCddaMovementStats()
+        sim.audio.playPlace()
+        sim.showToast("Sorted pack by ${mode.label}", 0xFF38BDF8)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun nearbyGroundDropsHud(): List<com.example.game.core.NearbyGroundDropHud> {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG || sim.drops.isEmpty()) return emptyList()
+        val maxDist = com.example.game.core.CddaInventoryControls.GROUND_REACH_RADIUS
+        val result = ArrayList<com.example.game.core.NearbyGroundDropHud>()
+        for (d in sim.drops) {
+            if (!d.active || d.count <= 0) continue
+            val dx = sim.playerX - d.x
+            val dy = (sim.playerY + 0.5f) - d.y
+            val dz = sim.playerZ - d.z
+            val dist = sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist <= maxDist) {
+                val spec = com.example.game.core.CddaWeightAndEncumbrance.specFor(d.itemId)
+                result.add(
+                    com.example.game.core.NearbyGroundDropHud(
+                        id = d.id,
+                        itemId = d.itemId,
+                        count = d.count,
+                        totalWeightGrams = spec.weightGrams * d.count,
+                        totalVolumeMl = spec.volumeMl * d.count,
+                        distance = dist,
+                    ),
+                )
+            }
+        }
+        result.sortBy { it.distance }
+        return result
+    }
+
+    fun handlePickupGroundDrop(dropId: Long) {
+        val idx = sim.drops.indexOfFirst { it.id == dropId && it.active && it.count > 0 }
+        if (idx < 0) return
+        val d = sim.drops[idx]
+        val added = sim.addCddaItem(d.itemId, d.count)
+        val name = ItemRegistry.nameOf(d.itemId)
+        if (added <= 0) {
+            val state = sim.cddaEncumbrance
+            val spec = com.example.game.core.CddaWeightAndEncumbrance.specFor(d.itemId)
+            val msg = if (state.carriedWeightGrams + spec.weightGrams > state.maxPickupCapacityGrams) {
+                "Too heavy to pick up $name!"
+            } else {
+                "Not enough pocket space for $name!"
+            }
+            sim.showToast(msg, 0xFFF59E0B)
+            return
+        }
+        if (added >= d.count) {
+            sim.drops.removeAt(idx)
+        } else {
+            d.count -= added
+        }
+        sim.refreshCddaMovementStats()
+        sim.audio.playPickup()
+        val extra = if (d.count > 0 && sim.drops.any { it.id == dropId }) " (partial — pockets full)" else ""
+        sim.showToast("Picked up ${added}× $name$extra", 0xFF34D399)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun handlePickupAllGroundDrops() {
+        val maxDist = com.example.game.core.CddaInventoryControls.GROUND_REACH_RADIUS
+        var totalPicked = 0
+        var blockedCount = 0
+        val it = sim.drops.iterator()
+        while (it.hasNext()) {
+            val d = it.next()
+            if (!d.active || d.count <= 0) continue
+            val dx = sim.playerX - d.x
+            val dy = (sim.playerY + 0.5f) - d.y
+            val dz = sim.playerZ - d.z
+            val dist = sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist > maxDist) continue
+            val added = sim.addCddaItem(d.itemId, d.count)
+            if (added > 0) {
+                totalPicked += added
+                if (added >= d.count) {
+                    it.remove()
+                } else {
+                    d.count -= added
+                    blockedCount++
+                }
+            } else {
+                blockedCount++
+            }
+        }
+        sim.refreshCddaMovementStats()
+        if (totalPicked > 0) {
+            sim.audio.playPickup()
+            val note = if (blockedCount > 0) " · some stayed (full/heavy)" else ""
+            sim.showToast("Picked up $totalPicked items$note", 0xFF34D399)
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+        } else if (blockedCount > 0) {
+            sim.showToast("No room or too heavy for nearby items!", 0xFFF59E0B)
+        }
+    }
+
+    fun handleUnloadSlot(slotIndex: Int) {
+        if (slotIndex !in sim.slots.indices) return
+        val s = sim.slots[slotIndex]
+        if (s.isEmpty) return
+        val spec = com.example.game.core.CddaInventoryControls.loadedGearSpecFor(s.itemId) ?: return
+        val units = com.example.game.core.CddaInventoryControls.loadedUnits(s, spec)
+        if (units <= 0) {
+            sim.showToast("${ItemRegistry.nameOf(s.itemId)} is already empty", 0xFF94A3B8)
+            return
+        }
+        sim.slots[slotIndex] = s.copy(durability = 0)
+        if (s.itemId == ItemId.FLASHLIGHT) {
+            sim.flashlightOn = false
+        }
+        val added = sim.addCddaItem(spec.loadItemId, units)
+        val overflow = units - added
+        if (overflow > 0) {
+            spawnLootDrop(sim.playerX, sim.playerY + 0.8f, sim.playerZ, spec.loadItemId, overflow)
+        }
+        val loadName = ItemRegistry.nameOf(spec.loadItemId)
+        val dropNote = if (overflow > 0) " ($overflow dropped)" else ""
+        sim.refreshCddaMovementStats()
+        sim.audio.playHit(com.example.game.core.SoundKind.ORE)
+        sim.showToast("Unloaded ${units}× $loadName$dropNote", 0xFF38BDF8)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun handleReloadSlot(slotIndex: Int) {
+        if (slotIndex !in sim.slots.indices) return
+        val s = sim.slots[slotIndex]
+        if (s.isEmpty) return
+        val spec = com.example.game.core.CddaInventoryControls.loadedGearSpecFor(s.itemId) ?: return
+        val currentUnits = com.example.game.core.CddaInventoryControls.loadedUnits(s, spec)
+        val needed = spec.maxUnits - currentUnits
+        if (needed <= 0) {
+            sim.showToast("${ItemRegistry.nameOf(s.itemId)} is already full", 0xFF94A3B8)
+            return
+        }
+        val available = InventoryOps.countOf(sim.slots, spec.loadItemId)
+        val toLoad = minOf(needed, available)
+        if (toLoad <= 0) {
+            sim.showToast("Need ${ItemRegistry.nameOf(spec.loadItemId)} to reload!", 0xFFF59E0B)
+            return
+        }
+        if (!InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(spec.loadItemId, toLoad)))) return
+        val nextDur = ((currentUnits + toLoad) * spec.chargePerUnit).coerceAtMost(spec.maxDurability)
+        sim.slots[slotIndex] = s.copy(durability = nextDur)
+        sim.refreshCddaMovementStats()
+        sim.audio.playPlace()
+        sim.showToast("Loaded ${toLoad}× ${ItemRegistry.nameOf(spec.loadItemId)}", 0xFF34D399)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
     fun spawnLootDrop(x: Float, y: Float, z: Float, itemId: Int, count: Int) {
         val ang = sim.rng.nextFloat() * 2f * PI.toFloat()
         val spd = if (sim.worldMode == WorldMode.CLASSIC) 0.4f + sim.rng.nextFloat() * 0.55f else 1.0f + sim.rng.nextFloat() * 1.1f
-        sim.drops.add(LootDrop(x, y, z, cos(ang) * spd, 4.2f, sin(ang) * spd, itemId, count))
+        sim.drops.add(LootDrop(x, y, z, cos(ang) * spd, 4.2f, sin(ang) * spd, itemId, count, id = sim.nextDropId++))
     }
 
     fun spawnBlockParticles(x: Float, y: Float, z: Float, tileId: Int, count: Int, emissive: Float) {

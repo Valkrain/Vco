@@ -211,6 +211,14 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 val newCount = held.count - 1
                 sim.slots[sim.selectedHotbarIndex] = if (newCount <= 0) InventorySlot() else held.copy(count = newCount)
                 sim.audio.playPickup()
+                if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                    val eatSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
+                        com.example.game.core.CddaMovementAndTime.COST_EAT_FOOD,
+                        sim.cddaSpeed,
+                    )
+                    sim.advanceCddaTime(eatSec)
+                    sim.swingProgress = 1f
+                }
                 sim.showToast(R.string.toast_ate_food, 0xFF34D399, heldDef.name, fallback = "Ate ${heldDef.name}")
                 sim.saveDirty = true
             }
@@ -338,6 +346,12 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                         }
                     }
                     sim.spawnBlockParticles(hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f, BlockRegistry.get(hitBlock).sideTile, 10, 0f)
+                    val openSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
+                        com.example.game.core.CddaMovementAndTime.COST_OPEN_CONTAINER,
+                        sim.cddaSpeed,
+                    )
+                    sim.advanceCddaTime(openSec)
+                    sim.swingProgress = 1f
                     sim.showToast(
                         R.string.toast_cdda_looted,
                         district.accentHex,

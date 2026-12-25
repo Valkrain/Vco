@@ -861,7 +861,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             .filter { it.chunkIndex in 0 until expectedChunks && it.voxels.size == WorldGrid.VOXELS_PER_CHUNK }
             .map { it.chunkIndex to it.voxels }
         val slots = dao.getAllSlots()
-            .filter { it.slotIndex in 0 until 40 }
+            .filter { it.slotIndex in 0 until InventoryOps.TOTAL_SLOTS }
             .map { it.slotIndex to InventorySlot(it.itemId, it.count, it.durability, it.enchant) }
         val bosses = dao.getAllBossProgress()
             .filter { it.bossId in 0..4 }

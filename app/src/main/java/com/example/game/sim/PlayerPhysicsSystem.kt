@@ -104,16 +104,57 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             else -> 1.0f
         }
         val slowMult = if (sim.slowTimer > 0f) 0.65f else 1.0f
-        val moveSpeed = when {
-            sim.inWaterNow -> when {
-                sim.input.isSneaking -> 1.75f
-                sprintingNow -> 2.75f
-                else -> 2.15f
+        val moveSpeed = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            val ath = com.example.game.core.AthleticsModifiers.from(sim.skills)
+            val wantsRun = (sim.input.isSprinting || autoSprintActive) && !sim.input.isSneaking && my > 0.1f
+            val canRun = wantsRun && sim.stamina > 0.5f
+            if (wantsRun && !canRun) {
+                sim.input.isSprinting = false
             }
-            sim.input.isSneaking -> 2.55f
-            sprintingNow -> 6.85f * iceBoost
-            else -> 4.9f * iceBoost
-        } * slowMult
+            val mode = when {
+                sim.input.isSneaking -> com.example.game.core.CddaMoveMode.CROUCH
+                canRun && stickMag > 0.03f -> com.example.game.core.CddaMoveMode.RUN
+                else -> com.example.game.core.CddaMoveMode.WALK
+            }
+            val enc = sim.cddaEncumbrance
+            val baseDelta = if (stickMag > 0.03f) {
+                mode.staminaDeltaPerSec
+            } else {
+                com.example.game.core.CddaMovementAndTime.IDLE_STAMINA_REGEN_PER_SEC
+            }
+            val rawStaminaDelta = if (baseDelta < 0f) {
+                baseDelta * ath.sprintDrainMultiplier * enc.staminaDrainMultiplier
+            } else {
+                baseDelta * ath.staminaRegenMultiplier * enc.staminaRegenMultiplier
+            }
+            val overburdenWalkDrain = if (enc.overburdened && stickMag > 0.03f && mode != com.example.game.core.CddaMoveMode.RUN) {
+                enc.overburdenedWalkDrainPerSec
+            } else 0f
+            sim.stamina = (sim.stamina + (rawStaminaDelta - overburdenWalkDrain) * dt).coerceIn(0f, sim.maxStamina)
+            sim.recordAthleticsActivity(
+                dt = dt,
+                sprinting = mode == com.example.game.core.CddaMoveMode.RUN && stickMag > 0.03f,
+                swimming = sim.inWaterNow && stickMag > 0.03f,
+                jumped = false,
+            )
+            sim.refreshCddaMovementStats(modeOverride = mode)
+            val mult = com.example.game.core.CddaMovementAndTime.movementSpeedMultiplier(
+                speed = sim.cddaSpeed,
+                moveCost = sim.currentMoveCost,
+            )
+            com.example.game.core.CddaMovementAndTime.BASE_WALK_SPEED_MPS * mult * iceBoost
+        } else {
+            when {
+                sim.inWaterNow -> when {
+                    sim.input.isSneaking -> 1.75f
+                    sprintingNow -> 2.75f
+                    else -> 2.15f
+                }
+                sim.input.isSneaking -> 2.55f
+                sprintingNow -> 6.85f * iceBoost
+                else -> 4.9f * iceBoost
+            } * slowMult
+        }
         val targetVx = (fwdX * my + rightX * mx) * moveSpeed
         val targetVz = (fwdZ * my + rightZ * mx) * moveSpeed
         val accel = when {
@@ -165,10 +206,16 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             if (sim.jumpBuffer > 0f) sim.jumpBuffer -= dt
 
             if (sim.jumpBuffer > 0f && sim.coyoteTimer > 0f) {
-                sim.velY = 8.15f
+                val jumpMult = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    com.example.game.core.AthleticsModifiers.from(sim.skills).jumpVelocityMultiplier
+                } else 1f
+                sim.velY = 8.15f * jumpMult
                 sim.onGround = false
                 sim.coyoteTimer = 0f
                 sim.jumpBuffer = 0f
+                if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.recordAthleticsActivity(dt = 0f, sprinting = false, swimming = false, jumped = true)
+                }
             }
         }
 

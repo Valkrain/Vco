@@ -106,6 +106,12 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.simTime = 0f
         sim.timeScale = if (mode == WorldMode.TIME_FREEZE_DEBUG) 0f else 1f
         sim.timeFreezeState = if (mode == WorldMode.TIME_FREEZE_DEBUG) TimeFreezeState.FROZEN else TimeFreezeState.NONE
+        sim.stamina = com.example.game.core.CddaMovementAndTime.MAX_STAMINA
+        sim.maxStamina = com.example.game.core.CddaMovementAndTime.MAX_STAMINA
+        sim.cddaSpeed = com.example.game.core.CddaMovementAndTime.BASE_SPEED
+        sim.currentMoveCost = com.example.game.core.CddaMovementAndTime.BASE_MOVE_COST
+        sim.currentMoveMode = com.example.game.core.CddaMoveMode.WALK
+        sim.worldElapsedSeconds = com.example.game.core.CddaMovementAndTime.STARTING_CLOCK_SECONDS
         sim.flashlightOn = false
         sim.input.waitHeld = false
         sim.nextAnimalId = 1
@@ -176,7 +182,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.slots[2] = InventorySlot(ItemId.SHOTGUN, 1)
             sim.slots[3] = InventorySlot(ItemId.RIFLE, 1)
             sim.slots[4] = InventorySlot(ItemId.FRAG_GRENADE, 8)
-            sim.slots[5] = InventorySlot(ItemId.FLASHLIGHT, 1)
+            sim.slots[5] = InventorySlot(ItemId.FLASHLIGHT, 1, durability = 100)
             sim.slots[6] = InventorySlot(ItemId.BANDAGE, 6)
             sim.slots[7] = InventorySlot(ItemId.CANNED_FOOD, 6)
             sim.slots[8] = InventorySlot(ItemId.WATER_BOTTLE, 6)
@@ -196,6 +202,11 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.slots[21] = InventorySlot(ItemId.EMPTY_CAN, 4)
             sim.slots[22] = InventorySlot(ItemId.COPPER_WIRE, 6)
             sim.slots[23] = InventorySlot(ItemId.RUBBER, 4)
+            // Starter worn clothing & backpack (provides pocket volume for starter gear)
+            sim.slots[com.example.game.core.ArmorSlot.CHEST.slotIndex] = InventorySlot(ItemId.PADDED_VEST, 1)
+            sim.slots[com.example.game.core.ArmorSlot.LEGS.slotIndex] = InventorySlot(ItemId.CARGO_PANTS, 1)
+            sim.slots[com.example.game.core.ArmorSlot.BOOTS.slotIndex] = InventorySlot(ItemId.CANVAS_BOOTS, 1)
+            sim.slots[com.example.game.core.ArmorSlot.BACK.slotIndex] = InventorySlot(ItemId.SCAVENGER_BACKPACK, 1)
             sim.selectedHotbarIndex = 1 // Spawn holding the Pistol
             sim.playerX = sim.world.spawnX
             sim.playerY = sim.world.spawnY
@@ -203,6 +214,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.yaw = 0f
             sim.pitch = -8f
             sim.input.isSneaking = false
+            sim.refreshCddaMovementStats()
         } else {
             sim.world.resize(
                 newChunksX = WorldGrid.CHUNKS_X,
@@ -247,6 +259,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.health = 20f; sim.maxHealth = 20f; sim.hunger = 20f
         sim.xp = 0; sim.level = 1
         sim.skills.reset()
+        sim.resetAthleticsAccumulators()
         sim.activeCraft = null
         sim.bushRegrowthTimers.clear()
         sim.unlockedContainers.clear()
@@ -297,10 +310,17 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.simTime = sim.worldTime
         sim.timeScale = if (m.worldMode == WorldMode.TIME_FREEZE_DEBUG) 0f else 1f
         sim.timeFreezeState = if (m.worldMode == WorldMode.TIME_FREEZE_DEBUG) TimeFreezeState.FROZEN else TimeFreezeState.NONE
+        sim.stamina = com.example.game.core.CddaMovementAndTime.MAX_STAMINA
+        sim.maxStamina = com.example.game.core.CddaMovementAndTime.MAX_STAMINA
+        sim.cddaSpeed = com.example.game.core.CddaMovementAndTime.BASE_SPEED
+        sim.currentMoveCost = com.example.game.core.CddaMovementAndTime.BASE_MOVE_COST
+        sim.currentMoveMode = com.example.game.core.CddaMoveMode.WALK
+        sim.worldElapsedSeconds = com.example.game.core.CddaMovementAndTime.STARTING_CLOCK_SECONDS +
+            (sim.worldTime.toDouble().coerceAtLeast(0.0))
         sim.flashlightOn = false
         sim.input.waitHeld = false
         // Derive lunar cycle position smoothly from elapsed world time without a DB schema migration
-        sim.dayCount = (sim.worldTime * 0.0022f).toInt().coerceAtLeast(0)
+        sim.dayCount = (sim.worldTime * com.example.game.core.CddaMovementAndTime.DAY_TIME_PER_SECOND).toInt().coerceAtLeast(0)
         val isTrad = m.worldMode == WorldMode.TRADITIONAL
         val isStreaming = m.worldMode == WorldMode.TIME_FREEZE_DEBUG
         val targetCx = if (m.chunksX > 0) m.chunksX else if (isTrad) WorldGrid.TRADITIONAL_CHUNKS_X else WorldGrid.CHUNKS_X
@@ -875,6 +895,15 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 },
                 targetSignPreview = signPreview,
                 activeJukeboxTrack = sim.activeJukeboxTrack,
+                cddaSpeed = sim.cddaSpeed,
+                cddaMoveCost = sim.currentMoveCost,
+                cddaMoveModeLabel = sim.currentMoveMode.label,
+                stamina = sim.stamina,
+                maxStamina = sim.maxStamina,
+                cddaClockLabel = com.example.game.core.CddaMovementAndTime.formatClockLabel(sim.worldElapsedSeconds),
+                nearCampfire = sim.isNearCampfire(),
+                encumbrance = sim.cddaEncumbrance.toHudState(),
+                nearbyGroundDrops = sim.progressionAndLootSystem.nearbyGroundDropsHud(),
             ),
         )
     }

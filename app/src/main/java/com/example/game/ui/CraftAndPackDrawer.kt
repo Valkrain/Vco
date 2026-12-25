@@ -3,6 +3,7 @@ package com.example.game.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,17 +40,21 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import androidx.compose.ui.graphics.Color
 import com.example.game.core.ArmorSlot
 import com.example.game.core.BlockId
+import com.example.game.core.CddaCraftTab
+import com.example.game.core.CddaEncumbranceHudState
+import com.example.game.core.CddaRecipeCatalog
+import com.example.game.core.CddaWeightAndEncumbrance
 import com.example.game.core.CraftStation
 import com.example.game.core.CraftTab
-import com.example.game.core.CddaCraftTab
-import com.example.game.core.CddaRecipeCatalog
 import com.example.game.core.GameCommand
 import com.example.game.core.HudSnapshot
 import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemRegistry
+import com.example.game.core.PackSortMode
 import com.example.game.core.PlayerSkills
 import com.example.game.core.ProgressionRegistry
 import com.example.game.core.SkillActionResolver
@@ -76,18 +82,65 @@ internal fun CraftAndPackContent(
         mutableStateOf(if (station == CraftStation.INVENTORY) CraftTab.BLOCKS else CraftTab.TOOLS)
     }
     var selectedCddaTab by remember { mutableStateOf(CddaCraftTab.SALVAGE) }
-    var inspectedItem by remember {
-        mutableStateOf(hud.slots.getOrNull(hud.selectedHotbarIndex)?.takeIf { !it.isEmpty })
+    var activeSortMode by remember { mutableStateOf<PackSortMode?>(null) }
+    var moveModeActive by remember { mutableStateOf(false) }
+    var heldSlotIndex by remember { mutableStateOf<Int?>(null) }
+    var showGroundPanel by remember { mutableStateOf(false) }
+    var pendingDropSlotIndex by remember { mutableStateOf<Int?>(null) }
+    var inspectedSlotIndex by remember {
+        mutableStateOf<Int?>(hud.selectedHotbarIndex)
     }
     LaunchedEffect(hud.selectedHotbarIndex) {
-        inspectedItem = hud.slots.getOrNull(hud.selectedHotbarIndex)?.takeIf { !it.isEmpty }
+        if (!moveModeActive && heldSlotIndex == null) {
+            inspectedSlotIndex = hud.selectedHotbarIndex
+        }
+    }
+    val inspectedSlot = inspectedSlotIndex?.let { idx -> hud.slots.getOrNull(idx)?.takeIf { !it.isEmpty } }
+    val heldSlot = heldSlotIndex?.let { idx -> hud.slots.getOrNull(idx)?.takeIf { !it.isEmpty } }
+    val inspectingWorn = inspectedSlotIndex != null && ArmorSlot.entries.any { it.slotIndex == inspectedSlotIndex }
+
+    fun onSlotTap(idx: Int, defaultAction: () -> Unit) {
+        if (isCdda && (moveModeActive || heldSlotIndex != null)) {
+            val currentHeld = heldSlotIndex
+            if (currentHeld == null) {
+                val tapped = hud.slots.getOrNull(idx)
+                if (tapped != null && !tapped.isEmpty) {
+                    heldSlotIndex = idx
+                    inspectedSlotIndex = idx
+                }
+            } else if (currentHeld == idx) {
+                heldSlotIndex = null
+            } else {
+                onCommand(GameCommand.SwapSlots(currentHeld, idx))
+                heldSlotIndex = null
+                inspectedSlotIndex = idx
+            }
+        } else {
+            inspectedSlotIndex = idx
+            defaultAction()
+        }
+    }
+
+    val pendingDropSlot = pendingDropSlotIndex?.let { idx -> hud.slots.getOrNull(idx)?.takeIf { !it.isEmpty } }
+    if (isCdda && pendingDropSlot != null && pendingDropSlotIndex != null) {
+        val targetIdx = pendingDropSlotIndex!!
+        CddaDropQuantityDialog(
+            slot = pendingDropSlot,
+            onDismiss = { pendingDropSlotIndex = null },
+            onConfirm = { qty ->
+                onCommand(GameCommand.DropSlot(targetIdx, qty))
+                if (heldSlotIndex == targetIdx) heldSlotIndex = null
+                pendingDropSlotIndex = null
+            },
+        )
     }
 
     Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Left: Armor + Inspector + Backpack + Hotbar
-        Column(modifier = Modifier.weight(0.95f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Left: Armor + Back + Capacity Card + Toolbar + Drop Zone + Inspector + Backpack + Hotbar
+        Column(modifier = Modifier.weight(0.95f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.craft_armor_pack_hint), style = MaterialTheme.typography.labelSmall, color = MutedMist)
             Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -98,32 +151,116 @@ internal fun CraftAndPackContent(
                     } else {
                         armor.label
                     }
+                    val isHeld = heldSlotIndex == armor.slotIndex
+                    val selectedWorn = inspectedSlotIndex == armor.slotIndex
+                    val acceptsHeld = heldSlot != null && ItemRegistry.get(heldSlot.itemId)?.armorSlot == armor
+                    val borderCol = when {
+                        isHeld -> SolarGold
+                        acceptsHeld -> VoidEmerald
+                        selectedWorn -> SolarGold
+                        armor == ArmorSlot.BACK -> Color(0xFF38BDF8).copy(alpha = 0.7f)
+                        else -> ArcaneAmethyst.copy(alpha = 0.6f)
+                    }
                     Box(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(ObsidianSlateDeep)
-                            .border(1.dp, ArcaneAmethyst.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                            .background(if (isHeld) SolarGold.copy(alpha = 0.22f) else ObsidianSlateDeep)
+                            .border(if (isHeld || acceptsHeld || selectedWorn) 2.dp else 1.dp, borderCol, RoundedCornerShape(6.dp))
                             .semantics { contentDescription = desc }
                             .testTag("armor_slot_${armor.name.lowercase()}")
                             .clickable {
-                                inspectedItem = s?.takeIf { !it.isEmpty }
+                                onSlotTap(armor.slotIndex) {}
                             },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (s != null && !s.isEmpty) {
                             PixelItemIcon(s.itemId, Modifier.size(30.dp))
                         } else {
-                            Text(armor.label.take(1), style = MaterialTheme.typography.labelSmall, color = MutedMist)
+                            Text(
+                                text = if (armor == ArmorSlot.BACK) "BK" else armor.label.take(1),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (armor == ArmorSlot.BACK) Color(0xFF38BDF8) else MutedMist,
+                                fontWeight = if (armor == ArmorSlot.BACK) FontWeight.Bold else FontWeight.Normal,
+                            )
                         }
                     }
                 }
             }
+            if (isCdda) {
+                CddaCapacityCard(enc = hud.encumbrance)
+                CddaPackToolbar(
+                    moveModeActive = moveModeActive,
+                    heldSlot = heldSlot,
+                    activeSortMode = activeSortMode,
+                    onToggleMoveMode = {
+                        if (moveModeActive || heldSlotIndex != null) {
+                            moveModeActive = false
+                            heldSlotIndex = null
+                        } else {
+                            moveModeActive = true
+                        }
+                    },
+                    onSort = { mode ->
+                        activeSortMode = mode
+                        heldSlotIndex = null
+                        onCommand(GameCommand.SortPack(mode))
+                    },
+                )
+                if (moveModeActive || heldSlot != null) {
+                    Text(
+                        text = if (heldSlot != null) {
+                            stringResource(R.string.cdda_holding_banner, ItemRegistry.nameOf(heldSlot.itemId), heldSlot.count)
+                        } else {
+                            stringResource(R.string.cdda_move_pick_hint)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SolarGold,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag("cdda_move_hint"),
+                    )
+                    CddaGroundDropZone(
+                        heldSlot = heldSlot,
+                        onDropTap = {
+                            heldSlotIndex?.let { idx -> pendingDropSlotIndex = idx }
+                        },
+                    )
+                }
+            }
             ItemInspectorBar(
-                slot = inspectedItem,
+                slot = inspectedSlot,
                 emptyHint = stringResource(R.string.inspector_empty_pack),
                 cardTag = "pack_item_inspector",
                 nameTag = "pack_item_inspector_name",
+                isCdda = isCdda,
+                isWornSlot = inspectingWorn,
+                onMove = if (isCdda && inspectedSlot != null) {
+                    {
+                        moveModeActive = true
+                        heldSlotIndex = inspectedSlotIndex
+                    }
+                } else null,
+                onUnload = if (isCdda && inspectedSlot != null) {
+                    {
+                        inspectedSlotIndex?.let { idx -> onCommand(GameCommand.UnloadSlot(idx)) }
+                    }
+                } else null,
+                onReload = if (isCdda && inspectedSlot != null) {
+                    {
+                        inspectedSlotIndex?.let { idx -> onCommand(GameCommand.ReloadSlot(idx)) }
+                    }
+                } else null,
+                onUnequip = if (isCdda && inspectingWorn && inspectedSlot != null) {
+                    {
+                        inspectedSlotIndex?.let { idx -> onCommand(GameCommand.UnequipSlot(idx)) }
+                        inspectedSlotIndex = null
+                    }
+                } else null,
+                onDrop = if (isCdda && inspectedSlot != null) {
+                    {
+                        inspectedSlotIndex?.let { idx -> pendingDropSlotIndex = idx }
+                    }
+                } else null,
             )
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val slotSize = 48.dp
@@ -143,11 +280,12 @@ internal fun CraftAndPackContent(
                                 val s = hud.slots.getOrNull(idx)
                                 SlotBox(
                                     slot = s,
-                                    selected = false,
+                                    selected = inspectedSlotIndex == idx,
+                                    held = heldSlotIndex == idx,
+                                    dropTarget = heldSlot != null && heldSlotIndex != idx,
                                     tag = "backpack_slot_$idx",
                                 ) {
-                                    inspectedItem = s?.takeIf { !it.isEmpty }
-                                    onCommand(GameCommand.EquipOrUseSlot(idx))
+                                    onSlotTap(idx) { onCommand(GameCommand.EquipOrUseSlot(idx)) }
                                 }
                             }
                         }
@@ -163,10 +301,11 @@ internal fun CraftAndPackContent(
                                 SlotBox(
                                     slot = s,
                                     selected = col == hud.selectedHotbarIndex,
+                                    held = heldSlotIndex == col,
+                                    dropTarget = heldSlot != null && heldSlotIndex != col,
                                     tag = "pack_hotbar_slot_$col",
                                 ) {
-                                    inspectedItem = s?.takeIf { !it.isEmpty }
-                                    onCommand(GameCommand.SelectHotbar(col))
+                                    onSlotTap(col) { onCommand(GameCommand.SelectHotbar(col)) }
                                 }
                             }
                         }
@@ -233,26 +372,70 @@ internal fun CraftAndPackContent(
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CddaCraftTab.entries.forEach { tab ->
-                        val active = tab == selectedCddaTab
-                        val accent = androidx.compose.ui.graphics.Color(0xFF38BDF8)
-                        Box(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .weight(1f)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (active) accent.copy(alpha = 0.25f) else SteelSurface)
-                                .border(1.dp, if (active) accent else SteelBorder, RoundedCornerShape(6.dp))
-                                .clickable { selectedCddaTab = tab }
-                                .testTag("cdda_craft_tab_${tab.name.lowercase()}"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (active) accent else CrispIvory,
-                            )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val craftActive = !showGroundPanel
+                    val groundCount = hud.nearbyGroundDrops.size
+                    val craftAccent = VoidEmerald
+                    val groundAccent = Color(0xFF38BDF8)
+                    Box(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .weight(1f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (craftActive) craftAccent.copy(alpha = 0.22f) else SteelSurface)
+                            .border(1.5.dp, if (craftActive) craftAccent else SteelBorder, RoundedCornerShape(6.dp))
+                            .clickable { showGroundPanel = false }
+                            .testTag("btn_right_pane_craft"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_right_tab_craft),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (craftActive) craftAccent else CrispIvory,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .weight(1f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (!craftActive) groundAccent.copy(alpha = 0.22f) else SteelSurface)
+                            .border(1.5.dp, if (!craftActive) groundAccent else SteelBorder, RoundedCornerShape(6.dp))
+                            .clickable { showGroundPanel = true }
+                            .testTag("btn_right_pane_ground"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_right_tab_ground, groundCount),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (!craftActive) groundAccent else if (groundCount > 0) SolarGold else CrispIvory,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (!showGroundPanel) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        CddaCraftTab.entries.forEach { tab ->
+                            val active = tab == selectedCddaTab
+                            val accent = Color(0xFF38BDF8)
+                            Box(
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (active) accent.copy(alpha = 0.25f) else SteelSurface)
+                                    .border(1.dp, if (active) accent else SteelBorder, RoundedCornerShape(6.dp))
+                                    .clickable { selectedCddaTab = tab }
+                                    .testTag("cdda_craft_tab_${tab.name.lowercase()}"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = tab.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (active) accent else CrispIvory,
+                                )
+                            }
                         }
                     }
                 }
@@ -297,6 +480,18 @@ internal fun CraftAndPackContent(
                 if (isCdda) CddaRecipeCatalog.recipesForTab(selectedCddaTab)
                 else ProgressionRegistry.recipesForStation(station, selectedTab)
             }
+            if (isCdda && showGroundPanel) {
+                CddaNearbyGroundPanel(
+                    drops = hud.nearbyGroundDrops,
+                    heldSlot = heldSlot,
+                    onDropHeldHere = {
+                        heldSlotIndex?.let { idx -> pendingDropSlotIndex = idx }
+                    },
+                    onPickupOne = { dropId -> onCommand(GameCommand.PickupGroundDrop(dropId)) },
+                    onPickupAll = { onCommand(GameCommand.PickupAllGroundDrops) },
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
             LazyColumn(
                 modifier = Modifier.weight(1f).testTag("craft_recipe_list"),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -317,14 +512,14 @@ internal fun CraftAndPackContent(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             val enchantHeader = if (canHoldEnchant) {
-                                if (heldSlot!!.enchant != ToolEnchant.NONE) {
+                                if (heldSlot.enchant != ToolEnchant.NONE) {
                                     stringResource(
                                         R.string.craft_enchant_held_with_tag,
-                                        heldDef!!.name,
+                                        heldDef.name,
                                         ToolEnchant.displayName(heldSlot.enchant),
                                     )
                                 } else {
-                                    stringResource(R.string.craft_enchant_held, heldDef!!.name)
+                                    stringResource(R.string.craft_enchant_held, heldDef.name)
                                 }
                             } else {
                                 stringResource(R.string.craft_enchant_select_tool)
@@ -435,7 +630,14 @@ internal fun CraftAndPackContent(
                     }
                 }
                 items(recipes, key = { it.id }) { recipe ->
-                    val canCraft = InventoryOps.canAfford(slotArray, recipe.ingredients)
+                    val cddaEntry = if (isCdda) CddaRecipeCatalog.findEntryById(recipe.id) else null
+                    val requiresHeat = cddaEntry?.requiresHeat == true
+                    val effectiveIngredients = if (cddaEntry != null) {
+                        cddaEntry.effectiveIngredients(hud.nearCampfire)
+                    } else {
+                        recipe.ingredients
+                    }
+                    val canCraft = InventoryOps.canAfford(slotArray, effectiveIngredients)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -457,14 +659,26 @@ internal fun CraftAndPackContent(
                                 color = CrispIvory,
                             )
                             Text(
-                                text = recipe.ingredients.joinToString("  ") { ing ->
+                                text = effectiveIngredients.joinToString("  ") { ing ->
                                     val have = InventoryOps.countFor(slotArray, ing)
                                     "${InventoryOps.labelFor(ing)} $have/${ing.count}"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (canCraft) VoidEmerald else MutedMist,
                             )
-                            val rSpec = if (isCdda) CddaRecipeCatalog.skillSpecForRecipe(recipe.id) else null
+                            if (requiresHeat) {
+                                Text(
+                                    text = if (hud.nearCampfire) {
+                                        stringResource(R.string.craft_heat_campfire_ready)
+                                    } else {
+                                        stringResource(R.string.craft_heat_needs_fuel)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (hud.nearCampfire) VoidEmerald else SolarGold,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            val rSpec = cddaEntry?.skillSpec
                             if (rSpec != null) {
                                 val preview = SkillActionResolver.preview(rSpec, playerSkillsSnapshot)
                                 Text(
@@ -545,6 +759,147 @@ internal fun CraftAndPackContent(
                     }
                 }
             }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CddaCapacityCard(enc: CddaEncumbranceHudState) {
+    val weightColor = when {
+        enc.overburdened -> Color(0xFFEF4444)
+        enc.weightRatio >= 0.80f -> SolarGold
+        else -> VoidEmerald
+    }
+    val volumeColor = when {
+        enc.overVolume -> Color(0xFFEF4444)
+        enc.volumeRatio >= 0.85f -> SolarGold
+        else -> Color(0xFF38BDF8)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(6.dp))
+            .border(1.5.dp, if (enc.overburdened || enc.overVolume) Color(0xFFEF4444) else SteelBorder, RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .testTag("cdda_capacity_card"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.cdda_weight_label,
+                    CddaWeightAndEncumbrance.formatWeight(enc.carriedWeightGrams),
+                    CddaWeightAndEncumbrance.formatWeight(enc.weightCapacityGrams),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = weightColor,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = stringResource(R.string.cdda_str_badge, enc.strength),
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedMist,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(SteelSurface)
+                .testTag("cdda_weight_bar"),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(enc.weightRatio.coerceIn(0f, 1f))
+                    .background(weightColor),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.cdda_volume_label,
+                    CddaWeightAndEncumbrance.formatVolume(enc.carriedVolumeMl),
+                    CddaWeightAndEncumbrance.formatVolume(enc.totalVolumeCapacityMl),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = volumeColor,
+                fontWeight = FontWeight.Bold,
+            )
+            if (enc.overburdened) {
+                Text(
+                    text = stringResource(R.string.cdda_pack_overburdened, enc.moveCostPenalty),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFEF4444),
+                    fontWeight = FontWeight.Bold,
+                )
+            } else if (enc.overVolume) {
+                Text(
+                    text = stringResource(R.string.cdda_pack_over_volume),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFEF4444),
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(SteelSurface)
+                .testTag("cdda_volume_bar"),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(enc.volumeRatio.coerceIn(0f, 1f))
+                    .background(volumeColor),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().testTag("cdda_limb_enc_row"),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            val badges = listOf(
+                "HD" to enc.headEnc,
+                "TO" to enc.torsoEnc,
+                "LG" to enc.legsEnc,
+                "FT" to enc.feetEnc,
+            )
+            badges.forEach { (label, value) ->
+                val badgeColor = when {
+                    value >= 25 -> Color(0xFFEF4444)
+                    value >= 12 -> SolarGold
+                    else -> VoidEmerald
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(SteelSurface, RoundedCornerShape(4.dp))
+                        .border(1.dp, badgeColor.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                        .padding(vertical = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.cdda_limb_enc_badge, label, value),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = badgeColor,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
         }
     }
 }
@@ -553,6 +908,8 @@ internal fun CraftAndPackContent(
 private fun SlotBox(
     slot: InventorySlot?,
     selected: Boolean,
+    held: Boolean = false,
+    dropTarget: Boolean = false,
     tag: String,
     onClick: () -> Unit,
 ) {
@@ -561,12 +918,19 @@ private fun SlotBox(
     } else {
         stringResource(R.string.craft_slot_empty)
     }
+    val borderColor = when {
+        held -> SolarGold
+        dropTarget -> Color(0xFF38BDF8).copy(alpha = 0.72f)
+        selected -> VoidEmerald
+        else -> SteelBorder
+    }
+    val bgColor = if (held) SolarGold.copy(alpha = 0.22f) else ObsidianSlateDeep
     Box(
         modifier = Modifier
             .size(48.dp)
             .clip(RoundedCornerShape(6.dp))
-            .background(ObsidianSlateDeep)
-            .border(if (selected) 2.dp else 1.dp, if (selected) VoidEmerald else SteelBorder, RoundedCornerShape(6.dp))
+            .background(bgColor)
+            .border(if (held || selected || dropTarget) 2.dp else 1.dp, borderColor, RoundedCornerShape(6.dp))
             .semantics { contentDescription = slotDesc }
             .testTag(tag)
             .clickable(onClick = onClick),

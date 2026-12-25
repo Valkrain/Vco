@@ -225,6 +225,7 @@ class GameSimulation(
     var activeDragon: ActiveDragonState? = null
     var targetHit: RaycastHit? = null
     internal var nextAnimalId = 1
+    internal var nextDropId = 1L
 
     // Furnace state
     var activeFurnaceRecipeId: String? = null
@@ -292,6 +293,157 @@ class GameSimulation(
     var activeCraft: ActiveCraftState? = null
     val bushRegrowthTimers = HashMap<BushCoord, Float>()
     val unlockedContainers = HashSet<com.example.game.core.ContainerCoord>()
+
+    // CDDA movement, stamina & exact turn-clock state (active in TIME_FREEZE_DEBUG)
+    var stamina: Float = com.example.game.core.CddaMovementAndTime.MAX_STAMINA
+    var maxStamina: Float = com.example.game.core.CddaMovementAndTime.MAX_STAMINA
+    var cddaSpeed: Int = com.example.game.core.CddaMovementAndTime.BASE_SPEED
+    var currentMoveCost: Int = com.example.game.core.CddaMovementAndTime.BASE_MOVE_COST
+    var currentMoveMode: com.example.game.core.CddaMoveMode = com.example.game.core.CddaMoveMode.WALK
+    var worldElapsedSeconds: Double = com.example.game.core.CddaMovementAndTime.STARTING_CLOCK_SECONDS
+    var playerStrength: Int = com.example.game.core.CddaWeightAndEncumbrance.DEFAULT_STRENGTH
+    var cddaEncumbrance: com.example.game.core.CddaEncumbranceSnapshot =
+        com.example.game.core.CddaWeightAndEncumbrance.computeState(slots, playerStrength)
+    var sprintXpAccum: Float = 0f
+    var swimXpAccum: Float = 0f
+    var jumpXpAccum: Float = 0f
+
+    internal fun resetAthleticsAccumulators() {
+        sprintXpAccum = 0f
+        swimXpAccum = 0f
+        jumpXpAccum = 0f
+    }
+
+    /** Passive positive-only Athletics XP tick from sprinting, swimming, or jumping in CDDA mode. */
+    internal fun recordAthleticsActivity(dt: Float, sprinting: Boolean, swimming: Boolean, jumped: Boolean) {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        if (sprinting && dt > 0f) {
+            sprintXpAccum += dt
+            if (sprintXpAccum >= 3.0f) {
+                sprintXpAccum -= 3.0f
+                adjustSkillXp(com.example.game.core.SkillId.ATHLETICS, 6, announce = true)
+                adjustProficiencyXp(com.example.game.core.ProficiencyId.ATHLETES_FORM, 5, announce = true)
+            }
+        }
+        if (swimming && dt > 0f) {
+            swimXpAccum += dt
+            if (swimXpAccum >= 2.5f) {
+                swimXpAccum -= 2.5f
+                adjustSkillXp(com.example.game.core.SkillId.ATHLETICS, 8, announce = true)
+                adjustProficiencyXp(com.example.game.core.ProficiencyId.ATHLETES_FORM, 6, announce = true)
+            }
+        }
+        if (jumped) {
+            jumpXpAccum += 1f
+            if (jumpXpAccum >= 4f) {
+                jumpXpAccum -= 4f
+                adjustSkillXp(com.example.game.core.SkillId.ATHLETICS, 7, announce = true)
+                adjustProficiencyXp(com.example.game.core.ProficiencyId.PARKOUR_EXPERT, 6, announce = true)
+            }
+        }
+    }
+
+    /** True when a placed [BlockId.CAMPFIRE] is within [radius] blocks of the player in CDDA mode. */
+    fun isNearCampfire(radius: Int = 5): Boolean {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        val cx = kotlin.math.floor(playerX).toInt()
+        val cy = kotlin.math.floor(playerY).toInt()
+        val cz = kotlin.math.floor(playerZ).toInt()
+        val r = radius.coerceIn(1, 8)
+        for (dy in -2..2) {
+            val y = cy + dy
+            for (dz in -r..r) {
+                for (dx in -r..r) {
+                    if (dx * dx + dz * dz > r * r) continue
+                    val x = cx + dx
+                    val z = cz + dz
+                    if (world.inBounds(x, y, z) && world.getBlock(x, y, z) == BlockId.CAMPFIRE) {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    internal fun wantsSprintNow(): Boolean {
+        val mx = input.moveX
+        val my = input.moveY
+        val stickMag = kotlin.math.sqrt(mx * mx + my * my)
+        val autoSprint = input.sprintUsingJoystick && !input.isSneaking && my > 0.35f && stickMag >= 0.88f
+        return (input.isSprinting || autoSprint) && !input.isSneaking && my > 0.1f
+    }
+
+    fun refreshCddaMovementStats(modeOverride: com.example.game.core.CddaMoveMode? = null) {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        val mode = modeOverride ?: if (input.isSneaking) {
+            com.example.game.core.CddaMoveMode.CROUCH
+        } else if (wantsSprintNow() && stamina > 0.5f) {
+            com.example.game.core.CddaMoveMode.RUN
+        } else {
+            com.example.game.core.CddaMoveMode.WALK
+        }
+        currentMoveMode = mode
+        val ath = com.example.game.core.AthleticsModifiers.from(skills)
+        val feetX = kotlin.math.floor(playerX).toInt()
+        val feetZ = kotlin.math.floor(playerZ).toInt()
+        val feetBlock = world.getBlock(feetX, kotlin.math.floor(playerY + 0.15f).toInt(), feetZ)
+        val belowBlock = world.getBlock(feetX, kotlin.math.floor(playerY - 0.12f).toInt(), feetZ)
+        val terrainCost = com.example.game.core.CddaMovementAndTime.terrainMoveCostFor(
+            blockBelow = belowBlock,
+            blockAtFeet = feetBlock,
+            inWater = inWaterNow,
+            penaltyReduction = ath.roughTerrainReduction,
+        )
+        cddaEncumbrance = com.example.game.core.CddaWeightAndEncumbrance.computeState(slots, playerStrength)
+        val encumbranceCost = cddaEncumbrance.totalEncumbranceMoveCost
+        val hpRatio = if (maxHealth > 0f) health / maxHealth else 1f
+        cddaSpeed = com.example.game.core.CddaMovementAndTime.effectiveSpeed(
+            healthRatio = hpRatio,
+            stamina = stamina,
+            maxStamina = maxStamina,
+            slowActive = slowTimer > 0f,
+            speedBonus = ath.speedBonus,
+        )
+        currentMoveCost = com.example.game.core.CddaMovementAndTime.moveCost(
+            terrainCost = terrainCost,
+            mode = mode,
+            encumbranceCost = encumbranceCost,
+        )
+    }
+
+    /**
+     * Adds items into inventory respecting worn-clothing pocket volume and hard pickup weight
+     * limits when in [WorldMode.TIME_FREEZE_DEBUG]. Other modes delegate straight to [InventoryOps.addItem].
+     */
+    fun addCddaItem(itemId: Int, count: Int, enchant: Int = com.example.game.core.ToolEnchant.NONE): Int {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            return InventoryOps.addItem(slots, itemId, count, enchant)
+        }
+        val fit = com.example.game.core.CddaWeightAndEncumbrance.maxAddableCount(slots, itemId, count, playerStrength)
+        if (fit <= 0) return 0
+        val added = InventoryOps.addItem(slots, itemId, fit, enchant)
+        if (added > 0) refreshCddaMovementStats()
+        return added
+    }
+
+    /**
+     * Forwards CDDA world time (clock, sky cycle, and bush regrowth) for task/action durations.
+     * No-op outside [WorldMode.TIME_FREEZE_DEBUG].
+     */
+    fun advanceCddaTime(seconds: Float) {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG || seconds <= 0f) return
+        worldElapsedSeconds += seconds.toDouble()
+        val prevDayTime = dayTime
+        val dayDelta = seconds * com.example.game.core.CddaMovementAndTime.DAY_TIME_PER_SECOND
+        val nextRaw = dayTime + dayDelta
+        if (nextRaw >= 1f) {
+            dayCount += nextRaw.toInt()
+        }
+        dayTime = nextRaw % 1f
+        if (dayTime < prevDayTime && nextRaw < 1f) dayCount++
+        updateBushRegrowth(seconds)
+    }
 
     fun updateBushRegrowth(dt: Float) {
         if (dt <= 0f || bushRegrowthTimers.isEmpty()) return
@@ -541,8 +693,15 @@ class GameSimulation(
                     timeScale = 1f
                     timeFreezeState = TimeFreezeState.AIR
                 }
+                activeCraft != null -> {
+                    // Timed tasks (crafting, lockpicking, safecracking, disarming) actively advance world time.
+                    timeScale = 1f
+                    timeFreezeState = TimeFreezeState.ACTION
+                }
                 moveMag > 0.03f -> {
-                    timeScale = moveMag
+                    refreshCddaMovementStats()
+                    val tempo = com.example.game.core.CddaMovementAndTime.movementSpeedMultiplier(cddaSpeed, currentMoveCost)
+                    timeScale = (moveMag * tempo).coerceIn(0.15f, 2.0f)
                     timeFreezeState = TimeFreezeState.FLOW
                 }
                 mineHeld || swingProgress > 0f -> {
@@ -554,16 +713,17 @@ class GameSimulation(
                     // Run discrete tap immediately at dt=0 so failed taps (e.g. empty bow) don't burn world time.
                     worldInteractionSystem.updateRaycastAndActions(0f)
                     actionsAlreadyUpdated = true
-                    if (swingProgress > 0f) {
+                    if (swingProgress > 0f || activeCraft != null) {
                         timeScale = 1f
                         timeFreezeState = TimeFreezeState.ACTION
-                        clampActionEndDt = true
+                        clampActionEndDt = activeCraft == null
                     } else {
                         timeScale = 0f
                         timeFreezeState = TimeFreezeState.FROZEN
                     }
                 }
                 else -> {
+                    refreshCddaMovementStats()
                     timeScale = 0f
                     timeFreezeState = TimeFreezeState.FROZEN
                 }
@@ -579,9 +739,17 @@ class GameSimulation(
             realDt * timeScale
         }
         simTime += simDt
+        if (worldMode == WorldMode.TIME_FREEZE_DEBUG && simDt > 0f) {
+            worldElapsedSeconds += simDt.toDouble()
+            if (timeFreezeState == TimeFreezeState.WAIT || (timeFreezeState == TimeFreezeState.ACTION && activeCraft != null)) {
+                stamina = (stamina + com.example.game.core.CddaMovementAndTime.IDLE_STAMINA_REGEN_PER_SEC * simDt)
+                    .coerceAtMost(maxStamina)
+                refreshCddaMovementStats()
+            }
+        }
 
         val prevDayTime = dayTime
-        dayTime = (dayTime + simDt * 0.0022f) % 1f
+        dayTime = (dayTime + simDt * com.example.game.core.CddaMovementAndTime.DAY_TIME_PER_SECOND) % 1f
         if (dayTime < prevDayTime) {
             dayCount++
         }
@@ -592,7 +760,7 @@ class GameSimulation(
 
         progressionAndLootSystem.updateFurnace(simDt)
         progressionAndLootSystem.updateActiveCraft(realDt)
-        updateBushRegrowth(realDt)
+        updateBushRegrowth(if (worldMode == WorldMode.TIME_FREEZE_DEBUG) simDt else realDt)
 
         if (attackCooldown > 0f) attackCooldown -= simDt
         if (bowCooldown > 0f) bowCooldown -= simDt
@@ -754,13 +922,27 @@ class GameSimulation(
                     pushHudSnapshot()
                 }
                 is GameCommand.EquipOrUseSlot -> progressionAndLootSystem.handleEquipOrUseSlot(cmd.slotIndex)
+                is GameCommand.DropSlot -> progressionAndLootSystem.handleDropSlot(cmd.slotIndex, cmd.count)
+                is GameCommand.UnequipSlot -> progressionAndLootSystem.handleUnequipSlot(cmd.armorSlotIndex)
+                is GameCommand.SortPack -> progressionAndLootSystem.handleSortPack(cmd.mode)
+                is GameCommand.PickupGroundDrop -> progressionAndLootSystem.handlePickupGroundDrop(cmd.dropId)
+                GameCommand.PickupAllGroundDrops -> progressionAndLootSystem.handlePickupAllGroundDrops()
+                is GameCommand.UnloadSlot -> progressionAndLootSystem.handleUnloadSlot(cmd.slotIndex)
+                is GameCommand.ReloadSlot -> progressionAndLootSystem.handleReloadSlot(cmd.slotIndex)
                 is GameCommand.SwapSlots -> {
-                    if (cmd.from in slots.indices && cmd.to in slots.indices && cmd.from != cmd.to) {
-                        val tmp = slots[cmd.from]
-                        slots[cmd.from] = slots[cmd.to]
-                        slots[cmd.to] = tmp
-                        saveDirty = true
-                        pushHudSnapshot()
+                    when (val res = com.example.game.core.CddaInventoryControls.safeSwapOrStack(slots, cmd.from, cmd.to)) {
+                        is com.example.game.core.SlotSwapOutcome.Rejected -> {
+                            showToast(res.reason, 0xFFF59E0B)
+                        }
+                        com.example.game.core.SlotSwapOutcome.Swapped,
+                        is com.example.game.core.SlotSwapOutcome.Stacked,
+                        -> {
+                            refreshCddaMovementStats()
+                            audio.playPlace()
+                            saveDirty = true
+                            pushHudSnapshot()
+                        }
+                        com.example.game.core.SlotSwapOutcome.NoOp -> Unit
                     }
                 }
                 is GameCommand.UpdateSettings -> {

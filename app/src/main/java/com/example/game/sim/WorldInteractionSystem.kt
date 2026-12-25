@@ -373,6 +373,33 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             ContextActionKind.DISARM_TRAP -> hit?.let {
                 sim.progressionAndLootSystem.startLockAction(it.x, it.y, it.z, BlockId.SNARE_TRAP)
             }
+            ContextActionKind.COLLECT_WATER -> {
+                if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG && sim.inWaterNow) {
+                    val added = sim.addCddaItem(ItemId.MURKY_WATER, 1)
+                    if (added > 0) {
+                        val elapsed = com.example.game.core.CddaMovementAndTime.actionSeconds(
+                            com.example.game.core.CddaMovementAndTime.COST_COLLECT_WATER,
+                            sim.cddaSpeed,
+                        )
+                        sim.advanceCddaTime(elapsed)
+                        sim.adjustSkillXp(com.example.game.core.SkillId.SURVIVAL, 6, announce = false)
+                        sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.FORAGING, 5, announce = false)
+                        sim.audio.playPickup()
+                        sim.showToast("Collected 1× Murky Water (+${"%.1f".format(elapsed)}s) — boil to purify!", 0xFF38BDF8)
+                        sim.saveDirty = true
+                        sim.pushHudSnapshot()
+                    } else {
+                        val state = sim.cddaEncumbrance
+                        val spec = com.example.game.core.CddaWeightAndEncumbrance.specFor(ItemId.MURKY_WATER)
+                        val msg = if (state.carriedWeightGrams + spec.weightGrams > state.maxPickupCapacityGrams) {
+                            "Too heavy to carry water!"
+                        } else {
+                            "Not enough pocket space for water!"
+                        }
+                        sim.showToast(msg, 0xFFF59E0B)
+                    }
+                }
+            }
             ContextActionKind.NONE -> Unit
         }
     }
@@ -418,14 +445,22 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         sim.audio.playBreak(def.sound)
         sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, def.sideTile, 10, 0f)
 
+        val forageSeconds = com.example.game.core.CddaMovementAndTime.actionSeconds(
+            com.example.game.core.CddaMovementAndTime.COST_FORAGE_BUSH,
+            sim.cddaSpeed,
+        )
+        sim.advanceCddaTime(forageSeconds)
+        sim.swingProgress = 1f
+
         val skillRes = sim.adjustSkillXp(com.example.game.core.SkillId.SURVIVAL, 20, announce = false)
         sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.FORAGING, 18, announce = false)
         val summary = if (parts.isEmpty()) "Wild Forage" else parts.joinToString(", ")
+        val timeTag = "+${"%.1f".format(forageSeconds)}s"
         if (skillRes.leveledUp) {
             sim.audio.playLevelUp()
-            sim.showToast("Foraged $summary · Survival Lv.${skillRes.newLevel}!", com.example.game.core.SkillId.SURVIVAL.accentHex)
+            sim.showToast("Foraged $summary · Survival Lv.${skillRes.newLevel}! ($timeTag)", com.example.game.core.SkillId.SURVIVAL.accentHex)
         } else {
-            sim.showToast("Foraged $summary (+20 Survival)", com.example.game.core.SkillId.SURVIVAL.accentHex)
+            sim.showToast("Foraged $summary (+20 Survival · $timeTag)", com.example.game.core.SkillId.SURVIVAL.accentHex)
         }
         sim.saveDirty = true
         return true
@@ -568,6 +603,12 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     UiText.Resource(R.string.prompt_summon_boss, fallback = "SUMMON BOSS"),
                 )
             }
+        }
+        if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG && sim.inWaterNow) {
+            return ContextActionPrompt(
+                ContextActionKind.COLLECT_WATER,
+                UiText.Resource(R.string.prompt_collect_water, fallback = "COLLECT WATER"),
+            )
         }
         return null
     }

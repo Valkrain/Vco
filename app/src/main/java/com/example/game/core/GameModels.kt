@@ -357,6 +357,13 @@ sealed interface GameCommand {
     data object EnterEndPortal : GameCommand
     data object DismissVictory : GameCommand
     data class EquipOrUseSlot(val slotIndex: Int) : GameCommand
+    data class DropSlot(val slotIndex: Int, val count: Int = -1) : GameCommand
+    data class UnequipSlot(val armorSlotIndex: Int) : GameCommand
+    data class SortPack(val mode: PackSortMode) : GameCommand
+    data class PickupGroundDrop(val dropId: Long) : GameCommand
+    data object PickupAllGroundDrops : GameCommand
+    data class UnloadSlot(val slotIndex: Int) : GameCommand
+    data class ReloadSlot(val slotIndex: Int) : GameCommand
     data class SwapSlots(val from: Int, val to: Int) : GameCommand
     data class UpdateSettings(
         val lookSensitivity: Float,
@@ -490,7 +497,7 @@ data class HudSnapshot(
     val fov: Float = 72f,
     val viewDistanceChunks: Int = 4,
     val loadedChunkCount: Int = 0,
-    val slots: List<InventorySlot> = List(40) { InventorySlot() },
+    val slots: List<InventorySlot> = List(InventoryOps.TOTAL_SLOTS) { InventorySlot() },
     val bossProgress: List<BossProgressRecord> = List(5) { BossProgressRecord(it) },
     val activeBoss: ActiveBossHud? = null,
     val activeDragon: DragonHud? = null,
@@ -511,6 +518,15 @@ data class HudSnapshot(
     val activeSign: SignEditorHud? = null,
     val targetSignPreview: String = "",
     val activeJukeboxTrack: Int = 0,
+    val cddaSpeed: Int = CddaMovementAndTime.BASE_SPEED,
+    val cddaMoveCost: Int = CddaMovementAndTime.BASE_MOVE_COST,
+    val cddaMoveModeLabel: String = CddaMoveMode.WALK.label,
+    val stamina: Float = CddaMovementAndTime.MAX_STAMINA,
+    val maxStamina: Float = CddaMovementAndTime.MAX_STAMINA,
+    val cddaClockLabel: String = CddaMovementAndTime.formatClockLabel(CddaMovementAndTime.STARTING_CLOCK_SECONDS),
+    val nearCampfire: Boolean = false,
+    val encumbrance: CddaEncumbranceHudState = CddaEncumbranceHudState(),
+    val nearbyGroundDrops: List<NearbyGroundDropHud> = emptyList(),
 ) {
     val discoveredBiomeCount: Int
         get() = BiomeRegistry.discoveredCount(discoveredBiomesMask)
@@ -518,7 +534,7 @@ data class HudSnapshot(
 
 /** Helper operations shared by both simulation and unit tests. */
 object InventoryOps {
-    const val TOTAL_SLOTS = 40
+    const val TOTAL_SLOTS = 41
     const val HOTBAR_SIZE = 9
 
     fun countOf(slots: Array<InventorySlot>, itemId: Int): Int {
@@ -626,8 +642,10 @@ object InventoryOps {
 
     fun totalArmorDefense(slots: Array<InventorySlot>): Float {
         var def = 0f
-        for (i in 36..39) {
-            val s = slots[i]
+        for (armor in ArmorSlot.entries) {
+            val idx = armor.slotIndex
+            if (idx !in slots.indices) continue
+            val s = slots[idx]
             if (!s.isEmpty) def += ItemRegistry.get(s.itemId)?.armorDefense ?: 0f
         }
         return def
