@@ -420,8 +420,21 @@ internal object ItemIconSprites {
                 b.fillRoundRect(41f, 22f, 49f, 42f, 2f, base)
                 b.fillRoundRect(37f, 47f, 58f, 53f, 2f, coolShadow(sec, 0.4f))
             }
-            ArmorSlot.BACK -> Unit
-            ArmorSlot.BACK -> Unit
+            ArmorSlot.BACK -> {
+                // Cel-shaded field rucksack: straps, main pack body, top flap, side pockets & brass buckles
+                b.fillRoundRect(11f, 16f, 19f, 52f, 3f, sh)
+                b.fillRoundRect(45f, 16f, 53f, 52f, 3f, sh)
+                b.fillRoundRect(15f, 14f, 49f, 55f, 6f, base)
+                b.fillRoundRect(18f, 17f, 44f, 52f, 4f, hi)
+                b.fillRoundRect(14f, 13f, 50f, 30f, 5f, sec)
+                b.fillRoundRect(17f, 15f, 46f, 26f, 4f, base)
+                b.fillRoundRect(20f, 36f, 44f, 50f, 3f, sh)
+                b.fillRoundRect(22f, 38f, 42f, 48f, 2f, base)
+                // Brass strap buckles & top grab loop
+                b.fillRoundRect(26f, 8f, 38f, 14f, 3f, sh)
+                b.fillRoundRect(22f, 27f, 27f, 34f, 1.5f, spec)
+                b.fillRoundRect(37f, 27f, 42f, 34f, 1.5f, spec)
+            }
             null -> paintLeatherHide(b, base, sec, hi, sh)
         }
     }

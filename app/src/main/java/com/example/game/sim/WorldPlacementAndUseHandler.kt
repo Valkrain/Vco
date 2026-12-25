@@ -330,6 +330,10 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     sim.showToast(R.string.toast_loot_chest_hint, 0xFFFBBF24, fallback = "Hold Mine to break open Loot Chest!")
                     return
                 }
+                BlockId.COMPUTER_TERMINAL -> {
+                    sim.progressionAndLootSystem.startHackTerminal(hit.x, hit.y, hit.z)
+                    return
+                }
                 BlockId.SUPPLY_CRATE, BlockId.METAL_LOCKER, BlockId.STORE_SHELF, BlockId.TOOL_BIN, BlockId.SECURITY_SAFE -> {
                     if (com.example.game.core.CddaLockSystem.isLocked(sim.world.worldSeed, hit.x, hit.y, hit.z, hitBlock, sim.unlockedContainers)) {
                         sim.progressionAndLootSystem.startLockAction(hit.x, hit.y, hit.z, hitBlock)

@@ -319,24 +319,86 @@ object VoxelMesher {
     ): Int {
         var trLen = startLen
         scratch.ensureTrans(trLen, 24)
-        val tile = BlockRegistry.getTileForFace(bid, 0)
+        val isBushFull = bid == com.example.game.core.BlockId.FORAGE_BUSH_FULL
+        val isBushBare = bid == com.example.game.core.BlockId.FORAGE_BUSH_BARE
+        val isRubblePile = bid == com.example.game.core.BlockId.RUBBLE_PILE
+        val useVariant = isBushFull || isBushBare || isRubblePile
+
+        val h = if (useVariant) {
+            var mix = (wx * 73856093) xor (wy * 19349663) xor (wz * 83492791)
+            mix = (mix xor (mix ushr 16)) * 0x45d9f3b
+            mix = (mix xor (mix ushr 16)) * 0x45d9f3b
+            mix xor (mix ushr 16)
+        } else 0
+
+        val tile = when {
+            isBushFull -> when (h and 3) {
+                0 -> com.example.game.core.CddaTileId.FORAGE_BUSH_FULL
+                1 -> com.example.game.core.CddaTileId.FORAGE_BUSH_FULL_1
+                2 -> com.example.game.core.CddaTileId.FORAGE_BUSH_FULL_2
+                else -> com.example.game.core.CddaTileId.FORAGE_BUSH_FULL_3
+            }
+            isBushBare -> when (h and 3) {
+                0 -> com.example.game.core.CddaTileId.FORAGE_BUSH_BARE
+                1 -> com.example.game.core.CddaTileId.FORAGE_BUSH_BARE_1
+                2 -> com.example.game.core.CddaTileId.FORAGE_BUSH_BARE_2
+                else -> com.example.game.core.CddaTileId.FORAGE_BUSH_BARE_3
+            }
+            isRubblePile -> when (h and 3) {
+                0 -> com.example.game.core.CddaTileId.RUBBLE_PILE_0
+                1 -> com.example.game.core.CddaTileId.RUBBLE_PILE_1
+                2 -> com.example.game.core.CddaTileId.RUBBLE_PILE_2
+                else -> com.example.game.core.CddaTileId.RUBBLE_PILE_3
+            }
+            else -> BlockRegistry.getTileForFace(bid, 0)
+        }
+
         val tx = (tile % 16) * UV_TILE
         val ty = (tile / 16) * UV_TILE_Y
-        val u0 = tx + UV_INSET
+        val flipU = useVariant && ((h and 4) != 0)
+        val u0 = if (flipU) tx + UV_TILE - UV_INSET else tx + UV_INSET
+        val u1 = if (flipU) tx + UV_INSET else tx + UV_TILE - UV_INSET
         val v0 = ty + UV_INSET_Y
-        val u1 = tx + UV_TILE - UV_INSET
         val v1 = ty + UV_TILE_Y - UV_INSET_Y
-        val p0 = CROSS_PAD
-        val p1 = 1f - CROSS_PAD
-        val y0 = wy.toFloat()
-        val y1 = wy + 1f
-        val d = 0.7071f
 
-        // Two intersecting diagonal planes, emitted front and back so plants are visible from every angle
-        trLen = putTransQuad(scratch, trLen, wx + p0, y0, wz + p0, wx + p1, y0, wz + p1, wx + p1, y1, wz + p1, wx + p0, y1, wz + p0, d, 0f, -d, u0, v1, u1, v0, emissive, 0.94f, skyLight, blockLight)
-        trLen = putTransQuad(scratch, trLen, wx + p1, y0, wz + p1, wx + p0, y0, wz + p0, wx + p0, y1, wz + p0, wx + p1, y1, wz + p1, -d, 0f, d, u0, v1, u1, v0, emissive, 0.90f, skyLight, blockLight)
-        trLen = putTransQuad(scratch, trLen, wx + p1, y0, wz + p0, wx + p0, y0, wz + p1, wx + p0, y1, wz + p1, wx + p1, y1, wz + p0, d, 0f, d, u0, v1, u1, v0, emissive, 0.94f, skyLight, blockLight)
-        trLen = putTransQuad(scratch, trLen, wx + p0, y0, wz + p1, wx + p1, y0, wz + p0, wx + p1, y1, wz + p0, wx + p0, y1, wz + p1, -d, 0f, -d, u0, v1, u1, v0, emissive, 0.90f, skyLight, blockLight)
+        val y0 = wy.toFloat()
+        if (!useVariant) {
+            val p0 = CROSS_PAD
+            val p1 = 1f - CROSS_PAD
+            val y1 = wy + 1f
+            val d = 0.7071f
+            trLen = putTransQuad(scratch, trLen, wx + p0, y0, wz + p0, wx + p1, y0, wz + p1, wx + p1, y1, wz + p1, wx + p0, y1, wz + p0, d, 0f, -d, u0, v1, u1, v0, emissive, 0.94f, skyLight, blockLight)
+            trLen = putTransQuad(scratch, trLen, wx + p1, y0, wz + p1, wx + p0, y0, wz + p0, wx + p0, y1, wz + p0, wx + p1, y1, wz + p1, -d, 0f, d, u0, v1, u1, v0, emissive, 0.90f, skyLight, blockLight)
+            trLen = putTransQuad(scratch, trLen, wx + p1, y0, wz + p0, wx + p0, y0, wz + p1, wx + p0, y1, wz + p1, wx + p1, y1, wz + p0, d, 0f, d, u0, v1, u1, v0, emissive, 0.94f, skyLight, blockLight)
+            trLen = putTransQuad(scratch, trLen, wx + p0, y0, wz + p1, wx + p1, y0, wz + p0, wx + p1, y1, wz + p0, wx + p0, y1, wz + p1, -d, 0f, -d, u0, v1, u1, v0, emissive, 0.90f, skyLight, blockLight)
+            return trLen
+        }
+
+        // Deterministic per-cell geometry variation (yaw jitter, XZ offset, width & height scale)
+        val offX = (((h ushr 3) and 15) / 15f - 0.5f) * 0.16f
+        val offZ = (((h ushr 7) and 15) / 15f - 0.5f) * 0.16f
+        val wNorm = ((h ushr 11) and 15) / 15f
+        val hNorm = ((h ushr 15) and 15) / 15f
+        val yawRad = ((((h ushr 19) and 31) / 31f - 0.5f) * 0.78f) + (Math.PI.toFloat() * 0.25f)
+
+        val halfSpan = if (isRubblePile) 0.44f + wNorm * 0.16f else 0.46f + wNorm * 0.14f
+        val height = if (isRubblePile) 0.62f + hNorm * 0.34f else 0.82f + hNorm * 0.26f
+        val y1 = y0 + height
+
+        val cx = wx + 0.5f + offX
+        val cz = wz + 0.5f + offZ
+        val ca = kotlin.math.cos(yawRad.toDouble()).toFloat()
+        val sa = kotlin.math.sin(yawRad.toDouble()).toFloat()
+        val ax = ca * halfSpan
+        val az = sa * halfSpan
+        val bx = -sa * halfSpan
+        val bz = ca * halfSpan
+
+        // Two intersecting rotated planes, emitted double-sided with matching perpendicular normals
+        trLen = putTransQuad(scratch, trLen, cx - ax, y0, cz - az, cx + ax, y0, cz + az, cx + ax, y1, cz + az, cx - ax, y1, cz - az, sa, 0f, -ca, u0, v1, u1, v0, emissive, 0.94f, skyLight, blockLight)
+        trLen = putTransQuad(scratch, trLen, cx + ax, y0, cz + az, cx - ax, y0, cz - az, cx - ax, y1, cz - az, cx + ax, y1, cz + az, -sa, 0f, ca, u0, v1, u1, v0, emissive, 0.90f, skyLight, blockLight)
+        trLen = putTransQuad(scratch, trLen, cx - bx, y0, cz - bz, cx + bx, y0, cz + bz, cx + bx, y1, cz + bz, cx - bx, y1, cz - bz, ca, 0f, sa, u0, v1, u1, v0, emissive, 0.94f, skyLight, blockLight)
+        trLen = putTransQuad(scratch, trLen, cx + bx, y0, cz + bz, cx - bx, y0, cz - bz, cx - bx, y1, cz - bz, cx + bx, y1, cz + bz, -ca, 0f, -sa, u0, v1, u1, v0, emissive, 0.90f, skyLight, blockLight)
         return trLen
     }
 

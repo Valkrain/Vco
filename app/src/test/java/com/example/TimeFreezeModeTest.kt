@@ -96,12 +96,18 @@ class TimeFreezeModeTest {
         val frogStart = sim.animals.first { it.isAirborne && it.kind == AnimalKind.FROG }
         val frogY0 = frogStart.y
 
-        // 1. Half-speed joystick push -> ~0.5x FLOW
-        sim.input.moveY = 0.5f
-        repeat(10) { sim.step(0.05f) }
-        assertEquals(0.5f, sim.timeScale, 1e-4f)
+        // 1. Subtle and half joystick pushes both flow at constant 1.0x speed
+        sim.input.moveY = 0.1f
+        repeat(5) { sim.step(0.05f) }
+        assertEquals(1.0f, sim.timeScale, 1e-4f)
         assertEquals(TimeFreezeState.FLOW, sim.timeFreezeState)
         assertEquals(0.25f, sim.simTime, 1e-3f)
+
+        sim.input.moveY = 0.5f
+        repeat(5) { sim.step(0.05f) }
+        assertEquals(1.0f, sim.timeScale, 1e-4f)
+        assertEquals(TimeFreezeState.FLOW, sim.timeFreezeState)
+        assertEquals(0.50f, sim.simTime, 1e-3f)
         assertTrue("Airborne frog should move during FLOW", kotlin.math.abs(frogStart.y - frogY0) > 0.01f)
 
         // 2. Release joystick -> hard freeze again

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
@@ -631,6 +632,11 @@ fun DrawerHost(
                         HudDrawer.CHEST -> Triple(Icons.Rounded.Inventory2, R.string.drawer_title_chest, SolarGold)
                         HudDrawer.SIGN -> Triple(Icons.Rounded.EditNote, R.string.drawer_title_sign, VoidEmerald)
                         HudDrawer.SKILLS -> Triple(Icons.Rounded.MilitaryTech, R.string.drawer_title_skills, SolarGold)
+                        HudDrawer.MEDICAL -> Triple(
+                            Icons.Rounded.MedicalServices,
+                            R.string.drawer_title_medical,
+                            if (hud.bodyMedical.urgentAlertCount > 0) Color(0xFFFB7185) else VoidEmerald,
+                        )
                     }
                     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                     Text(stringResource(titleRes), style = MaterialTheme.typography.titleLarge, color = CrispIvory)
@@ -683,6 +689,7 @@ fun DrawerHost(
                 HudDrawer.CHEST -> ChestDrawerContent(hud, onCommand)
                 HudDrawer.SIGN -> SignEditorContent(hud, onCommand, onClose)
                 HudDrawer.SKILLS -> SkillsOverlayContent(hud)
+                HudDrawer.MEDICAL -> BodyMedicalDrawerContent(hud, onCommand)
             }
         }
     }

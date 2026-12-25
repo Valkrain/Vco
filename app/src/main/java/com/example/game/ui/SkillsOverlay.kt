@@ -28,9 +28,8 @@ import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -110,7 +109,7 @@ internal fun SkillsOverlayContent(hud: HudSnapshot) {
 
         // Grouped category tab bar (minimum 48.dp touch target per tab)
         val activeAccent = categoryAccent(selectedCategory)
-        ScrollableTabRow(
+        PrimaryScrollableTabRow(
             selectedTabIndex = selectedIndex,
             containerColor = ObsidianSlateDeep,
             contentColor = activeAccent,
@@ -123,14 +122,12 @@ internal fun SkillsOverlayContent(hud: HudSnapshot) {
                         .background(SteelBorder),
                 )
             },
-            indicator = { tabPositions ->
-                if (selectedIndex in tabPositions.indices) {
-                    TabRowDefaults.SecondaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(tabPositions[selectedIndex]),
-                        height = 3.dp,
-                        color = activeAccent,
-                    )
-                }
+            indicator = {
+                TabRowDefaults.PrimaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(selectedIndex, matchContentSize = false),
+                    height = 3.dp,
+                    color = activeAccent,
+                )
             },
             modifier = Modifier
                 .fillMaxWidth()

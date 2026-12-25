@@ -41,21 +41,43 @@ internal class WorldOverlayAndViewmodelRenderer(
     private var lastOverlayWorldTime = 0f
 
     fun drawOverlays() {
-        // Mining crack stage overlay directly over targeted block
+        // Persistent crack stage overlays over all nearby damaged blocks
         val hit = sim.targetHit
-        if (hit != null && sim.breakProgress > 0.02f && !sim.input.inTitleDiorama) {
-            val stage = (sim.breakProgress * 9.9f).toInt().coerceIn(0, 9)
-            val (cSky, cBlk) = VoxelLightEngine.sampleEntityLight(sim.world, sim.playerX, sim.playerY + 1.0f, sim.playerZ)
+        if (!sim.input.inTitleDiorama && sim.blockDamage.isNotEmpty()) {
+            val maxDistSq = 32f * 32f
+            val px = sim.playerX
+            val py = sim.playerY
+            val pz = sim.playerZ
             host.entityBatch.reset()
-            host.entityBatch.setLight(cSky, cBlk)
-            host.entityBatch.addBox(
-                hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f,
-                1.015f, 1.015f, 1.015f,
-                TileId.CRACK_BASE + stage, TileId.CRACK_BASE + stage, TileId.CRACK_BASE + stage,
-            )
-            GLES30.glUniform1f(host.uWorldAlphaCut, 0.1f)
-            host.drawBatch(host.entityBatch)
-            GLES30.glUniform1f(host.uWorldAlphaCut, 0.5f)
+            var drawn = 0
+            for ((coord, entry) in sim.blockDamage) {
+                if (drawn >= 96) break
+                val dx = (coord.x + 0.5f) - px
+                val dy = (coord.y + 0.5f) - py
+                val dz = (coord.z + 0.5f) - pz
+                if (dx * dx + dy * dy + dz * dz > maxDistSq) continue
+                if (!sim.world.inBounds(coord.x, coord.y, coord.z)) continue
+                val currentBid = sim.world.getBlock(coord.x, coord.y, coord.z)
+                if (currentBid != entry.blockId || sim.blockDamageSystem.isUnbreakable(currentBid)) continue
+                val maxHp = sim.blockDamageSystem.maxDurability(currentBid)
+                if (!maxHp.isFinite()) continue
+                val frac = (entry.damage / maxHp).coerceIn(0f, 1f)
+                if (frac <= 0.02f) continue
+                val stage = (frac * 9.9f).toInt().coerceIn(0, 9)
+                val (cSky, cBlk) = VoxelLightEngine.sampleEntityLight(sim.world, coord.x + 0.5f, coord.y + 0.5f, coord.z + 0.5f)
+                host.entityBatch.setLight(cSky, cBlk)
+                host.entityBatch.addBox(
+                    coord.x + 0.5f, coord.y + 0.5f, coord.z + 0.5f,
+                    1.015f, 1.015f, 1.015f,
+                    TileId.CRACK_BASE + stage, TileId.CRACK_BASE + stage, TileId.CRACK_BASE + stage,
+                )
+                drawn++
+            }
+            if (drawn > 0) {
+                GLES30.glUniform1f(host.uWorldAlphaCut, 0.1f)
+                host.drawBatch(host.entityBatch)
+                GLES30.glUniform1f(host.uWorldAlphaCut, 0.5f)
+            }
         }
 
         // Solid Color Line / Beacon Pass

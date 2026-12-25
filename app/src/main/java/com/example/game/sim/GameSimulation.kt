@@ -293,6 +293,8 @@ class GameSimulation(
     var activeCraft: ActiveCraftState? = null
     val bushRegrowthTimers = HashMap<BushCoord, Float>()
     val unlockedContainers = HashSet<com.example.game.core.ContainerCoord>()
+    val terminalLockouts = HashMap<com.example.game.core.ContainerCoord, Float>()
+    val blockDamage = HashMap<com.example.game.core.ContainerCoord, BlockDamageEntry>()
 
     // CDDA movement, stamina & exact turn-clock state (active in TIME_FREEZE_DEBUG)
     var stamina: Float = com.example.game.core.CddaMovementAndTime.MAX_STAMINA
@@ -307,6 +309,193 @@ class GameSimulation(
     var sprintXpAccum: Float = 0f
     var swimXpAccum: Float = 0f
     var jumpXpAccum: Float = 0f
+    val cddaSurvival = com.example.game.core.CddaSurvivalState()
+
+    fun syncScalarHealthFromLimbs() {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        health = (cddaSurvival.overallHealthRatio() * maxHealth).coerceIn(0f, maxHealth)
+    }
+
+    fun applyCddaMedicalItem(
+        itemId: Int,
+        targetLimb: com.example.game.core.LimbZone? = null,
+        consumeFromSlotIndex: Int? = null,
+    ): com.example.game.core.MedicalActionOutcome {
+        val available = if (consumeFromSlotIndex != null && consumeFromSlotIndex in slots.indices) {
+            slots[consumeFromSlotIndex].itemId == itemId && slots[consumeFromSlotIndex].count > 0
+        } else {
+            InventoryOps.countOf(slots, itemId) > 0
+        }
+        if (!available) {
+            val name = com.example.game.core.ItemRegistry.nameOf(itemId)
+            showToast("No $name in pack", 0xFFF59E0B)
+            return com.example.game.core.MedicalActionOutcome(false, "No $name in pack", 0xFFF59E0B)
+        }
+        val hcLevel = skills.getLevel(com.example.game.core.SkillId.HEALTH_CARE)
+        val wcProgress = skills.getProficiencyProgress(com.example.game.core.ProficiencyId.WOUND_CARE).progress
+        val limbsRatioBefore = cddaSurvival.overallHealthRatio()
+        val limbsHadDamage = limbsRatioBefore < 0.999f
+        val def = com.example.game.core.ItemRegistry.get(itemId)
+        val baseScalarHeal = def?.healAmount ?: 0f
+        val missingScalarHp = (maxHealth - health).coerceAtLeast(0f)
+        val isWoundHealer = com.example.game.core.CddaSurvivalState.isWoundHealerItem(itemId)
+        val clearsStatus = itemId == com.example.game.core.ItemId.MEDKIT ||
+            itemId == com.example.game.core.ItemId.TRAUMA_KIT ||
+            itemId == com.example.game.core.ItemId.ANTISEPTIC_VIAL
+        val hasStatus = burnTimer > 0f || poisonTimer > 0f || slowTimer > 0f
+        val needsScalarHeal = isWoundHealer && baseScalarHeal > 0f && missingScalarHp > 0.01f
+        val needsStatusClear = clearsStatus && hasStatus
+
+        var outcome = cddaSurvival.applyMedicalTreatment(
+            itemId = itemId,
+            preferredLimb = targetLimb,
+            healthCareLevel = hcLevel,
+            woundCareProgress = wcProgress,
+        )
+        val resolvedMed = if (isWoundHealer && baseScalarHeal > 0f) {
+            com.example.game.core.SkillActionResolver.resolveMedicalUse(baseScalarHeal, missingScalarHp, skills)
+        } else {
+            null
+        }
+        if (!outcome.applied) {
+            if (needsScalarHeal || needsStatusClear) {
+                val label = def?.name ?: "Medical Supply"
+                val healAmt = resolvedMed?.healedAmount ?: 0f
+                val msg = if (needsScalarHeal) {
+                    "Used $label (+${"%.1f".format(healAmt)} HP)"
+                } else {
+                    "Used $label — status cleared"
+                }
+                outcome = com.example.game.core.MedicalActionOutcome(
+                    applied = true,
+                    message = msg,
+                    accentHex = 0xFF34D399,
+                    healthCareXp = resolvedMed?.skillXpGain ?: 16,
+                    woundCareXp = resolvedMed?.woundCareXpGain ?: 12,
+                )
+            } else {
+                showToast(outcome.message, outcome.accentHex)
+                return outcome
+            }
+        }
+        if (consumeFromSlotIndex != null && consumeFromSlotIndex in slots.indices) {
+            val s = slots[consumeFromSlotIndex]
+            val nc = s.count - 1
+            slots[consumeFromSlotIndex] = if (nc <= 0) InventorySlot() else s.copy(count = nc)
+        } else {
+            InventoryOps.deduct(slots, listOf(com.example.game.core.RecipeIngredient(itemId, 1)))
+        }
+        if (clearsStatus) {
+            burnTimer = 0f
+            poisonTimer = 0f
+            slowTimer = 0f
+        }
+        if (outcome.healthCareXp > 0) adjustSkillXp(com.example.game.core.SkillId.HEALTH_CARE, outcome.healthCareXp, announce = false)
+        if (outcome.woundCareXp > 0) adjustProficiencyXp(com.example.game.core.ProficiencyId.WOUND_CARE, outcome.woundCareXp, announce = false)
+        if (itemId == com.example.game.core.ItemId.ANTISEPTIC_VIAL || itemId == com.example.game.core.ItemId.ANTIBIOTICS) {
+            adjustSkillXp(com.example.game.core.SkillId.APPLIED_SCIENCE, 8, announce = false)
+            adjustProficiencyXp(com.example.game.core.ProficiencyId.PHARMACEUTICALS, 6, announce = false)
+        }
+        val medSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
+            com.example.game.core.CddaMovementAndTime.COST_USE_MEDICAL,
+            cddaSpeed,
+        )
+        advanceCddaTime(medSec)
+        if (limbsHadDamage) {
+            syncScalarHealthFromLimbs()
+        } else if (needsScalarHeal && resolvedMed != null) {
+            health = (health + resolvedMed.healedAmount).coerceAtMost(maxHealth)
+        }
+        refreshCddaMovementStats()
+        audio.playPickup()
+        showToast("${outcome.message} (+${"%.1f".format(medSec)}s)", outcome.accentHex)
+        saveDirty = true
+        pushHudSnapshot()
+        return outcome
+    }
+
+    fun applyCddaHydrationItem(
+        itemId: Int,
+        consumeFromSlotIndex: Int? = null,
+    ): com.example.game.core.MedicalActionOutcome {
+        val available = if (consumeFromSlotIndex != null && consumeFromSlotIndex in slots.indices) {
+            slots[consumeFromSlotIndex].itemId == itemId && slots[consumeFromSlotIndex].count > 0
+        } else {
+            InventoryOps.countOf(slots, itemId) > 0
+        }
+        if (!available) {
+            val name = com.example.game.core.ItemRegistry.nameOf(itemId)
+            showToast("No $name in pack", 0xFFF59E0B)
+            return com.example.game.core.MedicalActionOutcome(false, "No $name in pack", 0xFFF59E0B)
+        }
+        val outcome = cddaSurvival.applyHydration(itemId, rng)
+        if (!outcome.applied) {
+            showToast(outcome.message, outcome.accentHex)
+            return outcome
+        }
+        if (consumeFromSlotIndex != null && consumeFromSlotIndex in slots.indices) {
+            val s = slots[consumeFromSlotIndex]
+            val nc = s.count - 1
+            slots[consumeFromSlotIndex] = if (nc <= 0) InventorySlot() else s.copy(count = nc)
+        } else {
+            InventoryOps.deduct(slots, listOf(com.example.game.core.RecipeIngredient(itemId, 1)))
+        }
+        if (itemId == com.example.game.core.ItemId.WATER_BOTTLE) {
+            burnTimer = 0f
+            hunger = (hunger + 2.0f).coerceAtMost(20f)
+        } else if (itemId == com.example.game.core.ItemId.HERBAL_TEA) {
+            stamina = (stamina + 25f).coerceAtMost(maxStamina)
+            hunger = (hunger + 2.5f).coerceAtMost(20f)
+            adjustSkillXp(com.example.game.core.SkillId.FOOD_HANDLING, 6, announce = false)
+        } else if (itemId == com.example.game.core.ItemId.MURKY_WATER) {
+            hunger = (hunger + 1.0f).coerceAtMost(20f)
+            poisonTimer = maxOf(poisonTimer, 4.5f)
+        }
+        if (outcome.survivalXp > 0) adjustSkillXp(com.example.game.core.SkillId.SURVIVAL, outcome.survivalXp, announce = false)
+        val drinkSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
+            com.example.game.core.CddaMovementAndTime.COST_EAT_FOOD,
+            cddaSpeed,
+        )
+        advanceCddaTime(drinkSec)
+        refreshCddaMovementStats()
+        audio.playPickup()
+        showToast(outcome.message, outcome.accentHex)
+        saveDirty = true
+        pushHudSnapshot()
+        return outcome
+    }
+
+    fun handleRestOrSleep(hours: Float) {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        val (safe, reason) = zombieAndStealthSystem.evaluateSleepSafety()
+        if (!safe) {
+            showToast("Cannot rest: $reason", 0xFFEF4444)
+            pushHudSnapshot()
+            return
+        }
+        val nearFire = isNearCampfire()
+        val sheltered = zombieAndStealthSystem.isPlayerSheltered()
+        val outcome = cddaSurvival.applyRest(hours, nearCampfire = nearFire, sheltered = sheltered)
+        val safeHours = hours.coerceIn(0.5f, 12f)
+        // Advance clock by real in-game hours (3600s/h) and scaled corpse revival timers
+        worldElapsedSeconds += (safeHours * 3600.0)
+        val dayDelta = (safeHours / 24f)
+        val nextDayRaw = dayTime + dayDelta
+        if (nextDayRaw >= 1f) dayCount += nextDayRaw.toInt()
+        dayTime = nextDayRaw % 1f
+        zombieAndStealthSystem.updateCorpses(safeHours * 75f)
+        updateBushRegrowth(safeHours * 60f)
+        updateTerminalLockouts(safeHours * 60f)
+        stamina = maxStamina
+        hunger = (hunger - safeHours * 0.45f).coerceAtLeast(2f)
+        syncScalarHealthFromLimbs()
+        refreshCddaMovementStats()
+        if (outcome.survivalXp > 0) adjustSkillXp(com.example.game.core.SkillId.SURVIVAL, outcome.survivalXp, announce = false)
+        audio.playPickup()
+        showToast(outcome.message, outcome.accentHex)
+        saveDirty = true
+        pushHudSnapshot()
+    }
 
     internal fun resetAthleticsAccumulators() {
         sprintXpAccum = 0f
@@ -366,23 +555,16 @@ class GameSimulation(
         return false
     }
 
-    internal fun wantsSprintNow(): Boolean {
-        val mx = input.moveX
-        val my = input.moveY
-        val stickMag = kotlin.math.sqrt(mx * mx + my * my)
-        val autoSprint = input.sprintUsingJoystick && !input.isSneaking && my > 0.35f && stickMag >= 0.88f
-        return (input.isSprinting || autoSprint) && !input.isSneaking && my > 0.1f
+    internal fun activeGaitMode(): com.example.game.core.CddaMoveMode = when {
+        input.isSneaking -> com.example.game.core.CddaMoveMode.CROUCH
+        input.isSprinting && stamina > 0.5f -> com.example.game.core.CddaMoveMode.SPRINT
+        input.isRunning && stamina > 0.5f -> com.example.game.core.CddaMoveMode.RUN
+        else -> com.example.game.core.CddaMoveMode.WALK
     }
 
     fun refreshCddaMovementStats(modeOverride: com.example.game.core.CddaMoveMode? = null) {
         if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
-        val mode = modeOverride ?: if (input.isSneaking) {
-            com.example.game.core.CddaMoveMode.CROUCH
-        } else if (wantsSprintNow() && stamina > 0.5f) {
-            com.example.game.core.CddaMoveMode.RUN
-        } else {
-            com.example.game.core.CddaMoveMode.WALK
-        }
+        val mode = modeOverride ?: activeGaitMode()
         currentMoveMode = mode
         val ath = com.example.game.core.AthleticsModifiers.from(skills)
         val feetX = kotlin.math.floor(playerX).toInt()
@@ -398,13 +580,15 @@ class GameSimulation(
         cddaEncumbrance = com.example.game.core.CddaWeightAndEncumbrance.computeState(slots, playerStrength)
         val encumbranceCost = cddaEncumbrance.totalEncumbranceMoveCost
         val hpRatio = if (maxHealth > 0f) health / maxHealth else 1f
-        cddaSpeed = com.example.game.core.CddaMovementAndTime.effectiveSpeed(
+        val baseSpeed = com.example.game.core.CddaMovementAndTime.effectiveSpeed(
             healthRatio = hpRatio,
             stamina = stamina,
             maxStamina = maxStamina,
             slowActive = slowTimer > 0f,
             speedBonus = ath.speedBonus,
         )
+        cddaSpeed = (baseSpeed - cddaSurvival.speedPenaltyPoints())
+            .coerceIn(com.example.game.core.CddaMovementAndTime.MIN_SPEED, com.example.game.core.CddaMovementAndTime.MAX_SPEED)
         currentMoveCost = com.example.game.core.CddaMovementAndTime.moveCost(
             terrainCost = terrainCost,
             mode = mode,
@@ -443,6 +627,22 @@ class GameSimulation(
         dayTime = nextRaw % 1f
         if (dayTime < prevDayTime && nextRaw < 1f) dayCount++
         updateBushRegrowth(seconds)
+        updateTerminalLockouts(seconds)
+        zombieAndStealthSystem.updateCorpses(seconds)
+    }
+
+    fun updateTerminalLockouts(dt: Float) {
+        if (dt <= 0f || terminalLockouts.isEmpty()) return
+        val iter = terminalLockouts.entries.iterator()
+        while (iter.hasNext()) {
+            val entry = iter.next()
+            val next = entry.value - dt
+            if (next <= 0f) {
+                iter.remove()
+            } else {
+                entry.setValue(next)
+            }
+        }
     }
 
     fun updateBushRegrowth(dt: Float) {
@@ -553,6 +753,7 @@ class GameSimulation(
     internal val worldPersistenceSystem = WorldPersistenceSystem(this)
     internal val redstoneAndUtilitySystem = RedstoneAndUtilitySystem(this)
     internal val composterSystem = ComposterSystem(this)
+    internal val zombieAndStealthSystem = ZombieAndStealthSystem(this)
     internal val chunkStreamScheduler = com.example.game.core.ChunkStreamScheduler()
 
     init {
@@ -700,9 +901,9 @@ class GameSimulation(
                 }
                 moveMag > 0.03f -> {
                     refreshCddaMovementStats()
-                    // World time follows analog movement gating (moveMag) only — player move speed
-                    // (sneaking, sprinting, encumbrance, terrain, injury) scales player velocity alone.
-                    timeScale = moveMag
+                    // World time always runs at regular 1.0x speed while moving, independent of
+                    // joystick push magnitude, gait toggle (sneak/walk/run/sprint), or encumbrance.
+                    timeScale = 1f
                     timeFreezeState = TimeFreezeState.FLOW
                 }
                 mineHeld || swingProgress > 0f -> {
@@ -793,7 +994,29 @@ class GameSimulation(
             redstoneAndUtilitySystem.updateCoralDryoutAndJukebox(simDt)
             composterSystem.update(simDt)
             progressionAndLootSystem.updateParticles(simDt)
-            physicsSystem.updateHungerRegen(simDt)
+            if (worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                val movingNow = (velX * velX + velZ * velZ) > 0.12f
+                val fastGait = movingNow && (input.isRunning || input.isSprinting)
+                val limbRatioBeforeTick = cddaSurvival.overallHealthRatio()
+                cddaSurvival.tick(
+                    dt = simDt,
+                    isMoving = movingNow,
+                    isRunningOrSprinting = fastGait,
+                    isOverburdened = cddaEncumbrance.overburdened,
+                    nearCampfire = isNearCampfire(),
+                )
+                if (cddaSurvival.isVitalDead ||
+                    kotlin.math.abs(cddaSurvival.overallHealthRatio() - limbRatioBeforeTick) > 1e-5f
+                ) {
+                    syncScalarHealthFromLimbs()
+                }
+                if (cddaSurvival.isVitalDead) {
+                    physicsSystem.handleCddaPlayerDeath()
+                }
+                zombieAndStealthSystem.update(simDt)
+            } else {
+                physicsSystem.updateHungerRegen(simDt)
+            }
         }
         if (worldMode == WorldMode.TIME_FREEZE_DEBUG && world.isStreaming) {
             updateCddaExploration(async = true)
@@ -892,6 +1115,7 @@ class GameSimulation(
                         }
                     } else {
                         input.isSneaking = true
+                        input.isRunning = false
                         input.isSprinting = false
                     }
                     pushHudSnapshot()
@@ -899,14 +1123,67 @@ class GameSimulation(
                 is GameCommand.SetSneak -> {
                     if (cmd.sneaking) {
                         input.isSneaking = true
+                        input.isRunning = false
                         input.isSprinting = false
                     } else if (canStandUp(playerX, playerY, playerZ)) {
                         input.isSneaking = false
                     }
                     pushHudSnapshot()
                 }
+                GameCommand.ToggleRun -> {
+                    if (input.isRunning) {
+                        input.isRunning = false
+                    } else if (!input.isSneaking || canStandUp(playerX, playerY, playerZ)) {
+                        input.isSneaking = false
+                        input.isSprinting = false
+                        input.isRunning = true
+                    } else {
+                        showToast(
+                            R.string.toast_low_ceiling,
+                            0xFFFBBF24,
+                            fallback = "Low ceiling — stay crouched",
+                        )
+                    }
+                    pushHudSnapshot()
+                }
+                is GameCommand.SetRun -> {
+                    if (cmd.running) {
+                        if (!input.isSneaking || canStandUp(playerX, playerY, playerZ)) {
+                            input.isSneaking = false
+                            input.isSprinting = false
+                            input.isRunning = true
+                        }
+                    } else {
+                        input.isRunning = false
+                    }
+                    pushHudSnapshot()
+                }
+                GameCommand.ToggleSprint -> {
+                    if (input.isSprinting) {
+                        input.isSprinting = false
+                    } else if (!input.isSneaking || canStandUp(playerX, playerY, playerZ)) {
+                        input.isSneaking = false
+                        input.isRunning = false
+                        input.isSprinting = true
+                    } else {
+                        showToast(
+                            R.string.toast_low_ceiling,
+                            0xFFFBBF24,
+                            fallback = "Low ceiling — stay crouched",
+                        )
+                    }
+                    pushHudSnapshot()
+                }
                 is GameCommand.SetSprint -> {
-                    input.isSprinting = cmd.sprinting && !input.isSneaking
+                    if (cmd.sprinting) {
+                        if (!input.isSneaking || canStandUp(playerX, playerY, playerZ)) {
+                            input.isSneaking = false
+                            input.isRunning = false
+                            input.isSprinting = true
+                        }
+                    } else {
+                        input.isSprinting = false
+                    }
                     pushHudSnapshot()
                 }
                 GameCommand.TriggerContextAction -> worldInteractionSystem.handleContextAction()
@@ -974,6 +1251,17 @@ class GameSimulation(
                     pushHudSnapshot()
                 }
                 GameCommand.CycleCompassTarget -> redstoneAndUtilitySystem.cycleCompassTarget()
+                is GameCommand.ApplyMedicalTreatment -> applyCddaMedicalItem(cmd.itemId, cmd.targetLimb)
+                is GameCommand.DrinkHydration -> applyCddaHydrationItem(cmd.itemId)
+                is GameCommand.RestOrSleep -> handleRestOrSleep(cmd.hours)
+                GameCommand.PulpNearbyCorpse -> {
+                    val corpse = zombieAndStealthSystem.findNearbyUnpulpedCorpse()
+                    if (corpse != null) {
+                        zombieAndStealthSystem.pulpCorpse(corpse)
+                    } else {
+                        showToast("No unpulped corpse nearby", 0xFFF59E0B)
+                    }
+                }
             }
         }
     }
@@ -1100,6 +1388,7 @@ class GameSimulation(
     internal fun updateWaterFlow(dt: Float) = waterFlowSystem.updateWaterFlow(dt)
 
     internal val scavengerItemsHandler = ScavengerItemsHandler(this)
+    internal val blockDamageSystem = BlockDamageSystem(this)
 
     internal fun tryFireBow(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Boolean =
         combatAndAiSystem.tryFireBow(ox, oy, oz, dx, dy, dz)

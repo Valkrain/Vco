@@ -382,54 +382,15 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
         sim.spawnBlockParticles(cx, cy, cz, TileId.FIRE, 24, 1f)
         sim.spawnBlockParticles(cx, cy, cz, TileId.SWATCH_STONE, 16, 0f)
 
-        val minX = floor(cx - TNT_RADIUS).toInt()
-        val maxX = floor(cx + TNT_RADIUS).toInt()
-        val minY = floor(cy - TNT_RADIUS).toInt()
-        val maxY = floor(cy + TNT_RADIUS).toInt()
-        val minZ = floor(cz - TNT_RADIUS).toInt()
-        val maxZ = floor(cz + TNT_RADIUS).toInt()
-        val rSq = TNT_RADIUS * TNT_RADIUS
-
-        val clearedCells = mutableListOf<Triple<Int, Int, Int>>()
-        for (y in minY..maxY) for (z in minZ..maxZ) for (x in minX..maxX) {
-            if (!sim.world.inBounds(x, y, z)) continue
-            if (x == WorldGrid.CORE_X && y == WorldGrid.CORE_Y && z == WorldGrid.CORE_Z) continue
-            val dx = (x + 0.5f) - cx; val dy = (y + 0.5f) - cy; val dz = (z + 0.5f) - cz
-            if (dx * dx + dy * dy + dz * dz > rSq) continue
-            val bid = sim.world.getBlock(x, y, z)
-            if (bid == BlockId.AIR || bid == BlockId.WATER || bid == BlockId.LAVA ||
-                bid == BlockId.BEDROCK || bid == BlockId.ALTAR_PEDESTAL ||
-                bid == BlockId.PORTAL_FRAME || bid == BlockId.PORTAL_VORTEX || bid == BlockId.DRAGON_EGG
-            ) continue
-            if (bid == BlockId.TNT) {
-                igniteTnt(x, y, z, fuseSeconds = 0.55f)
-                continue
-            }
-            val packed = GrowthNode.packCoord(x, y, z)
-            if (bid == BlockId.CHEST) dropChestContentsOnBreak(packed, x, y, z)
-            sim.growthNodes.remove(packed)
-            sim.world.setBlock(x, y, z, BlockId.AIR)
-            clearedCells.add(Triple(x, y, z))
-            if (bid == BlockId.PAINTING) {
-                val variant = BlockOrientation.paintingVariant(sim.blockStates.remove(packed) ?: 0)
-                sim.spawnLootDrop(x + 0.5f, y + 0.5f, z + 0.5f, ItemRegistry.paintingItemIdForVariant(variant), 1)
-            } else {
-                sim.blockStates.remove(packed)
-                sim.signTexts.remove(packed)
-                val out = BlockMechanics.resolveBlockHarvest(bid, ToolType.PICKAXE, ToolTier.STONE, 0, sim.rng)
-                if (sim.rng.nextFloat() < 0.85f) {
-                    for ((itemId, qty) in out.drops) {
-                        if (qty > 0) sim.spawnLootDrop(x + 0.5f, y + 0.5f, z + 0.5f, itemId, qty)
-                    }
-                }
-            }
-            pulseNearbySculk(x + 0.5f, y + 0.5f, z + 0.5f)
-        }
-        if (clearedCells.isNotEmpty()) {
-            val brokeUnsupported = sim.worldInteractionSystem.resolveSupportCascade(clearedCells) > 0
-            if (brokeUnsupported) recomputeRedstoneNetwork()
-            sim.reconcileWaterFlow(allowResumeExpand = true)
-        }
+        sim.blockDamageSystem.applyExplosion(
+            cx = cx,
+            cy = cy,
+            cz = cz,
+            radius = TNT_RADIUS + 0.75f,
+            peakBlockDamage = 78f,
+            itemDestroyRadius = 2.4f,
+            vaporizeDropRadius = 1.6f,
+        )
 
         // Entity damage & knockback within blast radius
         val blastEntityRadius = 5.0f

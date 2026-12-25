@@ -6,7 +6,8 @@ import kotlin.math.roundToInt
 /**
  * Movement modes matching Cataclysm: Dark Days Ahead (CDDA) move-cost multipliers.
  * - WALK: 1.0x move cost, steady stamina regeneration.
- * - RUN: 0.5x move cost (~2x pace), heavy stamina drain (~7x exertion vs walking).
+ * - RUN: 0.5x move cost (~2x pace), moderate stamina drain.
+ * - SPRINT: 0.38x move cost (~2.63x pace), heavy stamina drain.
  * - CROUCH: 3.0x move cost (~1/3 pace), quiet movement with slightly faster recovery.
  */
 enum class CddaMoveMode(
@@ -15,7 +16,8 @@ enum class CddaMoveMode(
     val staminaDeltaPerSec: Float,
 ) {
     WALK(label = "WALK", moveCostMult = 1.0f, staminaDeltaPerSec = 6.0f),
-    RUN(label = "RUN", moveCostMult = 0.5f, staminaDeltaPerSec = -16.0f),
+    RUN(label = "RUN", moveCostMult = 0.5f, staminaDeltaPerSec = -12.0f),
+    SPRINT(label = "SPRINT", moveCostMult = 0.38f, staminaDeltaPerSec = -24.0f),
     CROUCH(label = "CROUCH", moveCostMult = 3.0f, staminaDeltaPerSec = 8.0f),
 }
 
@@ -83,6 +85,7 @@ object CddaMovementAndTime {
             BlockId.FORAGE_BUSH_FULL -> 240
             BlockId.SNARE_TRAP -> 220
             BlockId.FORAGE_BUSH_BARE -> 180
+            BlockId.RUBBLE_PILE -> 165
             BlockId.SWAMP_REEDS -> 160
             BlockId.CROP_ROW -> 150
             BlockId.WILD_GRASS_TUFT, BlockId.SHORT_GRASS, BlockId.FERN -> 125
@@ -217,7 +220,7 @@ object CddaMovementAndTime {
     /** Effective movement speed factor relative to base walking pace (`speed / moveCost`). */
     fun movementSpeedMultiplier(speed: Int, moveCost: Int): Float =
         (speed.coerceAtLeast(MIN_SPEED).toFloat() / moveCost.coerceAtLeast(MIN_MOVE_COST).toFloat())
-            .coerceIn(0.20f, 2.20f)
+            .coerceIn(0.20f, 2.80f)
 
     /** Duration in seconds for an action with the given CDDA move cost at the current speed. */
     fun actionSeconds(moveCost: Int, speed: Int): Float =

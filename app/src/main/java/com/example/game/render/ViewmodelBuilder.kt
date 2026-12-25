@@ -91,8 +91,16 @@ object ViewmodelBuilder {
             ScavengerItemMeshes.isScavengerItem(heldDef.id) -> {
                 ScavengerItemMeshes.draw(batch, heldDef, enchantGlow, flashlightOn)
                 when {
-                    ScavengerItemMeshes.isFirearm(heldDef.id) || heldDef.id == ItemId.FLASHLIGHT -> GripStyle.GUN
-                    heldDef.id == ItemId.CROWBAR -> GripStyle.SHAFT
+                    ScavengerItemMeshes.isFirearm(heldDef.id) ||
+                        heldDef.id == ItemId.FLASHLIGHT ||
+                        heldDef.id == ItemId.WELDING_TORCH -> GripStyle.GUN
+                    heldDef.id == ItemId.CROWBAR ||
+                        heldDef.id == ItemId.REINFORCED_CROWBAR ||
+                        heldDef.id == ItemId.WRENCH ||
+                        heldDef.id == ItemId.COMBAT_KNIFE ||
+                        heldDef.id == ItemId.SPEAR ||
+                        heldDef.id == ItemId.CAMP_FLARE ||
+                        heldDef.id == ItemId.IMPROVISED_LOCKPICK -> GripStyle.SHAFT
                     else -> GripStyle.PALM
                 }
             }

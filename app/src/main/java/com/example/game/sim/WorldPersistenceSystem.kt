@@ -114,10 +114,14 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.worldElapsedSeconds = com.example.game.core.CddaMovementAndTime.STARTING_CLOCK_SECONDS
         sim.flashlightOn = false
         sim.input.waitHeld = false
+        sim.input.isRunning = false
+        sim.input.isSprinting = false
         sim.nextAnimalId = 1
         sim.activeFurnaceRecipeId = null
         sim.furnaceElapsed = 0f
         sim.furnaceFuelCharges = 0
+        sim.cddaSurvival.resetFull()
+        sim.zombieAndStealthSystem.clearAll()
 
         if (mode == WorldMode.TRADITIONAL) {
             val resolvedSeed = if (worldSeed != 0L) worldSeed else WorldSeedCodec.randomSeed()
@@ -208,6 +212,10 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.slots[21] = InventorySlot(ItemId.EMPTY_CAN, 4)
             sim.slots[22] = InventorySlot(ItemId.COPPER_WIRE, 6)
             sim.slots[23] = InventorySlot(ItemId.RUBBER, 4)
+            sim.slots[24] = InventorySlot(ItemId.PAINKILLERS, 2)
+            sim.slots[25] = InventorySlot(ItemId.ANTISEPTIC_VIAL, 1)
+            sim.slots[26] = InventorySlot(ItemId.SPLINT, 1)
+            sim.slots[27] = InventorySlot(ItemId.ANTIBIOTICS, 1)
             // Starter worn clothing & backpack (provides pocket volume for starter gear)
             sim.slots[com.example.game.core.ArmorSlot.CHEST.slotIndex] = InventorySlot(ItemId.PADDED_VEST, 1)
             sim.slots[com.example.game.core.ArmorSlot.LEGS.slotIndex] = InventorySlot(ItemId.CARGO_PANTS, 1)
@@ -220,6 +228,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.yaw = 0f
             sim.pitch = -8f
             sim.input.isSneaking = false
+            sim.zombieAndStealthSystem.seedInitialZombiesAroundPlayer(count = 5)
             sim.refreshCddaMovementStats()
         } else {
             sim.world.resize(
@@ -269,7 +278,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.activeCraft = null
         sim.bushRegrowthTimers.clear()
         sim.unlockedContainers.clear()
-        sim.selectedHotbarIndex = 0
+        sim.terminalLockouts.clear()
+        sim.blockDamage.clear()
+        sim.selectedHotbarIndex = if (mode == WorldMode.TIME_FREEZE_DEBUG) 1 else 0
         sim.breakProgress = 0f
         sim.hitFlashAlpha = 0f
         sim.voidRescueAlpha = 0f
@@ -321,12 +332,28 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.cddaSpeed = com.example.game.core.CddaMovementAndTime.BASE_SPEED
         sim.currentMoveCost = com.example.game.core.CddaMovementAndTime.BASE_MOVE_COST
         sim.currentMoveMode = com.example.game.core.CddaMoveMode.WALK
-        sim.worldElapsedSeconds = com.example.game.core.CddaMovementAndTime.STARTING_CLOCK_SECONDS +
-            (sim.worldTime.toDouble().coerceAtLeast(0.0))
+        val savedCddaClock = if (m.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "CLK")
+                ?.toDoubleOrNull()
+                ?.takeIf { it.isFinite() && it >= 0.0 }
+        } else {
+            null
+        }
+        sim.worldElapsedSeconds = savedCddaClock ?: (
+            com.example.game.core.CddaMovementAndTime.STARTING_CLOCK_SECONDS +
+                sim.worldTime.toDouble().coerceAtLeast(0.0)
+            )
         sim.flashlightOn = false
         sim.input.waitHeld = false
-        // Derive lunar cycle position smoothly from elapsed world time without a DB schema migration
-        sim.dayCount = (sim.worldTime * com.example.game.core.CddaMovementAndTime.DAY_TIME_PER_SECOND).toInt().coerceAtLeast(0)
+        sim.input.isRunning = false
+        sim.input.isSprinting = false
+        // Derive lunar/day cycle position smoothly from elapsed world time without a DB schema migration
+        sim.dayCount = if (savedCddaClock != null) {
+            ((savedCddaClock - com.example.game.core.CddaMovementAndTime.STARTING_CLOCK_SECONDS)
+                .coerceAtLeast(0.0) / 86_400.0).toInt().coerceAtLeast(0)
+        } else {
+            (sim.worldTime * com.example.game.core.CddaMovementAndTime.DAY_TIME_PER_SECOND).toInt().coerceAtLeast(0)
+        }
         val isTrad = m.worldMode == WorldMode.TRADITIONAL
         val isStreaming = m.worldMode == WorldMode.TIME_FREEZE_DEBUG
         val targetCx = if (m.chunksX > 0) m.chunksX else if (isTrad) WorldGrid.TRADITIONAL_CHUNKS_X else WorldGrid.CHUNKS_X
@@ -373,9 +400,23 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.hunger = finiteFloat(m.hunger, 20f, 0f, 20f)
         sim.xp = m.xp.coerceAtLeast(0)
         sim.level = m.level.coerceAtLeast(1)
-        sim.skills.decode(m.skillsBlob)
+        val baseSkills = com.example.game.core.CddaLockSystem.baseSkillsPart(m.skillsBlob)
+        sim.skills.decode(baseSkills)
         sim.unlockedContainers.clear()
-        sim.unlockedContainers.addAll(com.example.game.core.CddaLockSystem.decodeUnlocked(m.skillsBlob))
+        sim.unlockedContainers.addAll(com.example.game.core.CddaLockSystem.decodeUnlocked(baseSkills))
+        sim.cddaSurvival.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "SURV"))
+        sim.zombieAndStealthSystem.clearAll()
+        com.example.game.core.ZombieEvolutionTable.deserializeEntities(
+            encoded = com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "ZOMB"),
+            outZombies = sim.zombieAndStealthSystem.zombies,
+            outCorpses = sim.zombieAndStealthSystem.corpses,
+            nextId = { sim.zombieAndStealthSystem.nextEntityId++ },
+        )
+        if (isStreaming) {
+            sim.syncScalarHealthFromLimbs()
+        }
+        sim.terminalLockouts.clear()
+        sim.blockDamage.clear()
         sim.selectedHotbarIndex = m.selectedHotbarIndex.coerceIn(0, 8)
         sim.cameraMode = m.cameraMode
         sim.autoJump = m.autoJump
@@ -404,6 +445,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 wx = floor(sim.playerX).toInt(),
                 wz = floor(sim.playerZ).toInt(),
             )
+            if (sim.zombieAndStealthSystem.zombies.isEmpty() && sim.zombieAndStealthSystem.corpses.isEmpty()) {
+                sim.zombieAndStealthSystem.seedInitialZombiesAroundPlayer(count = 5)
+            }
         } else {
             val isLegacy18Layout = !isTrad && payload.chunks.size == WorldGrid.LEGACY_TOTAL_CHUNKS &&
                 payload.chunks.all { it.first in 0 until WorldGrid.LEGACY_TOTAL_CHUNKS }
@@ -736,7 +780,18 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             burnTimer = sim.burnTimer,
             poisonTimer = sim.poisonTimer,
             slowTimer = sim.slowTimer,
-            skillsBlob = com.example.game.core.CddaLockSystem.mergeSaveBlob(sim.skills.encode(), sim.unlockedContainers),
+            skillsBlob = com.example.game.core.CddaLockSystem.mergeSaveBlob(
+                skillsBlob = sim.skills.encode(),
+                unlocked = sim.unlockedContainers,
+                survivalBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaSurvival.serialize() else "",
+                zombieBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    com.example.game.core.ZombieEvolutionTable.serializeEntities(
+                        sim.zombieAndStealthSystem.zombies,
+                        sim.zombieAndStealthSystem.corpses,
+                    )
+                } else "",
+                clockSeconds = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.worldElapsedSeconds else null,
+            ),
         )
         sim.onRequestSave(
             SaveSnapshot(
@@ -844,7 +899,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 selectedHotbarIndex = sim.selectedHotbarIndex,
                 cameraMode = sim.cameraMode,
                 isSneaking = sim.input.isSneaking,
-                isSprinting = sim.input.isSprinting || (sim.input.sprintUsingJoystick && !sim.input.isSneaking && sim.input.moveY > 0.35f && sqrt(sim.input.moveX * sim.input.moveX + sim.input.moveY * sim.input.moveY) >= 0.88f),
+                isRunning = sim.input.isRunning,
+                isSprinting = sim.input.isSprinting,
                 inWater = sim.inWaterNow,
                 burnSeconds = sim.burnTimer,
                 poisonSeconds = sim.poisonTimer,
@@ -910,6 +966,17 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 nearCampfire = sim.isNearCampfire(),
                 encumbrance = sim.cddaEncumbrance.toHudState(),
                 nearbyGroundDrops = sim.progressionAndLootSystem.nearbyGroundDropsHud(),
+                bodyMedical = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    val (canSleep, sleepReason) = sim.zombieAndStealthSystem.evaluateSleepSafety()
+                    sim.cddaSurvival.toHudState(canSleep, sleepReason)
+                } else {
+                    com.example.game.core.BodyMedicalHudState()
+                },
+                stealthState = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.zombieAndStealthSystem.computeStealthHudState()
+                } else {
+                    com.example.game.core.StealthHudState()
+                },
             ),
         )
     }

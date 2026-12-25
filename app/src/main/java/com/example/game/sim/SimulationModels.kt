@@ -35,6 +35,8 @@ class Projectile(
     val kind: ProjectileKind = if (isSnowball) ProjectileKind.SNOWBALL else ProjectileKind.ARROW,
     var fuseTimer: Float = 0f,
     var bouncesLeft: Int = 0,
+    val sourceItemId: Int = 0,
+    val isCrit: Boolean = false,
 ) {
     companion object {
         const val TRAIL_MAX_POINTS = 14

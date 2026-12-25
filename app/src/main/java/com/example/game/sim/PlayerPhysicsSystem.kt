@@ -48,9 +48,8 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         val mx = sim.input.moveX
         val my = sim.input.moveY
         val stickMag = sqrt(mx * mx + my * my)
-        val autoSprintActive = sim.input.sprintUsingJoystick && !sim.input.isSneaking && my > 0.35f && stickMag >= 0.88f
-        if (stickMag < 0.25f) sim.input.isSprinting = false
-        val sprintingNow = (sim.input.isSprinting || autoSprintActive) && !sim.input.isSneaking && my > 0.1f
+        val runningNow = sim.input.isRunning && !sim.input.isSneaking && !sim.input.isSprinting
+        val sprintingNow = sim.input.isSprinting && !sim.input.isSneaking
 
         val feetBlock = sim.world.getBlock(floor(sim.playerX).toInt(), floor(sim.playerY + 0.15f).toInt(), floor(sim.playerZ).toInt())
         val bodyBlock = sim.world.getBlock(floor(sim.playerX).toInt(), floor(sim.playerY + 0.9f).toInt(), floor(sim.playerZ).toInt())
@@ -106,18 +105,29 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         val slowMult = if (sim.slowTimer > 0f) 0.65f else 1.0f
         val moveSpeed = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
             val ath = com.example.game.core.AthleticsModifiers.from(sim.skills)
-            val wantsRun = (sim.input.isSprinting || autoSprintActive) && !sim.input.isSneaking && my > 0.1f
-            val canRun = wantsRun && sim.stamina > 0.5f
-            if (wantsRun && !canRun) {
-                sim.input.isSprinting = false
-            }
+            val moving = stickMag > 0.03f
             val mode = when {
                 sim.input.isSneaking -> com.example.game.core.CddaMoveMode.CROUCH
-                canRun && stickMag > 0.03f -> com.example.game.core.CddaMoveMode.RUN
+                sim.input.isSprinting -> {
+                    if (sim.stamina > 0.5f) {
+                        com.example.game.core.CddaMoveMode.SPRINT
+                    } else {
+                        if (moving) sim.input.isSprinting = false
+                        com.example.game.core.CddaMoveMode.WALK
+                    }
+                }
+                sim.input.isRunning -> {
+                    if (sim.stamina > 0.5f) {
+                        com.example.game.core.CddaMoveMode.RUN
+                    } else {
+                        if (moving) sim.input.isRunning = false
+                        com.example.game.core.CddaMoveMode.WALK
+                    }
+                }
                 else -> com.example.game.core.CddaMoveMode.WALK
             }
             val enc = sim.cddaEncumbrance
-            val baseDelta = if (stickMag > 0.03f) {
+            val baseDelta = if (moving) {
                 mode.staminaDeltaPerSec
             } else {
                 com.example.game.core.CddaMovementAndTime.IDLE_STAMINA_REGEN_PER_SEC
@@ -127,14 +137,16 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             } else {
                 baseDelta * ath.staminaRegenMultiplier * enc.staminaRegenMultiplier
             }
-            val overburdenWalkDrain = if (enc.overburdened && stickMag > 0.03f && mode != com.example.game.core.CddaMoveMode.RUN) {
+            val isFastGait = mode == com.example.game.core.CddaMoveMode.RUN || mode == com.example.game.core.CddaMoveMode.SPRINT
+            val overburdenWalkDrain = if (enc.overburdened && moving && !isFastGait) {
                 enc.overburdenedWalkDrainPerSec
             } else 0f
             sim.stamina = (sim.stamina + (rawStaminaDelta - overburdenWalkDrain) * dt).coerceIn(0f, sim.maxStamina)
+            val xpDt = if (mode == com.example.game.core.CddaMoveMode.SPRINT) dt * 1.5f else dt
             sim.recordAthleticsActivity(
-                dt = dt,
-                sprinting = mode == com.example.game.core.CddaMoveMode.RUN && stickMag > 0.03f,
-                swimming = sim.inWaterNow && stickMag > 0.03f,
+                dt = xpDt,
+                sprinting = isFastGait && moving,
+                swimming = sim.inWaterNow && moving,
                 jumped = false,
             )
             sim.refreshCddaMovementStats(modeOverride = mode)
@@ -147,11 +159,13 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             when {
                 sim.inWaterNow -> when {
                     sim.input.isSneaking -> 1.75f
-                    sprintingNow -> 2.75f
+                    sprintingNow -> 3.15f
+                    runningNow -> 2.65f
                     else -> 2.15f
                 }
                 sim.input.isSneaking -> 2.55f
-                sprintingNow -> 6.85f * iceBoost
+                sprintingNow -> 7.85f * iceBoost
+                runningNow -> 6.50f * iceBoost
                 else -> 4.9f * iceBoost
             } * slowMult
         }
@@ -644,11 +658,144 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         sim.showToast(R.string.toast_player_defeated, 0xFFEF4444, fallback = "Defeated! Respawned at One Block.")
     }
 
-    fun damagePlayer(rawAmount: Float, canKill: Boolean = true) {
+    /** Handles vital Head/Torso loss in Cataclysm mode: resets limbs/vitals and respawns cleanly at origin. */
+    internal fun handleCddaPlayerDeath() {
+        sim.cddaSurvival.resetFull()
+        sim.health = sim.maxHealth
+        sim.hunger = 20f
+        sim.stamina = sim.maxStamina
+        clearStatusEffects()
+        sim.playerX = sim.world.spawnX
+        sim.playerY = sim.world.spawnY
+        sim.playerZ = sim.world.spawnZ
+        sim.velX = 0f; sim.velY = 0f; sim.velZ = 0f
+        sim.invulnTimer = 2.0f
+        sim.voidRescueAlpha = 1f
+        // Clear immediately overlapping zombies around respawn point so player isn't spawn-trapped
+        sim.zombieAndStealthSystem.zombies.removeAll { z ->
+            val dx = z.x - sim.playerX
+            val dz = z.z - sim.playerZ
+            dx * dx + dz * dz < 144f
+        }
+        sim.refreshCddaMovementStats()
+        sim.showToast("Fatal trauma! Revived at safe shelter origin.", 0xFFEF4444)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    /**
+     * Rolls automatic Dodge with literal collision-safe sidestep against an incoming zombie strike.
+     * Returns true if the attack was completely dodged.
+     */
+    internal fun tryAutoDodgeIncomingAttack(
+        attackerX: Float,
+        attackerZ: Float,
+        attackerLabel: String,
+    ): Boolean {
+        val weightRatio = if (sim.cddaEncumbrance.weightCapacityGrams > 0) {
+            sim.cddaEncumbrance.carriedWeightGrams.toFloat() / sim.cddaEncumbrance.weightCapacityGrams.toFloat()
+        } else 0f
+        val limbEncRatio = ((sim.cddaEncumbrance.torso.total + sim.cddaEncumbrance.legs.total) / 140f).coerceIn(0f, 1.0f)
+        val encRatio = maxOf(weightRatio, limbEncRatio)
+        val stamRatio = (sim.stamina / sim.maxStamina.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        val roll = com.example.game.core.CombatSkillResolver.rollDodge(
+            skills = sim.skills,
+            encumbranceRatio = encRatio,
+            staminaRatio = stamRatio,
+            isSneaking = sim.input.isSneaking,
+            rng = sim.rng,
+        )
+        val dodgeRes = sim.adjustSkillXp(com.example.game.core.SkillId.DODGE, roll.dodgeSkillXp, announce = false)
+        val footRes = sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.EVASIVE_FOOTWORK, roll.footworkProfXp, announce = false)
+        val milestone = buildString {
+            if (dodgeRes.leveledUp) append(" · Dodge Lv.${dodgeRes.newLevel}!")
+            if (footRes.newlyMastered) append(" · Mastered Evasive Footwork!")
+        }
+        if (roll.dodged) {
+            val sidestepped = tryAutomaticSidestep(attackerX, attackerZ)
+            if (sidestepped) {
+                sim.invulnTimer = 0.42f
+                sim.screenShake = maxOf(sim.screenShake, 0.10f)
+                sim.audio.playPickup()
+                sim.spawnBlockParticles(sim.playerX, sim.playerY + 0.9f, sim.playerZ, com.example.game.core.TileId.SWATCH_TIDE, 8, 0.65f)
+                sim.showToast("DODGED $attackerLabel! (+${dodgeRes.delta} Dodge XP)$milestone", com.example.game.core.SkillId.DODGE.accentHex)
+                return true
+            }
+        }
+        return false
+    }
+
+    fun damagePlayer(
+        rawAmount: Float,
+        canKill: Boolean = true,
+        threatX: Float? = null,
+        threatZ: Float? = null,
+        dodgeable: Boolean = false,
+    ) {
         if (sim.invulnTimer > 0f) return
+        var effectiveRaw = rawAmount
+        if (dodgeable) {
+            val weightRatio = if (sim.cddaEncumbrance.weightCapacityGrams > 0) {
+                sim.cddaEncumbrance.carriedWeightGrams.toFloat() / sim.cddaEncumbrance.weightCapacityGrams.toFloat()
+            } else 0f
+            val limbEncRatio = ((sim.cddaEncumbrance.torso.total + sim.cddaEncumbrance.legs.total) / 140f).coerceIn(0f, 1.0f)
+            val encRatio = maxOf(weightRatio, limbEncRatio)
+            val stamRatio = (sim.stamina / sim.maxStamina.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            val roll = com.example.game.core.CombatSkillResolver.rollDodge(
+                skills = sim.skills,
+                encumbranceRatio = encRatio,
+                staminaRatio = stamRatio,
+                isSneaking = sim.input.isSneaking,
+                rng = sim.rng,
+            )
+            val dodgeRes = sim.adjustSkillXp(com.example.game.core.SkillId.DODGE, roll.dodgeSkillXp, announce = false)
+            val footRes = sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.EVASIVE_FOOTWORK, roll.footworkProfXp, announce = false)
+            val milestone = buildString {
+                if (dodgeRes.leveledUp) append(" · Dodge Lv.${dodgeRes.newLevel}!")
+                if (footRes.newlyMastered) append(" · Mastered Evasive Footwork!")
+            }
+            if (roll.dodged) {
+                val sidestepped = tryAutomaticSidestep(threatX, threatZ)
+                if (sidestepped) {
+                    sim.invulnTimer = 0.45f
+                    sim.screenShake = maxOf(sim.screenShake, 0.12f)
+                    sim.audio.playPickup()
+                    sim.spawnBlockParticles(sim.playerX, sim.playerY + 0.9f, sim.playerZ, com.example.game.core.TileId.SWATCH_TIDE, 8, 0.65f)
+                    sim.showToast("DODGED! (+${dodgeRes.delta} Dodge XP)$milestone", com.example.game.core.SkillId.DODGE.accentHex)
+                    return
+                } else {
+                    // Boxed in on both sides: take a 50% graze hit instead of full damage.
+                    effectiveRaw *= com.example.game.core.CombatSkillResolver.GRAZE_DAMAGE_FACTOR
+                    sim.spawnBlockParticles(sim.playerX, sim.playerY + 0.9f, sim.playerZ, com.example.game.core.TileId.SWATCH_GOLD, 6, 0.4f)
+                    sim.showToast("GRAZED! (Boxed in · +${dodgeRes.delta} Dodge XP)$milestone", com.example.game.core.SkillId.DODGE.accentHex)
+                }
+            } else if (milestone.isNotEmpty()) {
+                sim.showToast("Dodge practiced (+${dodgeRes.delta} Dodge XP)$milestone", com.example.game.core.SkillId.DODGE.accentHex)
+            }
+        }
         sim.invulnTimer = 0.65f
         val armor = InventoryOps.totalArmorDefense(sim.slots)
-        val reduced = (rawAmount * (1f - (armor / 28f).coerceIn(0f, 0.68f))).coerceAtLeast(1f)
+        val reduced = (effectiveRaw * (1f - (armor / 28f).coerceIn(0f, 0.68f))).coerceAtLeast(1f)
+        if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            val hit = sim.cddaSurvival.applyLimbDamage(
+                rawDamage = effectiveRaw * 3.0f,
+                rng = sim.rng,
+                bleedChance = 0.18f,
+                heavyBleedChance = 0.05f,
+                deepBiteChance = 0f,
+                armorDefense = armor,
+            )
+            sim.health = (sim.health - reduced).coerceAtLeast(0f)
+            sim.hitFlashAlpha = 0.72f
+            sim.screenShake = 0.40f
+            sim.audio.playHurt()
+            if ((hit.fatalVitalLoss || sim.health <= 0f) && canKill) {
+                handleCddaPlayerDeath()
+            } else if (!canKill && sim.health <= 0f) {
+                sim.health = 1f
+            }
+            return
+        }
         sim.health -= reduced
         sim.hitFlashAlpha = 0.75f
         sim.screenShake = 0.45f
@@ -660,6 +807,59 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                 sim.health = 1f
             }
         }
+    }
+
+    /** Attempts a short collision-safe lateral sidestep perpendicular to the incoming threat. */
+    private fun tryAutomaticSidestep(threatX: Float?, threatZ: Float?): Boolean {
+        val dirX: Float
+        val dirZ: Float
+        if (threatX != null && threatZ != null) {
+            val tx = sim.playerX - threatX
+            val tz = sim.playerZ - threatZ
+            val len = sqrt(tx * tx + tz * tz)
+            if (len > 0.05f) {
+                dirX = tx / len
+                dirZ = tz / len
+            } else {
+                val yawRad = Math.toRadians(sim.yaw.toDouble()).toFloat()
+                dirX = sin(yawRad)
+                dirZ = -cos(yawRad)
+            }
+        } else {
+            val yawRad = Math.toRadians(sim.yaw.toDouble()).toFloat()
+            dirX = sin(yawRad)
+            dirZ = -cos(yawRad)
+        }
+        // Perpendicular left & right vectors (random tie-break so consecutive dodges feel organic)
+        val leftFirst = sim.rng.nextBoolean()
+        val sides = if (leftFirst) {
+            arrayOf(-dirZ to dirX, dirZ to -dirX)
+        } else {
+            arrayOf(dirZ to -dirX, -dirZ to dirX)
+        }
+        val dist = com.example.game.core.CombatSkillResolver.DODGE_SIDESTEP_DISTANCE
+        val fractions = floatArrayOf(1.0f, 0.78f, 0.56f)
+        for ((sx, sz) in sides) {
+            for (frac in fractions) {
+                val nx = sim.playerX + sx * dist * frac
+                val nz = sim.playerZ + sz * dist * frac
+                if (!collidesPlayer(nx, sim.playerY, nz)) {
+                    // Respect sneak edge guard so a dodge while sneaking never steps off a cliff.
+                    if (sim.input.isSneaking && !hasGroundBelow(nx, sim.playerY, nz)) continue
+                    sim.playerX = nx
+                    sim.playerZ = nz
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun hasGroundBelow(px: Float, py: Float, pz: Float): Boolean {
+        val checkY = floor(py - 0.12f).toInt()
+        val bx = floor(px).toInt()
+        val bz = floor(pz).toInt()
+        return sim.world.inBounds(bx, checkY, bz) && com.example.game.core.BlockRegistry.isSolid(sim.world.getBlock(bx, checkY, bz))
     }
 
     fun updateHungerRegen(dt: Float) {

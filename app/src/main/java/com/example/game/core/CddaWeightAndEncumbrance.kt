@@ -472,6 +472,10 @@ object CddaWeightAndEncumbrance {
         ItemId.ANTISEPTIC_VIAL to ItemPhysicalSpec(120, 100),
         ItemId.MEDKIT to ItemPhysicalSpec(700, 750),
         ItemId.TRAUMA_KIT to ItemPhysicalSpec(1_300, 1_250),
+        ItemId.SPLINT to ItemPhysicalSpec(420, 480),
+        ItemId.MAKESHIFT_SPLINT to ItemPhysicalSpec(560, 620),
+        ItemId.PAINKILLERS to ItemPhysicalSpec(45, 50),
+        ItemId.ANTIBIOTICS to ItemPhysicalSpec(55, 55),
         ItemId.CANNED_FOOD to ItemPhysicalSpec(450, 350),
         ItemId.WATER_BOTTLE to ItemPhysicalSpec(520, 500),
         ItemId.MURKY_WATER to ItemPhysicalSpec(520, 500),
@@ -513,9 +517,20 @@ object CddaWeightAndEncumbrance {
         ItemId.CANVAS_BOOTS to ItemPhysicalSpec(1_150, 1_350),
         ItemId.SCAVENGER_BACKPACK to ItemPhysicalSpec(1_100, 2_250),
         // Placed CDDA furniture/stations
+        ItemId.CDDA_STORE_SHELF to ItemPhysicalSpec(8_500, 6_500),
+        ItemId.CDDA_TOOL_BIN to ItemPhysicalSpec(9_200, 6_000),
+        ItemId.CDDA_PARK_BENCH to ItemPhysicalSpec(11_000, 8_000),
+        ItemId.CDDA_SCRAP_PANEL to ItemPhysicalSpec(5_400, 3_200),
         ItemId.CDDA_CAMPFIRE to ItemPhysicalSpec(2_200, 1_800),
         ItemId.CDDA_SECURITY_SAFE to ItemPhysicalSpec(18_000, 10_000),
         ItemId.CDDA_REINFORCED_FRAME to ItemPhysicalSpec(4_500, 2_500),
         ItemId.CDDA_SNARE_TRAP to ItemPhysicalSpec(650, 500),
+        // Phase 3 Combat weapons, 40mm ammo & Computers terminal prop
+        ItemId.COMBAT_KNIFE to ItemPhysicalSpec(380, 260),
+        ItemId.SPEAR to ItemPhysicalSpec(1_750, 1_400),
+        ItemId.SMG to ItemPhysicalSpec(2_650, 2_100),
+        ItemId.GRENADE_LAUNCHER to ItemPhysicalSpec(3_900, 3_100),
+        ItemId.GRENADE_40MM to ItemPhysicalSpec(240, 180),
+        ItemId.CDDA_COMPUTER_TERMINAL to ItemPhysicalSpec(14_000, 9_500),
     )
 }

@@ -88,6 +88,15 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             successProfXp = 16,
             failProfXp = 4,
         )
+        blockId == BlockId.COMPUTER_TERMINAL -> com.example.game.core.SkillActionSpec(
+            skill = com.example.game.core.SkillId.COMPUTERS,
+            difficulty = 2,
+            requiredProficiencies = listOf(com.example.game.core.ProficiencyId.SYSTEM_HACKING),
+            successSkillXp = 24,
+            failSkillXp = 4,
+            successProfXp = 18,
+            failProfXp = 5,
+        )
         blockId == BlockId.CHAINLINK_FENCE -> com.example.game.core.SkillActionSpec(
             skill = com.example.game.core.SkillId.FABRICATION,
             difficulty = 1,
@@ -166,6 +175,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             val tapCrystal = sim.combatAndAiSystem.findDragonCrystalInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
             val tapBoss = sim.combatAndAiSystem.findBossInMeleeCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
             val tapDragon = sim.combatAndAiSystem.findDragonInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
+            val tapZombie = sim.zombieAndStealthSystem.pickZombieInAim(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], reach = 3.8f)
             val tapAnimal = sim.combatAndAiSystem.findAnimalInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
             val held = sim.slots[sim.selectedHotbarIndex]
             val animalInteract = tapAnimal != null && held.itemId in listOf(
@@ -175,6 +185,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 tapCrystal != null -> sim.combatAndAiSystem.smashDragonCrystal(tapCrystal)
                 tapBoss != null -> sim.combatAndAiSystem.strikeBoss(tapBoss)
                 tapDragon != null -> sim.combatAndAiSystem.strikeDragon(tapDragon)
+                tapZombie != null -> sim.combatAndAiSystem.strikeZombie(tapZombie)
                 animalInteract -> handlePlaceOrUse(
                     ro[0], ro[1], ro[2], rd[0], rd[1], rd[2],
                     sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f, includeNonSolid = true),
@@ -226,6 +237,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         val hitBoss = sim.combatAndAiSystem.findBossInMeleeCone(mox, moy, moz, mdx, mdy, mdz)
         val hitCrystal = sim.combatAndAiSystem.findDragonCrystalInCone(mox, moy, moz, mdx, mdy, mdz)
         val hitDragon = sim.combatAndAiSystem.findDragonInCone(mox, moy, moz, mdx, mdy, mdz)
+        val hitZombie = sim.zombieAndStealthSystem.pickZombieInAim(mox, moy, moz, mdx, mdy, mdz, reach = 3.8f)
         val hitAnimal = sim.combatAndAiSystem.findAnimalInCone(mox, moy, moz, mdx, mdy, mdz)
 
         if (sim.input.attackQueued) {
@@ -241,10 +253,25 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 hitCrystal != null -> sim.combatAndAiSystem.smashDragonCrystal(hitCrystal)
                 hitBoss != null -> sim.combatAndAiSystem.strikeBoss(hitBoss)
                 hitDragon != null -> sim.combatAndAiSystem.strikeDragon(hitDragon)
+                hitZombie != null -> sim.combatAndAiSystem.strikeZombie(hitZombie)
                 hitAnimal != null -> sim.combatAndAiSystem.strikeAnimal(hitAnimal)
                 else -> {
-                    sim.swingProgress = 1f
-                    sim.audio.playSword()
+                    val nearbyCorpse = if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                        sim.zombieAndStealthSystem.findNearbyUnpulpedCorpse(maxDist = 2.4f)
+                    } else null
+                    if (nearbyCorpse != null) {
+                        sim.zombieAndStealthSystem.pulpCorpse(nearbyCorpse)
+                    } else {
+                        val profile = com.example.game.core.CombatSkillResolver.meleeProfile(heldId, sim.skills)
+                        sim.swingProgress = 1f
+                        sim.audio.playSword()
+                        // Positive-only XP rule: missed swings still practice Melee + governing weapon skill
+                        if (sim.attackCooldown <= 0f) {
+                            sim.attackCooldown = 0.28f * profile.cooldownMultiplier
+                            sim.adjustSkillXp(com.example.game.core.SkillId.MELEE, profile.whiffMeleeXp, announce = false)
+                            sim.adjustSkillXp(profile.weaponSkill, profile.whiffWeaponXp, announce = false)
+                        }
+                    }
                 }
             }
         }
@@ -253,6 +280,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             if (hitCrystal != null && sim.attackCooldown <= 0f) { sim.combatAndAiSystem.smashDragonCrystal(hitCrystal); sim.breakProgress = 0f; return }
             if (hitBoss != null && sim.attackCooldown <= 0f) { sim.combatAndAiSystem.strikeBoss(hitBoss); sim.breakProgress = 0f; return }
             if (hitDragon != null && sim.attackCooldown <= 0f) { sim.combatAndAiSystem.strikeDragon(hitDragon); sim.breakProgress = 0f; return }
+            if (hitZombie != null && sim.attackCooldown <= 0f) { sim.combatAndAiSystem.strikeZombie(hitZombie); sim.breakProgress = 0f; return }
 
             val hit = sim.targetHit
             if (hit == null) {
@@ -260,18 +288,17 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 return
             }
             val blockId = sim.world.getBlock(hit.x, hit.y, hit.z)
-            if (blockId == BlockId.AIR || blockId == BlockId.BEDROCK ||
-                blockId == BlockId.PORTAL_FRAME || blockId == BlockId.PORTAL_VORTEX || blockId == BlockId.DRAGON_EGG
-            ) {
+            if (sim.blockDamageSystem.isUnbreakable(blockId)) {
                 sim.breakProgress = 0f
                 return
             }
             if (hit.x != breakingX || hit.y != breakingY || hit.z != breakingZ) {
                 breakingX = hit.x; breakingY = hit.y; breakingZ = hit.z
-                sim.breakProgress = 0f
+                sim.breakProgress = sim.blockDamageSystem.getDamageFraction(hit.x, hit.y, hit.z)
             }
             if (sim.swingProgress <= 0.1f) sim.swingProgress = 1f
             val def = BlockRegistry.get(blockId)
+            val maxHp = sim.blockDamageSystem.maxDurability(blockId)
             val heldDef = ItemRegistry.get(sim.slots[sim.selectedHotbarIndex].itemId)
             val heldToolType = heldDef?.toolType ?: ToolType.NONE
             val heldToolTier = heldDef?.toolTier ?: ToolTier.HAND
@@ -279,7 +306,13 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             if (isCdda && blockId == BlockId.SECURITY_SAFE &&
                 com.example.game.core.CddaLockSystem.isLocked(sim.world.worldSeed, hit.x, hit.y, hit.z, blockId, sim.unlockedContainers)
             ) {
-                sim.breakProgress = (sim.breakProgress + dt * 0.40f).coerceAtMost(0.16f)
+                val res = sim.blockDamageSystem.applyDamage(
+                    hit.x, hit.y, hit.z,
+                    dt * 0.40f * maxHp,
+                    maxFractionCap = 0.16f,
+                    allowBreak = false,
+                )
+                sim.breakProgress = res.fraction
                 sim.miningHitSoundTimer -= dt
                 if (sim.miningHitSoundTimer <= 0f) {
                     sim.miningHitSoundTimer = 0.28f
@@ -298,7 +331,13 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             val failureReason = if (isCdda) BlockMechanics.toolFailureReason(def, heldToolType, heldToolTier) else null
             if (isCdda && failureReason != null) {
                 // Keep cracking animation locked to the first couple frames (stages 0..1) and block dismantling
-                sim.breakProgress = (sim.breakProgress + dt * 0.45f).coerceAtMost(0.18f)
+                val res = sim.blockDamageSystem.applyDamage(
+                    hit.x, hit.y, hit.z,
+                    dt * 0.45f * maxHp,
+                    maxFractionCap = 0.18f,
+                    allowBreak = false,
+                )
+                sim.breakProgress = res.fraction
                 sim.miningHitSoundTimer -= dt
                 if (sim.miningHitSoundTimer <= 0f) {
                     sim.miningHitSoundTimer = 0.28f
@@ -325,20 +364,23 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 heldDef != null && heldToolType == ToolType.PICKAXE && def.preferredTool == ToolType.NONE -> 1.3f
                 else -> 1.0f
             }
-            sim.breakProgress += (dt * speed) / def.hardness.coerceAtLeast(0.25f)
+            val dmgDelta = dt * speed * BlockDamageSystem.HARDNESS_TO_HP_SCALE
+            val res = sim.blockDamageSystem.applyDamage(hit.x, hit.y, hit.z, dmgDelta)
+            sim.breakProgress = res.fraction
             sim.miningHitSoundTimer -= dt
             if (sim.miningHitSoundTimer <= 0f) {
                 sim.miningHitSoundTimer = 0.24f
                 sim.audio.playHit(def.sound)
                 sim.spawnBlockParticles(hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f, def.sideTile, 3, def.emissive)
             }
-            if (sim.breakProgress >= 1f) {
+            if (res.destroyed) {
                 sim.breakProgress = 0f
                 finishBreakBlock(hit.x, hit.y, hit.z, blockId)
             }
         } else {
             wrongToolToastTimer = 0f
-            sim.breakProgress = (sim.breakProgress - dt * 3f).coerceAtLeast(0f)
+            val hit = sim.targetHit
+            sim.breakProgress = if (hit != null) sim.blockDamageSystem.getDamageFraction(hit.x, hit.y, hit.z) else 0f
         }
     }
 
@@ -373,6 +415,9 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             ContextActionKind.DISARM_TRAP -> hit?.let {
                 sim.progressionAndLootSystem.startLockAction(it.x, it.y, it.z, BlockId.SNARE_TRAP)
             }
+            ContextActionKind.HACK_TERMINAL -> hit?.let {
+                sim.progressionAndLootSystem.startHackTerminal(it.x, it.y, it.z)
+            }
             ContextActionKind.COLLECT_WATER -> {
                 if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG && sim.inWaterNow) {
                     val added = sim.addCddaItem(ItemId.MURKY_WATER, 1)
@@ -399,6 +444,10 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                         sim.showToast(msg, 0xFFF59E0B)
                     }
                 }
+            }
+            ContextActionKind.PULP_CORPSE -> {
+                val corpse = sim.zombieAndStealthSystem.findNearbyUnpulpedCorpse()
+                if (corpse != null) sim.zombieAndStealthSystem.pulpCorpse(corpse)
             }
             ContextActionKind.NONE -> Unit
         }
@@ -547,6 +596,36 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     ContextActionKind.DISARM_TRAP,
                     UiText.Resource(R.string.prompt_disarm_trap, fallback = "DISARM TRAP"),
                 )
+                BlockId.COMPUTER_TERMINAL -> {
+                    val coord = com.example.game.core.ContainerCoord(hit.x, hit.y, hit.z)
+                    val state = com.example.game.core.CddaTerminalSystem.stateAt(coord, sim.unlockedContainers, sim.terminalLockouts)
+                    when (state) {
+                        com.example.game.core.TerminalState.UNHACKED -> {
+                            val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, hit.x, hit.z)
+                            val preview = com.example.game.core.CddaTerminalSystem.previewHack(district, sim.skills)
+                            return ContextActionPrompt(
+                                ContextActionKind.HACK_TERMINAL,
+                                UiText.Resource(
+                                    R.string.prompt_hack_terminal,
+                                    listOf(preview.successPercent),
+                                    fallback = "HACK TERMINAL (${preview.successPercent}%)",
+                                ),
+                            )
+                        }
+                        com.example.game.core.TerminalState.LOCKED_OUT -> {
+                            val rem = kotlin.math.ceil((sim.terminalLockouts[coord] ?: 0f).toDouble()).toInt().coerceAtLeast(1)
+                            return ContextActionPrompt(
+                                ContextActionKind.HACK_TERMINAL,
+                                UiText.Resource(
+                                    R.string.prompt_terminal_locked_out,
+                                    listOf(rem),
+                                    fallback = "LOCKED OUT (${rem}s)",
+                                ),
+                            )
+                        }
+                        com.example.game.core.TerminalState.HACKED -> Unit
+                    }
+                }
             }
         }
         val nearAnimal = sim.combatAndAiSystem.findAnimalInCone(ox, oy, oz, dx, dy, dz)
@@ -604,11 +683,20 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 )
             }
         }
-        if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG && sim.inWaterNow) {
-            return ContextActionPrompt(
-                ContextActionKind.COLLECT_WATER,
-                UiText.Resource(R.string.prompt_collect_water, fallback = "COLLECT WATER"),
-            )
+        if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+            val corpse = sim.zombieAndStealthSystem.findNearbyUnpulpedCorpse()
+            if (corpse != null) {
+                return ContextActionPrompt(
+                    ContextActionKind.PULP_CORPSE,
+                    UiText.Resource(R.string.prompt_pulp_corpse, fallback = "PULP CORPSE"),
+                )
+            }
+            if (sim.inWaterNow) {
+                return ContextActionPrompt(
+                    ContextActionKind.COLLECT_WATER,
+                    UiText.Resource(R.string.prompt_collect_water, fallback = "COLLECT WATER"),
+                )
+            }
         }
         return null
     }
@@ -652,6 +740,11 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         sim.audio.playBreak(def.sound)
         sim.screenShake = 0.22f
         sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, def.sideTile, 14, def.emissive)
+        if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+            val noiseDb = if (BlockRegistry.isGlassBlock(blockId)) 56f else 34f
+            sim.zombieAndStealthSystem.emitNoise(bx + 0.5f, by + 0.5f, bz + 0.5f, noiseDb)
+            sim.cddaSurvival.addExertion(1.2f)
+        }
 
         if (heldDef != null && heldDef.toolTier != ToolTier.HAND && heldDef.toolType != ToolType.NONE && held.durability > 0) {
             val nd = held.durability - 1
@@ -746,6 +839,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         sim.growthNodes.remove(packed)
         sim.signTexts.remove(packed)
         sim.blockStates.remove(packed)
+        sim.blockDamageSystem.clearDamage(bx, by, bz)
         if (BlockId.isForageBush(blockId)) {
             sim.bushRegrowthTimers.remove(GameSimulation.BushCoord(bx, by, bz))
         }

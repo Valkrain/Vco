@@ -1,0 +1,846 @@
+package com.example.game.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Hotel
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.game.core.BleedingLevel
+import com.example.game.core.BodyMedicalHudState
+import com.example.game.core.GameCommand
+import com.example.game.core.HudSnapshot
+import com.example.game.core.ItemId
+import com.example.game.core.ItemRegistry
+import com.example.game.core.LimbHealthState
+import com.example.game.core.LimbZone
+import com.example.game.core.StealthHudState
+import com.example.ui.theme.ArcaneAmethyst
+import com.example.ui.theme.CrispIvory
+import com.example.ui.theme.CrimsonHeart
+import com.example.ui.theme.MutedMist
+import com.example.ui.theme.ObsidianSlateDeep
+import com.example.ui.theme.ObsidianSlatePanel
+import com.example.ui.theme.SolarGold
+import com.example.ui.theme.SteelBorder
+import com.example.ui.theme.VoidEmerald
+import kotlin.math.roundToInt
+
+private val CelInkOutline = Color(0xFF0F172A)
+private val HydrationCyan = Color(0xFF38BDF8)
+
+private val TreatmentItemIds = com.example.game.core.CddaSurvivalState.MEDICAL_ITEM_IDS
+private val HydrationItemIds = com.example.game.core.CddaSurvivalState.HYDRATION_ITEM_IDS
+
+@Composable
+fun BodyMedicalDrawerContent(
+    hud: HudSnapshot,
+    onCommand: (GameCommand) -> Unit,
+) {
+    val body = hud.bodyMedical
+    val stealth = hud.stealthState
+    val defaultZone = remember(body.limbs) {
+        body.limbs.firstOrNull { it.needsAttention }?.zone ?: LimbZone.TORSO
+    }
+    var selectedLimb by remember { mutableStateOf(defaultZone) }
+    val selectedState = remember(body.limbs, selectedLimb) {
+        body.limbs.firstOrNull { it.zone == selectedLimb } ?: LimbHealthState(selectedLimb)
+    }
+    val itemCounts = remember(hud.slots) {
+        val counts = HashMap<Int, Int>(16)
+        for (slot in hud.slots) {
+            if (!slot.isEmpty) {
+                counts[slot.itemId] = (counts[slot.itemId] ?: 0) + slot.count
+            }
+        }
+        counts
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("body_medical_drawer"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        MedicalSummaryBanner(body = body, stealth = stealth)
+
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val wideLayout = maxWidth >= 560.dp
+            if (wideLayout) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.45f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LimbSilhouettePanel(
+                            limbs = body.limbs,
+                            selected = selectedLimb,
+                            onSelect = { selectedLimb = it },
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(0.55f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SelectedLimbTreatmentCard(
+                            limb = selectedState,
+                            itemCounts = itemCounts,
+                            onApply = { itemId ->
+                                onCommand(GameCommand.ApplyMedicalTreatment(itemId, selectedLimb))
+                            },
+                        )
+                        SurvivalVitalsAndRestCard(
+                            hud = hud,
+                            itemCounts = itemCounts,
+                            onCommand = onCommand,
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LimbSilhouettePanel(
+                        limbs = body.limbs,
+                        selected = selectedLimb,
+                        onSelect = { selectedLimb = it },
+                    )
+                    SelectedLimbTreatmentCard(
+                        limb = selectedState,
+                        itemCounts = itemCounts,
+                        onApply = { itemId ->
+                            onCommand(GameCommand.ApplyMedicalTreatment(itemId, selectedLimb))
+                        },
+                    )
+                    SurvivalVitalsAndRestCard(
+                        hud = hud,
+                        itemCounts = itemCounts,
+                        onCommand = onCommand,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MedicalSummaryBanner(
+    body: BodyMedicalHudState,
+    stealth: StealthHudState,
+) {
+    val healthAccent = limbRatioColor(body.overallHealthPercent / 100f, broken = false)
+    val painAccent = Color(body.painTier.accentHex)
+    val stealthAccent = Color(stealth.alertLevel.accentHex)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.5.dp, SteelBorder, RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            StatusBadgeChip(
+                text = stringResource(R.string.medical_overall_health, body.overallHealthPercent),
+                accent = healthAccent,
+                tag = "medical_overall_health_badge",
+            )
+            StatusBadgeChip(
+                text = stringResource(R.string.medical_pain_badge, body.pain, body.painTier.label),
+                accent = painAccent,
+                tag = "medical_pain_badge",
+            )
+            if (body.painRelief > 0) {
+                StatusBadgeChip(
+                    text = stringResource(R.string.medical_pain_relief, body.painRelief),
+                    accent = HydrationCyan,
+                )
+            }
+            if (body.systemicInfectionPercent > 0) {
+                StatusBadgeChip(
+                    text = stringResource(R.string.medical_infection_badge, body.systemicInfectionPercent),
+                    accent = ArcaneAmethyst,
+                    tag = "medical_infection_badge",
+                )
+            }
+            if (body.grabbedSeconds > 0.05f) {
+                StatusBadgeChip(
+                    text = stringResource(R.string.medical_grabbed_badge),
+                    accent = CrimsonHeart,
+                )
+            }
+        }
+        Text(
+            text = stringResource(
+                R.string.medical_stealth_summary,
+                stealth.alertLevel.label,
+                stealth.evolutionDay,
+                stealth.activeZombieCount,
+                stealth.unpulpedCorpseCount,
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = stealthAccent,
+            modifier = Modifier.testTag("medical_stealth_summary"),
+        )
+    }
+}
+
+@Composable
+private fun LimbSilhouettePanel(
+    limbs: List<LimbHealthState>,
+    selected: LimbZone,
+    onSelect: (LimbZone) -> Unit,
+) {
+    val limbByZone = remember(limbs) { limbs.associateBy { it.zone } }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.5.dp, SteelBorder, RoundedCornerShape(8.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.medical_silhouette_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = MutedMist,
+        )
+
+        // Interactive Cel-Shaded 6-Limb Silhouette (48dp+ touch overlays over crisp Canvas art)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(216.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .width(190.dp)
+                    .height(210.dp),
+            ) {
+                drawCelHumanoidSilhouette(
+                    limbByZone = limbByZone,
+                    selected = selected,
+                )
+            }
+
+            // Accessible 48dp+ hit zones positioned over the silhouette limbs
+            Column(
+                modifier = Modifier.width(204.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                LimbHitTarget(
+                    state = limbByZone[LimbZone.HEAD] ?: LimbHealthState(LimbZone.HEAD),
+                    onClick = { onSelect(LimbZone.HEAD) },
+                    modifier = Modifier.size(width = 64.dp, height = 52.dp),
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LimbHitTarget(
+                        state = limbByZone[LimbZone.LEFT_ARM] ?: LimbHealthState(LimbZone.LEFT_ARM),
+                        onClick = { onSelect(LimbZone.LEFT_ARM) },
+                        modifier = Modifier.size(width = 56.dp, height = 76.dp),
+                    )
+                    LimbHitTarget(
+                        state = limbByZone[LimbZone.TORSO] ?: LimbHealthState(LimbZone.TORSO),
+                        onClick = { onSelect(LimbZone.TORSO) },
+                        modifier = Modifier.size(width = 72.dp, height = 76.dp),
+                    )
+                    LimbHitTarget(
+                        state = limbByZone[LimbZone.RIGHT_ARM] ?: LimbHealthState(LimbZone.RIGHT_ARM),
+                        onClick = { onSelect(LimbZone.RIGHT_ARM) },
+                        modifier = Modifier.size(width = 56.dp, height = 76.dp),
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LimbHitTarget(
+                        state = limbByZone[LimbZone.LEFT_LEG] ?: LimbHealthState(LimbZone.LEFT_LEG),
+                        onClick = { onSelect(LimbZone.LEFT_LEG) },
+                        modifier = Modifier.size(width = 62.dp, height = 78.dp),
+                    )
+                    LimbHitTarget(
+                        state = limbByZone[LimbZone.RIGHT_LEG] ?: LimbHealthState(LimbZone.RIGHT_LEG),
+                        onClick = { onSelect(LimbZone.RIGHT_LEG) },
+                        modifier = Modifier.size(width = 62.dp, height = 78.dp),
+                    )
+                }
+            }
+        }
+
+        // 2x3 Quick-Select Limb Status Grid
+        val rows = remember(limbs) { limbs.chunked(2) }
+        for (pair in rows) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (limb in pair) {
+                    LimbStatusTile(
+                        limb = limb,
+                        selected = limb.zone == selected,
+                        onClick = { onSelect(limb.zone) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LimbHitTarget(
+    state: LimbHealthState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pct = (state.ratio * 100f).roundToInt()
+    val cd = stringResource(R.string.medical_cd_limb_zone, state.zone.label, pct)
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .semantics { contentDescription = cd }
+            .testTag("limb_canvas_${state.zone.shortLabel.lowercase()}")
+            .clickable(onClick = onClick),
+    )
+}
+
+@Composable
+private fun LimbStatusTile(
+    limb: LimbHealthState,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hpColor = limbRatioColor(limb.ratio, limb.isBroken)
+    val borderColor = if (selected) SolarGold else if (limb.needsAttention) CrimsonHeart.copy(alpha = 0.75f) else SteelBorder
+    val pct = (limb.ratio * 100f).roundToInt()
+
+    Column(
+        modifier = modifier
+            .heightIn(min = 50.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (selected) ObsidianSlatePanel else ObsidianSlateDeep)
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(6.dp))
+            .testTag("limb_select_${limb.zone.shortLabel.lowercase()}")
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = limb.zone.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = CrispIvory,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "$pct%",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = hpColor,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(CelInkOutline),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(limb.ratio)
+                    .background(hpColor, RoundedCornerShape(2.dp)),
+            )
+        }
+        val tagText = buildLimbShortCondition(limb)
+        if (tagText.isNotEmpty()) {
+            Text(
+                text = tagText,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (limb.bleeding != BleedingLevel.NONE || limb.isBroken) CrimsonHeart else SolarGold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SelectedLimbTreatmentCard(
+    limb: LimbHealthState,
+    itemCounts: Map<Int, Int>,
+    onApply: (Int) -> Unit,
+) {
+    val hpColor = limbRatioColor(limb.ratio, limb.isBroken)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.5.dp, SteelBorder, RoundedCornerShape(8.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.medical_treatments_header, limb.zone.label.uppercase()),
+                style = MaterialTheme.typography.labelLarge,
+                color = SolarGold,
+            )
+            Text(
+                text = stringResource(R.string.medical_limb_hp_fraction, limb.currentHp.roundToInt(), limb.maxHp.roundToInt()),
+                style = MaterialTheme.typography.labelLarge,
+                color = hpColor,
+            )
+        }
+
+        // Wound Condition Badges
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (limb.bleeding != BleedingLevel.NONE) {
+                StatusBadgeChip(limb.bleeding.label.uppercase(), CrimsonHeart)
+            }
+            if (limb.hasDeepBite) {
+                StatusBadgeChip(stringResource(R.string.medical_status_deep_bite).uppercase(), SolarGold)
+            }
+            if (limb.isInfected) {
+                StatusBadgeChip(stringResource(R.string.medical_status_infected).uppercase(), ArcaneAmethyst)
+            }
+            if (limb.isBroken) {
+                val labelRes = if (limb.isSplinted) R.string.medical_status_splinted else R.string.medical_status_broken
+                StatusBadgeChip(stringResource(labelRes).uppercase(), if (limb.isSplinted) HydrationCyan else CrimsonHeart)
+            }
+            if (limb.isBandaged) {
+                StatusBadgeChip(stringResource(R.string.medical_status_bandaged).uppercase(), VoidEmerald)
+            }
+            if (!limb.needsAttention && !limb.isBandaged) {
+                StatusBadgeChip(stringResource(R.string.medical_status_healthy).uppercase(), VoidEmerald)
+            }
+        }
+
+        // Treatment Action Grid (48dp+ touch targets)
+        val rows = remember { TreatmentItemIds.chunked(3) }
+        for (rowIds in rows) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (itemId in rowIds) {
+                    val count = itemCounts[itemId] ?: 0
+                    val name = ItemRegistry.get(itemId)?.name ?: "Med"
+                    MedicalActionButton(
+                        itemId = itemId,
+                        label = name,
+                        count = count,
+                        tag = "btn_med_$itemId",
+                        onClick = { onApply(itemId) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SurvivalVitalsAndRestCard(
+    hud: HudSnapshot,
+    itemCounts: Map<Int, Int>,
+    onCommand: (GameCommand) -> Unit,
+) {
+    val body = hud.bodyMedical
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.5.dp, SteelBorder, RoundedCornerShape(8.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.medical_vitals_header),
+            style = MaterialTheme.typography.labelLarge,
+            color = HydrationCyan,
+        )
+
+        VitalBarRow(
+            label = stringResource(R.string.medical_vital_thirst, body.thirstTier.label),
+            valueText = "${body.thirst.roundToInt()}%",
+            progress = (body.thirst / 100f).coerceIn(0f, 1f),
+            accent = Color(body.thirstTier.accentHex),
+        )
+        VitalBarRow(
+            label = stringResource(R.string.medical_vital_hunger),
+            valueText = "${hud.hunger.roundToInt()}/20",
+            progress = (hud.hunger / 20f).coerceIn(0f, 1f),
+            accent = SolarGold,
+        )
+        VitalBarRow(
+            label = stringResource(R.string.medical_vital_fatigue, body.fatigueTier.label),
+            valueText = "${body.fatigue.roundToInt()}%",
+            progress = (body.fatigue / 100f).coerceIn(0f, 1f),
+            accent = Color(body.fatigueTier.accentHex),
+        )
+        VitalBarRow(
+            label = stringResource(R.string.medical_vital_weariness, body.wearinessTier.label),
+            valueText = "${body.weariness.roundToInt()}%",
+            progress = (body.weariness / 100f).coerceIn(0f, 1f),
+            accent = Color(body.wearinessTier.accentHex),
+        )
+
+        Text(
+            text = stringResource(R.string.medical_hydration_header),
+            style = MaterialTheme.typography.labelSmall,
+            color = MutedMist,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (drinkId in HydrationItemIds) {
+                val count = itemCounts[drinkId] ?: 0
+                val name = ItemRegistry.get(drinkId)?.name ?: "Drink"
+                MedicalActionButton(
+                    itemId = drinkId,
+                    label = name,
+                    count = count,
+                    tag = "btn_drink_$drinkId",
+                    onClick = { onCommand(GameCommand.DrinkHydration(drinkId)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        if (!body.canSleepSafely && body.sleepBlockedReason.isNotBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CrimsonHeart.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+                    .border(1.dp, CrimsonHeart.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("medical_sleep_blocked_banner"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Rounded.Warning, contentDescription = null, tint = CrimsonHeart, modifier = Modifier.size(16.dp))
+                Text(
+                    text = body.sleepBlockedReason,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CrispIvory,
+                )
+            }
+        } else {
+            Text(
+                text = stringResource(R.string.medical_sleep_safe_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedMist,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = { onCommand(GameCommand.RestOrSleep(1f)) },
+                enabled = body.canSleepSafely,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_rest_1h"),
+            ) {
+                Icon(Icons.Rounded.Hotel, contentDescription = null, tint = HydrationCyan, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.medical_rest_1h), style = MaterialTheme.typography.labelLarge, color = CrispIvory)
+            }
+            Button(
+                onClick = { onCommand(GameCommand.RestOrSleep(8f)) },
+                enabled = body.canSleepSafely,
+                colors = ButtonDefaults.buttonColors(containerColor = VoidEmerald, contentColor = ObsidianSlateDeep),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_sleep_8h"),
+            ) {
+                Icon(Icons.Rounded.Bedtime, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.medical_sleep_8h), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MedicalActionButton(
+    itemId: Int,
+    label: String,
+    count: Int,
+    tag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val enabled = count > 0
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (enabled) ObsidianSlatePanel else ObsidianSlateDeep)
+            .border(1.dp, if (enabled) VoidEmerald.copy(alpha = 0.65f) else SteelBorder.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+            .alpha(if (enabled) 1f else 0.45f)
+            .testTag(tag)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        PixelItemIcon(itemId = itemId, modifier = Modifier.size(22.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = CrispIvory,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(R.string.medical_item_count, count),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (enabled) SolarGold else MutedMist,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VitalBarRow(
+    label: String,
+    valueText: String,
+    progress: Float,
+    accent: Color,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = CrispIvory)
+            Text(valueText, style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Bold)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(CelInkOutline),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(progress)
+                    .background(accent, RoundedCornerShape(3.dp)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusBadgeChip(
+    text: String,
+    accent: Color,
+    tag: String? = null,
+) {
+    val base = Modifier
+        .background(accent.copy(alpha = 0.18f), RoundedCornerShape(4.dp))
+        .border(1.dp, accent.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
+        .padding(horizontal = 6.dp, vertical = 2.dp)
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = accent,
+        fontWeight = FontWeight.Bold,
+        modifier = if (tag != null) base.testTag(tag) else base,
+    )
+}
+
+private fun limbRatioColor(ratio: Float, broken: Boolean): Color = when {
+    broken || ratio <= 0.01f -> CrimsonHeart
+    ratio >= 0.75f -> VoidEmerald
+    ratio >= 0.42f -> SolarGold
+    else -> Color(0xFFFB7185)
+}
+
+private fun buildLimbShortCondition(limb: LimbHealthState): String {
+    val parts = ArrayList<String>(3)
+    if (limb.bleeding == BleedingLevel.HEAVY) parts.add("HVY BLD")
+    else if (limb.bleeding == BleedingLevel.LIGHT) parts.add("BLEED")
+    if (limb.isInfected) parts.add("INFECT")
+    else if (limb.hasDeepBite) parts.add("BITE")
+    if (limb.isBroken) parts.add(if (limb.isSplinted) "SPLINT" else "BROKEN")
+    else if (limb.isBandaged) parts.add("BAND")
+    return parts.joinToString(" · ")
+}
+
+private fun DrawScope.drawCelHumanoidSilhouette(
+    limbByZone: Map<LimbZone, LimbHealthState>,
+    selected: LimbZone,
+) {
+    val cx = size.width * 0.5f
+    val outline = Stroke(width = 3.2f)
+    val selectedStroke = Stroke(width = 4.2f)
+
+    fun drawZoneBox(zone: LimbZone, left: Float, top: Float, w: Float, h: Float, radius: Float) {
+        val state = limbByZone[zone] ?: LimbHealthState(zone)
+        val fill = limbRatioColor(state.ratio, state.isBroken)
+        val isSel = zone == selected
+        val r = CornerRadius(radius, radius)
+
+        // Base cel fill
+        drawRoundRect(color = fill.copy(alpha = 0.86f), topLeft = Offset(left, top), size = Size(w, h), cornerRadius = r)
+        // Top-left cel specular sheen
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.18f),
+            topLeft = Offset(left + 3f, top + 3f),
+            size = Size((w - 6f).coerceAtLeast(2f), (h * 0.28f).coerceAtLeast(2f)),
+            cornerRadius = CornerRadius(radius * 0.6f, radius * 0.6f),
+        )
+        // Dark cel ink outline
+        drawRoundRect(color = CelInkOutline, topLeft = Offset(left, top), size = Size(w, h), cornerRadius = r, style = outline)
+        if (isSel) {
+            drawRoundRect(
+                color = SolarGold,
+                topLeft = Offset(left - 3f, top - 3f),
+                size = Size(w + 6f, h + 6f),
+                cornerRadius = CornerRadius(radius + 2f, radius + 2f),
+                style = selectedStroke,
+            )
+        }
+        // Wound markers
+        if (state.bleeding != BleedingLevel.NONE) {
+            drawCircle(color = CrimsonHeart, radius = 5.5f, center = Offset(left + w - 7f, top + 8f))
+            drawCircle(color = CelInkOutline, radius = 5.5f, center = Offset(left + w - 7f, top + 8f), style = Stroke(1.8f))
+        }
+        if (state.isInfected || state.hasDeepBite) {
+            val biteColor = if (state.isInfected) ArcaneAmethyst else SolarGold
+            drawCircle(color = biteColor, radius = 5f, center = Offset(left + 8f, top + h - 8f))
+        }
+        if (state.isSplinted) {
+            drawLine(
+                color = HydrationCyan,
+                start = Offset(left + 4f, top + h * 0.5f),
+                end = Offset(left + w - 4f, top + h * 0.5f),
+                strokeWidth = 4f,
+            )
+        }
+    }
+
+    val headW = size.width * 0.24f
+    val headH = size.height * 0.21f
+    val torsoW = size.width * 0.32f
+    val torsoH = size.height * 0.34f
+    val armW = size.width * 0.15f
+    val armH = size.height * 0.33f
+    val legW = size.width * 0.15f
+    val legH = size.height * 0.36f
+
+    val headTop = size.height * 0.03f
+    val torsoTop = headTop + headH + size.height * 0.025f
+    val legTop = torsoTop + torsoH + size.height * 0.025f
+
+    drawZoneBox(LimbZone.HEAD, cx - headW * 0.5f, headTop, headW, headH, 12f)
+    drawZoneBox(LimbZone.TORSO, cx - torsoW * 0.5f, torsoTop, torsoW, torsoH, 10f)
+    drawZoneBox(LimbZone.LEFT_ARM, cx - torsoW * 0.5f - armW - 7f, torsoTop + 2f, armW, armH, 9f)
+    drawZoneBox(LimbZone.RIGHT_ARM, cx + torsoW * 0.5f + 7f, torsoTop + 2f, armW, armH, 9f)
+    drawZoneBox(LimbZone.LEFT_LEG, cx - torsoW * 0.5f + 1f, legTop, legW, legH, 9f)
+    drawZoneBox(LimbZone.RIGHT_LEG, cx + torsoW * 0.5f - legW - 1f, legTop, legW, legH, 9f)
+}

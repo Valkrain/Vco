@@ -27,6 +27,8 @@ enum class IconStyle {
     CORDAGE, FABRIC_PATCH, SEWING_KIT, REPAIR_KIT, BACKPACK,
     CLOTH_HOOD, PADDED_VEST, CARGO_PANTS, CANVAS_BOOTS,
     MURKY_WATER, HERBAL_TEA, COOKED_RATION, BERRY_JAM, PICKLED_HERBS, CANNED_STEW, CAMPFIRE,
+    COMBAT_KNIFE, SPEAR, SMG, GRENADE_LAUNCHER, GRENADE_40MM, COMPUTER_TERMINAL,
+    SPLINT, MAKESHIFT_SPLINT, PAINKILLERS, ANTIBIOTICS,
 }
 
 object ItemId {
@@ -286,6 +288,20 @@ object ItemId {
     const val PICKLED_HERBS = 488
     const val CANNED_STEW = 489
     const val CDDA_CAMPFIRE = 490
+
+    // Phase 3 Combat weapons, 40mm ordnance & Computers terminal prop (491..496)
+    const val COMBAT_KNIFE = 491
+    const val SPEAR = 492
+    const val SMG = 493
+    const val GRENADE_LAUNCHER = 494
+    const val GRENADE_40MM = 495
+    const val CDDA_COMPUTER_TERMINAL = 496
+
+    // Part 1 Limb Medicine & Survival Trauma items (497..500)
+    const val SPLINT = 497
+    const val MAKESHIFT_SPLINT = 498
+    const val PAINKILLERS = 499
+    const val ANTIBIOTICS = 500
 }
 
 data class ItemDef(
@@ -353,6 +369,10 @@ object ItemRegistry {
             BlockId.SECURITY_SAFE, BlockId.REINFORCED_FRAME, BlockId.SNARE_TRAP,
             // Phase 2B campfire sits at 197 where SAPLING_OAK lives
             BlockId.CAMPFIRE,
+            // Phase 3 computer terminal sits at 198 where SAPLING_BIRCH lives
+            BlockId.COMPUTER_TERMINAL,
+            // Sprite rubble pile sits at 199 where SAPLING_SPRUCE lives
+            BlockId.RUBBLE_PILE,
         )
         for (id in 1..BlockId.MAX_ID) {
             val b = BlockRegistry.get(id.toByte())

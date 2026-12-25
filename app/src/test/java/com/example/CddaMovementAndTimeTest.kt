@@ -48,11 +48,16 @@ class CddaMovementAndTimeTest {
 
         assertEquals(100, CddaMovementAndTime.moveCost(asphalt, CddaMoveMode.WALK))
         assertEquals(50, CddaMovementAndTime.moveCost(asphalt, CddaMoveMode.RUN))
+        assertEquals(38, CddaMovementAndTime.moveCost(asphalt, CddaMoveMode.SPRINT))
         assertEquals(300, CddaMovementAndTime.moveCost(asphalt, CddaMoveMode.CROUCH))
         assertEquals(141, CddaMovementAndTime.moveCost(asphalt, CddaMoveMode.WALK, isDiagonal = true))
 
         assertEquals(1.0f, CddaMovementAndTime.movementSpeedMultiplier(100, 100), 1e-4f)
         assertEquals(2.0f, CddaMovementAndTime.movementSpeedMultiplier(100, 50), 1e-4f)
+        assertTrue(
+            "Sprint multiplier should exceed run multiplier",
+            CddaMovementAndTime.movementSpeedMultiplier(100, 38) > CddaMovementAndTime.movementSpeedMultiplier(100, 50),
+        )
         assertEquals(1f / 3f, CddaMovementAndTime.movementSpeedMultiplier(100, 300), 1e-3f)
 
         assertEquals(2.5f, CddaMovementAndTime.actionSeconds(CddaMovementAndTime.COST_FORAGE_BUSH, 100), 1e-4f)
@@ -82,11 +87,12 @@ class CddaMovementAndTimeTest {
     @Test
     fun movementModesApplyCddaPaceAndStaminaDrain() {
         val sim = newCddaSim()
+        sim.zombieAndStealthSystem.clearAll()
         // Lay a clear flat asphalt runway in front of the randomized spawn so physics aren't blocked by trees/walls
         val sx = kotlin.math.floor(sim.playerX).toInt()
         val sy = kotlin.math.floor(sim.playerY).toInt() - 1
         val sz = kotlin.math.floor(sim.playerZ).toInt()
-        for (dz in -25..5) {
+        for (dz in -35..5) {
             for (dx in -2..2) {
                 sim.world.setBlock(sx + dx, sy, sz + dz, BlockId.ASPHALT)
                 sim.world.setBlock(sx + dx, sy + 1, sz + dz, BlockId.AIR)
@@ -114,16 +120,70 @@ class CddaMovementAndTimeTest {
         assertEquals(300, sim.currentMoveCost)
         assertTrue("Crouch speed ($crouchSpeed) should be well below walk speed ($walkSpeed)", crouchSpeed < walkSpeed * 0.6f)
 
-        // Run halves move cost and drains stamina
+        // Run halves move cost and drains stamina moderately
         val stamBeforeRun = sim.stamina
         sim.input.isSneaking = false
-        sim.input.isSprinting = true
+        sim.input.isRunning = true
+        sim.input.isSprinting = false
         repeat(20) { sim.step(0.05f) }
         val runSpeed = kotlin.math.hypot(sim.velX, sim.velZ)
         assertEquals(CddaMoveMode.RUN, sim.currentMoveMode)
         assertTrue("Run move cost (${sim.currentMoveCost}) should be lower than walk (100)", sim.currentMoveCost < 100)
         assertTrue("Run speed ($runSpeed) should exceed walk speed ($walkSpeed)", runSpeed > walkSpeed * 1.25f)
         assertTrue("Running should drain stamina", sim.stamina < stamBeforeRun)
+        val runDrain = stamBeforeRun - sim.stamina
+
+        // Sprint is faster than run and drains stamina faster
+        sim.stamina = sim.maxStamina
+        val stamBeforeSprint = sim.stamina
+        sim.input.isRunning = false
+        sim.input.isSprinting = true
+        repeat(20) { sim.step(0.05f) }
+        val sprintSpeed = kotlin.math.hypot(sim.velX, sim.velZ)
+        assertEquals(CddaMoveMode.SPRINT, sim.currentMoveMode)
+        assertTrue("Sprint speed ($sprintSpeed) should exceed run speed ($runSpeed)", sprintSpeed > runSpeed * 1.1f)
+        assertTrue("Sprint drain should exceed run drain", (stamBeforeSprint - sim.stamina) > runDrain)
+    }
+
+    @Test
+    fun independentGaitTogglesDoNotDependOnJoystickPush() {
+        val sim = newCddaSim()
+        // Even with legacy sprintUsingJoystick=true and full forward push, player stays in WALK
+        sim.input.sprintUsingJoystick = true
+        sim.input.moveY = 1.0f
+        repeat(5) { sim.step(0.05f) }
+        assertEquals(CddaMoveMode.WALK, sim.currentMoveMode)
+        assertTrue(!sim.input.isRunning && !sim.input.isSprinting)
+
+        // Toggling RUN stays active when joystick is released
+        sim.commands.post(com.example.game.core.GameCommand.ToggleRun)
+        sim.step(0.05f)
+        assertTrue(sim.input.isRunning)
+        sim.input.moveY = 0f
+        repeat(5) { sim.step(0.05f) }
+        assertTrue("RUN toggle must not clear on joystick release", sim.input.isRunning)
+        assertEquals(CddaMoveMode.RUN, sim.currentMoveMode)
+
+        // Toggling SPRINT switches cleanly from RUN
+        sim.commands.post(com.example.game.core.GameCommand.ToggleSprint)
+        sim.step(0.05f)
+        assertTrue(sim.input.isSprinting)
+        assertTrue(!sim.input.isRunning)
+        assertEquals(CddaMoveMode.SPRINT, sim.currentMoveMode)
+
+        // Toggling SNEAK switches cleanly from SPRINT
+        sim.commands.post(com.example.game.core.GameCommand.ToggleSneak)
+        sim.step(0.05f)
+        assertTrue(sim.input.isSneaking)
+        assertTrue(!sim.input.isSprinting)
+        assertTrue(!sim.input.isRunning)
+        assertEquals(CddaMoveMode.CROUCH, sim.currentMoveMode)
+
+        // Toggling SNEAK off returns to WALK
+        sim.commands.post(com.example.game.core.GameCommand.ToggleSneak)
+        sim.step(0.05f)
+        assertTrue(!sim.input.isSneaking)
+        assertEquals(CddaMoveMode.WALK, sim.currentMoveMode)
     }
 
     @Test
@@ -187,9 +247,11 @@ class CddaMovementAndTimeTest {
 
     @Test
     fun worldTimeUnaffectedByPlayerMoveSpeedOrEncumbrance() {
+        val tinyStickSim = newCddaSim()
         val walkSim = newCddaSim()
         val crouchSim = newCddaSim()
         val runSim = newCddaSim()
+        val sprintSim = newCddaSim()
         val encumberedSim = newCddaSim()
 
         // Make encumberedSim heavily overburdened (3 security safes = 54 kg > 45 kg STR 8 limit)
@@ -197,57 +259,52 @@ class CddaMovementAndTimeTest {
         encumberedSim.slots[com.example.game.core.ArmorSlot.BACK.slotIndex] = InventorySlot(ItemId.SCAVENGER_BACKPACK, 1)
         encumberedSim.slots[0] = InventorySlot(ItemId.CDDA_SECURITY_SAFE, 3)
 
-        val sims = listOf(walkSim, crouchSim, runSim, encumberedSim)
+        val sims = listOf(tinyStickSim, walkSim, crouchSim, runSim, sprintSim, encumberedSim)
         for (s in sims) {
-            s.input.sprintUsingJoystick = false
+            val sx = kotlin.math.floor(s.playerX).toInt()
+            val sy = kotlin.math.floor(s.playerY).toInt() - 1
+            val sz = kotlin.math.floor(s.playerZ).toInt()
+            for (dz in -25..5) {
+                for (dx in -2..2) {
+                    s.world.setBlock(sx + dx, sy, sz + dz, BlockId.ASPHALT)
+                    s.world.setBlock(sx + dx, sy + 1, sz + dz, BlockId.AIR)
+                    s.world.setBlock(sx + dx, sy + 2, sz + dz, BlockId.AIR)
+                }
+            }
+            s.yaw = 0f
             s.input.moveY = 1.0f
             s.input.moveX = 0f
         }
+        tinyStickSim.input.moveY = 0.15f
         crouchSim.input.isSneaking = true
-        runSim.input.isSprinting = true
+        runSim.input.isRunning = true
+        sprintSim.input.isSprinting = true
 
-        val t0Walk = walkSim.worldElapsedSeconds
-        val t0Crouch = crouchSim.worldElapsedSeconds
-        val t0Run = runSim.worldElapsedSeconds
-        val t0Enc = encumberedSim.worldElapsedSeconds
-
-        val d0Walk = walkSim.dayTime
-        val d0Crouch = crouchSim.dayTime
-        val d0Run = runSim.dayTime
-        val d0Enc = encumberedSim.dayTime
+        val startTimes = sims.map { it.worldElapsedSeconds }
+        val startDays = sims.map { it.dayTime }
 
         val dt = 0.05f
-        val steps = 12 // 0.60s real time at full stick -> 0.60s world time for all modes
+        val steps = 12 // 0.60s real time -> 0.60s world time for EVERY movement mode and push magnitude
         repeat(steps) {
-            walkSim.step(dt)
-            crouchSim.step(dt)
-            runSim.step(dt)
-            encumberedSim.step(dt)
+            for (s in sims) s.step(dt)
         }
 
-        // All modes keep regular 1.0x world time scale while moving at full stick
-        assertEquals(1.0f, walkSim.timeScale, 1e-5f)
-        assertEquals(1.0f, crouchSim.timeScale, 1e-5f)
-        assertEquals(1.0f, runSim.timeScale, 1e-5f)
-        assertEquals(1.0f, encumberedSim.timeScale, 1e-5f)
-
         val expectedElapsed = steps * dt.toDouble()
-        assertEquals(expectedElapsed, walkSim.worldElapsedSeconds - t0Walk, 1e-3)
-        assertEquals(expectedElapsed, crouchSim.worldElapsedSeconds - t0Crouch, 1e-3)
-        assertEquals(expectedElapsed, runSim.worldElapsedSeconds - t0Run, 1e-3)
-        assertEquals(expectedElapsed, encumberedSim.worldElapsedSeconds - t0Enc, 1e-3)
-
-        assertEquals(walkSim.dayTime - d0Walk, crouchSim.dayTime - d0Crouch, 1e-5f)
-        assertEquals(walkSim.dayTime - d0Walk, runSim.dayTime - d0Run, 1e-5f)
-        assertEquals(walkSim.dayTime - d0Walk, encumberedSim.dayTime - d0Enc, 1e-5f)
+        sims.forEachIndexed { idx, s ->
+            assertEquals("timeScale must stay 1.0x for mode index $idx", 1.0f, s.timeScale, 1e-5f)
+            assertEquals("worldElapsedSeconds mismatch for mode index $idx", expectedElapsed, s.worldElapsedSeconds - startTimes[idx], 1e-3)
+            assertEquals("dayTime mismatch for mode index $idx", walkSim.dayTime - startDays[1], s.dayTime - startDays[idx], 1e-5f)
+        }
 
         // Meanwhile, player velocity still obeys CDDA speed / move-cost differences
         val walkVel = kotlin.math.hypot(walkSim.velX, walkSim.velZ)
         val crouchVel = kotlin.math.hypot(crouchSim.velX, crouchSim.velZ)
         val runVel = kotlin.math.hypot(runSim.velX, runSim.velZ)
+        val sprintVel = kotlin.math.hypot(sprintSim.velX, sprintSim.velZ)
         val encVel = kotlin.math.hypot(encumberedSim.velX, encumberedSim.velZ)
         assertTrue("Crouch velocity ($crouchVel) should be slower than walk ($walkVel)", crouchVel < walkVel * 0.6f)
         assertTrue("Run velocity ($runVel) should be faster than walk ($walkVel)", runVel > walkVel * 1.25f)
+        assertTrue("Sprint velocity ($sprintVel) should be faster than run ($runVel)", sprintVel > runVel * 1.1f)
         assertTrue("Overburdened velocity ($encVel) should be slower than walk ($walkVel)", encVel < walkVel)
     }
 }

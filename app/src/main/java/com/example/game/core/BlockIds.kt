@@ -561,7 +561,13 @@ object BlockId {
     // Phase 2B Food Handling campfire (197)
     const val CAMPFIRE: Byte = (197).toByte()
 
-    const val MAX_ID: Int = 197
+    // Phase 3 Computers terminal prop (198)
+    const val COMPUTER_TERMINAL: Byte = (198).toByte()
+
+    // Sprite rubble pile spawned when building blocks are destroyed by explosions (199)
+    const val RUBBLE_PILE: Byte = (199).toByte()
+
+    const val MAX_ID: Int = 199
 
     fun isCddaContainer(id: Byte): Boolean =
         id == SUPPLY_CRATE || id == METAL_LOCKER || id == STORE_SHELF || id == TOOL_BIN || id == SECURITY_SAFE

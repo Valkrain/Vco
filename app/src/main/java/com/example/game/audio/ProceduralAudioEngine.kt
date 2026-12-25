@@ -433,7 +433,7 @@ class ProceduralAudioEngine {
         var phase = 0.0
         for (i in 0 until len) {
             val p = i.toFloat() / len
-            val env = exp((-p * 4.5).toDouble()).toFloat()
+            val env = exp(-p * 4.5).toFloat()
             val f = 95f - 65f * p
             phase += 2.0 * PI * f / SAMPLE_RATE
             val sub = sin(phase).toFloat()

@@ -145,11 +145,12 @@ object CddaLockSystem {
         return unlocked.joinToString(",") { "u:${it.x}:${it.y}:${it.z}" }
     }
 
-    /** Decodes all `u:x:y:z` tokens from the shared CSV skills blob, ignoring skill/proficiency tokens. */
+    /** Decodes all `u:x:y:z` tokens from the shared CSV skills blob, ignoring skill/proficiency tokens and `;TAG=` sections. */
     fun decodeUnlocked(blob: String): MutableSet<ContainerCoord> {
         val out = HashSet<ContainerCoord>()
-        if (blob.isBlank()) return out
-        for (part in blob.split(',')) {
+        val base = baseSkillsPart(blob)
+        if (base.isBlank()) return out
+        for (part in base.split(',')) {
             val tokens = part.trim().split(':')
             if (tokens.size != 4 || tokens[0] != "u") continue
             val x = tokens[1].toIntOrNull() ?: continue
@@ -160,14 +161,47 @@ object CddaLockSystem {
         return out
     }
 
-    /** Combines encoded skill/proficiency CSV with unlocked container coordinates. */
-    fun mergeSaveBlob(skillsBlob: String, unlocked: Set<ContainerCoord>): String {
+    /** Returns the base CSV skills+unlocked segment before any optional `;KEY=` metadata sections. */
+    fun baseSkillsPart(blob: String): String {
+        val idx = blob.indexOf(';')
+        return if (idx >= 0) blob.substring(0, idx) else blob
+    }
+
+    /** Extracts an optional `;TAG=value` section embedded in [blob], or null if absent (legacy saves). */
+    fun extractMetaSection(blob: String, tag: String): String? {
+        if (blob.isBlank()) return null
+        val prefix = "$tag="
+        val parts = blob.split(';')
+        for (i in 1 until parts.size) {
+            if (parts[i].startsWith(prefix)) {
+                return parts[i].substring(prefix.length)
+            }
+        }
+        return null
+    }
+
+    /** Combines encoded skill/proficiency CSV, unlocked containers, and optional CDDA survival/zombie/clock blobs. */
+    fun mergeSaveBlob(
+        skillsBlob: String,
+        unlocked: Set<ContainerCoord>,
+        survivalBlob: String = "",
+        zombieBlob: String = "",
+        clockSeconds: Double? = null,
+    ): String {
         val unlockedPart = encodeUnlocked(unlocked)
-        return when {
+        val base = when {
             skillsBlob.isBlank() -> unlockedPart
             unlockedPart.isBlank() -> skillsBlob
             else -> "$skillsBlob,$unlockedPart"
         }
+        val sb = StringBuilder(base)
+        if (survivalBlob.isNotBlank()) sb.append(";SURV=").append(survivalBlob)
+        if (zombieBlob.isNotBlank()) sb.append(";ZOMB=").append(zombieBlob)
+        if (clockSeconds != null && clockSeconds.isFinite() && clockSeconds >= 0.0) {
+            val centis = kotlin.math.round(clockSeconds * 100.0).toLong().coerceAtLeast(0L)
+            sb.append(";CLK=").append(centis / 100L).append('.').append((centis % 100L).toString().padStart(2, '0'))
+        }
+        return sb.toString()
     }
 
     private fun hashRoll(seed: Long, x: Int, y: Int, z: Int): Int {

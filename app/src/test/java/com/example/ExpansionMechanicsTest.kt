@@ -297,12 +297,12 @@ class ExpansionMechanicsTest {
         for (x in -6..10) for (z in -6..10) sim.world.setBlock(x, 0, z, BlockId.STONE)
 
         // Ice tiers boost move speed
-        sim.world.setBlock(0, 0, 0, BlockId.BLUE_ICE)
+        for (z in -6..10) sim.world.setBlock(0, 0, z, BlockId.BLUE_ICE)
         sim.playerX = 0.5f; sim.playerY = 1.0f; sim.playerZ = 0.5f
         sim.onGround = true
         sim.input.isSneaking = false
         sim.input.moveY = 1f
-        repeat(40) { sim.physicsSystem.updatePlayerPhysics(0.05f) }
+        repeat(15) { sim.physicsSystem.updatePlayerPhysics(0.05f) }
         val blueSpeed = kotlin.math.abs(sim.velZ)
         assertTrue("Blue ice should boost speed above standard 4.9f, got $blueSpeed", blueSpeed > 5.2f)
         sim.input.moveY = 0f; sim.velX = 0f; sim.velZ = 0f

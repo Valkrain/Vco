@@ -33,6 +33,7 @@ enum class TimedActionKind {
     PICK_LOCK,
     CRACK_SAFE,
     DISARM_TRAP,
+    HACK_TERMINAL,
 }
 
 data class ActiveCraftState(
@@ -48,6 +49,7 @@ data class ActiveCraftState(
     val targetZ: Int = 0,
     val targetBlockId: Byte = BlockId.AIR,
     val lockPreview: com.example.game.core.LockActionPreview? = null,
+    val terminalPreview: com.example.game.core.TerminalHackPreview? = null,
 )
 
 internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
@@ -203,6 +205,50 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         return true
     }
 
+    fun startHackTerminal(bx: Int, by: Int, bz: Int): Boolean {
+        if (sim.activeCraft != null) {
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return false
+        }
+        val coord = com.example.game.core.ContainerCoord(bx, by, bz)
+        val state = com.example.game.core.CddaTerminalSystem.stateAt(coord, sim.unlockedContainers, sim.terminalLockouts)
+        if (state == com.example.game.core.TerminalState.HACKED) {
+            sim.showToast("Terminal already accessed", 0xFF94A3B8)
+            return false
+        }
+        if (state == com.example.game.core.TerminalState.LOCKED_OUT) {
+            val rem = kotlin.math.ceil((sim.terminalLockouts[coord] ?: 0f).toDouble()).toInt().coerceAtLeast(1)
+            sim.showToast("Terminal locked out (${rem}s remaining)", 0xFFF59E0B)
+            return false
+        }
+        val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
+        val preview = com.example.game.core.CddaTerminalSystem.previewHack(district, sim.skills)
+        val label = "Hacking Terminal (${preview.successPercent}%)"
+        sim.refreshCddaMovementStats()
+        val scaledDuration = com.example.game.core.CddaMovementAndTime.scaleDurationForSpeed(preview.durationSeconds, sim.cddaSpeed)
+        sim.activeCraft = ActiveCraftState(
+            recipeId = "hack_terminal",
+            station = CraftStation.INVENTORY,
+            ingredients = emptyList(),
+            elapsed = 0f,
+            duration = scaledDuration,
+            actionKind = TimedActionKind.HACK_TERMINAL,
+            labelOverride = label,
+            targetX = bx,
+            targetY = by,
+            targetZ = bz,
+            targetBlockId = BlockId.COMPUTER_TERMINAL,
+            terminalPreview = preview,
+        )
+        sim.audio.playHit(com.example.game.core.SoundKind.ORE)
+        val missNote = if (preview.missingProficiencies.isNotEmpty()) {
+            " · missing ${preview.missingProficiencies.joinToString(", ") { it.label }}"
+        } else ""
+        sim.showToast("$label$missNote", com.example.game.core.SkillId.COMPUTERS.accentHex)
+        sim.pushHudSnapshot()
+        return true
+    }
+
     fun updateActiveCraft(dt: Float) {
         val active = sim.activeCraft ?: return
         if (active.actionKind != TimedActionKind.CRAFT) {
@@ -225,6 +271,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         }
         if (active.elapsed >= active.duration) {
             sim.activeCraft = null
+            if (active.actionKind == TimedActionKind.HACK_TERMINAL) {
+                completeHackTerminal(active)
+                return
+            }
             if (active.actionKind != TimedActionKind.CRAFT) {
                 completeLockAction(active)
                 return
@@ -319,6 +369,54 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         if (skillRes.leveledUp || masteredLabels.isNotEmpty()) sim.audio.playLevelUp() else sim.audio.playChest()
         val verb = if (active.actionKind == TimedActionKind.CRACK_SAFE) "Cracked Safe" else "Unlocked ${BlockRegistry.get(blockId).name}"
         sim.showToast("$verb (+${skillRes.delta} Devices XP)$milestone", com.example.game.core.SkillId.DEVICES.accentHex)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    private fun completeHackTerminal(active: ActiveCraftState) {
+        val preview = active.terminalPreview ?: run {
+            sim.pushHudSnapshot()
+            return
+        }
+        val bx = active.targetX
+        val by = active.targetY
+        val bz = active.targetZ
+        val coord = com.example.game.core.ContainerCoord(bx, by, bz)
+        val outcome = com.example.game.core.CddaTerminalSystem.resolveHack(preview, sim.rng)
+        val skillRes = sim.adjustSkillXp(com.example.game.core.SkillId.COMPUTERS, outcome.skillXpGain, announce = false)
+        val masteredLabels = ArrayList<String>()
+        for ((prof, xpGain) in outcome.profXpGains) {
+            val pRes = sim.adjustProficiencyXp(prof, xpGain, announce = false)
+            if (pRes.newlyMastered) masteredLabels += prof.label
+        }
+        val milestone = buildString {
+            if (skillRes.leveledUp) append(" · Computers Lv.${skillRes.newLevel}!")
+            if (masteredLabels.isNotEmpty()) append(" · Mastered ${masteredLabels.joinToString(", ")}!")
+        }
+
+        if (!outcome.succeeded) {
+            sim.terminalLockouts[coord] = outcome.lockoutSeconds
+            if (skillRes.leveledUp || masteredLabels.isNotEmpty()) sim.audio.playLevelUp() else sim.audio.playHit(com.example.game.core.SoundKind.ORE)
+            val lockSec = outcome.lockoutSeconds.toInt()
+            sim.showToast("Access denied — locked out ${lockSec}s (+${skillRes.delta} Computers XP)$milestone", 0xFFF59E0B)
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+            return
+        }
+
+        sim.unlockedContainers.add(coord)
+        sim.terminalLockouts.remove(coord)
+        val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
+        val drops = com.example.game.core.CddaLootTables.rollLoot(BlockId.COMPUTER_TERMINAL, district, sim.rng)
+        for (d in drops) {
+            val added = sim.addCddaItem(d.itemId, d.count)
+            if (added < d.count) {
+                spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, d.itemId, d.count - added)
+            }
+        }
+        sim.spawnBlockParticles(bx + 0.5f, by + 0.65f, bz + 0.5f, com.example.game.core.CddaTileId.COMPUTER_TERMINAL, 14, 0.7f)
+        if (skillRes.leveledUp || masteredLabels.isNotEmpty()) sim.audio.playLevelUp() else sim.audio.playChest()
+        sim.showToast("Terminal breached! Cache dumped (+${skillRes.delta} Computers XP)$milestone", com.example.game.core.SkillId.COMPUTERS.accentHex)
         sim.saveDirty = true
         sim.pushHudSnapshot()
     }
@@ -549,55 +647,12 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.pushHudSnapshot()
         } else if (def.category == ItemCategory.FOOD) {
             val isCdda = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
-            val isMedical = def.id == ItemId.BANDAGE ||
-                def.id == ItemId.MEDKIT ||
-                def.id == ItemId.HERBAL_POULTICE ||
-                def.id == ItemId.ANTISEPTIC_VIAL ||
-                def.id == ItemId.TRAUMA_KIT
-            if (isCdda && isMedical) {
-                val missingHp = (sim.maxHealth - sim.health).coerceAtLeast(0f)
-                val med = SkillActionResolver.resolveMedicalUse(def.healAmount, missingHp, sim.skills)
-                sim.health = (sim.health + med.healedAmount).coerceAtMost(sim.maxHealth)
-                if (def.id == ItemId.MEDKIT || def.id == ItemId.TRAUMA_KIT || def.id == ItemId.ANTISEPTIC_VIAL) {
-                    sim.burnTimer = 0f
-                    sim.poisonTimer = 0f
-                    sim.slowTimer = 0f
-                }
-                val skillRes = sim.adjustSkillXp(com.example.game.core.SkillId.HEALTH_CARE, med.skillXpGain, announce = false)
-                val profRes = sim.adjustProficiencyXp(ProficiencyId.WOUND_CARE, med.woundCareXpGain, announce = false)
-                if (def.id == ItemId.ANTISEPTIC_VIAL) {
-                    sim.adjustSkillXp(com.example.game.core.SkillId.APPLIED_SCIENCE, 8, announce = false)
-                    sim.adjustProficiencyXp(ProficiencyId.PHARMACEUTICALS, 6, announce = false)
-                }
-                val elapsedSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
-                    com.example.game.core.CddaMovementAndTime.COST_USE_MEDICAL,
-                    sim.cddaSpeed,
-                )
-                sim.advanceCddaTime(elapsedSec)
-                val nc = s.count - 1
-                sim.slots[slotIndex] = if (nc <= 0) InventorySlot() else s.copy(count = nc)
-                if (skillRes.leveledUp || profRes.newlyMastered) sim.audio.playLevelUp() else sim.audio.playPickup()
-                val bonusTag = if (med.bonusPercent > 0) " (+${med.bonusPercent}%)" else ""
-                val milestone = buildString {
-                    if (skillRes.leveledUp) append(" · Health Care Lv.${skillRes.newLevel}!")
-                    if (profRes.newlyMastered) append(" · Mastered Wound Care!")
-                }
-                sim.showToast(
-                    "Used ${def.name}: +${"%.1f".format(med.healedAmount)} HP$bonusTag (+${skillRes.delta} XP · +${"%.1f".format(elapsedSec)}s)$milestone",
-                    0xFF34D399,
-                )
-            } else if (isCdda && def.id == ItemId.MURKY_WATER) {
-                sim.hunger = (sim.hunger + def.hungerAmount).coerceAtMost(20f)
-                sim.poisonTimer = maxOf(sim.poisonTimer, 4.0f)
-                val elapsedSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
-                    com.example.game.core.CddaMovementAndTime.COST_EAT_FOOD,
-                    sim.cddaSpeed,
-                )
-                sim.advanceCddaTime(elapsedSec)
-                val nc = s.count - 1
-                sim.slots[slotIndex] = if (nc <= 0) InventorySlot() else s.copy(count = nc)
-                sim.audio.playPickup()
-                sim.showToast("Drank Murky Water — boil it first next time!", 0xFFF59E0B)
+            if (isCdda && com.example.game.core.CddaSurvivalState.isMedicalItem(def.id)) {
+                sim.applyCddaMedicalItem(def.id, targetLimb = null, consumeFromSlotIndex = slotIndex)
+                return
+            } else if (isCdda && com.example.game.core.CddaSurvivalState.isHydrationItem(def.id)) {
+                sim.applyCddaHydrationItem(def.id, consumeFromSlotIndex = slotIndex)
+                return
             } else {
                 sim.health = (sim.health + def.healAmount).coerceAtMost(sim.maxHealth)
                 sim.hunger = (sim.hunger + def.hungerAmount).coerceAtMost(20f)
@@ -607,11 +662,8 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                         sim.cddaSpeed,
                     )
                     sim.advanceCddaTime(elapsedSec)
-                    if (def.id in setOf(ItemId.HERBAL_TEA, ItemId.COOKED_RATION, ItemId.BERRY_JAM, ItemId.PICKLED_HERBS, ItemId.CANNED_STEW)) {
+                    if (def.id in setOf(ItemId.COOKED_RATION, ItemId.BERRY_JAM, ItemId.PICKLED_HERBS, ItemId.CANNED_STEW)) {
                         sim.adjustSkillXp(com.example.game.core.SkillId.FOOD_HANDLING, 6, announce = false)
-                        if (def.id == ItemId.HERBAL_TEA) {
-                            sim.stamina = (sim.stamina + 25f).coerceAtMost(sim.maxStamina)
-                        }
                     }
                 }
                 val nc = s.count - 1
@@ -622,6 +674,8 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.refreshCddaMovementStats()
             sim.saveDirty = true
             sim.pushHudSnapshot()
+        } else if (CddaFieldUtilities.isFieldUtility(def.id)) {
+            CddaFieldUtilities.tryUse(sim, def.id, slotIndex)
         } else if (def.id == ItemId.RANDOM_SEED_BAG) {
             handleUseRandomSeedBag(slotIndex)
         } else if (def.id == ItemId.ENDER_EYE) {
@@ -932,9 +986,26 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         if (!InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(spec.loadItemId, toLoad)))) return
         val nextDur = ((currentUnits + toLoad) * spec.chargePerUnit).coerceAtMost(spec.maxDurability)
         sim.slots[slotIndex] = s.copy(durability = nextDur)
+        val isWeapon = spec.kind == com.example.game.core.GearLoadKind.AMMO
+        val (reloadSec, reloadXp) = if (isWeapon) {
+            com.example.game.core.CombatSkillResolver.reloadTimeAndXp(s.itemId, toLoad, sim.skills)
+        } else {
+            0.55f to 2
+        }
+        if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            sim.advanceCddaTime(reloadSec)
+        }
+        if (isWeapon) {
+            val skill = com.example.game.core.CombatSkillResolver.rangedSkillForItem(s.itemId)
+            sim.adjustSkillXp(skill, reloadXp, announce = false)
+            if (s.itemId == ItemId.GRENADE_LAUNCHER) {
+                sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.ORDNANCE_HANDLING, 4, announce = false)
+            }
+        }
         sim.refreshCddaMovementStats()
         sim.audio.playPlace()
-        sim.showToast("Loaded ${toLoad}× ${ItemRegistry.nameOf(spec.loadItemId)}", 0xFF34D399)
+        val timeNote = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) " (+${"%.1f".format(reloadSec)}s)" else ""
+        sim.showToast("Loaded ${toLoad}× ${ItemRegistry.nameOf(spec.loadItemId)}$timeNote", 0xFF34D399)
         sim.saveDirty = true
         sim.pushHudSnapshot()
     }

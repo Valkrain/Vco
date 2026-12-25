@@ -14,7 +14,6 @@
     <string name="title_settings">SETTINGS</string>
     <string name="title_version_badge">Build v%1$s (%2$d)</string>
     <string name="title_mode_dialog_title">Create New World</string>
-    <string name="title_mode_replace_warning">Saved in a new world slot — existing worlds are preserved.</string>
     <string name="title_mode_classic_name">CLASSIC ONE BLOCK</string>
     <string name="title_mode_classic_badge">STRICT</string>
     <string name="title_mode_classic_desc">True single regenerating block over empty void. Sneak starts ON. Fallen items are lost forever and void falls lose 25% of loose stacks.</string>
@@ -67,7 +66,6 @@
     <string name="backup_folder_linked">Folder: %1$s</string>
     <string name="backup_remote_summary">Latest in folder: %1$s · P%2$d %3$s · %4$d Breaks</string>
     <string name="backup_multi_count">%1$d world backups stored in folder</string>
-    <string name="backup_last_synced">Synced to folder</string>
     <string name="backup_select_folder">SELECT FOLDER</string>
     <string name="backup_change_folder">CHANGE FOLDER</string>
     <string name="backup_save_now">BACKUP SAVE NOW</string>
@@ -112,12 +110,15 @@
     <string name="hud_cd_victory">Victory</string>
     <string name="hud_cd_craft_pack">Craft &amp; Pack</string>
     <string name="hud_cd_skills">Skills &amp; Proficiencies</string>
+    <string name="hud_cd_body_medical">Body &amp; Medical</string>
+    <string name="hud_stealth_pill">%1$s · D%2$d</string>
+    <string name="hud_stealth_corpses">%1$s · D%2$d · %3$d CORPSE</string>
     <string name="hud_cd_biome_atlas">Biome Atlas</string>
     <string name="hud_cd_altar_portal">Altar &amp; Portal</string>
     <string name="hud_cd_toggle_camera">Toggle Camera</string>
     <string name="hud_cd_pause">Pause</string>
     <string name="hud_cd_backpack">Backpack</string>
-    <string name="hud_cd_sneak">Sneak</string>
+    <string name="hud_cd_run">Run</string>
     <string name="hud_cd_sprint">Sprint</string>
     <string name="hud_cd_wait">Hold to Advance World Time</string>
     <string name="hud_cd_jump">Jump</string>
@@ -156,6 +157,7 @@
     <string name="drawer_title_chest">CHEST STORAGE</string>
     <string name="drawer_title_sign">EDIT SIGN</string>
     <string name="drawer_title_skills">SKILLS &amp; PROFICIENCIES</string>
+    <string name="drawer_title_medical">BODY &amp; MEDICAL</string>
     <string name="drawer_badge_inventory">TIER 1 · INVENTORY</string>
     <string name="drawer_badge_workbench">TIER 1 &amp; 2 · WORKBENCH</string>
 
@@ -255,15 +257,42 @@
     <string name="skills_summary_title">Total Lv.%1$d  ·  %2$d/%3$d Proficiencies Mastered</string>
     <string name="skills_summary_rule">Failed attempts award smaller positive XP and never lower skills.</string>
     <string name="skills_active_count">%1$d ACTIVE</string>
-    <string name="skills_filter_all">All</string>
     <string name="skills_level_badge">LV.%1$d</string>
     <string name="skills_xp_fraction">%1$d / %2$d XP to next level</string>
     <string name="skills_total_xp">Total %1$d XP</string>
     <string name="skills_proficiencies_header">PROFICIENCIES</string>
     <string name="skills_prof_mastered">MASTERED</string>
     <string name="skills_prof_percent">%1$d%%</string>
-    <string name="skills_empty_category_title">%1$s Skills Coming Soon</string>
-    <string name="skills_empty_category_body">Phase 1 unlocks Crafting and Survival skills. Additional categories arrive in Phases 2–3.</string>
+    <string name="skills_empty_category_title">No %1$s Skills Tracked</string>
+    <string name="skills_empty_category_body">Practice combat, ranged weapons, crafting, survival, or terminal hacking to grow your skills.</string>
+
+    <!-- Body & Medical Menu -->
+    <string name="medical_overall_health">BODY %1$d%%</string>
+    <string name="medical_pain_badge">PAIN %1$d · %2$s</string>
+    <string name="medical_pain_relief">-%1$d RELIEF</string>
+    <string name="medical_infection_badge">INFECTION %1$d%%</string>
+    <string name="medical_grabbed_badge">GRABBED</string>
+    <string name="medical_stealth_summary">%1$s · Day %2$d · %3$d Hostiles · %4$d Unpulped</string>
+    <string name="medical_silhouette_hint">Tap a body zone to inspect &amp; treat</string>
+    <string name="medical_cd_limb_zone">Select %1$s (%2$d percent health)</string>
+    <string name="medical_limb_hp_fraction">%1$d / %2$d HP</string>
+    <string name="medical_status_healthy">Healthy</string>
+    <string name="medical_status_bandaged">Bandaged</string>
+    <string name="medical_status_deep_bite">Deep Bite</string>
+    <string name="medical_status_infected">Infected</string>
+    <string name="medical_status_broken">Broken</string>
+    <string name="medical_status_splinted">Splinted</string>
+    <string name="medical_treatments_header">TREATMENTS FOR %1$s</string>
+    <string name="medical_vitals_header">SURVIVAL VITALS &amp; RECOVERY</string>
+    <string name="medical_vital_thirst">Thirst (%1$s)</string>
+    <string name="medical_vital_hunger">Hunger</string>
+    <string name="medical_vital_fatigue">Fatigue (%1$s)</string>
+    <string name="medical_vital_weariness">Weariness (%1$s)</string>
+    <string name="medical_hydration_header">HYDRATION</string>
+    <string name="medical_rest_1h">REST 1H</string>
+    <string name="medical_sleep_8h">SLEEP 8H</string>
+    <string name="medical_sleep_safe_hint">Rest/Sleep recovers fatigue, weariness &amp; limb HP (stronger near campfire/shelter).</string>
+    <string name="medical_item_count">×%1$d</string>
 
     <!-- Furnace Drawer -->
     <string name="furnace_fuel_status">LIT CHARGES: %1$d   •   PACK FUEL: %2$d</string>
@@ -324,7 +353,6 @@
     <string name="settings_global_opacity_label">Global HUD Opacity (%1$d%%)</string>
     <string name="settings_toggle_split">Split Controls (Crosshair in D-Pad)</string>
     <string name="settings_toggle_auto_jump">Auto-Jump 1-Block Ledges</string>
-    <string name="settings_toggle_sprint_joystick">Sprint Using Joystick</string>
     <string name="settings_toggle_static_joystick">Static Joystick (Lock Anchor)</string>
     <string name="settings_toggle_crouch">Toggle Crouch (Off = Hold)</string>
     <string name="settings_toggle_invert_y">Invert Y-Axis</string>
@@ -371,6 +399,9 @@
     <string name="prompt_pick_lock">PICK LOCK</string>
     <string name="prompt_crack_safe">CRACK SAFE</string>
     <string name="prompt_disarm_trap">DISARM TRAP</string>
+    <string name="prompt_hack_terminal">HACK TERMINAL (%1$d%%)</string>
+    <string name="prompt_terminal_locked_out">LOCKED OUT (%1$ds)</string>
+    <string name="prompt_pulp_corpse">PULP CORPSE</string>
     <string name="common_number">%1$d</string>
 
     <!-- Simulation Gameplay Toasts -->
@@ -428,9 +459,7 @@
     <string name="toast_missing_ingredients">Missing ingredients</string>
     <string name="toast_lucky_craft">Lucky! Crafted %1$s (%2$s)!</string>
     <string name="toast_crafted_item">Crafted %1$d× %2$s</string>
-    <string name="toast_gather_materials">Gather required materials first</string>
     <string name="toast_unpacked_seed">Unpacked: %1$s Seed!</string>
-    <string name="toast_biome_need_bridge">Stand on a bridge block to aim biome placement!</string>
     <string name="toast_biome_deployed">Deployed %1$s!</string>
     <string name="toast_biome_deployed_subtheme">Deployed %1$s — %2$s!</string>
     <string name="toast_equipped_armor">Equipped %1$s</string>
@@ -468,6 +497,4 @@
     <string name="toast_flashlight_on">Flashlight ON</string>
     <string name="toast_flashlight_off">Flashlight OFF</string>
     <string name="toast_used_item">Used %1$s</string>
-    <string name="toast_foraged_bush">Foraged %1$s</string>
-    <string name="toast_bush_cleared">Cleared bush for %1$d× Kindling</string>
 </resources>

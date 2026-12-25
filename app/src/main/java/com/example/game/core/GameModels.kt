@@ -265,6 +265,7 @@ class InputState {
     @Volatile var moveX: Float = 0f
     @Volatile var moveY: Float = 0f
     @Volatile var isSneaking: Boolean = false
+    @Volatile var isRunning: Boolean = false
     @Volatile var isSprinting: Boolean = false
     @Volatile var isMining: Boolean = false
     @Volatile var waitHeld: Boolean = false
@@ -317,7 +318,6 @@ class InputState {
     fun clearActions() {
         moveX = 0f
         moveY = 0f
-        isSprinting = false
         isMining = false
         waitHeld = false
         jumpQueued = false
@@ -345,6 +345,9 @@ sealed interface GameCommand {
     data object ToggleCamera : GameCommand
     data object ToggleSneak : GameCommand
     data class SetSneak(val sneaking: Boolean) : GameCommand
+    data object ToggleRun : GameCommand
+    data class SetRun(val running: Boolean) : GameCommand
+    data object ToggleSprint : GameCommand
     data class SetSprint(val sprinting: Boolean) : GameCommand
     data object TriggerContextAction : GameCommand
     data class Craft(val recipeId: String, val station: CraftStation = CraftStation.WORKBENCH) : GameCommand
@@ -381,6 +384,10 @@ sealed interface GameCommand {
     data class UpdateSignText(val packedCoord: Int, val text: String) : GameCommand
     data object CloseInteractiveModal : GameCommand
     data object CycleCompassTarget : GameCommand
+    data class ApplyMedicalTreatment(val itemId: Int, val targetLimb: LimbZone? = null) : GameCommand
+    data class DrinkHydration(val itemId: Int) : GameCommand
+    data class RestOrSleep(val hours: Float) : GameCommand
+    data object PulpNearbyCorpse : GameCommand
 }
 
 data class HudToast(
@@ -479,6 +486,7 @@ data class HudSnapshot(
     val selectedHotbarIndex: Int = 0,
     val cameraMode: CameraMode = CameraMode.FIRST_PERSON,
     val isSneaking: Boolean = false,
+    val isRunning: Boolean = false,
     val isSprinting: Boolean = false,
     val inWater: Boolean = false,
     val burnSeconds: Float = 0f,
@@ -527,6 +535,8 @@ data class HudSnapshot(
     val nearCampfire: Boolean = false,
     val encumbrance: CddaEncumbranceHudState = CddaEncumbranceHudState(),
     val nearbyGroundDrops: List<NearbyGroundDropHud> = emptyList(),
+    val bodyMedical: BodyMedicalHudState = BodyMedicalHudState(),
+    val stealthState: StealthHudState = StealthHudState(),
 ) {
     val discoveredBiomeCount: Int
         get() = BiomeRegistry.discoveredCount(discoveredBiomesMask)

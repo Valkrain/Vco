@@ -25,6 +25,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.FilterInputStream
+import java.io.InputStream
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -62,7 +64,39 @@ object WorldBackupCodec {
     private const val FORMAT_VERSION_V5 = 5
     private const val FORMAT_VERSION_V6 = 6
     private const val FORMAT_VERSION_V7 = 7
-    private const val FORMAT_VERSION = 8
+    private const val FORMAT_VERSION_V8 = 8
+    private const val FORMAT_VERSION = 9
+    private const val MAX_DECOMPRESSED_BYTES = 32L * 1024L * 1024L
+    private const val MAX_SKILLS_BLOB_BYTES = 4 * 1024 * 1024
+
+    private class BoundedInputStream(
+        source: InputStream,
+        private val maxBytes: Long,
+    ) : FilterInputStream(source) {
+        private var bytesRead = 0L
+
+        override fun read(): Int {
+            val b = super.read()
+            if (b != -1) {
+                bytesRead++
+                if (bytesRead > maxBytes) {
+                    throw IllegalArgumentException("VoidCraft backup exceeds maximum supported size")
+                }
+            }
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            val n = super.read(b, off, len)
+            if (n > 0) {
+                bytesRead += n
+                if (bytesRead > maxBytes) {
+                    throw IllegalArgumentException("VoidCraft backup exceeds maximum supported size")
+                }
+            }
+            return n
+        }
+    }
 
     fun backupFileNameForSlot(slotId: String): String {
         val clean = slotId.replace(Regex("[^a-zA-Z0-9_-]"), "_").trim('_').ifBlank { "default" }
@@ -246,8 +280,10 @@ object WorldBackupCodec {
             d.writeFloat(m.spawnZ)
             // Format v7 trailer: variable view distance in chunks
             d.writeInt(m.viewDistanceChunks.coerceIn(2, 10))
-            // Format v8 trailer: serialized player skills
-            d.writeUTF(m.skillsBlob)
+            // Format v9 trailer: length-prefixed UTF-8 skills/CDDA blob (supports >64 KB safely)
+            val skillsBytes = m.skillsBlob.toByteArray(Charsets.UTF_8)
+            d.writeInt(skillsBytes.size)
+            d.write(skillsBytes)
             d.flush()
         }
         return out.toByteArray()
@@ -263,7 +299,7 @@ object WorldBackupCodec {
         val savedAtMs = header.readLong()
 
         GZIPInputStream(rawIn).use { gz ->
-            val d = DataInputStream(gz)
+            val d = DataInputStream(BoundedInputStream(gz, MAX_DECOMPRESSED_BYTES))
             val worldMode = runCatching { WorldMode.valueOf(d.readUTF()) }.getOrDefault(WorldMode.FORGIVING)
             val blocksMined = d.readInt().coerceAtLeast(0)
             val phaseIndex = d.readInt().coerceIn(0, ProgressionRegistry.phases.lastIndex)
@@ -556,7 +592,17 @@ object WorldBackupCodec {
             val spawnY = if (version >= FORMAT_VERSION_V6) safeFloat(d.readFloat(), 1.05f, boundMinY.toFloat(), boundMaxY.toFloat()) else 1.05f
             val spawnZ = if (version >= FORMAT_VERSION_V6) safeFloat(d.readFloat(), 1.35f, boundMinZ.toFloat(), boundMaxZ.toFloat()) else 1.35f
             val viewDistanceChunks = if (version >= FORMAT_VERSION_V7) d.readInt().coerceIn(2, 10) else 4
-            val skillsBlob = if (version >= FORMAT_VERSION) d.readUTF() else ""
+            val skillsBlob = when {
+                version >= FORMAT_VERSION -> {
+                    val len = d.readInt()
+                    require(len in 0..MAX_SKILLS_BLOB_BYTES) { "Corrupt skills blob size: $len" }
+                    val buf = ByteArray(len)
+                    d.readFully(buf)
+                    String(buf, Charsets.UTF_8)
+                }
+                version == FORMAT_VERSION_V8 -> d.readUTF()
+                else -> ""
+            }
 
             val resolvedMeta = meta.copy(
                 slotId = slotId,

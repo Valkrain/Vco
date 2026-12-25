@@ -140,8 +140,18 @@ internal object ViewmodelItemMeshes {
                     box(b, side, 0.14f, -0.02f, 0.14f, 0.04f, 0.15f, trim, em)
                 }
             }
-            ArmorSlot.BACK -> {}
-            ArmorSlot.BACK -> {}
+            ArmorSlot.BACK -> {
+                // Cel-shaded field backpack with top lid flap, front utility pouch, side pockets & straps
+                box(b, 0f, -0.02f, 0f, 0.28f, 0.34f, 0.16f, mat, em)
+                box(b, 0f, 0.12f, 0.01f, 0.295f, 0.10f, 0.175f, trim, em)
+                box(b, 0f, -0.06f, 0.095f, 0.21f, 0.16f, 0.055f, TileId.MAT_WOVEN_BURLAP)
+                box(b, -0.155f, -0.04f, 0f, 0.055f, 0.18f, 0.11f, TileId.MAT_LEATHER_WRAP)
+                box(b, 0.155f, -0.04f, 0f, 0.055f, 0.18f, 0.11f, TileId.MAT_LEATHER_WRAP)
+                box(b, -0.075f, 0.055f, 0.098f, 0.036f, 0.065f, 0.022f, TileId.MAT_BRASS)
+                box(b, 0.075f, 0.055f, 0.098f, 0.036f, 0.065f, 0.022f, TileId.MAT_BRASS)
+                box(b, -0.09f, -0.01f, -0.095f, 0.05f, 0.28f, 0.035f, TileId.MAT_LEATHER_WRAP)
+                box(b, 0.09f, -0.01f, -0.095f, 0.05f, 0.28f, 0.035f, TileId.MAT_LEATHER_WRAP)
+            }
             null -> {}
         }
     }

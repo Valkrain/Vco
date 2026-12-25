@@ -15,6 +15,7 @@ object CddaLootTables {
         val pool = poolFor(containerBlockId, district)
         val rollCount = when (containerBlockId) {
             BlockId.SECURITY_SAFE -> 4
+            BlockId.COMPUTER_TERMINAL -> 4
             BlockId.SUPPLY_CRATE -> 3
             BlockId.STORE_SHELF -> 3
             else -> 2
@@ -65,6 +66,7 @@ object CddaLootTables {
             BlockId.ASPHALT, BlockId.ASPHALT_STRIPE -> { add(ItemId.RUBBER, 1, 2); add(BlockId.RUBBLE.toInt() and 0xFF, 1, 1) }
             BlockId.DRYWALL -> { add(ItemId.WOOD_PLANK, 1, 2); add(ItemId.COPPER_WIRE, 1, 2); add(ItemId.BROKEN_ELECTRONICS, 0, 1) }
             BlockId.RUBBLE -> { add(ItemId.SCRAP_METAL, 1, 2); add(ItemId.GLASS_SHARD, 0, 1); add(ItemId.KINDLING, 1, 2) }
+            BlockId.RUBBLE_PILE -> { add(ItemId.SCRAP_METAL, 0, 1); add(ItemId.GLASS_SHARD, 0, 1); add(ItemId.KINDLING, 0, 1) }
             BlockId.DEAD_TURF -> { add(ItemId.KINDLING, 1, 2); add(ItemId.WILD_HERBS, 1, 2); add(ItemId.CLOTH_RAG, 0, 1) }
             BlockId.FORAGE_BUSH_FULL -> { add(ItemId.KINDLING, 2, 2); add(ItemId.WILD_BERRIES, 0, 1) }
             BlockId.FORAGE_BUSH_BARE -> { add(ItemId.KINDLING, 1, 1) }
@@ -79,6 +81,7 @@ object CddaLootTables {
             BlockId.REINFORCED_FRAME -> { add(ItemId.REFINED_ALLOY, 1, 2); add(ItemId.STEEL_HARDWARE, 2, 3); add(ItemId.SCRAP_METAL, 1, 2) }
             BlockId.SNARE_TRAP -> { add(ItemId.SCRAP_METAL, 1, 2); add(ItemId.COPPER_WIRE, 1, 2); add(ItemId.STEEL_HARDWARE, 0, 1) }
             BlockId.CAMPFIRE -> { add(ItemId.KINDLING, 1, 2); add(ItemId.TINDER_BUNDLE, 0, 1) }
+            BlockId.COMPUTER_TERMINAL -> { add(ItemId.CIRCUIT_BOARD, 1, 2); add(ItemId.BROKEN_ELECTRONICS, 1, 2); add(ItemId.COPPER_WIRE, 1, 3) }
             else -> {
                 val def = BlockRegistry.get(blockId)
                 if (def.sound == SoundKind.WOOD) {
@@ -104,7 +107,25 @@ object CddaLootTables {
             PoolEntry(ItemId.SIGNAL_RADIO, 1, 1, 8),
             PoolEntry(ItemId.AMMO_9MM, 8, 18, 16),
             PoolEntry(ItemId.RIFLE_ROUNDS, 6, 14, 14),
+            PoolEntry(ItemId.GRENADE_40MM, 1, 3, 10),
+            PoolEntry(ItemId.SMG, 1, 1, 6),
             PoolEntry(ItemId.MEDKIT, 1, 1, 10),
+            PoolEntry(ItemId.PAINKILLERS, 2, 4, 12),
+            PoolEntry(ItemId.ANTIBIOTICS, 1, 3, 12),
+            PoolEntry(ItemId.SPLINT, 1, 2, 8),
+        )
+        BlockId.COMPUTER_TERMINAL -> listOf(
+            PoolEntry(ItemId.CIRCUIT_BOARD, 2, 4, 20),
+            PoolEntry(ItemId.BATTERY, 2, 4, 14),
+            PoolEntry(ItemId.SIGNAL_RADIO, 1, 1, 10),
+            PoolEntry(ItemId.REFINED_ALLOY, 1, 3, 14),
+            PoolEntry(ItemId.TRAUMA_KIT, 1, 1, 10),
+            PoolEntry(ItemId.ANTISEPTIC_VIAL, 1, 2, 12),
+            PoolEntry(ItemId.AMMO_9MM, 12, 24, 14),
+            PoolEntry(ItemId.GRENADE_40MM, 2, 4, 12),
+            PoolEntry(ItemId.SMG, 1, 1, 6),
+            PoolEntry(ItemId.GRENADE_LAUNCHER, 1, 1, 4),
+            PoolEntry(ItemId.LOCKPICK_KIT, 1, 1, 8),
         )
         BlockId.TOOL_BIN -> listOf(
             PoolEntry(ItemId.SCRAP_METAL, 2, 5, 20),
@@ -136,6 +157,9 @@ object CddaLootTables {
             PoolEntry(ItemId.CANNED_STEW, 1, 2, 10),
             PoolEntry(ItemId.BERRY_JAM, 1, 1, 8),
             PoolEntry(ItemId.SEWING_KIT, 1, 1, 6),
+            PoolEntry(ItemId.PAINKILLERS, 1, 3, 10),
+            PoolEntry(ItemId.ANTIBIOTICS, 1, 2, 8),
+            PoolEntry(ItemId.SPLINT, 1, 1, 6),
         )
         BlockId.METAL_LOCKER -> listOf(
             PoolEntry(ItemId.AMMO_9MM, 6, 14, 16),
@@ -149,6 +173,10 @@ object CddaLootTables {
             PoolEntry(ItemId.CASING_POWDER, 2, 4, 10),
             PoolEntry(ItemId.FLASHLIGHT, 1, 1, 6),
             PoolEntry(ItemId.FRAG_GRENADE, 1, 2, 8),
+            PoolEntry(ItemId.COMBAT_KNIFE, 1, 1, 6),
+            PoolEntry(ItemId.SPEAR, 1, 1, 5),
+            PoolEntry(ItemId.PAINKILLERS, 1, 2, 8),
+            PoolEntry(ItemId.SPLINT, 1, 1, 6),
         )
         else -> when (district) {
             UrbanDistrict.INDUSTRIAL -> listOf(
@@ -189,6 +217,8 @@ object CddaLootTables {
                 PoolEntry(ItemId.FABRIC_PATCH, 1, 2, 10),
                 PoolEntry(ItemId.SEWING_KIT, 1, 1, 6),
                 PoolEntry(ItemId.MURKY_WATER, 1, 2, 8),
+                PoolEntry(ItemId.PAINKILLERS, 1, 2, 10),
+                PoolEntry(ItemId.ANTIBIOTICS, 1, 1, 6),
             )
             UrbanDistrict.SOCIAL -> listOf(
                 PoolEntry(ItemId.WOOD_PLANK, 2, 5, 18),

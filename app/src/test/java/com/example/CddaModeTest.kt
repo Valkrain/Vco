@@ -72,7 +72,17 @@ class CddaModeTest {
                 tid == CddaTileId.CROP_ROW ||
                 tid == CddaTileId.SWAMP_REEDS ||
                 tid == CddaTileId.FORAGE_BUSH_FULL ||
+                tid == CddaTileId.FORAGE_BUSH_FULL_1 ||
+                tid == CddaTileId.FORAGE_BUSH_FULL_2 ||
+                tid == CddaTileId.FORAGE_BUSH_FULL_3 ||
                 tid == CddaTileId.FORAGE_BUSH_BARE ||
+                tid == CddaTileId.FORAGE_BUSH_BARE_1 ||
+                tid == CddaTileId.FORAGE_BUSH_BARE_2 ||
+                tid == CddaTileId.FORAGE_BUSH_BARE_3 ||
+                tid == CddaTileId.RUBBLE_PILE_0 ||
+                tid == CddaTileId.RUBBLE_PILE_1 ||
+                tid == CddaTileId.RUBBLE_PILE_2 ||
+                tid == CddaTileId.RUBBLE_PILE_3 ||
                 tid == CddaTileId.WILD_GRASS_TUFT ||
                 tid == CddaTileId.SNARE_TRAP ||
                 tid == CddaTileId.CAMPFIRE

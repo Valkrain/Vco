@@ -36,8 +36,20 @@ object CddaTileId {
     const val REINFORCED_FRAME = 287
     const val SNARE_TRAP = 288
     const val CAMPFIRE = 289
+    const val COMPUTER_TERMINAL = 290
+    const val COMPUTER_TERMINAL_HACKED = 291
+    const val FORAGE_BUSH_FULL_1 = 292
+    const val FORAGE_BUSH_FULL_2 = 293
+    const val FORAGE_BUSH_FULL_3 = 294
+    const val FORAGE_BUSH_BARE_1 = 295
+    const val FORAGE_BUSH_BARE_2 = 296
+    const val FORAGE_BUSH_BARE_3 = 297
+    const val RUBBLE_PILE_0 = 298
+    const val RUBBLE_PILE_1 = 299
+    const val RUBBLE_PILE_2 = 300
+    const val RUBBLE_PILE_3 = 301
     const val FIRST = 256
-    const val LAST = 289
+    const val LAST = 301
 }
 
 /** Content scope separates fantasy Skyblock/Survival content from grounded CDDA urban content. */

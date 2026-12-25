@@ -17,12 +17,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddBox
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Construction
-import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.SportsMartialArts
 import androidx.compose.material3.Icon
@@ -163,7 +164,39 @@ internal fun BoxScope.HudTouchControls(
         )
     }
 
-    // Dedicated Sprint Toggle button (positioned beside upper edge of move pad to leave upper-left clear for Crouch)
+    // Independent Run Toggle button (mutually exclusive with Sneak and Sprint; unaffected by joystick push)
+    val runScale = touchSettings.effectiveScale(HudElementId.SPRINT)
+    val runAlpha = touchSettings.effectiveOpacity(HudElementId.SPRINT)
+    Box(
+        modifier = Modifier
+            .align(moveAlign)
+            .padding(
+                bottom = 144.dp,
+                start = if (touchSettings.leftyMode) 0.dp else 136.dp,
+                end = if (touchSettings.leftyMode) 136.dp else 0.dp,
+            )
+            .alpha(runAlpha),
+    ) {
+        HoldActionCircle(
+            label = stringResource(R.string.hud_btn_run),
+            accent = if (hud.isRunning) VoidEmerald else Color(0xFF38BDF8),
+            sizeDp = (48f * runScale).coerceAtLeast(48f),
+            tag = "btn_run",
+            icon = {
+                Icon(
+                    Icons.AutoMirrored.Rounded.DirectionsRun,
+                    contentDescription = stringResource(R.string.hud_cd_run),
+                    tint = if (hud.isRunning) VoidEmerald else Color(0xFF38BDF8),
+                    modifier = Modifier.size((20f * runScale).dp),
+                )
+            },
+            onPressChanged = { pressed ->
+                if (pressed) onCommand(GameCommand.ToggleRun)
+            },
+        )
+    }
+
+    // Independent Sprint Toggle button (mutually exclusive with Sneak and Run; unaffected by joystick push)
     val sprintScale = touchSettings.effectiveScale(HudElementId.SPRINT)
     val sprintAlpha = touchSettings.effectiveOpacity(HudElementId.SPRINT)
     Box(
@@ -171,27 +204,27 @@ internal fun BoxScope.HudTouchControls(
             .align(moveAlign)
             .padding(
                 bottom = 144.dp,
-                start = if (touchSettings.leftyMode) 0.dp else 140.dp,
-                end = if (touchSettings.leftyMode) 140.dp else 0.dp,
+                start = if (touchSettings.leftyMode) 0.dp else 192.dp,
+                end = if (touchSettings.leftyMode) 192.dp else 0.dp,
             )
             .offset { hudOffset(HudElementId.SPRINT) }
             .alpha(sprintAlpha),
     ) {
         HoldActionCircle(
-            label = stringResource(if (hud.isSprinting) R.string.hud_btn_run else R.string.hud_btn_sprint),
+            label = stringResource(R.string.hud_btn_sprint),
             accent = if (hud.isSprinting) VoidEmerald else SolarGold,
             sizeDp = (50f * sprintScale).coerceAtLeast(48f),
             tag = "btn_sprint",
             icon = {
                 Icon(
-                    Icons.Rounded.DirectionsRun,
+                    Icons.Rounded.Bolt,
                     contentDescription = stringResource(R.string.hud_cd_sprint),
                     tint = if (hud.isSprinting) VoidEmerald else SolarGold,
                     modifier = Modifier.size((20f * sprintScale).dp),
                 )
             },
             onPressChanged = { pressed ->
-                if (pressed) onCommand(GameCommand.SetSprint(!hud.isSprinting))
+                if (pressed) onCommand(GameCommand.ToggleSprint)
             },
         )
     }
@@ -203,8 +236,8 @@ internal fun BoxScope.HudTouchControls(
                 .align(moveAlign)
                 .padding(
                     bottom = 144.dp,
-                    start = if (touchSettings.leftyMode) 0.dp else 200.dp,
-                    end = if (touchSettings.leftyMode) 200.dp else 0.dp,
+                    start = if (touchSettings.leftyMode) 0.dp else 250.dp,
+                    end = if (touchSettings.leftyMode) 250.dp else 0.dp,
                 ),
         ) {
             HoldActionCircle(
@@ -550,9 +583,9 @@ private fun ClassicDPad(
         // Down
         DPadButton(Icons.Rounded.KeyboardArrowDown, activeDir.second < -0.3f, Modifier.size(cell).align(Alignment.BottomCenter))
         // Left
-        DPadButton(Icons.Rounded.KeyboardArrowLeft, activeDir.first < -0.3f, Modifier.size(cell).align(Alignment.CenterStart))
+        DPadButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, activeDir.first < -0.3f, Modifier.size(cell).align(Alignment.CenterStart))
         // Right
-        DPadButton(Icons.Rounded.KeyboardArrowRight, activeDir.first > 0.3f, Modifier.size(cell).align(Alignment.CenterEnd))
+        DPadButton(Icons.AutoMirrored.Rounded.KeyboardArrowRight, activeDir.first > 0.3f, Modifier.size(cell).align(Alignment.CenterEnd))
         // Neutral center hub (prevents accidental crouch near edges)
         Box(
             modifier = Modifier

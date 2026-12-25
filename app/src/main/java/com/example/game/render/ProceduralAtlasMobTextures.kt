@@ -735,10 +735,9 @@ internal object ProceduralAtlasMobTextures {
             listOf(6f, 58f, 1f, -1f),
             listOf(58f, 58f, -1f, -1f),
         )) {
-            val fx = cx as Float; val fy = cy as Float; val dx = sx as Float; val dy = sy as Float
-            c.paintLine64(tid, fx, fy + dy * 12f, fx + dx * 12f, fy, 2.0f, violet)
-            c.paintCircle64(tid, fx + dx * 3f, fy + dy * 3f, 1.4f, star)
-            c.paintHeightLine64(tid, fx, fy + dy * 12f, fx + dx * 12f, fy, 2.0f, 0.72f)
+            c.paintLine64(tid, cx, cy + sy * 12f, cx + sx * 12f, cy, 2.0f, violet)
+            c.paintCircle64(tid, cx + sx * 3f, cy + sy * 3f, 1.4f, star)
+            c.paintHeightLine64(tid, cx, cy + sy * 12f, cx + sx * 12f, cy, 2.0f, 0.72f)
         }
         c.paintBevel64(tid, fuchsia, abyss, 3)
     }

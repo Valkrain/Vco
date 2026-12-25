@@ -28,8 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddBox
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.Construction
-import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.GridOn
@@ -185,7 +185,7 @@ fun TouchCustomizeOverlay(
                 onDragDp = { dx, dy -> updatePlacement(HudElementId.SPRINT) { it.copy(offsetX = it.offsetX + dx, offsetY = it.offsetY + dy) } },
             ) { scale, alpha ->
                 PreviewCircle(stringResource(R.string.hud_btn_sprint), SolarGold, 50f * scale, alpha, selected == HudElementId.SPRINT) {
-                    Icon(Icons.Rounded.DirectionsRun, contentDescription = null, tint = SolarGold, modifier = Modifier.size((20f * scale).dp))
+                    Icon(Icons.AutoMirrored.Rounded.DirectionsRun, contentDescription = null, tint = SolarGold, modifier = Modifier.size((20f * scale).dp))
                 }
             }
 

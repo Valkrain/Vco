@@ -49,8 +49,10 @@ object CddaInventoryControls {
 
     private val LOADED_GEAR_SPECS: Map<Int, LoadedGearSpec> = mapOf(
         ItemId.PISTOL to LoadedGearSpec(GearLoadKind.AMMO, ItemId.AMMO_9MM, maxUnits = 15, chargePerUnit = 1, unitLabel = "9mm"),
+        ItemId.SMG to LoadedGearSpec(GearLoadKind.AMMO, ItemId.AMMO_9MM, maxUnits = 24, chargePerUnit = 1, unitLabel = "9mm"),
         ItemId.SHOTGUN to LoadedGearSpec(GearLoadKind.AMMO, ItemId.SHOTGUN_SHELLS, maxUnits = 6, chargePerUnit = 1, unitLabel = "Shells"),
         ItemId.RIFLE to LoadedGearSpec(GearLoadKind.AMMO, ItemId.RIFLE_ROUNDS, maxUnits = 10, chargePerUnit = 1, unitLabel = "Rounds"),
+        ItemId.GRENADE_LAUNCHER to LoadedGearSpec(GearLoadKind.AMMO, ItemId.GRENADE_40MM, maxUnits = 4, chargePerUnit = 1, unitLabel = "40mm"),
         ItemId.FLASHLIGHT to LoadedGearSpec(GearLoadKind.BATTERY, ItemId.BATTERY, maxUnits = 1, chargePerUnit = 100, unitLabel = "Battery"),
         ItemId.SIGNAL_RADIO to LoadedGearSpec(GearLoadKind.BATTERY, ItemId.BATTERY, maxUnits = 1, chargePerUnit = 100, unitLabel = "Battery"),
         ItemId.WELDING_TORCH to LoadedGearSpec(GearLoadKind.BATTERY, ItemId.BATTERY, maxUnits = 1, chargePerUnit = 100, unitLabel = "Battery"),

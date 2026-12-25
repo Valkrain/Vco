@@ -149,6 +149,11 @@ internal class EntityAndBossRenderer(
             drawPassiveAnimal(animal)
         }
 
+        // Articulated Cataclysm Zombies & Downed/Pulped Corpses
+        if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            ZombieRigRenderer.drawZombiesAndCorpses(host, sim)
+        }
+
         // Articulated Third-Person Player Rig
         if (sim.cameraMode == CameraMode.THIRD_PERSON || sim.input.inTitleDiorama) {
             drawPlayerAvatar()

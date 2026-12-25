@@ -157,6 +157,7 @@ class CddaPhase2ATest {
         sim.health = 10f
         sim.poisonTimer = 5f
         sim.slots[0] = InventorySlot(ItemId.ANTISEPTIC_VIAL, 2)
+        val vialsBefore = InventoryOps.countOf(sim.slots, ItemId.ANTISEPTIC_VIAL)
         val hcBefore = sim.skills.getXp(SkillId.HEALTH_CARE)
         val sciBefore = sim.skills.getXp(SkillId.APPLIED_SCIENCE)
         sim.progressionAndLootSystem.handleEquipOrUseSlot(0)
@@ -164,7 +165,8 @@ class CddaPhase2ATest {
         assertEquals(0f, sim.poisonTimer, 0.001f)
         assertTrue(sim.skills.getXp(SkillId.HEALTH_CARE) > hcBefore)
         assertTrue(sim.skills.getXp(SkillId.APPLIED_SCIENCE) > sciBefore)
-        assertEquals(1, InventoryOps.countOf(sim.slots, ItemId.ANTISEPTIC_VIAL))
+        assertEquals(1, sim.slots[0].count)
+        assertEquals(vialsBefore - 1, InventoryOps.countOf(sim.slots, ItemId.ANTISEPTIC_VIAL))
         assertFalse(sim.worldMode == WorldMode.CLASSIC)
     }
 }

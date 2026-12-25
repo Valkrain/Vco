@@ -56,6 +56,18 @@ internal object ProceduralAtlasCddaTiles {
         paintReinforcedFrame(c, CddaTileId.REINFORCED_FRAME)
         paintSnareTrap(c, CddaTileId.SNARE_TRAP)
         paintCampfire(c, CddaTileId.CAMPFIRE)
+        paintComputerTerminal(c, CddaTileId.COMPUTER_TERMINAL, hacked = false)
+        paintComputerTerminal(c, CddaTileId.COMPUTER_TERMINAL_HACKED, hacked = true)
+        paintForageBushVariant(c, CddaTileId.FORAGE_BUSH_FULL_1, variant = 1, bare = false)
+        paintForageBushVariant(c, CddaTileId.FORAGE_BUSH_FULL_2, variant = 2, bare = false)
+        paintForageBushVariant(c, CddaTileId.FORAGE_BUSH_FULL_3, variant = 3, bare = false)
+        paintForageBushVariant(c, CddaTileId.FORAGE_BUSH_BARE_1, variant = 1, bare = true)
+        paintForageBushVariant(c, CddaTileId.FORAGE_BUSH_BARE_2, variant = 2, bare = true)
+        paintForageBushVariant(c, CddaTileId.FORAGE_BUSH_BARE_3, variant = 3, bare = true)
+        paintRubblePileSprite(c, CddaTileId.RUBBLE_PILE_0, variant = 0)
+        paintRubblePileSprite(c, CddaTileId.RUBBLE_PILE_1, variant = 1)
+        paintRubblePileSprite(c, CddaTileId.RUBBLE_PILE_2, variant = 2)
+        paintRubblePileSprite(c, CddaTileId.RUBBLE_PILE_3, variant = 3)
     }
 
     private fun paintAsphalt(c: AtlasCanvas, tid: Int, withStripe: Boolean) {
@@ -776,6 +788,270 @@ internal object ProceduralAtlasCddaTiles {
             c.paintCircle64(tid, sx - 0.8f, sy - 0.8f, 3.0f, stoneMid)
             c.paintCircle64(tid, sx - 1.5f, sy - 1.5f, 1.3f, stoneHi)
             c.paintHeightDome64(tid, sx, sy, 4.4f, 0.42f, 0.78f)
+        }
+    }
+
+    private fun paintComputerTerminal(c: AtlasCanvas, tid: Int, hacked: Boolean) {
+        val ink = 0xFF1F242B.toInt()
+        val steelDark = 0xFF333C46.toInt()
+        val steelMid = 0xFF4F5C6A.toInt()
+        val steelHi = 0xFF7B8A9B.toInt()
+        c.fillCelBands(tid, steelDark, steelMid, steelHi, if (hacked) 1302 else 1301, period = 8)
+        c.fillHeightBands(tid, 1301, period = 8, base = 0.50f, amp = 0.05f)
+        // Outer industrial chassis frame & rivets
+        c.paintBevel64(tid, steelHi, ink, thickness = 3)
+        c.paintRect64(tid, 4f, 4f, 60f, 60f, 3f, steelDark)
+        c.paintRect64(tid, 6f, 6f, 58f, 58f, 2f, steelMid)
+        // CRT monitor recess & glowing screen
+        c.paintRect64(tid, 9f, 8f, 55f, 37f, 2f, ink)
+        c.paintHeightRect64(tid, 10f, 9f, 54f, 36f, 1.5f, 0.34f)
+        val screenOuter = if (hacked) 0xFF292524.toInt() else 0xFF064E3B.toInt()
+        val screenInner = if (hacked) 0xFF44403C.toInt() else 0xFF10B981.toInt()
+        val scanLine = if (hacked) 0xFF78716C.toInt() else 0xFFA7F3D0.toInt()
+        val cursorCol = if (hacked) 0xFFF59E0B.toInt() else 0xFFECFDF5.toInt()
+        c.paintRect64(tid, 12f, 11f, 52f, 34f, 2f, screenOuter)
+        c.paintRect64(tid, 13f, 12f, 51f, 33f, 1.5f, screenInner)
+        if (!hacked) {
+            c.paintLine64(tid, 16f, 16f, 36f, 16f, 1.8f, scanLine)
+            c.paintLine64(tid, 16f, 21f, 44f, 21f, 1.8f, scanLine)
+            c.paintLine64(tid, 16f, 26f, 32f, 26f, 1.8f, scanLine)
+            c.paintRect64(tid, 35f, 25f, 41f, 27.5f, 0.5f, cursorCol)
+        } else {
+            // Cracked diagonal slash + unlocked dim glyph
+            c.paintLine64(tid, 16f, 14f, 48f, 30f, 1.8f, ink)
+            c.paintLine64(tid, 34f, 20f, 46f, 14f, 1.2f, ink)
+            c.paintLine64(tid, 16f, 29f, 28f, 29f, 1.6f, cursorCol)
+        }
+        // Keyboard console deck & status LED
+        c.paintRect64(tid, 9f, 41f, 55f, 54f, 2f, ink)
+        c.paintRect64(tid, 11f, 43f, 45f, 52f, 1f, 0xFF6B7785.toInt())
+        c.paintHeightRect64(tid, 11f, 43f, 45f, 52f, 1f, 0.62f)
+        for (kx in floatArrayOf(13f, 18f, 23f, 28f, 33f, 38f)) {
+            c.paintRect64(tid, kx, 44.5f, kx + 3.2f, 47f, 0.5f, steelHi)
+            c.paintRect64(tid, kx, 48.5f, kx + 3.2f, 51f, 0.5f, steelHi)
+        }
+        val led = if (hacked) 0xFFF59E0B.toInt() else 0xFF34D399.toInt()
+        c.paintCircle64(tid, 50f, 47.5f, 2.8f, ink)
+        c.paintCircle64(tid, 50f, 47.5f, 1.7f, led)
+    }
+
+    /** Paints 3 additional distinct cel-shaded bush forms (full & matching bare silhouettes). */
+    private fun paintForageBushVariant(c: AtlasCanvas, tid: Int, variant: Int, bare: Boolean) {
+        c.clearTile(tid, 0)
+        c.clearHeightTile(tid, 0f)
+        val ink = 0xFF1F231A.toInt()
+        val twigMid = when (variant) {
+            1 -> 0xFF5A4331.toInt()
+            2 -> 0xFF6B4F32.toInt()
+            else -> 0xFF6E5E49.toInt()
+        }
+        val twigHi = warmHighlight(twigMid, 0.28f)
+
+        val branches = when (variant) {
+            // 1: Low sprawling thorny bramble hugging the ground
+            1 -> listOf(
+                arrayOf(32f, 63f, 8f, 47f),
+                arrayOf(32f, 63f, 20f, 40f),
+                arrayOf(32f, 63f, 44f, 41f),
+                arrayOf(32f, 63f, 56f, 48f),
+                arrayOf(16f, 52f, 10f, 39f),
+                arrayOf(48f, 52f, 54f, 40f),
+                arrayOf(32f, 56f, 32f, 37f),
+            )
+            // 2: Tall narrow upright wild briar
+            2 -> listOf(
+                arrayOf(32f, 63f, 30f, 16f),
+                arrayOf(31f, 49f, 19f, 28f),
+                arrayOf(31f, 46f, 45f, 26f),
+                arrayOf(30f, 31f, 21f, 14f),
+                arrayOf(30f, 29f, 41f, 13f),
+                arrayOf(25f, 39f, 17f, 42f),
+                arrayOf(38f, 38f, 47f, 39f),
+            )
+            // 3: Asymmetric windswept sage thicket
+            else -> listOf(
+                arrayOf(28f, 63f, 13f, 32f),
+                arrayOf(28f, 63f, 36f, 24f),
+                arrayOf(32f, 50f, 54f, 34f),
+                arrayOf(22f, 44f, 12f, 46f),
+                arrayOf(36f, 34f, 49f, 21f),
+                arrayOf(35f, 28f, 25f, 18f),
+            )
+        }
+        for ((x0, y0, x1, y1) in branches) {
+            c.paintLine64(tid, x0, y0, x1, y1, 4.2f, ink)
+            c.paintLine64(tid, x0, y0, x1, y1, 2.2f, twigMid)
+            c.paintLine64(tid, x0, y0, (x0 + x1) * 0.58f, (y0 + y1) * 0.58f, 0.9f, twigHi)
+            c.paintHeightLine64(tid, x0, y0, x1, y1, 2.4f, 0.64f)
+        }
+
+        val (leafDark, leafMid, leafHi) = when (variant) {
+            1 -> Triple(0xFF253B24.toInt(), 0xFF3F6132.toInt(), 0xFF698E4B.toInt())
+            2 -> Triple(0xFF394624.toInt(), 0xFF667338.toInt(), 0xFF98A653.toInt())
+            else -> Triple(0xFF28423B.toInt(), 0xFF476E62.toInt(), 0xFF729E8F.toInt())
+        }
+
+        if (bare) {
+            val tips = when (variant) {
+                1 -> listOf(10f to 39f, 20f to 40f, 44f to 41f, 54f to 40f)
+                2 -> listOf(21f to 14f, 30f to 16f, 41f to 13f, 45f to 26f)
+                else -> listOf(13f to 32f, 25f to 18f, 49f to 21f, 54f to 34f)
+            }
+            for ((lx, ly) in tips) {
+                c.paintCircle64(tid, lx, ly, 4.2f, ink)
+                c.paintCircle64(tid, lx, ly, 3.0f, leafDark)
+                c.paintCircle64(tid, lx - 0.7f, ly - 0.7f, 1.5f, leafMid)
+            }
+            return
+        }
+
+        val lobes = when (variant) {
+            1 -> listOf(
+                Triple(13f, 49f, 10.5f), Triple(26f, 47f, 12.0f), Triple(39f, 48f, 12.0f),
+                Triple(51f, 50f, 10.5f), Triple(22f, 41f, 9.0f), Triple(43f, 41f, 9.0f),
+                Triple(32f, 39f, 10.0f),
+            )
+            2 -> listOf(
+                Triple(23f, 42f, 10.0f), Triple(40f, 41f, 10.0f), Triple(31f, 36f, 11.5f),
+                Triple(23f, 27f, 9.5f), Triple(39f, 25f, 9.5f), Triple(31f, 20f, 10.5f),
+                Triple(25f, 15f, 7.5f), Triple(38f, 14f, 7.5f),
+            )
+            else -> listOf(
+                Triple(16f, 42f, 10.5f), Triple(30f, 40f, 11.5f), Triple(46f, 38f, 11.0f),
+                Triple(24f, 29f, 10.0f), Triple(39f, 26f, 11.0f), Triple(50f, 29f, 8.5f),
+                Triple(33f, 19f, 9.0f),
+            )
+        }
+        for ((lx, ly, r) in lobes) c.paintCircle64(tid, lx, ly, r + 1.5f, ink)
+        for ((lx, ly, r) in lobes) {
+            c.paintCircle64(tid, lx, ly, r, leafDark)
+            c.paintCircle64(tid, lx - 0.8f, ly - 1.1f, r * 0.80f, leafMid)
+            c.paintCircle64(tid, lx - 2.4f, ly - 2.8f, r * 0.40f, leafHi)
+            c.paintHeightDome64(tid, lx, ly, r, 0.48f, 0.84f)
+        }
+
+        val (berryDark, berryMid, berryHi) = when (variant) {
+            1 -> Triple(0xFF28193B.toInt(), 0xFF50347A.toInt(), 0xFFB7A3E0.toInt()) // blackberries
+            2 -> Triple(0xFF8C3B14.toInt(), 0xFFE07A28.toInt(), 0xFFFDE0A2.toInt()) // amber rosehips
+            else -> Triple(0xFF1E3A6E.toInt(), 0xFF3E78C2.toInt(), 0xFFBFDBFE.toInt()) // wild blueberries
+        }
+        val berries = when (variant) {
+            1 -> listOf(13f to 47f, 24f to 42f, 33f to 39f, 43f to 43f, 51f to 48f, 29f to 51f, 39f to 50f)
+            2 -> listOf(22f to 40f, 31f to 34f, 41f to 39f, 24f to 26f, 38f to 23f, 31f to 18f, 25f to 15f)
+            else -> listOf(16f to 40f, 28f to 42f, 44f to 37f, 24f to 28f, 39f to 24f, 50f to 29f, 33f to 19f)
+        }
+        for ((bx, by) in berries) {
+            c.paintCircle64(tid, bx, by, 3.3f, ink)
+            c.paintCircle64(tid, bx, by, 2.3f, berryDark)
+            c.paintCircle64(tid, bx - 0.5f, by - 0.5f, 1.5f, berryMid)
+            c.paintCircle64(tid, bx - 0.9f, by - 0.9f, 0.7f, berryHi)
+        }
+    }
+
+    /** Paints 4 varied transparent-background cel-shaded rubble pile sprites anchored at bottom center. */
+    private fun paintRubblePileSprite(c: AtlasCanvas, tid: Int, variant: Int) {
+        c.clearTile(tid, 0)
+        c.clearHeightTile(tid, 0f)
+        val ink = 0xFF1E2126.toInt()
+        val ash = 0xFF474A50.toInt()
+        val concrete = 0xFF7D828A.toInt()
+        val concreteHi = 0xFFADB3BC.toInt()
+        val brick = 0xFF914A3D.toInt()
+        val brickHi = 0xFFBC6A59.toInt()
+        val wood = 0xFF8C6846.toInt()
+        val woodHi = 0xFFB8926A.toInt()
+        val rust = 0xFF6B3E2E.toInt()
+        val drywall = 0xFFC5C0B4.toInt()
+        val glass = 0xFF9FD5E6.toInt()
+        val glassHi = 0xFFE6F8FF.toInt()
+
+        // Grounded dark rubble base mound shared across variants for cohesive silhouettes
+        val mounds = when (variant) {
+            0 -> listOf(Triple(20f, 56f, 12f), Triple(33f, 53f, 13.5f), Triple(46f, 57f, 10.5f), Triple(30f, 44f, 8.5f))
+            1 -> listOf(Triple(17f, 57f, 10.5f), Triple(31f, 52f, 14f), Triple(47f, 55f, 12f), Triple(36f, 43f, 9f))
+            2 -> listOf(Triple(19f, 57f, 11.5f), Triple(33f, 54f, 12.5f), Triple(46f, 56f, 11f))
+            else -> listOf(Triple(15f, 57f, 10f), Triple(27f, 54f, 12f), Triple(40f, 53f, 12.5f), Triple(51f, 57f, 9.5f))
+        }
+        for ((mx, my, r) in mounds) c.paintCircle64(tid, mx, my, r + 1.8f, ink)
+        for ((mx, my, r) in mounds) {
+            c.paintCircle64(tid, mx, my, r, ash)
+            c.paintCircle64(tid, mx - 1.0f, my - 1.4f, r * 0.72f, concrete)
+            c.paintHeightDome64(tid, mx, my, r, 0.35f, 0.78f)
+        }
+
+        when (variant) {
+            // 0: Red brick mound & mortar chunks
+            0 -> {
+                val bricks = listOf(
+                    arrayOf(13f, 50f, 25f, 57f), arrayOf(27f, 48f, 40f, 55f),
+                    arrayOf(38f, 51f, 50f, 58f), arrayOf(22f, 41f, 34f, 48f),
+                    arrayOf(31f, 36f, 41f, 42f),
+                )
+                for ((x0, y0, x1, y1) in bricks) {
+                    c.paintRect64(tid, x0 - 1.2f, y0 - 1.2f, x1 + 1.2f, y1 + 1.2f, 1.0f, ink)
+                    c.paintRect64(tid, x0, y0, x1, y1, 0.8f, brick)
+                    c.paintLine64(tid, x0 + 1f, y0 + 1.4f, x1 - 1f, y0 + 1.4f, 1.2f, brickHi)
+                    c.paintHeightRect64(tid, x0, y0, x1, y1, 0.8f, 0.72f)
+                }
+                c.paintLine64(tid, 19f, 58f, 44f, 33f, 4.2f, ink)
+                c.paintLine64(tid, 19f, 58f, 44f, 33f, 2.2f, wood)
+            }
+            // 1: Cracked concrete slabs & bent rusted rebar
+            1 -> {
+                // Protruding iron rebar rods
+                c.paintLine64(tid, 26f, 47f, 17f, 26f, 3.8f, ink)
+                c.paintLine64(tid, 26f, 47f, 17f, 26f, 1.8f, rust)
+                c.paintLine64(tid, 38f, 46f, 47f, 24f, 3.8f, ink)
+                c.paintLine64(tid, 38f, 46f, 47f, 24f, 1.8f, rust)
+                c.paintLine64(tid, 47f, 24f, 53f, 28f, 1.8f, rust)
+                // Tilted concrete slab chunks
+                val slabs = listOf(
+                    arrayOf(15f, 47f, 31f, 58f), arrayOf(29f, 39f, 45f, 51f), arrayOf(39f, 49f, 54f, 59f),
+                )
+                for ((x0, y0, x1, y1) in slabs) {
+                    c.paintRect64(tid, x0 - 1.4f, y0 - 1.4f, x1 + 1.4f, y1 + 1.4f, 1.2f, ink)
+                    c.paintRect64(tid, x0, y0, x1, y1, 1.0f, concrete)
+                    c.paintLine64(tid, x0 + 1.5f, y0 + 1.8f, x1 - 1.5f, y0 + 1.8f, 1.6f, concreteHi)
+                    c.paintLine64(tid, x0 + 4f, y0 + 2f, x0 + 9f, y1 - 2f, 1.0f, ash)
+                    c.paintHeightRect64(tid, x0, y0, x1, y1, 1.0f, 0.80f)
+                }
+            }
+            // 2: Splintered timber planks & drywall slabs
+            2 -> {
+                c.paintLine64(tid, 12f, 55f, 44f, 35f, 6.2f, ink)
+                c.paintLine64(tid, 12f, 55f, 44f, 35f, 3.8f, wood)
+                c.paintLine64(tid, 14f, 53.5f, 40f, 36.5f, 1.2f, woodHi)
+
+                c.paintLine64(tid, 51f, 56f, 22f, 33f, 5.8f, ink)
+                c.paintLine64(tid, 51f, 56f, 22f, 33f, 3.4f, wood)
+                c.paintLine64(tid, 49f, 54.5f, 25f, 35f, 1.1f, woodHi)
+
+                val panels = listOf(arrayOf(19f, 48f, 33f, 57f), arrayOf(35f, 47f, 49f, 56f))
+                for ((x0, y0, x1, y1) in panels) {
+                    c.paintRect64(tid, x0 - 1.2f, y0 - 1.2f, x1 + 1.2f, y1 + 1.2f, 1.0f, ink)
+                    c.paintRect64(tid, x0, y0, x1, y1, 0.8f, drywall)
+                    c.paintLine64(tid, x0 + 2f, y0 + 1.5f, x1 - 2f, y0 + 1.5f, 1.2f, 0xFFEAE6DC.toInt())
+                    c.paintHeightRect64(tid, x0, y0, x1, y1, 0.8f, 0.70f)
+                }
+            }
+            // 3: Jagged cinder debris & gleaming shattered glass shards
+            else -> {
+                val blocks = listOf(
+                    arrayOf(11f, 51f, 23f, 59f), arrayOf(24f, 45f, 37f, 56f),
+                    arrayOf(38f, 47f, 52f, 58f), arrayOf(29f, 39f, 40f, 46f),
+                )
+                for ((x0, y0, x1, y1) in blocks) {
+                    c.paintRect64(tid, x0 - 1.3f, y0 - 1.3f, x1 + 1.3f, y1 + 1.3f, 1.0f, ink)
+                    c.paintRect64(tid, x0, y0, x1, y1, 0.8f, 0xFF6B7078.toInt())
+                    c.paintLine64(tid, x0 + 1f, y0 + 1.5f, x1 - 1f, y0 + 1.5f, 1.3f, concreteHi)
+                }
+                val shards = listOf(18f to 49f, 31f to 44f, 44f to 48f, 26f to 55f, 49f to 55f)
+                for ((sx, sy) in shards) {
+                    c.paintLine64(tid, sx - 2.5f, sy + 2.5f, sx + 2.5f, sy - 2.5f, 3.6f, ink)
+                    c.paintLine64(tid, sx - 2.2f, sy + 2.2f, sx + 2.2f, sy - 2.2f, 1.8f, glass)
+                    c.paintCircle64(tid, sx + 0.8f, sy - 0.8f, 0.9f, glassHi)
+                }
+            }
         }
     }
 }

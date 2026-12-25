@@ -71,9 +71,13 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         val ndy = dy / len
         val ndz = dz / len
         if (!InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(ItemId.ARROW, 1)))) return false
-        val speed = 22f
+        val profile = com.example.game.core.CombatSkillResolver.rangedProfile(ItemId.BOW, sim.skills)
+        val speed = 22f * profile.velocityMultiplier
         val bowDef = ItemRegistry.get(ItemId.BOW)
-        val bowDmg = bowDef?.attackDamage ?: 7.0f
+        val baseDmg = bowDef?.attackDamage ?: 7.0f
+        val (bowDmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
+            baseDmg, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
+        )
         val arrow = Projectile(
             x = ox + ndx * 0.6f,
             y = oy + ndy * 0.6f,
@@ -86,9 +90,14 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             tileId = TileId.SWATCH_WOOD,
             fromPlayer = true,
             gravity = 12f,
+            sourceItemId = ItemId.BOW,
+            isCrit = crit,
         )
         arrow.recordTrailPoint(arrow.x, arrow.y, arrow.z)
         sim.projectiles.add(arrow)
+        sim.adjustSkillXp(com.example.game.core.SkillId.MARKSMANSHIP, profile.fireMarksmanshipXp, announce = false)
+        sim.adjustSkillXp(com.example.game.core.SkillId.ARCHERY, profile.fireWeaponXp, announce = false)
+        sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.MARKSMANS_EYE, 3, announce = false)
         if (held.durability > 0) {
             val nd = held.durability - 1
             sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
@@ -99,7 +108,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 held.copy(durability = nd)
             }
         }
-        sim.bowCooldown = 0.45f
+        sim.bowCooldown = 0.45f * profile.cooldownMultiplier
         sim.swingProgress = 1f
         sim.audio.playSword()
         sim.saveDirty = true
@@ -631,12 +640,72 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
 
     fun strikeAnimal(a: PassiveAnimalEntityState) {
         if (sim.attackCooldown > 0f) return
-        sim.attackCooldown = 0.34f
+        val heldId = sim.slots[sim.selectedHotbarIndex].itemId
+        val profile = com.example.game.core.CombatSkillResolver.meleeProfile(heldId, sim.skills)
+        sim.attackCooldown = 0.34f * profile.cooldownMultiplier
         sim.swingProgress = 1f
         sim.audio.playSword()
-        val heldDef = ItemRegistry.get(sim.slots[sim.selectedHotbarIndex].itemId)
-        val dmg = heldDef?.attackDamage ?: 2.5f
+        val heldDef = ItemRegistry.get(heldId)
+        val baseDmg = heldDef?.attackDamage ?: 2.5f
+        val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
+            baseDmg, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
+        )
+        awardMeleeHitXp(profile, crit, a.x, a.y + animalHeight(a) * 0.6f, a.z)
         applyDamageToAnimal(a, dmg)
+    }
+
+    fun strikeZombie(z: com.example.game.core.ZombieEntityState) {
+        if (sim.attackCooldown > 0f) return
+        val heldId = sim.slots[sim.selectedHotbarIndex].itemId
+        val profile = com.example.game.core.CombatSkillResolver.meleeProfile(heldId, sim.skills)
+        val armMult = sim.cddaSurvival.armEfficiencyMultiplier()
+        sim.attackCooldown = (0.34f * profile.cooldownMultiplier / armMult).coerceIn(0.18f, 0.75f)
+        sim.swingProgress = 1f
+        sim.audio.playSword()
+        val heldDef = ItemRegistry.get(heldId)
+        val baseDmg = (heldDef?.attackDamage ?: 2.8f) * armMult
+        val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
+            baseDmg, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
+        )
+        sim.cddaSurvival.addExertion(1.8f)
+        sim.zombieAndStealthSystem.emitNoise(sim.playerX, sim.playerY, sim.playerZ, 26f)
+        awardMeleeHitXp(profile, crit, z.x, z.y + 1.15f * z.variant.bodyScale, z.z)
+        sim.zombieAndStealthSystem.damageZombie(
+            z = z,
+            damage = dmg,
+            knockX = z.x - sim.playerX,
+            knockZ = z.z - sim.playerZ,
+            isCrit = crit,
+        )
+    }
+
+    private fun awardMeleeHitXp(
+        profile: com.example.game.core.MeleeCombatProfile,
+        isCrit: Boolean,
+        fx: Float,
+        fy: Float,
+        fz: Float,
+    ) {
+        sim.adjustSkillXp(com.example.game.core.SkillId.MELEE, profile.hitMeleeXp, announce = false)
+        sim.adjustSkillXp(profile.weaponSkill, profile.hitWeaponXp, announce = false)
+        sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.MELEE_FORM, 5, announce = false)
+        if (isCrit) {
+            sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.CRITICAL_STRIKES, 8, announce = false)
+            sim.spawnBlockParticles(fx, fy, fz, TileId.SWATCH_GOLD, 6, 0.85f)
+            sim.showToast("CRITICAL HIT!", 0xFFF59E0B)
+        }
+    }
+
+    private fun awardRangedHitXp(p: Projectile) {
+        if (p.sourceItemId == 0) return
+        val profile = com.example.game.core.CombatSkillResolver.rangedProfile(p.sourceItemId, sim.skills)
+        sim.adjustSkillXp(com.example.game.core.SkillId.MARKSMANSHIP, profile.hitMarksmanshipXp, announce = false)
+        sim.adjustSkillXp(profile.weaponSkill, profile.hitWeaponXp, announce = false)
+        sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.MARKSMANS_EYE, 5, announce = false)
+        if (p.isCrit) {
+            sim.spawnBlockParticles(p.x, p.y, p.z, TileId.SWATCH_GOLD, 6, 0.85f)
+            sim.showToast("CRITICAL SHOT!", 0xFFF59E0B)
+        }
     }
 
     fun applyDamageToAnimal(a: PassiveAnimalEntityState, dmg: Float) {
@@ -705,11 +774,17 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
 
     fun strikeDragon(d: ActiveDragonState) {
         if (sim.attackCooldown > 0f) return
-        sim.attackCooldown = 0.34f
+        val heldId = sim.slots[sim.selectedHotbarIndex].itemId
+        val profile = com.example.game.core.CombatSkillResolver.meleeProfile(heldId, sim.skills)
+        sim.attackCooldown = 0.34f * profile.cooldownMultiplier
         sim.swingProgress = 1f
         sim.audio.playSword()
-        val heldDef = ItemRegistry.get(sim.slots[sim.selectedHotbarIndex].itemId)
-        val dmg = (heldDef?.attackDamage ?: 4f) * 1.45f
+        val heldDef = ItemRegistry.get(heldId)
+        val baseDmg = (heldDef?.attackDamage ?: 4f) * 1.45f
+        val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
+            baseDmg, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
+        )
+        awardMeleeHitXp(profile, crit, d.x, d.y, d.z)
         applyDamageToDragon(d, dmg)
     }
 
@@ -762,7 +837,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             d.z += (tz / dist) * 9.5f * dt
             d.yaw = Math.toDegrees(atan2(tx.toDouble(), (-tz).toDouble())).toFloat()
             if (dist < 2.2f) {
-                sim.physicsSystem.damagePlayer(8.5f)
+                sim.physicsSystem.damagePlayer(8.5f, threatX = d.x, threatZ = d.z, dodgeable = true)
                 d.diving = false
             } else if (d.diveTimer <= 0f) {
                 d.diving = false
@@ -795,16 +870,22 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
 
     fun strikeBoss(boss: ActiveBossState) {
         if (sim.attackCooldown > 0f) return
-        sim.attackCooldown = 0.34f
+        val heldId = sim.slots[sim.selectedHotbarIndex].itemId
+        val profile = com.example.game.core.CombatSkillResolver.meleeProfile(heldId, sim.skills)
+        sim.attackCooldown = 0.34f * profile.cooldownMultiplier
         sim.swingProgress = 1f
         sim.audio.playSword()
-        val heldDef = ItemRegistry.get(sim.slots[sim.selectedHotbarIndex].itemId)
-        val dmg = heldDef?.attackDamage ?: 2.5f
+        val heldDef = ItemRegistry.get(heldId)
+        val baseDmg = heldDef?.attackDamage ?: 2.5f
+        val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
+            baseDmg, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
+        )
         val kx = boss.x - sim.playerX
         val kz = boss.z - sim.playerZ
         val kl = sqrt(kx * kx + kz * kz).coerceAtLeast(0.01f)
         boss.x += (kx / kl) * 0.45f
         boss.z += (kz / kl) * 0.45f
+        awardMeleeHitXp(profile, crit, boss.x, boss.y + 1.2f * boss.def.scale, boss.z)
         applyDamageToBoss(boss, dmg)
     }
 
@@ -872,7 +953,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                     boss.attackTimer = 2.4f
                     boss.x = (boss.x + (dx / dist) * 2.5f).coerceIn(-12f, 12f)
                     boss.z = (boss.z + (dz / dist) * 2.5f).coerceIn(-17f, 10f)
-                    if (dist < 4.2f) sim.physicsSystem.damagePlayer(boss.def.damage)
+                    if (dist < 4.2f) sim.physicsSystem.damagePlayer(boss.def.damage, threatX = boss.x, threatZ = boss.z, dodgeable = true)
                 }
                 BossAttackKind.VOLLEY -> {
                     boss.attackTimer = 2.5f
@@ -939,6 +1020,31 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                         } else {
                             sim.scavengerItemsHandler.detonateGrenade(p)
                             pit.remove()
+                            continue
+                        }
+                    }
+                    // Impact-detonating 40mm grenades (bouncesLeft == 0) explode immediately on hitting entities
+                    if (p.bouncesLeft == 0) {
+                        val hitEntity = sim.animals.any { a ->
+                            val adx = p.x - a.x; val ady = p.y - (a.y + 0.6f); val adz = p.z - a.z
+                            adx * adx + ady * ady + adz * adz < 1.15f
+                        } || sim.zombieAndStealthSystem.zombies.any { z ->
+                            val zdx = p.x - z.x; val zdy = p.y - (z.y + 0.95f * z.variant.bodyScale); val zdz = p.z - z.z
+                            val hr = 0.85f * z.variant.widthScale
+                            zdx * zdx + zdz * zdz < hr * hr && abs(zdy) < 1.15f * z.variant.bodyScale
+                        } || sim.activeBoss?.let { b ->
+                            val bdx = p.x - b.x; val bdy = p.y - (b.y + 1.0f * b.def.scale); val bdz = p.z - b.z
+                            val hr = 1.45f * b.def.scale
+                            bdx * bdx + bdy * bdy + bdz * bdz < hr * hr
+                        } == true || sim.activeDragon?.let { d ->
+                            val ddx = p.x - d.x; val ddy = p.y - d.y; val ddz = p.z - d.z
+                            ddx * ddx + ddy * ddy + ddz * ddz < 5.5f
+                        } == true
+                        if (hitEntity) {
+                            awardRangedHitXp(p)
+                            sim.scavengerItemsHandler.detonateGrenade(p)
+                            pit.remove()
+                            continue
                         }
                     }
                     if (p.life <= 0f) {
@@ -951,7 +1057,10 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 val by = floor(p.y).toInt()
                 val bz = floor(p.z).toInt()
                 if (sim.world.inBounds(bx, by, bz) && BlockRegistry.isSolid(sim.world.getBlock(bx, by, bz))) {
-                    sim.spawnBlockParticles(p.x, p.y, p.z, p.tileId, 4, 0f)
+                    val isFirearmShot = p.kind == ProjectileKind.BULLET || p.kind == ProjectileKind.PELLET
+                    if (!isFirearmShot || !sim.blockDamageSystem.applyProjectileHitToGlass(bx, by, bz, p.damage)) {
+                        sim.spawnBlockParticles(p.x, p.y, p.z, p.tileId, 4, 0f)
+                    }
                     pit.remove()
                     continue
                 }
@@ -969,6 +1078,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                             sim.spawnBlockParticles(p.x, p.y, p.z, TileId.SNOW, 8, 0.2f)
                             if (boss.def.id == 3) 6.0f else 1.5f
                         } else p.damage
+                        if (!p.isSnowball) awardRangedHitXp(p)
                         applyDamageToBoss(boss, dmg)
                         pit.remove()
                         continue
@@ -992,10 +1102,30 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                             sim.spawnBlockParticles(p.x, p.y, p.z, TileId.ICE, 10, 0.4f)
                             4.5f
                         } else p.damage
+                        if (!p.isSnowball) awardRangedHitXp(p)
                         applyDamageToDragon(dragon, dmg)
                         pit.remove()
                         continue
                     }
+                }
+                val hitZombie = sim.zombieAndStealthSystem.zombies.firstOrNull { z ->
+                    val zdx = p.x - z.x
+                    val zdy = p.y - (z.y + 0.95f * z.variant.bodyScale)
+                    val zdz = p.z - z.z
+                    val hr = 0.62f * z.variant.widthScale
+                    zdx * zdx + zdz * zdz < hr * hr && abs(zdy) < 1.05f * z.variant.bodyScale
+                }
+                if (hitZombie != null) {
+                    if (!p.isSnowball) awardRangedHitXp(p)
+                    sim.zombieAndStealthSystem.damageZombie(
+                        z = hitZombie,
+                        damage = if (p.isSnowball) 1.0f else p.damage,
+                        knockX = p.vx,
+                        knockZ = p.vz,
+                        isCrit = p.isCrit,
+                    )
+                    pit.remove()
+                    continue
                 }
                 val hitAnimal = sim.animals.firstOrNull { a ->
                     val adx = p.x - a.x; val ady = p.y - (a.y + 0.6f); val adz = p.z - a.z
@@ -1006,6 +1136,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                         sim.spawnBlockParticles(p.x, p.y, p.z, TileId.SNOW, 6, 0f)
                         applyDamageToAnimal(hitAnimal, 1.0f)
                     } else {
+                        awardRangedHitXp(p)
                         applyDamageToAnimal(hitAnimal, p.damage)
                     }
                     pit.remove()
@@ -1024,7 +1155,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 } else {
                     sim.poisonTimer = maxOf(sim.poisonTimer, 5.0f)
                 }
-                sim.physicsSystem.damagePlayer(p.damage)
+                sim.physicsSystem.damagePlayer(p.damage, threatX = p.x, threatZ = p.z, dodgeable = true)
                 pit.remove()
             } else if (p.life <= 0f) {
                 pit.remove()
@@ -1040,7 +1171,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 if (abs(d - s.radius) < 0.75f && sim.playerY < 2.1f) {
                     s.hitPlayer = true
                     sim.slowTimer = maxOf(sim.slowTimer, 4.0f)
-                    sim.physicsSystem.damagePlayer(s.damage)
+                    sim.physicsSystem.damagePlayer(s.damage, threatX = s.x, threatZ = s.z, dodgeable = true)
                 }
             }
             if (s.radius >= s.maxRadius) sit.remove()

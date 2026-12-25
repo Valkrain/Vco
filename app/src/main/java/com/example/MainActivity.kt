@@ -295,7 +295,7 @@ class MainActivity : ComponentActivity() {
                 return true
             }
             KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_CTRL_LEFT -> {
-                if (event.repeatCount == 0) gameViewModel.commands.post(GameCommand.SetSprint(true))
+                if (event.repeatCount == 0) gameViewModel.commands.post(GameCommand.ToggleSprint)
                 return true
             }
             KeyEvent.KEYCODE_BUTTON_THUMBR, KeyEvent.KEYCODE_F5 -> {

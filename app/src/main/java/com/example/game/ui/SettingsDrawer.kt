@@ -204,11 +204,6 @@ internal fun SettingsContent(
                     }
                 }
                 item {
-                    ToggleRow(stringResource(R.string.settings_toggle_sprint_joystick), touchSettings.sprintUsingJoystick) {
-                        onUpdateTouchSettings(touchSettings.copy(sprintUsingJoystick = it))
-                    }
-                }
-                item {
                     ToggleRow(stringResource(R.string.settings_toggle_static_joystick), touchSettings.staticJoystick) {
                         onUpdateTouchSettings(touchSettings.copy(staticJoystick = it))
                     }

@@ -261,6 +261,7 @@ object BlockRegistry {
         register(BlockDef(BlockId.BRIDGE_DECK, "Bridge Deck", CddaTileId.BRIDGE_DECK, CddaTileId.BENCH_WOOD, CddaTileId.BENCH_WOOD, 1.0f, ToolType.AXE, dropItemId = ItemId.WOOD_PLANK, dropMin = 1, dropMax = 2, xpDrop = 1, colorRgb = 0xFF6B5A46.toInt(), sound = SoundKind.WOOD, requiredTool = ToolType.AXE, minToolTier = ToolTier.WOOD, scope = ContentScope.CDDA))
         register(BlockDef(BlockId.FORAGE_BUSH_FULL, "Berry Bush", CddaTileId.FORAGE_BUSH_FULL, CddaTileId.FORAGE_BUSH_FULL, CddaTileId.FORAGE_BUSH_FULL, 0.35f, ToolType.NONE, translucent = true, solid = false, dropItemId = ItemId.KINDLING, dropMin = 2, dropMax = 2, xpDrop = 1, colorRgb = 0xFF4F733A.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD, scope = ContentScope.CDDA))
         register(BlockDef(BlockId.FORAGE_BUSH_BARE, "Bare Bush", CddaTileId.FORAGE_BUSH_BARE, CddaTileId.FORAGE_BUSH_BARE, CddaTileId.FORAGE_BUSH_BARE, 0.25f, ToolType.NONE, translucent = true, solid = false, dropItemId = ItemId.KINDLING, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFF6B5A43.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.RUBBLE_PILE, "Rubble Pile", CddaTileId.RUBBLE_PILE_0, CddaTileId.RUBBLE_PILE_0, CddaTileId.RUBBLE_PILE_0, 0.35f, ToolType.SHOVEL, translucent = true, solid = false, dropItemId = ItemId.SCRAP_METAL, dropMin = 0, dropMax = 2, xpDrop = 1, colorRgb = 0xFF7E8287.toInt(), sound = SoundKind.STONE, renderStyle = RenderStyle.CROSS_QUAD, scope = ContentScope.CDDA))
         register(BlockDef(BlockId.WILD_GRASS_TUFT, "Wild Grass", CddaTileId.WILD_GRASS_TUFT, CddaTileId.WILD_GRASS_TUFT, CddaTileId.WILD_GRASS_TUFT, 0.15f, ToolType.NONE, translucent = true, solid = false, dropItemId = ItemId.KINDLING, dropMin = 0, dropMax = 1, xpDrop = 0, colorRgb = 0xFF7D8E45.toInt(), sound = SoundKind.GRASS, renderStyle = RenderStyle.CROSS_QUAD, scope = ContentScope.CDDA))
 
         // Phase 2A Devices & Mechanics blocks (194..196)
@@ -270,6 +271,9 @@ object BlockRegistry {
 
         // Phase 2B Food Handling placeable campfire (197)
         register(BlockDef(BlockId.CAMPFIRE, "Campfire", CddaTileId.CAMPFIRE, CddaTileId.CAMPFIRE, CddaTileId.CAMPFIRE, 0.45f, ToolType.NONE, emissive = 0.9f, translucent = true, solid = false, dropItemId = ItemId.KINDLING, dropMin = 1, dropMax = 2, xpDrop = 2, colorRgb = 0xFFF59E0B.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.CROSS_QUAD, scope = ContentScope.CDDA))
+
+        // Phase 3 Computers interactive terminal console (198)
+        register(BlockDef(BlockId.COMPUTER_TERMINAL, "Terminal", CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, 1.8f, ToolType.PICKAXE, emissive = 0.42f, dropItemId = ItemId.CIRCUIT_BOARD, dropMin = 1, dropMax = 2, xpDrop = 6, colorRgb = 0xFF10B981.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.IRON, frontTile = CddaTileId.COMPUTER_TERMINAL, scope = ContentScope.CDDA))
     }
 
     private fun register(def: BlockDef) {
@@ -482,5 +486,47 @@ object BlockRegistry {
         BlockId.ACACIA_LOG -> 5
         BlockId.PALE_OAK_LOG -> 5
         else -> 4
+    }
+
+    /** Returns true for glass blocks that can be damaged and shattered by gunfire. */
+    fun isGlassBlock(id: Byte): Boolean = when (id) {
+        BlockId.CRACKED_GLASS,
+        BlockId.VOID_GLASS,
+        BlockId.SOLAR_GLASS -> true
+        else -> false
+    }
+
+    /** Returns true for structural/architectural building blocks that leave rubble piles when blasted. */
+    fun isBuildingBlock(id: Byte): Boolean = when (id) {
+        BlockId.URBAN_BRICK,
+        BlockId.DRYWALL,
+        BlockId.CORRUGATED_STEEL,
+        BlockId.CINDER_BLOCK,
+        BlockId.PLYWOOD_BARRICADE,
+        BlockId.CRACKED_GLASS,
+        BlockId.INDUSTRIAL_FLOOR,
+        BlockId.SIDEWALK,
+        BlockId.COMMERCIAL_AWNING,
+        BlockId.SCRAP_PANEL,
+        BlockId.BARN_PLANK,
+        BlockId.BRIDGE_DECK,
+        BlockId.REINFORCED_FRAME,
+        BlockId.CHAINLINK_FENCE,
+        BlockId.BRICK_BLOCK,
+        BlockId.COBBLESTONE,
+        BlockId.NETHER_BRICK,
+        BlockId.OAK_PLANKS,
+        BlockId.BIRCH_PLANKS,
+        BlockId.SPRUCE_PLANKS,
+        BlockId.JUNGLE_PLANKS,
+        BlockId.MANGROVE_PLANKS,
+        BlockId.BAMBOO_PLANKS,
+        BlockId.ACACIA_PLANKS,
+        BlockId.DARK_OAK_PLANKS,
+        BlockId.CHERRY_PLANKS,
+        BlockId.PALE_OAK_PLANKS,
+        BlockId.VOID_GLASS,
+        BlockId.SOLAR_GLASS -> true
+        else -> false
     }
 }

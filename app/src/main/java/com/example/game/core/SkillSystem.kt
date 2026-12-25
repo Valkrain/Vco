@@ -83,6 +83,99 @@ enum class SkillId(
         description = "Conditioning speed, sprint endurance, jumping height, and rough-terrain agility.",
         accentHex = 0xFF38BDF8,
     ),
+    // Phase 3 Combat (Melee & Dodge)
+    MELEE(
+        label = "Melee",
+        category = SkillCategory.COMBAT,
+        description = "Close-quarters timing, guard discipline, and overall melee damage and cadence.",
+        accentHex = 0xFFFB7185,
+    ),
+    UNARMED(
+        label = "Unarmed",
+        category = SkillCategory.COMBAT,
+        description = "Bare-handed strikes, shoves, and efficient grapple escapes in tight rooms.",
+        accentHex = 0xFFF43F5E,
+    ),
+    BASHING(
+        label = "Bashing",
+        category = SkillCategory.COMBAT,
+        description = "Heavy swinging power with crowbars, wrenches, hammers, and blunt tools.",
+        accentHex = 0xFFEA8C55,
+    ),
+    CUTTING(
+        label = "Cutting",
+        category = SkillCategory.COMBAT,
+        description = "Clean slashing arcs with knives, swords, axes, and edged salvage blades.",
+        accentHex = 0xFFE11D48,
+    ),
+    PIERCING(
+        label = "Piercing",
+        category = SkillCategory.COMBAT,
+        description = "Precise thrusting strikes and critical weak-point attacks with spears and blades.",
+        accentHex = 0xFFF97316,
+    ),
+    DODGE(
+        label = "Dodge",
+        category = SkillCategory.COMBAT,
+        description = "Automatic evasive sidesteps to slip past incoming enemy strikes, shots, and blasts.",
+        accentHex = 0xFF2DD4BF,
+    ),
+    // Phase 3 Ranged
+    MARKSMANSHIP(
+        label = "Marksmanship",
+        category = SkillCategory.RANGED,
+        description = "Breath control, recoil steadiness, spread tightening, and critical aim across all ranged arms.",
+        accentHex = 0xFF38BDF8,
+    ),
+    ARCHERY(
+        label = "Archery",
+        category = SkillCategory.RANGED,
+        description = "Draw speed, arrow velocity, and flat flight trajectories for bows.",
+        accentHex = 0xFF84CC16,
+    ),
+    THROWING(
+        label = "Throwing",
+        category = SkillCategory.RANGED,
+        description = "Arc accuracy, throw range, and explosive placement for grenades and snowballs.",
+        accentHex = 0xFFF59E0B,
+    ),
+    HANDGUNS(
+        label = "Handguns",
+        category = SkillCategory.RANGED,
+        description = "Fast sight recovery, tight aim, and brisk magazine reloads with pistols.",
+        accentHex = 0xFF60A5FA,
+    ),
+    SMGS(
+        label = "SMGs",
+        category = SkillCategory.RANGED,
+        description = "Rapid-fire burst control, spread suppression, and drum/mag reloads for submachine guns.",
+        accentHex = 0xFF22D3EE,
+    ),
+    SHOTGUNS(
+        label = "Shotguns",
+        category = SkillCategory.RANGED,
+        description = "Tightened buckshot patterns, heavy stagger impact, and shell-loading rhythm.",
+        accentHex = 0xFFFB923C,
+    ),
+    RIFLES(
+        label = "Rifles",
+        category = SkillCategory.RANGED,
+        description = "Precision long-range marksmanship, armor-piercing crits, and bolt-action cadence.",
+        accentHex = 0xFF818CF8,
+    ),
+    LAUNCHERS(
+        label = "Launchers",
+        category = SkillCategory.RANGED,
+        description = "40mm ordnance ranging, blast efficiency, and safe breech reloading.",
+        accentHex = 0xFFF43F5E,
+    ),
+    // Phase 3 Social & Tech
+    COMPUTERS(
+        label = "Computers",
+        category = SkillCategory.SOCIAL_TECH,
+        description = "Bypassing security consoles, decrypting locked terminals, and salvaging digital caches.",
+        accentHex = 0xFFC084FC,
+    ),
 }
 
 /**
@@ -250,6 +343,55 @@ enum class ProficiencyId(
         parentSkill = SkillId.ATHLETICS,
         xpToMaster = 100,
         description = "Explosive jumps and fluid footwork across rubble, reeds, and mud.",
+    ),
+    // Phase 3 Combat, Ranged & Computers proficiencies
+    MELEE_FORM(
+        label = "Melee Form",
+        parentSkill = SkillId.MELEE,
+        xpToMaster = 100,
+        description = "Balanced stance and swing recovery that raise melee damage and lower cooldown.",
+    ),
+    CRITICAL_STRIKES(
+        label = "Critical Strikes",
+        parentSkill = SkillId.PIERCING,
+        xpToMaster = 100,
+        description = "Spotting weak seams for sharper critical hits with blades, spears, and blunt tools.",
+    ),
+    EVASIVE_FOOTWORK(
+        label = "Evasive Footwork",
+        parentSkill = SkillId.DODGE,
+        xpToMaster = 100,
+        description = "Sharp lateral pivots that improve automatic sidestep dodge odds under fire.",
+    ),
+    RECOIL_CONTROL(
+        label = "Recoil Control",
+        parentSkill = SkillId.SMGS,
+        xpToMaster = 100,
+        description = "Controlling muzzle climb during rapid SMG bursts and tight follow-up shots.",
+    ),
+    MARKSMANS_EYE(
+        label = "Marksman's Eye",
+        parentSkill = SkillId.MARKSMANSHIP,
+        xpToMaster = 100,
+        description = "Consistent sight picture for tighter spread and higher ranged critical-hit chance.",
+    ),
+    ORDNANCE_HANDLING(
+        label = "Ordnance Handling",
+        parentSkill = SkillId.LAUNCHERS,
+        xpToMaster = 100,
+        description = "Safe loading and accurate placement of 40mm rounds and thrown grenades.",
+    ),
+    SYSTEM_HACKING(
+        label = "System Hacking",
+        parentSkill = SkillId.COMPUTERS,
+        xpToMaster = 100,
+        description = "Reading console prompts, cracking passwords, and speeding up terminal hacks.",
+    ),
+    SECURITY_BYPASS(
+        label = "Security Bypass",
+        parentSkill = SkillId.COMPUTERS,
+        xpToMaster = 100,
+        description = "Slipping past lockouts and encrypted security layers on commercial and lab terminals.",
     ),
 }
 

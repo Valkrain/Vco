@@ -49,7 +49,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 enum class HudDrawer {
-    CRAFT, WORKBENCH, FURNACE, BIOMES, ALTAR, SETTINGS, CHEST, SIGN, SKILLS
+    CRAFT, WORKBENCH, FURNACE, BIOMES, ALTAR, SETTINGS, CHEST, SIGN, SKILLS, MEDICAL
 }
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {

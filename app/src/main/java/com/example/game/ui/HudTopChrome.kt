@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
@@ -214,6 +215,46 @@ internal fun BoxScope.HudTopChrome(
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                     )
                 }
+                val stealth = hud.stealthState
+                val stealthAccent = Color(stealth.alertLevel.accentHex)
+                Text(
+                    text = if (stealth.unpulpedCorpseCount > 0) {
+                        stringResource(
+                            R.string.hud_stealth_corpses,
+                            stealth.alertLevel.label,
+                            stealth.evolutionDay,
+                            stealth.unpulpedCorpseCount,
+                        )
+                    } else {
+                        stringResource(
+                            R.string.hud_stealth_pill,
+                            stealth.alertLevel.label,
+                            stealth.evolutionDay,
+                        )
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = stealthAccent,
+                    modifier = Modifier
+                        .testTag("hud_stealth_pill")
+                        .background(ObsidianSlateDeep.copy(alpha = 0.84f), RoundedCornerShape(4.dp))
+                        .border(1.dp, stealthAccent.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+                val body = hud.bodyMedical
+                if (body.urgentAlertCount > 0 && body.primaryAlertLabel.isNotBlank()) {
+                    val alertAccent = Color(body.primaryAlertAccentHex)
+                    Text(
+                        text = body.primaryAlertLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrispIvory,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        modifier = Modifier
+                            .testTag("hud_medical_alert_pill")
+                            .background(alertAccent.copy(alpha = 0.88f), RoundedCornerShape(4.dp))
+                            .border(1.dp, CrispIvory.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
             }
             if (hud.isSprinting) {
                 Text(
@@ -222,6 +263,15 @@ internal fun BoxScope.HudTopChrome(
                     color = ObsidianSlateDeep,
                     modifier = Modifier
                         .background(SolarGold, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            } else if (hud.isRunning) {
+                Text(
+                    text = stringResource(R.string.hud_btn_run),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ObsidianSlateDeep,
+                    modifier = Modifier
+                        .background(Color(0xFF38BDF8), RoundedCornerShape(4.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
             }
@@ -509,6 +559,29 @@ internal fun BoxScope.HudTopChrome(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            val medicalAlerts = hud.bodyMedical.urgentAlertCount
+            Box {
+                HudIconButton(
+                    icon = Icons.Rounded.MedicalServices,
+                    contentDesc = stringResource(R.string.hud_cd_body_medical),
+                    tag = "btn_open_medical",
+                    tint = if (medicalAlerts > 0) Color(0xFFFB7185) else VoidEmerald,
+                    onClick = { onToggleDrawer(HudDrawer.MEDICAL) },
+                )
+                if (medicalAlerts > 0) {
+                    Text(
+                        text = "$medicalAlerts",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrispIvory,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(2.dp)
+                            .background(Color(0xFFDC2626), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 4.dp),
+                    )
+                }
+            }
             HudIconButton(
                 icon = Icons.Rounded.MilitaryTech,
                 contentDesc = stringResource(R.string.hud_cd_skills),

@@ -562,11 +562,11 @@ class SimulationSystemsTest {
         sim.saveDirty = true
         sim.flushSaveNow()
         assertFalse(sim.saveDirty)
-        assertNotNull(flushedSave)
-        assertEquals(4.5f, flushedSave!!.meta.burnTimer, 0.001f)
-        assertEquals(30f, flushedSave!!.meta.poisonTimer, 0.001f)
-        assertEquals(1, flushedSave!!.fireTimers.size)
-        assertEquals(11.25f, flushedSave!!.fireTimers[0].elapsedSeconds, 0.001f)
+        val saved = requireNotNull(flushedSave)
+        assertEquals(4.5f, saved.meta.burnTimer, 0.001f)
+        assertEquals(30f, saved.meta.poisonTimer, 0.001f)
+        assertEquals(1, saved.fireTimers.size)
+        assertEquals(11.25f, saved.fireTimers[0].elapsedSeconds, 0.001f)
     }
 
     @Test

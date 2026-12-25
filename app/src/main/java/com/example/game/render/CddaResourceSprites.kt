@@ -66,6 +66,16 @@ internal object CddaResourceSprites {
             IconStyle.PICKLED_HERBS -> paintPickledHerbs(b)
             IconStyle.CANNED_STEW -> paintCannedStew(b)
             IconStyle.CAMPFIRE -> paintCampfireIcon(b)
+            IconStyle.COMBAT_KNIFE -> paintCombatKnife(b)
+            IconStyle.SPEAR -> paintSpear(b)
+            IconStyle.SMG -> paintSmg(b)
+            IconStyle.GRENADE_LAUNCHER -> paintGrenadeLauncher(b)
+            IconStyle.GRENADE_40MM -> paintGrenade40mm(b)
+            IconStyle.COMPUTER_TERMINAL -> paintComputerTerminalIcon(b)
+            IconStyle.SPLINT -> paintSplint(b, makeshift = false)
+            IconStyle.MAKESHIFT_SPLINT -> paintSplint(b, makeshift = true)
+            IconStyle.PAINKILLERS -> paintPillBottle(b, capColor = 0xFFF59E0B.toInt(), labelColor = 0xFFFEF3C7.toInt(), accentColor = 0xFFD97706.toInt())
+            IconStyle.ANTIBIOTICS -> paintPillBottle(b, capColor = 0xFFA78BFA.toInt(), labelColor = 0xFFF3E8FF.toInt(), accentColor = 0xFF7C3AED.toInt())
             else -> return false
         }
         return true
@@ -807,5 +817,173 @@ internal object CddaResourceSprites {
         b.line(12f, 41f, 52f, 50f, 8.6f, INK)
         b.line(14f, 49f, 50f, 42f, 5.0f, woodDark)
         b.line(14f, 42f, 50f, 49f, 5.0f, woodMid)
+    }
+
+    private fun paintCombatKnife(b: ItemIconSprites.SpriteBuf) {
+        // Dark-inked diagonal combat knife with olive ribbed handle, brass crossguard, and clipped steel blade
+        b.line(14f, 50f, 29f, 35f, 11.2f, INK)
+        b.line(15f, 49f, 28f, 36f, 7.6f, OLIVE_DARK)
+        b.line(16f, 48f, 27f, 37f, 4.4f, OLIVE_MID)
+        // Crossguard
+        b.line(23f, 29f, 35f, 41f, 8.0f, INK)
+        b.line(24f, 30f, 34f, 40f, 4.6f, BRASS_MID)
+        // Steel blade
+        b.line(28f, 35f, 50f, 13f, 11.8f, INK)
+        b.line(29f, 34f, 49f, 14f, 8.0f, STEEL_MID)
+        b.line(31f, 31f, 48f, 14f, 3.6f, STEEL_HI)
+        b.line(34f, 27f, 46f, 15f, 1.8f, STEEL_SPEC)
+        // Pommel cap
+        b.fillCircle(14f, 50f, 4.2f, INK)
+        b.fillCircle(14f, 50f, 2.6f, BRASS_MID)
+    }
+
+    private fun paintSpear(b: ItemIconSprites.SpriteBuf) {
+        val woodDark = 0xFF4D341E.toInt()
+        val woodMid = 0xFF8C6239.toInt()
+        // Long diagonal hardwood shaft
+        b.line(11f, 53f, 43f, 21f, 8.2f, INK)
+        b.line(12f, 52f, 42f, 22f, 5.0f, woodDark)
+        b.line(12f, 51f, 41f, 22f, 2.6f, woodMid)
+        // Cordage collar wrap
+        b.line(37f, 21f, 43f, 27f, 6.2f, INK)
+        b.line(38f, 22f, 42f, 26f, 3.6f, BRASS_DARK)
+        // Broad leaf-shaped steel spearhead
+        b.line(41f, 23f, 54f, 10f, 12.6f, INK)
+        b.line(41f, 23f, 53f, 11f, 8.6f, STEEL_MID)
+        b.line(42f, 22f, 53f, 11f, 4.0f, STEEL_HI)
+        b.line(45f, 18f, 52f, 11f, 1.8f, STEEL_SPEC)
+    }
+
+    private fun paintSmg(b: ItemIconSprites.SpriteBuf) {
+        // Compact dark-steel SMG silhouette with folding stock, foregrip, and vertical magazine
+        // Stock
+        b.line(8f, 27f, 20f, 27f, 6.6f, INK)
+        b.line(9f, 27f, 19f, 27f, 3.8f, STEEL_MID)
+        // Main upper receiver & perforated barrel shroud
+        b.fillRoundRect(16f, 20f, 47f, 33f, 4f, INK)
+        b.fillRoundRect(18f, 22f, 45f, 31f, 3f, STEEL_MID)
+        b.fillRoundRect(19f, 22f, 44f, 26f, 2f, STEEL_HI)
+        // Brass charging handle / ejector port
+        b.fillRoundRect(27f, 24f, 35f, 28f, 1f, BRASS_MID)
+        // Barrel tip
+        b.fillRoundRect(46f, 23f, 56f, 30f, 2f, INK)
+        b.fillRoundRect(47f, 25f, 54f, 28f, 1f, BRASS_HI)
+        // Rear pistol grip
+        b.line(23f, 31f, 19f, 45f, 8.8f, INK)
+        b.line(23f, 31f, 19f, 44f, 5.4f, OLIVE_DARK)
+        // Extended straight 9mm magazine
+        b.line(35f, 31f, 37f, 50f, 9.2f, INK)
+        b.line(35f, 32f, 37f, 49f, 5.6f, BRASS_DARK)
+        b.line(34f, 32f, 36f, 48f, 2.2f, BRASS_MID)
+        // Top sight
+        b.fillRoundRect(21f, 17f, 27f, 22f, 1f, INK)
+        b.fillRoundRect(42f, 16f, 46f, 22f, 1f, INK)
+    }
+
+    private fun paintGrenadeLauncher(b: ItemIconSprites.SpriteBuf) {
+        // Chunky olive rotary/tube 40mm grenade launcher with wide barrel and brass drum
+        // Buttstock
+        b.line(8f, 35f, 22f, 31f, 10.6f, INK)
+        b.line(9f, 35f, 21f, 31f, 7.0f, OLIVE_DARK)
+        // Heavy rotary drum cylinder
+        b.fillCircle(31f, 33f, 11.4f, INK)
+        b.fillCircle(31f, 33f, 9.2f, BRASS_DARK)
+        b.fillCircle(31f, 32f, 7.0f, BRASS_MID)
+        b.fillCircle(28f, 29f, 2.6f, BRASS_HI)
+        // Wide stubby 40mm barrel
+        b.fillRoundRect(34f, 21f, 56f, 34f, 4f, INK)
+        b.fillRoundRect(36f, 23f, 54f, 32f, 3f, OLIVE_MID)
+        b.fillRoundRect(37f, 23f, 53f, 27f, 2f, STEEL_HI)
+        // Muzzle rim & orange ordnance stripe
+        b.fillRoundRect(51f, 22f, 56f, 33f, 2f, INK)
+        b.fillRoundRect(52f, 23f, 54f, 32f, 1f, BRASS_MID)
+        b.line(44f, 23f, 44f, 32f, 2.4f, 0xFFF59E0B.toInt())
+        // Pistol grip & foregrip
+        b.line(23f, 37f, 19f, 50f, 8.6f, INK)
+        b.line(23f, 37f, 19f, 49f, 5.2f, STEEL_MID)
+        b.line(43f, 33f, 44f, 46f, 7.8f, INK)
+        b.line(43f, 33f, 44f, 45f, 4.4f, OLIVE_DARK)
+    }
+
+    private fun paintGrenade40mm(b: ItemIconSprites.SpriteBuf) {
+        // Fat brass casing + olive body + glowing solar-gold warhead nosecone
+        b.fillRoundRect(19f, 13f, 45f, 52f, 10f, INK)
+        // Nosecone
+        b.fillRoundRect(22f, 15f, 42f, 30f, 9f, 0xFFC27803.toInt())
+        b.fillRoundRect(23f, 16f, 39f, 25f, 8f, 0xFFF59E0B.toInt())
+        b.line(26f, 19f, 30f, 25f, 2.4f, 0xFFFDE68A.toInt())
+        // Body band
+        b.fillRoundRect(21f, 29f, 43f, 38f, 2f, OLIVE_MID)
+        // Brass cartridge casing
+        b.fillRoundRect(21f, 38f, 43f, 50f, 3f, BRASS_DARK)
+        b.fillRoundRect(22f, 38f, 37f, 48f, 2f, BRASS_MID)
+        b.line(24f, 40f, 24f, 47f, 2.0f, BRASS_HI)
+        // Rim
+        b.fillRoundRect(18f, 48f, 46f, 53f, 2f, INK)
+        b.fillRoundRect(20f, 49f, 44f, 51f, 1f, BRASS_HI)
+    }
+
+    private fun paintComputerTerminalIcon(b: ItemIconSprites.SpriteBuf) {
+        // Steel chassis with glowing Void Emerald CRT monitor & compact angled keyboard
+        b.fillRoundRect(12f, 12f, 52f, 52f, 5f, INK)
+        b.fillRoundRect(14f, 14f, 50f, 50f, 4f, STEEL_MID)
+        b.fillRoundRect(15f, 14f, 49f, 20f, 3f, STEEL_HI)
+        // Bezel & glowing screen
+        b.fillRoundRect(18f, 18f, 46f, 37f, 3f, INK)
+        b.fillRoundRect(20f, 20f, 44f, 35f, 2f, 0xFF064E3B.toInt())
+        b.fillRoundRect(21f, 21f, 43f, 34f, 2f, 0xFF10B981.toInt())
+        // Crisp terminal scan prompt lines
+        b.line(24f, 25f, 36f, 25f, 2.0f, 0xFFD1FAE5.toInt())
+        b.line(24f, 29f, 40f, 29f, 2.0f, 0xFFA7F3D0.toInt())
+        b.fillRoundRect(24f, 32f, 29f, 33f, 0.5f, 0xFFECFDF5.toInt())
+        // Keyboard deck & LED indicator
+        b.fillRoundRect(17f, 40f, 47f, 48f, 2f, INK)
+        b.fillRoundRect(19f, 42f, 41f, 46f, 1f, 0xFF94A3B8.toInt())
+        b.fillCircle(44f, 44f, 1.8f, 0xFFF59E0B.toInt())
+    }
+
+    private fun paintSplint(b: ItemIconSprites.SpriteBuf, makeshift: Boolean) {
+        val boardDark = if (makeshift) 0xFF5E4326.toInt() else 0xFF475569.toInt()
+        val boardMid = if (makeshift) 0xFF9F7A4F.toInt() else 0xFFCBD5E1.toInt()
+        val boardHi = if (makeshift) 0xFFC9A679.toInt() else 0xFFF1F5F9.toInt()
+        val strapDark = if (makeshift) 0xFF7D7466.toInt() else 0xFF0284C7.toInt()
+        val strapMid = if (makeshift) 0xFFD2C7B4.toInt() else 0xFF38BDF8.toInt()
+        // Twin parallel rigid braces held by two diagonal wraps
+        b.fillPoly(floatArrayOf(11f, 40f, 48f, 19f), floatArrayOf(41f, 12f, 20f, 49f), INK)
+        b.fillPoly(floatArrayOf(14f, 40f, 45f, 19f), floatArrayOf(41f, 15f, 20f, 46f), boardMid)
+        b.line(18f, 40f, 41f, 17f, 1.8f, boardHi)
+        b.fillPoly(floatArrayOf(19f, 48f, 55f, 26f), floatArrayOf(47f, 18f, 25f, 54f), INK)
+        b.fillPoly(floatArrayOf(22f, 48f, 52f, 26f), floatArrayOf(47f, 21f, 25f, 51f), boardDark)
+        b.line(25f, 46f, 48f, 23f, 1.6f, boardMid)
+        // Two transverse binding straps
+        b.line(22f, 26f, 36f, 40f, 6.4f, INK)
+        b.line(22f, 26f, 36f, 40f, 3.8f, strapDark)
+        b.line(22f, 25f, 35f, 38f, 1.6f, strapMid)
+        b.line(31f, 17f, 45f, 31f, 6.4f, INK)
+        b.line(31f, 17f, 45f, 31f, 3.8f, strapDark)
+        b.line(31f, 16f, 44f, 29f, 1.6f, strapMid)
+    }
+
+    private fun paintPillBottle(
+        b: ItemIconSprites.SpriteBuf,
+        capColor: Int,
+        labelColor: Int,
+        accentColor: Int,
+    ) {
+        // Cel-shaded pharmacy amber/obsidian bottle with bold colored cap and cross label
+        b.fillRoundRect(18f, 18f, 46f, 54f, 6f, INK)
+        b.fillRoundRect(20f, 20f, 44f, 52f, 4f, 0xFF334155.toInt())
+        b.fillRoundRect(21f, 21f, 34f, 51f, 3f, 0xFF475569.toInt())
+        // Ribbed safety cap
+        b.fillRoundRect(16f, 10f, 48f, 22f, 4f, INK)
+        b.fillRoundRect(18f, 12f, 46f, 20f, 3f, capColor)
+        b.fillRoundRect(20f, 13f, 38f, 16f, 2f, lerpColor(capColor, 0xFFFFFFFF.toInt(), 0.35f))
+        // Crisp pharmacy wrap label with medical cross/pill stripe
+        b.fillRoundRect(20f, 27f, 44f, 45f, 2f, labelColor)
+        b.fillRoundRect(20f, 27f, 44f, 31f, 1f, accentColor)
+        b.fillRoundRect(30f, 34f, 34f, 42f, 0.5f, accentColor)
+        b.fillRoundRect(27f, 36.5f, 37f, 39.5f, 0.5f, accentColor)
+        // Specular glass edge highlight
+        b.line(23f, 22f, 23f, 49f, 1.6f, 0xFFE2E8F0.toInt())
     }
 }
