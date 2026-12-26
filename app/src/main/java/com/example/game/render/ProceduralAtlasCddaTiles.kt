@@ -80,6 +80,8 @@ internal object ProceduralAtlasCddaTiles {
         paintMetalGrate(c, CddaTileId.METAL_GRATE)
         paintBunkerDoor(c, CddaTileId.BUNKER_DOOR)
         paintGlowstickTorch(c, CddaTileId.GLOWSTICK_TORCH)
+        paintCurtainWindow(c, CddaTileId.CURTAIN_WINDOW)
+        ProceduralAtlasCddaTier3BTiles.paint(c)
     }
 
     private fun paintAsphalt(c: AtlasCanvas, tid: Int, withStripe: Boolean) {
@@ -1224,5 +1226,45 @@ internal object ProceduralAtlasCddaTiles {
         c.paintRect64(tid, 24f, 10f, 40f, 54f, 2f, 0xFF10B981.toInt())
         c.paintRect64(tid, 26f, 14f, 38f, 48f, 1f, 0xFF6EE7B7.toInt())
         c.paintRect64(tid, 28f, 18f, 34f, 42f, 0f, 0xFFECFDF5.toInt())
+    }
+
+    private fun paintCurtainWindow(c: AtlasCanvas, tid: Int) {
+        val frameDark = 0xFF2B241D.toInt()
+        val frameMid = 0xFF4A3D31.toInt()
+        val frameHi = 0xFF6D5A47.toInt()
+        val clothShadow = 0xFF343E37.toInt()
+        val clothMid = 0xFF4E5E52.toInt()
+        val clothHi = 0xFF708575.toInt()
+        val rodMetal = 0xFF94A3B8.toInt()
+        val ink = 0xFF1B1F1C.toInt()
+
+        // Heavy draped olive-slate fabric background
+        c.fillCelBands(tid, clothShadow, clothMid, clothHi, 1188, period = 7)
+        c.fillHeightBands(tid, 1188, period = 7, base = 0.50f, amp = 0.08f)
+
+        // Vertical pleated folds with dark troughs and warm sunlit ridges
+        for (i in 0 until 6) {
+            val x0 = 6f + i * 8.6f
+            c.paintRect64(tid, x0, 10f, x0 + 3.2f, 58f, 0.5f, clothShadow)
+            c.paintRect64(tid, x0 + 3.4f, 10f, x0 + 6.4f, 58f, 0.5f, clothHi)
+            c.paintHeightRect64(tid, x0 + 3.2f, 10f, x0 + 6.6f, 58f, 0.5f, 0.78f)
+        }
+        // Center seam between left and right curtain panels
+        c.paintLine64(tid, 32f, 10f, 32f, 58f, 2.2f, ink)
+
+        // Outer timber window casing bevel
+        c.paintRect64(tid, 0f, 0f, 64f, 5f, 0f, frameMid)
+        c.paintRect64(tid, 0f, 59f, 64f, 64f, 0f, frameDark)
+        c.paintRect64(tid, 0f, 0f, 5f, 64f, 0f, frameMid)
+        c.paintRect64(tid, 59f, 0f, 64f, 64f, 0f, frameDark)
+        c.paintLine64(tid, 5f, 5f, 59f, 5f, 1.2f, frameHi)
+        c.paintLine64(tid, 5f, 59f, 59f, 59f, 1.2f, ink)
+
+        // Curtain rod & rings near top
+        c.paintRect64(tid, 4f, 7f, 60f, 10.5f, 1f, ink)
+        c.paintRect64(tid, 5f, 7.6f, 59f, 9.8f, 0.6f, rodMetal)
+        for (rx in listOf(10f, 19f, 28f, 36f, 45f, 54f)) {
+            c.paintCircle64(tid, rx, 9.2f, 1.8f, frameHi)
+        }
     }
 }

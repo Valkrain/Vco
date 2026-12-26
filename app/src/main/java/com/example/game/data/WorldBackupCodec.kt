@@ -65,7 +65,8 @@ object WorldBackupCodec {
     private const val FORMAT_VERSION_V6 = 6
     private const val FORMAT_VERSION_V7 = 7
     private const val FORMAT_VERSION_V8 = 8
-    private const val FORMAT_VERSION = 9
+    private const val FORMAT_VERSION_V9 = 9
+    private const val FORMAT_VERSION = 10
     private const val MAX_DECOMPRESSED_BYTES = 32L * 1024L * 1024L
     private const val MAX_SKILLS_BLOB_BYTES = 4 * 1024 * 1024
 
@@ -171,6 +172,7 @@ object WorldBackupCodec {
                 d.writeInt(slot.count)
                 d.writeInt(slot.durability)
                 d.writeInt(slot.enchant)
+                d.writeFloat(safeFloat(slot.spoilSeconds, 0f, 0f, 1_000_000f))
             }
 
             d.writeInt(snapshot.bossProgress.size)
@@ -233,6 +235,7 @@ object WorldBackupCodec {
                 d.writeInt(cs.count)
                 d.writeInt(cs.durability)
                 d.writeInt(cs.enchant)
+                d.writeFloat(safeFloat(cs.spoilSeconds, 0f, 0f, 1_000_000f))
             }
 
             d.writeInt(snapshot.signTexts.size)
@@ -439,8 +442,9 @@ object WorldBackupCodec {
                 val count = d.readInt()
                 val durability = d.readInt()
                 val enchant = d.readInt()
+                val spoil = if (version >= FORMAT_VERSION) safeFloat(d.readFloat(), 0f, 0f, 1_000_000f) else 0f
                 if (idx in 0 until InventoryOps.TOTAL_SLOTS) {
-                    val slot = InventorySlot(itemId, count, durability, enchant)
+                    val slot = InventorySlot(itemId, count, durability, enchant, spoil)
                     slotArray[idx] = slot
                     slotPairs.add(idx to slot)
                 }
@@ -531,8 +535,9 @@ object WorldBackupCodec {
                 val count = d.readInt()
                 val dur = d.readInt()
                 val ench = d.readInt()
-                if (sIdx in 0 until 18 && itemId > 0 && count > 0) {
-                    chestSlots.add(ChestSlotSave(packed, sIdx, itemId, count, dur, ench))
+                val spoil = if (version >= FORMAT_VERSION) safeFloat(d.readFloat(), 0f, 0f, 1_000_000f) else 0f
+                if (sIdx in 0 until 27 && itemId > 0 && count > 0) {
+                    chestSlots.add(ChestSlotSave(packed, sIdx, itemId, count, dur, ench, spoil))
                 }
             }
 
@@ -601,7 +606,7 @@ object WorldBackupCodec {
             val spawnZ = if (version >= FORMAT_VERSION_V6) safeFloat(d.readFloat(), 1.35f, boundMinZ.toFloat(), boundMaxZ.toFloat()) else 1.35f
             val viewDistanceChunks = if (version >= FORMAT_VERSION_V7) d.readInt().coerceIn(2, 10) else 4
             val skillsBlob = when {
-                version >= FORMAT_VERSION -> {
+                version >= FORMAT_VERSION_V9 -> {
                     val len = d.readInt()
                     require(len in 0..MAX_SKILLS_BLOB_BYTES) { "Corrupt skills blob size: $len" }
                     val buf = ByteArray(len)

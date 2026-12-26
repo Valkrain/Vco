@@ -213,6 +213,11 @@ internal fun CddaNearbyGroundPanel(
                 }
             }
         }
+        Text(
+            text = stringResource(R.string.cdda_ground_manual_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = MutedMist,
+        )
         if (heldSlot != null && !heldSlot.isEmpty) {
             CddaGroundDropZone(
                 heldSlot = heldSlot,

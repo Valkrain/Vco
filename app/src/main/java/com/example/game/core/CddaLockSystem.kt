@@ -63,15 +63,24 @@ object CddaLockSystem {
             successProfXp = 28,
             failProfXp = 9,
         )
-        BlockId.SNARE_TRAP, BlockId.SPIKE_TRAP -> SkillActionSpec(
-            skill = SkillId.DEVICES,
-            difficulty = 1,
-            requiredProficiencies = listOf(ProficiencyId.TRAP_DISARMING),
-            successSkillXp = 24,
-            failSkillXp = 6,
-            successProfXp = 20,
-            failProfXp = 7,
-        )
+        BlockId.SNARE_TRAP,
+        BlockId.SPIKE_TRAP,
+        BlockId.BEAR_TRAP,
+        BlockId.NAILBOARD_TRAP,
+        BlockId.CALTROPS,
+        BlockId.TRIPWIRE_ALARM,
+        -> {
+            val diff = CddaTrapKind.fromBlockId(blockId)?.disarmDifficulty ?: 1
+            SkillActionSpec(
+                skill = SkillId.DEVICES,
+                difficulty = diff,
+                requiredProficiencies = listOf(ProficiencyId.TRAP_DISARMING),
+                successSkillXp = 20 + diff * 6,
+                failSkillXp = 6 + diff * 2,
+                successProfXp = 18 + diff * 4,
+                failProfXp = 7,
+            )
+        }
         else -> SkillActionSpec(
             skill = SkillId.DEVICES,
             difficulty = 1,
@@ -88,6 +97,7 @@ object CddaLockSystem {
         skills: PlayerSkills,
         hasLockpickKit: Boolean,
         hasImprovisedPick: Boolean,
+        hasMultitool: Boolean = false,
     ): LockActionPreview {
         val spec = specForBlock(blockId)
         val base = SkillActionResolver.preview(spec, skills)
@@ -96,28 +106,28 @@ object CddaLockSystem {
             hasLockpickKit -> 0.18f
             hasImprovisedPick -> 0.05f
             else -> 0f
-        }
+        } + if (hasMultitool) 0.08f else 0f
         val chance = (base.successChance + toolBonus).coerceIn(0.20f, 0.98f)
-        val baseDuration = when (blockId) {
-            BlockId.SECURITY_SAFE -> 3.6f
-            BlockId.SNARE_TRAP, BlockId.SPIKE_TRAP -> 1.8f
+        val baseDuration = when {
+            blockId == BlockId.SECURITY_SAFE -> 3.6f
+            BlockId.isCddaTrap(blockId) -> 1.8f
             else -> 2.4f
         }
         val speedFactor = when {
             hasLockpickKit -> 0.72f
             hasImprovisedPick -> 0.92f
             else -> 1.15f
-        }
+        } * if (hasMultitool) 0.85f else 1.0f
         val profPenalty = base.missingProficiencies.size * 0.45f
-        val duration = ((baseDuration + profPenalty) * speedFactor).coerceIn(1.1f, 5.2f)
+        val duration = ((baseDuration + profPenalty) * speedFactor).coerceIn(0.9f, 5.2f)
         return LockActionPreview(
             blockId = blockId,
             spec = spec,
             successChance = chance,
             durationSeconds = duration,
             missingProficiencies = base.missingProficiencies,
-            usedKit = hasLockpickKit,
-            usedImprovisedPick = !hasLockpickKit && hasImprovisedPick,
+            usedKit = hasLockpickKit || hasMultitool,
+            usedImprovisedPick = !hasLockpickKit && !hasMultitool && hasImprovisedPick,
         )
     }
 
@@ -180,7 +190,14 @@ object CddaLockSystem {
         return null
     }
 
-    /** Combines encoded skill/proficiency CSV, unlocked containers, and optional CDDA survival/zombie/clock blobs. */
+    /** Returns true when a CDDA world save lacks the Tier 3B save version tag (`CVER >= 3`). */
+    fun isLegacyCddaSave(mode: WorldMode, skillsBlob: String): Boolean {
+        if (mode != WorldMode.TIME_FREEZE_DEBUG) return false
+        val ver = extractMetaSection(skillsBlob, "CVER")?.toIntOrNull() ?: 0
+        return ver < CDDA_TIER3B_SAVE_VERSION
+    }
+
+    /** Combines encoded skill/proficiency CSV, unlocked containers, and optional CDDA survival/zombie/clock/character/Tier-3B blobs. */
     fun mergeSaveBlob(
         skillsBlob: String,
         unlocked: Set<ContainerCoord>,
@@ -190,6 +207,17 @@ object CddaLockSystem {
         ghostsBlob: String = "",
         worldBoundsBlob: String = "",
         overmapBlob: String = "",
+        weatherBlob: String = "",
+        cddaSaveVersion: Int? = null,
+        activeCharacterId: String = "",
+        characterBuildBlob: String = "",
+        characterAlive: Boolean? = null,
+        characterFlashlightOn: Boolean? = null,
+        worldUnlocksBlob: String = "",
+        bionicsBlob: String = "",
+        mutationsBlob: String = "",
+        powerGridBlob: String = "",
+        trapsBlob: String = "",
     ): String {
         val unlockedPart = encodeUnlocked(unlocked)
         val base = when {
@@ -207,6 +235,17 @@ object CddaLockSystem {
         if (ghostsBlob.isNotBlank()) sb.append(";BLUE=").append(ghostsBlob)
         if (worldBoundsBlob.isNotBlank()) sb.append(";WBND=").append(worldBoundsBlob)
         if (overmapBlob.isNotBlank()) sb.append(";OMAP=").append(overmapBlob)
+        if (weatherBlob.isNotBlank()) sb.append(";WTHR=").append(weatherBlob)
+        if (cddaSaveVersion != null && cddaSaveVersion > 0) sb.append(";CVER=").append(cddaSaveVersion)
+        if (activeCharacterId.isNotBlank()) sb.append(";CHID=").append(activeCharacterId)
+        if (characterBuildBlob.isNotBlank()) sb.append(";CBLD=").append(characterBuildBlob)
+        if (characterAlive != null) sb.append(";CALV=").append(if (characterAlive) "1" else "0")
+        if (characterFlashlightOn != null) sb.append(";CFL=").append(if (characterFlashlightOn) "1" else "0")
+        if (worldUnlocksBlob.isNotBlank()) sb.append(";WUNL=").append(worldUnlocksBlob)
+        if (bionicsBlob.isNotBlank()) sb.append(";BION=").append(bionicsBlob)
+        if (mutationsBlob.isNotBlank()) sb.append(";MUTS=").append(mutationsBlob)
+        if (powerGridBlob.isNotBlank()) sb.append(";GRID=").append(powerGridBlob)
+        if (trapsBlob.isNotBlank()) sb.append(";TRAP=").append(trapsBlob)
         return sb.toString()
     }
 

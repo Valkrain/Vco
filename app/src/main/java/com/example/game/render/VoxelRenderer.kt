@@ -502,14 +502,24 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         rebuildDirtyChunks(maxPerFrame = maxRebuilds)
 
         val viewBlocks = (sim.viewDistanceChunks.coerceIn(2, 10) * WorldGrid.CHUNK_SIZE).toFloat()
-        val fogEnd = if (sim.world.isStreaming) {
+        var fogEnd = if (sim.world.isStreaming) {
             viewBlocks + 10f
         } else if (sim.world.isTraditional) {
             minOf(132f, viewBlocks + 18f)
         } else {
             minOf(120f, viewBlocks + 24f)
         }
-        val fogStart = (fogEnd * 0.45f).coerceAtLeast(16f)
+        var fogStart = (fogEnd * 0.45f).coerceAtLeast(16f)
+        if (!sim.input.inTitleDiorama &&
+            sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG &&
+            sim.playerY >= -2f
+        ) {
+            val wFog = sim.weatherState.weather.fogDensity.coerceIn(0f, 0.85f)
+            if (wFog > 0.01f) {
+                fogEnd = (15f + (fogEnd - 15f) * (1f - wFog * 0.72f)).coerceAtLeast(14f)
+                fogStart = (fogEnd * (0.45f - wFog * 0.22f)).coerceAtLeast(3.5f)
+            }
+        }
 
         // 2. Bind World Shader & Color/Normal Atlases
         GLES30.glUseProgram(worldProgram)
@@ -533,8 +543,10 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glUniform1f(uWorldDayBright, curDayBrightness)
         GLES30.glUniform1f(uWorldTime, sim.worldTime)
         val heldItemId = sim.slots.getOrNull(sim.selectedHotbarIndex)?.itemId ?: 0
+        val headlightActive = !sim.input.inTitleDiorama && sim.cddaBionics.computeModifiers().headlightActive
         val flashActive = sim.flashlightOn && !sim.input.inTitleDiorama
         val heldLightMode = when {
+            headlightActive -> 4f
             flashActive -> 1f
             sim.input.inTitleDiorama -> 0f
             heldItemId == ItemId.GLOWSTICK -> 2f
@@ -705,6 +717,59 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             horizon[0] = lerp3(horizon[0], 0.18f, e * 0.92f)
             horizon[1] = lerp3(horizon[1], 0.07f, e * 0.92f)
             horizon[2] = lerp3(horizon[2], 0.28f, e * 0.92f)
+        }
+
+        // CDDA dynamic surface weather sky darkening, mist tint, heatwave glow, and lightning flashes
+        if (!sim.input.inTitleDiorama &&
+            sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG &&
+            sim.playerY >= -2f
+        ) {
+            val w = sim.weatherState.weather
+            val darken = w.skyDarken.coerceIn(0f, 0.80f)
+            val dayScale = 0.25f + 0.75f * dayW
+            if (darken > 0.01f) {
+                zenith[0] = lerp3(zenith[0], 0.14f * dayScale, darken * 0.75f)
+                zenith[1] = lerp3(zenith[1], 0.17f * dayScale, darken * 0.75f)
+                zenith[2] = lerp3(zenith[2], 0.22f * dayScale, darken * 0.75f)
+                horizon[0] = lerp3(horizon[0], 0.34f * dayScale, darken * 0.72f)
+                horizon[1] = lerp3(horizon[1], 0.39f * dayScale, darken * 0.72f)
+                horizon[2] = lerp3(horizon[2], 0.46f * dayScale, darken * 0.72f)
+                val dimMult = 1f - darken * 0.42f
+                sunColor[0] *= dimMult
+                sunColor[1] *= dimMult
+                sunColor[2] *= dimMult
+                curDayBrightness *= (1f - darken * 0.35f)
+            }
+            if (w.fogDensity > 0.30f) {
+                val fogBlend = ((w.fogDensity - 0.25f) * 1.15f).coerceIn(0f, 0.75f)
+                val mistR = if (w.snowIntensity > 0f) 0.78f else 0.64f
+                val mistG = if (w.snowIntensity > 0f) 0.84f else 0.69f
+                val mistB = if (w.snowIntensity > 0f) 0.92f else 0.74f
+                horizon[0] = lerp3(horizon[0], mistR * dayScale, fogBlend)
+                horizon[1] = lerp3(horizon[1], mistG * dayScale, fogBlend)
+                horizon[2] = lerp3(horizon[2], mistB * dayScale, fogBlend)
+            }
+            if (w == com.example.game.core.WeatherKind.HEATWAVE) {
+                horizon[0] = (horizon[0] + 0.10f * dayW).coerceAtMost(1f)
+                horizon[1] = (horizon[1] + 0.04f * dayW).coerceAtMost(1f)
+                horizon[2] = (horizon[2] - 0.08f * dayW).coerceAtLeast(0.05f)
+                sunColor[0] = (sunColor[0] + 0.06f * dayW).coerceAtMost(1f)
+                sunColor[2] = (sunColor[2] - 0.08f * dayW).coerceAtLeast(0.1f)
+            }
+            val flash = sim.weatherState.thunderFlashAlpha.coerceIn(0f, 1f)
+            if (flash > 0.01f) {
+                val f = flash * 0.68f
+                zenith[0] = lerp3(zenith[0], 0.90f, f)
+                zenith[1] = lerp3(zenith[1], 0.95f, f)
+                zenith[2] = lerp3(zenith[2], 1.00f, f)
+                horizon[0] = lerp3(horizon[0], 0.92f, f)
+                horizon[1] = lerp3(horizon[1], 0.96f, f)
+                horizon[2] = lerp3(horizon[2], 1.00f, f)
+                skyAmbient[0] = lerp3(skyAmbient[0], 0.90f, f * 0.75f)
+                skyAmbient[1] = lerp3(skyAmbient[1], 0.94f, f * 0.75f)
+                skyAmbient[2] = lerp3(skyAmbient[2], 1.00f, f * 0.75f)
+                curDayBrightness = maxOf(curDayBrightness, flash * 0.85f)
+            }
         }
 
         // Subterranean dark-zone attenuation: suppress daytime blue horizon fog when deep underground without skylight

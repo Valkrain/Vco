@@ -23,7 +23,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,11 +42,14 @@ import com.example.game.GameViewModel
 import com.example.game.HudDrawer
 import com.example.game.core.GameCommand
 import com.example.game.core.GameScreenMode
+import com.example.game.core.CddaCharacterCreatorTarget
+import com.example.game.ui.CddaCharacterCreatorOverlay
 import com.example.game.ui.DrawerHost
 import com.example.game.ui.GameHudOverlay
 import com.example.game.ui.PauseOverlay
 import com.example.game.ui.TitleOverlay
 import com.example.game.ui.TouchCustomizeOverlay
+import com.example.game.ui.WorldSlotsDialog
 import com.example.ui.theme.ObsidianSlateDeep
 import com.example.ui.theme.VoidCraftTheme
 import com.example.ui.theme.VoidEmerald
@@ -68,6 +73,10 @@ class MainActivity : ComponentActivity() {
                 val externalBackup by gameViewModel.externalBackup.collectAsStateWithLifecycle()
                 val worldSlots by gameViewModel.worldSlots.collectAsStateWithLifecycle()
                 val worldGenStatus by gameViewModel.worldGenStatus.collectAsStateWithLifecycle()
+                val pendingCharacterCreator by gameViewModel.pendingCharacterCreator.collectAsStateWithLifecycle()
+                val legacySaveNotice by gameViewModel.legacySaveNotice.collectAsStateWithLifecycle()
+                val cddaCharactersBySlot by gameViewModel.cddaCharactersBySlot.collectAsStateWithLifecycle()
+                var showInGameWorldsRoster by remember { mutableStateOf(false) }
                 val context = LocalContext.current
                 val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -165,6 +174,25 @@ class MainActivity : ComponentActivity() {
                                 onRestoreExternalSlot = { summary -> gameViewModel.restoreFromExternalFolder(summary.slotId) },
                                 onPreviewRandomName = { gameViewModel.previewRandomWorldName() },
                                 onPreviewRandomSeed = { gameViewModel.previewRandomSeed() },
+                                legacySaveNotice = legacySaveNotice,
+                                onDismissLegacyNotice = { gameViewModel.dismissLegacySaveNotice() },
+                                cddaCharactersBySlot = cddaCharactersBySlot,
+                                onOpenCddaCreatorForNewWorld = { name, seed ->
+                                    gameViewModel.openCddaCharacterCreator(
+                                        CddaCharacterCreatorTarget.NewWorld(name, seed),
+                                    )
+                                },
+                                onOpenCddaCreatorForExistingWorld = { slotId, worldName, dayNum ->
+                                    gameViewModel.openCddaCharacterCreator(
+                                        CddaCharacterCreatorTarget.ExistingWorld(slotId, worldName, dayNum),
+                                    )
+                                },
+                                onSwitchCddaCharacter = { slotId, charId, play ->
+                                    gameViewModel.switchToCddaCharacter(slotId, charId, play)
+                                },
+                                onDeleteCddaCharacter = { slotId, charId ->
+                                    gameViewModel.deleteCddaCharacter(slotId, charId)
+                                },
                             )
                         }
                         GameScreenMode.PLAYING -> {
@@ -177,6 +205,16 @@ class MainActivity : ComponentActivity() {
                                     onCommand = { gameViewModel.commands.post(it) },
                                     onToggleDrawer = { gameViewModel.toggleDrawer(it) },
                                     onTogglePause = { gameViewModel.togglePause() },
+                                    onCreateNewCharacterInWorld = {
+                                        gameViewModel.openCddaCharacterCreator(
+                                            CddaCharacterCreatorTarget.ExistingWorld(
+                                                slotId = hud.slotId,
+                                                worldName = hud.worldName,
+                                                dayNumber = 1,
+                                            ),
+                                        )
+                                    },
+                                    onOpenWorldsAndCharacters = { showInGameWorldsRoster = true },
                                 )
                             }
                         }
@@ -215,6 +253,48 @@ class MainActivity : ComponentActivity() {
                             settings = touchSettings,
                             onUpdate = { gameViewModel.updateTouchSettings(it) },
                             onDone = { gameViewModel.openCustomizeControls(false) },
+                        )
+                    }
+
+                    if (showInGameWorldsRoster) {
+                        WorldSlotsDialog(
+                            worldSlots = worldSlots,
+                            externalBackup = externalBackup,
+                            onSwitchSlot = { id, play ->
+                                showInGameWorldsRoster = false
+                                gameViewModel.switchToWorldSlot(id, play)
+                            },
+                            onRenameSlot = { id, name -> gameViewModel.renameWorldSlot(id, name) },
+                            onDeleteSlot = { id -> gameViewModel.deleteWorldSlot(id) },
+                            onRestoreExternalSlot = { summary -> gameViewModel.restoreFromExternalFolder(summary.slotId) },
+                            onCreateNewWorld = {
+                                showInGameWorldsRoster = false
+                                gameViewModel.returnToTitle()
+                            },
+                            onPreviewRandomName = { gameViewModel.previewRandomWorldName() },
+                            onDismiss = { showInGameWorldsRoster = false },
+                            cddaCharactersBySlot = cddaCharactersBySlot,
+                            onSwitchCddaCharacter = { slotId, charId, play ->
+                                showInGameWorldsRoster = false
+                                gameViewModel.switchToCddaCharacter(slotId, charId, play)
+                            },
+                            onCreateCharacterInWorld = { slotId, worldName, dayNum ->
+                                showInGameWorldsRoster = false
+                                gameViewModel.openCddaCharacterCreator(
+                                    CddaCharacterCreatorTarget.ExistingWorld(slotId, worldName, dayNum),
+                                )
+                            },
+                            onDeleteCddaCharacter = { slotId, charId ->
+                                gameViewModel.deleteCddaCharacter(slotId, charId)
+                            },
+                        )
+                    }
+
+                    pendingCharacterCreator?.let { target ->
+                        CddaCharacterCreatorOverlay(
+                            target = target,
+                            onCancel = { gameViewModel.cancelCddaCharacterCreator() },
+                            onLaunch = { build -> gameViewModel.launchCddaCharacter(target, build) },
                         )
                     }
                 }

@@ -110,6 +110,13 @@ fun TitleOverlay(
     onRestoreExternalSlot: (BackupSummary) -> Unit = {},
     onPreviewRandomName: () -> String = { WorldNameGenerator.generateUnique() },
     onPreviewRandomSeed: () -> String = { WorldSeedCodec.randomSeed().toString() },
+    legacySaveNotice: String? = null,
+    onDismissLegacyNotice: () -> Unit = {},
+    cddaCharactersBySlot: Map<String, List<com.example.game.core.CddaCharacterSummary>> = emptyMap(),
+    onOpenCddaCreatorForNewWorld: ((String?, String?) -> Unit)? = null,
+    onOpenCddaCreatorForExistingWorld: (String, String, Int) -> Unit = { _, _, _ -> },
+    onSwitchCddaCharacter: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    onDeleteCddaCharacter: (String, String) -> Unit = { _, _ -> },
 ) {
     var showModePicker by remember { mutableStateOf(false) }
     var newWorldNameDraft by remember { mutableStateOf("") }
@@ -148,6 +155,31 @@ fun TitleOverlay(
                 style = MaterialTheme.typography.displayLarge.copy(fontSize = 34.sp),
                 color = CrispIvory,
             )
+            if (!legacySaveNotice.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF7F1D1D).copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                        .border(1.dp, Color(0xFFEF4444), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("legacy_save_notice_banner"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = legacySaveNotice,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrispIvory,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = onDismissLegacyNotice,
+                        modifier = Modifier.testTag("btn_dismiss_legacy_notice"),
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close), tint = CrispIvory, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
             if (hud.hasExistingSave) {
                 Text(
                     text = hud.worldName,
@@ -340,6 +372,10 @@ fun TitleOverlay(
             },
             onPreviewRandomName = onPreviewRandomName,
             onDismiss = { showWorldsDialog = false },
+            cddaCharactersBySlot = cddaCharactersBySlot,
+            onSwitchCddaCharacter = onSwitchCddaCharacter,
+            onCreateCharacterInWorld = onOpenCddaCreatorForExistingWorld,
+            onDeleteCddaCharacter = onDeleteCddaCharacter,
         )
     }
 
@@ -484,6 +520,7 @@ fun TitleOverlay(
                             val optionalName = newWorldNameDraft.trim().ifEmpty { null }
                             val optionalSeed = newWorldSeedDraft.trim().ifEmpty { null }
                             when {
+                                onOpenCddaCreatorForNewWorld != null -> onOpenCddaCreatorForNewWorld(optionalName, optionalSeed)
                                 onNewWorldWithSeed != null -> onNewWorldWithSeed(WorldMode.TIME_FREEZE_DEBUG, optionalName, optionalSeed)
                                 onNewWorldNamed != null -> onNewWorldNamed(WorldMode.TIME_FREEZE_DEBUG, optionalName)
                                 else -> onNewWorld(WorldMode.TIME_FREEZE_DEBUG)
@@ -685,7 +722,11 @@ fun DrawerHost(
                 } else {
                     BiomeAtlasContent(hud)
                 }
-                HudDrawer.ALTAR -> BossAltarContent(hud, slotArray, onCommand)
+                HudDrawer.ALTAR -> if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    androidx.compose.runtime.LaunchedEffect(Unit) { onClose() }
+                } else {
+                    BossAltarContent(hud, slotArray, onCommand)
+                }
                 HudDrawer.SETTINGS -> SettingsContent(
                     hud = hud,
                     touchSettings = touchSettings,

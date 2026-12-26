@@ -179,7 +179,8 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 val tapCrystal = sim.combatAndAiSystem.findDragonCrystalInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
                 val tapBoss = sim.combatAndAiSystem.findBossInMeleeCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
                 val tapDragon = sim.combatAndAiSystem.findDragonInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
-                val tapZombie = sim.zombieAndStealthSystem.pickZombieInAim(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], reach = 3.8f)
+                val tapZombieReach = com.example.game.core.CombatSkillResolver.meleeReachDistance(heldItemId)
+                val tapZombie = sim.zombieAndStealthSystem.pickZombieInAim(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], reach = tapZombieReach)
                 val tapAnimal = sim.combatAndAiSystem.findAnimalInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
                 val held = sim.slots[sim.selectedHotbarIndex]
                 val animalInteract = tapAnimal != null && held.itemId in listOf(
@@ -187,14 +188,53 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 )
                 when {
                     tapCrystal != null -> sim.combatAndAiSystem.smashDragonCrystal(tapCrystal)
-                    tapBoss != null -> sim.combatAndAiSystem.strikeBoss(tapBoss)
-                    tapDragon != null -> sim.combatAndAiSystem.strikeDragon(tapDragon)
-                    tapZombie != null -> sim.combatAndAiSystem.strikeZombie(tapZombie)
+                    tapBoss != null -> {
+                        val z = com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                            ro[0], ro[1], ro[2], rd[0], rd[1], rd[2],
+                            tapBoss.x, tapBoss.y, tapBoss.z, tapBoss.yaw,
+                            entityHeight = (if (tapBoss.body.isCrawler()) 1.15f else 2.25f) * tapBoss.def.scale,
+                            anatomy = tapBoss.body.anatomy,
+                            isCrawler = tapBoss.body.isCrawler(),
+                            entityWidth = 1.35f * tapBoss.def.scale,
+                        )
+                        sim.combatAndAiSystem.strikeBoss(tapBoss, hitZone = z)
+                    }
+                    tapDragon != null -> {
+                        val z = com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                            ro[0], ro[1], ro[2], rd[0], rd[1], rd[2],
+                            tapDragon.x, tapDragon.y - 0.8f, tapDragon.z, tapDragon.yaw,
+                            entityHeight = 2.2f,
+                            anatomy = tapDragon.body.anatomy,
+                            entityWidth = 5.4f,
+                        )
+                        sim.combatAndAiSystem.strikeDragon(tapDragon, hitZone = z)
+                    }
+                    tapZombie != null -> {
+                        val z = com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                            ro[0], ro[1], ro[2], rd[0], rd[1], rd[2],
+                            tapZombie.x, tapZombie.y, tapZombie.z, tapZombie.yaw,
+                            entityHeight = (if (tapZombie.body.isCrawler()) 0.82f else 1.84f) * tapZombie.variant.bodyScale,
+                            anatomy = tapZombie.body.anatomy,
+                            isCrawler = tapZombie.body.isCrawler(),
+                            entityWidth = 0.85f * tapZombie.variant.widthScale,
+                        )
+                        sim.combatAndAiSystem.strikeZombie(tapZombie, hitZone = z)
+                    }
                     animalInteract -> handlePlaceOrUse(
                         ro[0], ro[1], ro[2], rd[0], rd[1], rd[2],
                         sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f, includeNonSolid = true),
                     )
-                    tapAnimal != null -> sim.combatAndAiSystem.strikeAnimal(tapAnimal)
+                    tapAnimal != null -> {
+                        val dims = com.example.game.core.AnimalDimensions.compute(tapAnimal.kind, tapAnimal.sizeScale, tapAnimal.isBaby)
+                        val z = com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                            ro[0], ro[1], ro[2], rd[0], rd[1], rd[2],
+                            tapAnimal.x, tapAnimal.y, tapAnimal.z, tapAnimal.yaw,
+                            entityHeight = dims.height,
+                            anatomy = tapAnimal.body.anatomy,
+                            entityWidth = dims.halfWidth * 2f,
+                        )
+                        sim.combatAndAiSystem.strikeAnimal(tapAnimal, hitZone = z)
+                    }
                     else -> {
                         val tapHit = sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f, includeNonSolid = true)
                         if (tapHit != null) {
@@ -246,8 +286,81 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         val hitBoss = sim.combatAndAiSystem.findBossInMeleeCone(mox, moy, moz, mdx, mdy, mdz)
         val hitCrystal = sim.combatAndAiSystem.findDragonCrystalInCone(mox, moy, moz, mdx, mdy, mdz)
         val hitDragon = sim.combatAndAiSystem.findDragonInCone(mox, moy, moz, mdx, mdy, mdz)
-        val hitZombie = sim.zombieAndStealthSystem.pickZombieInAim(mox, moy, moz, mdx, mdy, mdz, reach = 3.8f)
+        val zombieMeleeReach = com.example.game.core.CombatSkillResolver.meleeReachDistance(heldItemId)
+        val hitZombie = sim.zombieAndStealthSystem.pickZombieInAim(mox, moy, moz, mdx, mdy, mdz, reach = zombieMeleeReach)
         val hitAnimal = sim.combatAndAiSystem.findAnimalInCone(mox, moy, moz, mdx, mdy, mdz)
+
+        // Live aimed creature HUD readout showing aimed segment and all 6 body segments
+        sim.aimedTargetCreatureHud = when {
+            hitBoss != null -> {
+                val aimZone = com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                    mox, moy, moz, mdx, mdy, mdz,
+                    hitBoss.x, hitBoss.y, hitBoss.z, hitBoss.yaw,
+                    entityHeight = (if (hitBoss.body.isCrawler()) 1.15f else 2.25f) * hitBoss.def.scale,
+                    anatomy = hitBoss.body.anatomy,
+                    isCrawler = hitBoss.body.isCrawler(),
+                    entityWidth = 1.35f * hitBoss.def.scale,
+                )
+                hitBoss.body.toHudState(
+                    name = hitBoss.def.name,
+                    hp = hitBoss.hp,
+                    maxHp = hitBoss.def.maxHp,
+                    accentHex = hitBoss.def.accentColor.toLong() and 0xFFFFFFFFL,
+                    lastHitLabel = "Aim: ${hitBoss.body.anatomy.labelFor(aimZone)}",
+                )
+            }
+            hitDragon != null -> {
+                val aimZone = com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                    mox, moy, moz, mdx, mdy, mdz,
+                    hitDragon.x, hitDragon.y - 0.8f, hitDragon.z, hitDragon.yaw,
+                    entityHeight = 2.2f,
+                    anatomy = hitDragon.body.anatomy,
+                    entityWidth = 5.4f,
+                )
+                hitDragon.body.toHudState(
+                    name = "Ender Void Dragon",
+                    hp = hitDragon.hp,
+                    maxHp = hitDragon.maxHp,
+                    accentHex = 0xFFA78BFA,
+                    lastHitLabel = "Aim: ${hitDragon.body.anatomy.labelFor(aimZone)}",
+                )
+            }
+            hitZombie != null -> {
+                val aimZone = com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                    mox, moy, moz, mdx, mdy, mdz,
+                    hitZombie.x, hitZombie.y, hitZombie.z, hitZombie.yaw,
+                    entityHeight = (if (hitZombie.body.isCrawler()) 0.82f else 1.84f) * hitZombie.variant.bodyScale,
+                    anatomy = hitZombie.body.anatomy,
+                    isCrawler = hitZombie.body.isCrawler(),
+                    entityWidth = 0.85f * hitZombie.variant.widthScale,
+                )
+                hitZombie.body.toHudState(
+                    name = hitZombie.variant.label,
+                    hp = hitZombie.hp,
+                    maxHp = hitZombie.variant.maxHp,
+                    accentHex = hitZombie.variant.accentHex,
+                    lastHitLabel = "Aim: ${hitZombie.body.anatomy.labelFor(aimZone)}",
+                )
+            }
+            hitAnimal != null -> {
+                val dims = com.example.game.core.AnimalDimensions.compute(hitAnimal.kind, hitAnimal.sizeScale, hitAnimal.isBaby)
+                val aimZone = com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                    mox, moy, moz, mdx, mdy, mdz,
+                    hitAnimal.x, hitAnimal.y, hitAnimal.z, hitAnimal.yaw,
+                    entityHeight = dims.height,
+                    anatomy = hitAnimal.body.anatomy,
+                    entityWidth = dims.halfWidth * 2f,
+                )
+                hitAnimal.body.toHudState(
+                    name = hitAnimal.kind.displayName,
+                    hp = hitAnimal.hp,
+                    maxHp = hitAnimal.maxHp,
+                    accentHex = 0xFF34D399,
+                    lastHitLabel = "Aim: ${hitAnimal.body.anatomy.labelFor(aimZone)}",
+                )
+            }
+            else -> null
+        }
 
         if (sim.input.attackQueued) {
             sim.input.attackQueued = false
@@ -260,10 +373,49 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 heldId == ItemId.FLASHLIGHT ->
                     sim.scavengerItemsHandler.tryUseUtilityOrSupply(heldId)
                 hitCrystal != null -> sim.combatAndAiSystem.smashDragonCrystal(hitCrystal)
-                hitBoss != null -> sim.combatAndAiSystem.strikeBoss(hitBoss)
-                hitDragon != null -> sim.combatAndAiSystem.strikeDragon(hitDragon)
-                hitZombie != null -> sim.combatAndAiSystem.strikeZombie(hitZombie)
-                hitAnimal != null -> sim.combatAndAiSystem.strikeAnimal(hitAnimal)
+                hitBoss != null -> {
+                    val aimZone = com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                        mox, moy, moz, mdx, mdy, mdz,
+                        hitBoss.x, hitBoss.y, hitBoss.z, hitBoss.yaw,
+                        entityHeight = (if (hitBoss.body.isCrawler()) 1.15f else 2.25f) * hitBoss.def.scale,
+                        anatomy = hitBoss.body.anatomy,
+                        isCrawler = hitBoss.body.isCrawler(),
+                        entityWidth = 1.35f * hitBoss.def.scale,
+                    )
+                    sim.combatAndAiSystem.strikeBoss(hitBoss, hitZone = aimZone)
+                }
+                hitDragon != null -> {
+                    val aimZone = com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                        mox, moy, moz, mdx, mdy, mdz,
+                        hitDragon.x, hitDragon.y - 0.8f, hitDragon.z, hitDragon.yaw,
+                        entityHeight = 2.2f,
+                        anatomy = hitDragon.body.anatomy,
+                        entityWidth = 5.4f,
+                    )
+                    sim.combatAndAiSystem.strikeDragon(hitDragon, hitZone = aimZone)
+                }
+                hitZombie != null -> {
+                    val aimZone = com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                        mox, moy, moz, mdx, mdy, mdz,
+                        hitZombie.x, hitZombie.y, hitZombie.z, hitZombie.yaw,
+                        entityHeight = (if (hitZombie.body.isCrawler()) 0.82f else 1.84f) * hitZombie.variant.bodyScale,
+                        anatomy = hitZombie.body.anatomy,
+                        isCrawler = hitZombie.body.isCrawler(),
+                        entityWidth = 0.85f * hitZombie.variant.widthScale,
+                    )
+                    sim.combatAndAiSystem.strikeZombie(hitZombie, hitZone = aimZone)
+                }
+                hitAnimal != null -> {
+                    val dims = com.example.game.core.AnimalDimensions.compute(hitAnimal.kind, hitAnimal.sizeScale, hitAnimal.isBaby)
+                    val aimZone = com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                        mox, moy, moz, mdx, mdy, mdz,
+                        hitAnimal.x, hitAnimal.y, hitAnimal.z, hitAnimal.yaw,
+                        entityHeight = dims.height,
+                        anatomy = hitAnimal.body.anatomy,
+                        entityWidth = dims.halfWidth * 2f,
+                    )
+                    sim.combatAndAiSystem.strikeAnimal(hitAnimal, hitZone = aimZone)
+                }
                 else -> {
                     val nearbyCorpse = if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
                         sim.zombieAndStealthSystem.findNearbyUnpulpedCorpse(maxDist = 2.4f)
@@ -474,6 +626,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             }
             ContextActionKind.SLEEP_COT -> sim.handleRestOrSleep(4.0f)
             ContextActionKind.USE_WORKBENCH, ContextActionKind.USE_STOVE -> sim.onRequestOpenCraft()
+            ContextActionKind.TOGGLE_CURTAIN -> hit?.let { sim.furnitureSystem.toggleWindowCurtain(it.x, it.y, it.z) }
             ContextActionKind.NONE -> Unit
         }
     }
@@ -638,6 +791,38 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                         if (isOpen) "CLOSE MANHOLE" else "OPEN MANHOLE",
                     )
                 }
+                BlockId.CRACKED_GLASS, BlockId.VOID_GLASS, BlockId.SOLAR_GLASS -> {
+                    if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                        return ContextActionPrompt(
+                            ContextActionKind.TOGGLE_CURTAIN,
+                            "CLOSE CURTAIN",
+                        )
+                    }
+                }
+                BlockId.WINDOW_CURTAIN_CLOSED -> {
+                    if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                        return ContextActionPrompt(
+                            ContextActionKind.TOGGLE_CURTAIN,
+                            "OPEN CURTAIN",
+                        )
+                    }
+                }
+                BlockId.CRACKED_GLASS, BlockId.VOID_GLASS, BlockId.SOLAR_GLASS -> {
+                    if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                        return ContextActionPrompt(
+                            ContextActionKind.TOGGLE_CURTAIN,
+                            "CLOSE CURTAIN",
+                        )
+                    }
+                }
+                BlockId.WINDOW_CURTAIN_CLOSED -> {
+                    if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                        return ContextActionPrompt(
+                            ContextActionKind.TOGGLE_CURTAIN,
+                            "OPEN CURTAIN",
+                        )
+                    }
+                }
                 BlockId.LEVER -> {
                     val isOn = ((sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)] ?: 0) and 1) != 0
                     return ContextActionPrompt(
@@ -732,37 +917,39 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 )
             }
         }
-        val portalDist = sqrt(
-            (sim.playerX - (sim.world.portalX + 0.5f)) * (sim.playerX - (sim.world.portalX + 0.5f)) +
-                (sim.playerZ - (sim.world.portalZ + 0.5f)) * (sim.playerZ - (sim.world.portalZ + 0.5f)),
-        )
-        if (sim.portalUnlocked && portalDist < 4.5f) {
-            if (sim.portalActive && sim.activeDragon == null) {
-                return ContextActionPrompt(
-                    ContextActionKind.ENTER_PORTAL,
-                    UiText.Resource(R.string.prompt_enter_portal, fallback = "ENTER PORTAL"),
-                )
+        if (sim.worldMode != com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+            val portalDist = sqrt(
+                (sim.playerX - (sim.world.portalX + 0.5f)) * (sim.playerX - (sim.world.portalX + 0.5f)) +
+                    (sim.playerZ - (sim.world.portalZ + 0.5f)) * (sim.playerZ - (sim.world.portalZ + 0.5f)),
+            )
+            if (sim.portalUnlocked && portalDist < 4.5f) {
+                if (sim.portalActive && sim.activeDragon == null) {
+                    return ContextActionPrompt(
+                        ContextActionKind.ENTER_PORTAL,
+                        UiText.Resource(R.string.prompt_enter_portal, fallback = "ENTER PORTAL"),
+                    )
+                }
+                if (!sim.portalActive && InventoryOps.countOf(sim.slots, ItemId.ENDER_EYE) > 0) {
+                    return ContextActionPrompt(
+                        ContextActionKind.SOCKET_EYE,
+                        UiText.Resource(R.string.prompt_socket_eye, fallback = "SOCKET EYE"),
+                    )
+                }
             }
-            if (!sim.portalActive && InventoryOps.countOf(sim.slots, ItemId.ENDER_EYE) > 0) {
-                return ContextActionPrompt(
-                    ContextActionKind.SOCKET_EYE,
-                    UiText.Resource(R.string.prompt_socket_eye, fallback = "SOCKET EYE"),
-                )
-            }
-        }
-        val nearestAltar = sim.findNearestAltarCoord()
-        val altarDist = if (nearestAltar != null) {
-            val adx = sim.playerX - (nearestAltar.first + 0.5f)
-            val ady = (sim.playerY + 0.5f) - (nearestAltar.second + 0.5f)
-            val adz = sim.playerZ - (nearestAltar.third + 0.5f)
-            sqrt(adx * adx + ady * ady + adz * adz)
-        } else Float.POSITIVE_INFINITY
-        if (altarDist < 4.5f && sim.activeBoss == null && sim.activeDragon == null) {
-            if (sim.slots.any { ItemRegistry.get(it.itemId)?.bossTier ?: -1 >= 0 }) {
-                return ContextActionPrompt(
-                    ContextActionKind.SUMMON_ALTAR,
-                    UiText.Resource(R.string.prompt_summon_boss, fallback = "SUMMON BOSS"),
-                )
+            val nearestAltar = sim.findNearestAltarCoord()
+            val altarDist = if (nearestAltar != null) {
+                val adx = sim.playerX - (nearestAltar.first + 0.5f)
+                val ady = (sim.playerY + 0.5f) - (nearestAltar.second + 0.5f)
+                val adz = sim.playerZ - (nearestAltar.third + 0.5f)
+                sqrt(adx * adx + ady * ady + adz * adz)
+            } else Float.POSITIVE_INFINITY
+            if (altarDist < 4.5f && sim.activeBoss == null && sim.activeDragon == null) {
+                if (sim.slots.any { ItemRegistry.get(it.itemId)?.bossTier ?: -1 >= 0 }) {
+                    return ContextActionPrompt(
+                        ContextActionKind.SUMMON_ALTAR,
+                        UiText.Resource(R.string.prompt_summon_boss, fallback = "SUMMON BOSS"),
+                    )
+                }
             }
         }
         if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {

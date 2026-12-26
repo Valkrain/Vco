@@ -21,6 +21,7 @@ import com.example.game.core.TileId
 import com.example.game.core.ToolType
 import com.example.game.core.UiText
 import com.example.game.core.WorldGrid
+import com.example.game.core.WorldMode
 import kotlin.math.sqrt
 
 /**
@@ -160,14 +161,16 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             }
         }
 
-        // 2. Ender Eye & Boss Altar Orb activation
-        if (held.itemId == ItemId.ENDER_EYE) {
-            handleSocketEnderEye()
-            return
-        }
-        if (heldDef != null && heldDef.category == ItemCategory.ORB && heldDef.bossTier >= 0) {
-            sim.combatAndAiSystem.handleSummonBoss(heldDef.bossTier)
-            return
+        // 2. Ender Eye & Boss Altar Orb activation (Traditional & One-Block only — never in CDDA)
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            if (held.itemId == ItemId.ENDER_EYE) {
+                handleSocketEnderEye()
+                return
+            }
+            if (heldDef != null && heldDef.category == ItemCategory.ORB && heldDef.bossTier >= 0) {
+                sim.combatAndAiSystem.handleSummonBoss(heldDef.bossTier)
+                return
+            }
         }
 
         // 2b. Random Seed Bag unpack & Biome Seed deployment
@@ -205,20 +208,18 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             return
         }
         if (heldDef != null && heldDef.category == ItemCategory.FOOD) {
+            if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                if (sim.consumeCddaFoodSlot(sim.selectedHotbarIndex)) {
+                    sim.swingProgress = 1f
+                }
+                return
+            }
             if (sim.health < sim.maxHealth || sim.hunger < 20f) {
                 sim.health = (sim.health + heldDef.healAmount).coerceAtMost(sim.maxHealth)
                 sim.hunger = (sim.hunger + heldDef.hungerAmount).coerceAtMost(20f)
                 val newCount = held.count - 1
                 sim.slots[sim.selectedHotbarIndex] = if (newCount <= 0) InventorySlot() else held.copy(count = newCount)
                 sim.audio.playPickup()
-                if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
-                    val eatSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
-                        com.example.game.core.CddaMovementAndTime.COST_EAT_FOOD,
-                        sim.cddaSpeed,
-                    )
-                    sim.advanceCddaTime(eatSec)
-                    sim.swingProgress = 1f
-                }
                 sim.showToast(R.string.toast_ate_food, 0xFF34D399, heldDef.name, fallback = "Ate ${heldDef.name}")
                 sim.saveDirty = true
             }
@@ -314,6 +315,7 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
         if (!bypassInteractive) {
             when (hitBlock) {
                 BlockId.ALTAR_PEDESTAL -> {
+                    if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) return
                     val orbSlot = sim.slots.firstOrNull { ItemRegistry.get(it.itemId)?.bossTier ?: -1 >= 0 }
                     if (orbSlot != null) {
                         sim.combatAndAiSystem.handleSummonBoss(ItemRegistry.get(orbSlot.itemId)!!.bossTier)
@@ -322,8 +324,8 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     }
                     return
                 }
-                BlockId.PORTAL_FRAME -> { handleSocketEnderEye(); return }
-                BlockId.PORTAL_VORTEX -> { handleEnterEndPortal(); return }
+                BlockId.PORTAL_FRAME -> { if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) handleSocketEnderEye(); return }
+                BlockId.PORTAL_VORTEX -> { if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) handleEnterEndPortal(); return }
                 BlockId.CRAFT_TABLE -> { sim.onRequestOpenCraft(); return }
                 BlockId.FURNACE -> { sim.onRequestOpenFurnace(); return }
                 BlockId.BONUS_CHEST -> {
@@ -343,10 +345,15 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     val drops = com.example.game.core.CddaLootTables.rollLoot(hitBlock, district, sim.rng)
                     sim.world.setBlock(hit.x, hit.y, hit.z, BlockId.AIR)
                     sim.audio.playChest()
+                    val isCdda = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
                     for (d in drops) {
-                        val added = InventoryOps.addItem(sim.slots, d.itemId, d.count)
-                        if (added < d.count) {
-                            sim.spawnLootDrop(hit.x + 0.5f, hit.y + 0.8f, hit.z + 0.5f, d.itemId, d.count - added)
+                        if (isCdda) {
+                            sim.spawnLootDrop(hit.x + 0.5f, hit.y + 0.8f, hit.z + 0.5f, d.itemId, d.count)
+                        } else {
+                            val added = InventoryOps.addItem(sim.slots, d.itemId, d.count)
+                            if (added < d.count) {
+                                sim.spawnLootDrop(hit.x + 0.5f, hit.y + 0.8f, hit.z + 0.5f, d.itemId, d.count - added)
+                            }
                         }
                     }
                     sim.spawnBlockParticles(hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f, BlockRegistry.get(hitBlock).sideTile, 10, 0f)
@@ -360,7 +367,7 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                         R.string.toast_cdda_looted,
                         district.accentHex,
                         BlockRegistry.get(hitBlock).name,
-                        fallback = "Scavenged ${BlockRegistry.get(hitBlock).name}",
+                        fallback = "Searched ${BlockRegistry.get(hitBlock).name} — pick up from Inventory",
                     )
                     sim.saveDirty = true
                     sim.pushHudSnapshot()
@@ -368,6 +375,43 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 }
                 BlockId.SNARE_TRAP -> {
                     sim.progressionAndLootSystem.startLockAction(hit.x, hit.y, hit.z, hitBlock)
+                    return
+                }
+                BlockId.BEAR_TRAP,
+                BlockId.NAILBOARD_TRAP,
+                BlockId.CALTROPS,
+                BlockId.TRIPWIRE_ALARM -> {
+                    val rec = sim.cddaTraps.trapAt(hit.x, hit.y, hit.z)
+                    if (rec != null && !rec.armed) {
+                        sim.cddaTraps.resetTrap(hit.x, hit.y, hit.z)
+                        sim.audio.playLeverClick()
+                        sim.showToast("${rec.kind.label} re-armed.", 0xFF34D399)
+                    } else {
+                        sim.cddaTraps.disarmTrap(hit.x, hit.y, hit.z)
+                        val dropId = rec?.kind?.itemId ?: BlockRegistry.get(hitBlock).dropItemId
+                        sim.world.setBlock(hit.x, hit.y, hit.z, BlockId.AIR)
+                        if (dropId > 0) sim.spawnLootDrop(hit.x + 0.5f, hit.y + 0.35f, hit.z + 0.5f, dropId, 1)
+                        sim.audio.playLeverClick()
+                        sim.showToast("Disarmed ${BlockRegistry.get(hitBlock).name}.", 0xFF94A3B8)
+                    }
+                    sim.saveDirty = true
+                    sim.pushHudSnapshot()
+                    return
+                }
+                BlockId.SOLAR_PANEL,
+                BlockId.BATTERY_BANK,
+                BlockId.FUEL_GENERATOR,
+                BlockId.POWERED_WORKLIGHT,
+                BlockId.POWERED_MINIFRIDGE,
+                BlockId.CHARGING_STATION,
+                BlockId.AUTODOC_RIG -> {
+                    val kind = com.example.game.core.PowerNodeKind.fromBlockId(hitBlock)
+                    if (kind != null && sim.cddaPowerGrid.nodeAt(hit.x, hit.y, hit.z) == null) {
+                        sim.cddaPowerGrid.placeNode(hit.x, hit.y, hit.z, kind)
+                    }
+                    sim.inspectedPowerNodeCoord = com.example.game.core.ContainerCoord(hit.x, hit.y, hit.z)
+                    sim.audio.playLeverClick()
+                    sim.pushHudSnapshot()
                     return
                 }
                 BlockId.CHEST -> { sim.redstoneAndUtilitySystem.openChest(hit.x, hit.y, hit.z); return }
@@ -580,6 +624,29 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             }
         }
         if (BlockRegistry.get(heldDef.placeBlockId).gravity) BlockMechanics.applyGravityAt(sim.world, px, py, pz)
+        if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            com.example.game.core.CddaTrapKind.fromBlockId(heldDef.placeBlockId)?.let { tk ->
+                sim.cddaTraps.recordPlaced(px, py, pz, tk, playerPlaced = true)
+                if (tk == com.example.game.core.CddaTrapKind.BEAR_TRAP || tk == com.example.game.core.CddaTrapKind.TRIPWIRE_ALARM) {
+                    if (sim.worldUnlockLedger.unlockBlueprint(com.example.game.core.WorldTechBlueprint.TRAP_CACHE)) {
+                        sim.showToast("World Unlock: Perimeter Defense Kit!", 0xFFF59E0B)
+                    }
+                }
+            }
+            com.example.game.core.PowerNodeKind.fromBlockId(heldDef.placeBlockId)?.let { pk ->
+                sim.cddaPowerGrid.placeNode(px, py, pz, pk)
+                val unlockedBp = when (pk) {
+                    com.example.game.core.PowerNodeKind.SOLAR_PANEL,
+                    com.example.game.core.PowerNodeKind.BATTERY_BANK -> com.example.game.core.WorldTechBlueprint.SOLAR_STARTER
+                    com.example.game.core.PowerNodeKind.POWERED_MINIFRIDGE -> com.example.game.core.WorldTechBlueprint.MINIFRIDGE_KIT
+                    com.example.game.core.PowerNodeKind.AUTODOC_RIG -> com.example.game.core.WorldTechBlueprint.AUTODOC_SCHEMATIC
+                    else -> null
+                }
+                if (unlockedBp != null && sim.worldUnlockLedger.unlockBlueprint(unlockedBp)) {
+                    sim.showToast("World Unlock: ${unlockedBp.label}!", 0xFF22D3EE)
+                }
+            }
+        }
         sim.reconcileWaterFlow(allowResumeExpand = false)
         sim.redstoneAndUtilitySystem.recomputeRedstoneNetwork()
         val newCount = held.count - 1
@@ -623,6 +690,7 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
     }
 
     fun handleSocketEnderEye() {
+        if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) return
         if (!sim.portalUnlocked) {
             sim.showToast(R.string.toast_portal_locked, 0xFFA78BFA, fallback = "Reach Phase 8 (The End) to unlock the End Portal!")
             return
@@ -734,6 +802,7 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
     }
 
     fun handleEnterEndPortal() {
+        if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) return
         if (!sim.portalActive) {
             sim.showToast(
                 R.string.toast_socket_all_eyes,

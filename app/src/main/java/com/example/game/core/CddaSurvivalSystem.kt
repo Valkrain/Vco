@@ -56,7 +56,23 @@ enum class WearinessTier(val label: String, val accentHex: Long) {
     EXTREME("Overexerted", 0xFFEF4444),
 }
 
-/** Per-limb health and trauma status. */
+enum class MoraleCategory(val label: String, val accentHex: Long) {
+    FOOD("Nutrition", 0xFF34D399),
+    COMFORT("Comfort", 0xFFF59E0B),
+    ENVIRONMENT("Weather", 0xFF38BDF8),
+    PAIN("Misery", 0xFFFB7185),
+    DISGUST("Disgust", 0xFFEF4444),
+}
+
+data class MoraleEntry(
+    val id: String,
+    val label: String,
+    val bonus: Int,
+    val remainingSeconds: Float,
+    val category: MoraleCategory = MoraleCategory.COMFORT,
+)
+
+/** Per-limb health, temperature, wetness, and trauma status. */
 data class LimbHealthState(
     val zone: LimbZone,
     val currentHp: Float = zone.maxHp,
@@ -67,11 +83,19 @@ data class LimbHealthState(
     val isInfected: Boolean = false,
     val isBandaged: Boolean = false,
     val isSplinted: Boolean = false,
+    val temperatureC: Float = CddaSurvivalState.BASELINE_BODY_TEMP_C,
+    val wetness: Float = 0f,
 ) {
     val ratio: Float get() = if (maxHp > 0f) (currentHp / maxHp).coerceIn(0f, 1f) else 0f
     val isBroken: Boolean get() = !zone.vital && currentHp <= 0.01f
     val needsAttention: Boolean
-        get() = bleeding != BleedingLevel.NONE || hasDeepBite || isInfected || (isBroken && !isSplinted) || ratio < 0.65f
+        get() = bleeding != BleedingLevel.NONE ||
+            hasDeepBite ||
+            isInfected ||
+            (isBroken && !isSplinted) ||
+            ratio < 0.65f ||
+            temperatureC <= 33.5f ||
+            temperatureC >= 39.5f
 }
 
 /** Result returned when applying a medical item or drinking hydration. */
@@ -118,6 +142,13 @@ data class BodyMedicalHudState(
     val primaryAlertAccentHex: Long = 0xFF34D399,
     val canSleepSafely: Boolean = true,
     val sleepBlockedReason: String = "",
+    val morale: Int = 0,
+    val focus: Int = 100,
+    val focusXpMultiplier: Float = 1.0f,
+    val moraleEntries: List<MoraleEntry> = emptyList(),
+    val thermalTier: BodyThermalTier = BodyThermalTier.COMFORTABLE,
+    val maxWetnessPercent: Int = 0,
+    val isDrying: Boolean = false,
 )
 
 /**
@@ -133,6 +164,10 @@ class CddaSurvivalState {
         const val MAX_WEARINESS = 100f
         const val THIRST_DRAIN_PER_SEC = 0.022f
         const val FATIGUE_GAIN_PER_SEC = 0.015f
+        const val BASELINE_BODY_TEMP_C = 37.0f
+        const val BASELINE_FOCUS = 100f
+        const val MIN_FOCUS = 0f
+        const val MAX_FOCUS = 200f
 
         /** Canonical ordered list of CDDA medical treatment items. */
         val MEDICAL_ITEM_IDS: List<Int> = listOf(
@@ -182,10 +217,62 @@ class CddaSurvivalState {
     var thirst: Float = MAX_THIRST
     var fatigue: Float = 0f
     var weariness: Float = 0f
+    var focus: Float = BASELINE_FOCUS
+    var thermalStaminaDrainPerSec: Float = 0f
+        private set
+    private val moraleMap = LinkedHashMap<String, MoraleEntry>(12)
+    private var lastDryingActive: Boolean = false
 
     fun limb(zone: LimbZone): LimbHealthState = limbMap[zone] ?: LimbHealthState(zone)
 
     fun allLimbs(): List<LimbHealthState> = LimbZone.entries.map { limb(it) }
+
+    fun moraleEntries(): List<MoraleEntry> =
+        moraleMap.values.sortedByDescending { kotlin.math.abs(it.bonus) }
+
+    fun moraleTotal(): Int = moraleMap.values.sumOf { it.bonus }.coerceIn(-100, 100)
+
+    fun focusXpMultiplier(): Float {
+        val f = focus.coerceIn(MIN_FOCUS, MAX_FOCUS)
+        return if (f >= BASELINE_FOCUS) {
+            1.0f + ((f - BASELINE_FOCUS) / 100f) * 0.50f
+        } else {
+            0.25f + (f / BASELINE_FOCUS) * 0.75f
+        }.coerceIn(0.25f, 1.50f)
+    }
+
+    fun recordMoraleEvent(
+        id: String,
+        label: String,
+        bonus: Int,
+        durationSeconds: Float,
+        category: MoraleCategory = MoraleCategory.COMFORT,
+    ) {
+        if (bonus == 0 || durationSeconds <= 0f) return
+        if (moraleMap.size >= 16 && !moraleMap.containsKey(id)) {
+            val oldestKey = moraleMap.values.minByOrNull { it.remainingSeconds }?.id
+            if (oldestKey != null) moraleMap.remove(oldestKey)
+        }
+        moraleMap[id] = MoraleEntry(
+            id = id,
+            label = label,
+            bonus = bonus.coerceIn(-60, 60),
+            remainingSeconds = durationSeconds.coerceIn(1f, 3600f),
+            category = category,
+        )
+    }
+
+    fun clearMoraleEvent(id: String) {
+        moraleMap.remove(id)
+    }
+
+    fun setLimbThermal(zone: LimbZone, temperatureC: Float, wetness: Float = limb(zone).wetness) {
+        val cur = limb(zone)
+        limbMap[zone] = cur.copy(
+            temperatureC = temperatureC.coerceIn(24.0f, 43.0f),
+            wetness = wetness.coerceIn(0f, 100f),
+        )
+    }
 
     fun resetFull() {
         LimbZone.entries.forEach { limbMap[it] = LimbHealthState(it) }
@@ -196,6 +283,31 @@ class CddaSurvivalState {
         thirst = MAX_THIRST
         fatigue = 0f
         weariness = 0f
+        focus = BASELINE_FOCUS
+        thermalStaminaDrainPerSec = 0f
+        moraleMap.clear()
+        lastDryingActive = false
+    }
+
+    /** Scales per-limb max HP caps from character STR, Tough, and Glass Jaw traits while preserving ratios. */
+    fun applyMaxHpMultipliers(
+        limbHpMultiplier: Float,
+        vitalHpMultiplier: Float,
+        healToFull: Boolean = false,
+    ) {
+        val safeLimb = limbHpMultiplier.coerceIn(0.55f, 1.85f)
+        val safeVital = vitalHpMultiplier.coerceIn(0.50f, 1.85f)
+        for (zone in LimbZone.entries) {
+            val cur = limb(zone)
+            val mult = if (zone.vital) safeVital else safeLimb
+            val newMax = (zone.maxHp * mult).roundToInt().toFloat().coerceAtLeast(25f)
+            val nextHp = if (healToFull) {
+                newMax
+            } else {
+                (cur.ratio * newMax).coerceIn(0f, newMax)
+            }
+            limbMap[zone] = cur.copy(currentHp = nextHp, maxHp = newMax)
+        }
     }
 
     val effectivePain: Float
@@ -260,13 +372,32 @@ class CddaSurvivalState {
         return (head + torso + arms + legs).coerceIn(0f, 1f)
     }
 
-    /** Total CDDA speed penalty from pain, fractures, thirst, fatigue, weariness, and grapple. */
+    /** Whole-body thermal stage aggregated across all six anatomical zones. */
+    fun bodyThermalTier(): BodyThermalTier {
+        val limbs = allLimbs()
+        val minT = limbs.minOfOrNull { it.temperatureC } ?: BASELINE_BODY_TEMP_C
+        val maxT = limbs.maxOfOrNull { it.temperatureC } ?: BASELINE_BODY_TEMP_C
+        val avgT = if (limbs.isNotEmpty()) limbs.sumOf { it.temperatureC.toDouble() }.toFloat() / limbs.size else BASELINE_BODY_TEMP_C
+        return when {
+            minT <= 29.0f -> BodyThermalTier.FROSTBITE
+            minT <= 32.0f -> BodyThermalTier.HYPOTHERMIA
+            minT <= 34.2f -> BodyThermalTier.FREEZING
+            maxT >= 40.6f -> BodyThermalTier.HEATSTROKE
+            maxT >= 39.2f -> BodyThermalTier.OVERHEATED
+            avgT <= 35.6f -> BodyThermalTier.CHILLY
+            avgT >= 38.2f -> BodyThermalTier.WARM
+            else -> BodyThermalTier.COMFORTABLE
+        }
+    }
+
+    /** Total CDDA speed penalty from pain, fractures, thirst, fatigue, weariness, thermal extremes, and grapple. */
     fun speedPenaltyPoints(): Int {
         var pen = 0
         pen += (effectivePain * 0.38f).roundToInt()
         val brokenLegs = listOf(limb(LimbZone.LEFT_LEG), limb(LimbZone.RIGHT_LEG))
         for (leg in brokenLegs) {
             if (leg.isBroken) pen += if (leg.isSplinted) 12 else 26
+            else if (leg.ratio < 0.65f) pen += 8
         }
         pen += when (thirstTier) {
             ThirstTier.PARCHED -> 18
@@ -284,6 +415,14 @@ class CddaSurvivalState {
             WearinessTier.EXTREME -> 16
             WearinessTier.HEAVY -> 10
             WearinessTier.MODERATE -> 5
+            else -> 0
+        }
+        pen += when (bodyThermalTier()) {
+            BodyThermalTier.FROSTBITE -> 22
+            BodyThermalTier.HYPOTHERMIA -> 16
+            BodyThermalTier.HEATSTROKE -> 18
+            BodyThermalTier.FREEZING -> 8
+            BodyThermalTier.OVERHEATED -> 7
             else -> 0
         }
         if (grabbedTimer > 0f) pen += 28
@@ -375,6 +514,22 @@ class CddaSurvivalState {
         weariness = (weariness + amount).coerceIn(0f, MAX_WEARINESS)
     }
 
+    /** Gently restores injured limbs and pain during non-CDDA natural hunger regeneration. */
+    fun healAllLimbsMildly(amount: Float) {
+        if (amount <= 0f) return
+        for (zone in LimbZone.entries) {
+            val s = limb(zone)
+            if (s.currentHp < s.maxHp || s.bleeding != BleedingLevel.NONE) {
+                val nextHp = (s.currentHp + amount).coerceAtMost(s.maxHp)
+                limbMap[zone] = s.copy(
+                    currentHp = nextHp,
+                    bleeding = if (nextHp >= s.maxHp * 0.7f) BleedingLevel.NONE else s.bleeding,
+                )
+            }
+        }
+        pain = (pain - amount * 0.6f).coerceAtLeast(0f)
+    }
+
     /** Advances wounds, bleeding, bites/infection, pain, thirst, fatigue, and weariness by [dt] seconds. */
     fun tick(
         dt: Float,
@@ -382,6 +537,9 @@ class CddaSurvivalState {
         isRunningOrSprinting: Boolean,
         isOverburdened: Boolean,
         nearCampfire: Boolean,
+        healRateMultiplier: Float = 1f,
+        hungerThirstRateMultiplier: Float = 1f,
+        fatigueRateMultiplier: Float = 1f,
     ) {
         if (dt <= 0f) return
         if (grabbedTimer > 0f) grabbedTimer = (grabbedTimer - dt).coerceAtLeast(0f)
@@ -412,7 +570,7 @@ class CddaSurvivalState {
                     bleed = BleedingLevel.NONE
                 }
             } else if (s.isBandaged && !infected && hp < s.maxHp && (!s.isBroken || s.isSplinted)) {
-                hp = (hp + dt * 0.055f).coerceAtMost(s.maxHp)
+                hp = (hp + dt * 0.055f * healRateMultiplier.coerceIn(0.4f, 2.0f)).coerceAtMost(s.maxHp)
             }
 
             if (bite && !infected) {
@@ -449,19 +607,20 @@ class CddaSurvivalState {
             systemicInfection = (systemicInfection - dt * 0.14f).coerceAtLeast(0f)
         }
 
-        // Thirst drain (faster while sprinting, burdened, or dehydrated)
-        val thirstMult = 1f +
+        // Thirst drain (faster while sprinting, burdened, or dehydrated; scaled by Fast Metabolism)
+        val thirstMult = (1f +
             (if (isRunningOrSprinting) 0.75f else if (isMoving) 0.2f else 0f) +
             (if (isOverburdened) 0.35f else 0f) +
-            (if (nearCampfire) 0.1f else 0f)
+            (if (nearCampfire) 0.1f else 0f)) * hungerThirstRateMultiplier.coerceIn(0.6f, 2.0f)
         thirst = (thirst - THIRST_DRAIN_PER_SEC * thirstMult * dt).coerceIn(0f, MAX_THIRST)
         if (thirst <= 2f) {
             val torso = limb(LimbZone.TORSO)
             limbMap[LimbZone.TORSO] = torso.copy(currentHp = (torso.currentHp - dt * 0.08f).coerceAtLeast(1f))
         }
 
-        // Fatigue builds steadily over waking hours
-        val fatigueMult = 1f + (if (isRunningOrSprinting) 0.45f else 0f) + (if (isOverburdened) 0.25f else 0f)
+        // Fatigue builds steadily over waking hours (scaled by Heavy Sleeper)
+        val fatigueMult = (1f + (if (isRunningOrSprinting) 0.45f else 0f) + (if (isOverburdened) 0.25f else 0f)) *
+            fatigueRateMultiplier.coerceIn(0.7f, 1.8f)
         fatigue = (fatigue + FATIGUE_GAIN_PER_SEC * fatigueMult * dt).coerceIn(0f, MAX_FATIGUE)
 
         // Weariness rises during sustained heavy movement and eases gently when resting still
@@ -473,6 +632,175 @@ class CddaSurvivalState {
             val restRate = if (nearCampfire) 0.34f else 0.20f
             weariness = (weariness - dt * restRate).coerceIn(0f, MAX_WEARINESS)
         }
+    }
+
+    /**
+     * Advances per-limb wetness, clothing insulation chill/overheat, hardcore hypothermia/heatstroke
+     * trauma, and morale/focus XP drift over [dt] seconds.
+     */
+    fun tickWeatherAndThermal(
+        dt: Float,
+        weatherState: WeatherAndSeasonState,
+        slots: Array<InventorySlot>,
+        isSheltered: Boolean,
+        isUnderground: Boolean,
+        nearHeatSource: Boolean,
+        inWater: Boolean,
+        climateActive: Boolean = false,
+        extraWarmthC: Float = 0f,
+    ) {
+        if (dt <= 0f) return
+        val airTemp = weatherState.effectiveAirTempC(isSheltered, isUnderground, nearHeatSource)
+        val w = weatherState.weather
+        val exposedPrecip = !isSheltered && !isUnderground && w.isWetPrecipitation
+        var dryingAny = false
+
+        for (zone in LimbZone.entries) {
+            val s = limb(zone)
+            val gear = WeatherAndSeasonState.thermalStatsForZone(zone, slots)
+
+            // 1. Wetness accumulation (water immersion or exposed rain/snow) vs drying (hearth / shelter / dry sun)
+            val soakMult = (1f - gear.waterResistance * 0.80f).coerceIn(0.15f, 1.0f)
+            val waterGain = when {
+                inWater && (zone.isLeg || zone == LimbZone.TORSO) -> if (zone.isLeg) 36f else 18f
+                exposedPrecip -> {
+                    val zoneExposure = when (zone) {
+                        LimbZone.HEAD -> 1.15f
+                        LimbZone.TORSO -> 1.0f
+                        LimbZone.LEFT_ARM, LimbZone.RIGHT_ARM -> 1.05f
+                        LimbZone.LEFT_LEG, LimbZone.RIGHT_LEG -> 0.85f
+                    }
+                    (w.rainIntensity * 14f + w.snowIntensity * 6.5f) * soakMult * zoneExposure
+                }
+                else -> 0f
+            }
+            val dryRate = when {
+                nearHeatSource -> 12.0f
+                !exposedPrecip && !inWater -> (1.6f + maxOf(0f, airTemp - 14f) * 0.14f)
+                else -> 0f
+            }
+            if (s.wetness > 2f && dryRate > waterGain) dryingAny = true
+            val nextWet = (s.wetness + (waterGain - dryRate) * dt).coerceIn(0f, 100f)
+
+            // 2. Effective clothing warmth drops sharply when drenched; low breathability traps heat in hot air
+            val wetPenalty = 1f - 0.72f * (nextWet / 100f)
+            val effectiveWarmth = (gear.warmthC + extraWarmthC).coerceAtLeast(0f) * wetPenalty
+            val wetChill = -0.052f * nextWet
+            val trappedHeat = if (airTemp > 26f) (1f - gear.breathability) * 4.5f else 0f
+            val bodyMetaWarmth = if (zone.vital) 17.5f else 15.8f
+            val heatIndex = airTemp + bodyMetaWarmth + effectiveWarmth + wetChill + trappedHeat
+            val rawTargetTemp = when {
+                heatIndex < 32f -> (BASELINE_BODY_TEMP_C - (32f - heatIndex) * 0.36f).coerceIn(25.5f, BASELINE_BODY_TEMP_C)
+                heatIndex > 44f -> (BASELINE_BODY_TEMP_C + (heatIndex - 44f) * 0.24f).coerceIn(BASELINE_BODY_TEMP_C, 42.2f)
+                else -> BASELINE_BODY_TEMP_C
+            }
+            // Internal Climate Control actively pulls limb target temperature comfortably toward 37°C
+            val targetTemp = if (climateActive) {
+                (BASELINE_BODY_TEMP_C + (rawTargetTemp - BASELINE_BODY_TEMP_C) * 0.12f)
+                    .coerceIn(BASELINE_BODY_TEMP_C - 0.6f, BASELINE_BODY_TEMP_C + 0.6f)
+            } else {
+                rawTargetTemp
+            }
+            val inertia = when {
+                climateActive -> 0.45f
+                nearHeatSource && s.temperatureC < BASELINE_BODY_TEMP_C -> 0.28f
+                targetTemp < s.temperatureC -> 0.10f + 0.08f * (nextWet / 100f)
+                else -> 0.16f
+            }
+            val nextTemp = (s.temperatureC + (targetTemp - s.temperatureC) * (inertia * dt).coerceIn(0f, 1f))
+                .coerceIn(25.0f, 42.5f)
+
+            // 3. Hardcore hypothermia/frostbite & heatstroke limb HP damage
+            var nextHp = s.currentHp
+            if (nextTemp <= 29.0f) {
+                nextHp = (nextHp - dt * 0.22f).coerceAtLeast(if (zone.vital) 0f else 1f)
+                pain = (pain + dt * 0.18f).coerceAtMost(MAX_PAIN)
+            } else if (nextTemp <= 32.0f) {
+                nextHp = (nextHp - dt * 0.08f).coerceAtLeast(if (zone.vital) 0f else 1f)
+                pain = (pain + dt * 0.08f).coerceAtMost(MAX_PAIN)
+            } else if (nextTemp >= 40.6f) {
+                nextHp = (nextHp - dt * 0.15f).coerceAtLeast(if (zone.vital) 0f else 1f)
+                pain = (pain + dt * 0.10f).coerceAtMost(MAX_PAIN)
+            }
+
+            limbMap[zone] = s.copy(
+                currentHp = nextHp,
+                temperatureC = nextTemp,
+                wetness = nextWet,
+            )
+        }
+        lastDryingActive = dryingAny
+
+        val tier = bodyThermalTier()
+        thermalStaminaDrainPerSec = when (tier) {
+            BodyThermalTier.FROSTBITE -> 7.5f
+            BodyThermalTier.HYPOTHERMIA -> 4.5f
+            BodyThermalTier.HEATSTROKE -> 6.5f
+            BodyThermalTier.OVERHEATED -> 2.5f
+            else -> 0f
+        }
+        if (tier == BodyThermalTier.OVERHEATED || tier == BodyThermalTier.HEATSTROKE) {
+            val extraThirst = if (tier == BodyThermalTier.HEATSTROKE) 0.055f else 0.025f
+            thirst = (thirst - extraThirst * dt).coerceIn(0f, MAX_THIRST)
+        }
+
+        tickMoraleAndFocus(dt, isSheltered, nearHeatSource, tier, w)
+    }
+
+    private fun tickMoraleAndFocus(
+        dt: Float,
+        isSheltered: Boolean,
+        nearHeatSource: Boolean,
+        thermalTier: BodyThermalTier,
+        weather: WeatherKind,
+    ) {
+        val it = moraleMap.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next().value
+            val rem = entry.remainingSeconds - dt
+            if (rem <= 0f) {
+                it.remove()
+            } else {
+                moraleMap[entry.id] = entry.copy(remainingSeconds = rem)
+            }
+        }
+
+        val maxWet = limbMap.values.maxOfOrNull { it.wetness } ?: 0f
+        if (maxWet >= 45f) {
+            recordMoraleEvent("soaked_gear", "Soaked & Cold", -14, 4f, MoraleCategory.ENVIRONMENT)
+        }
+        when (thermalTier) {
+            BodyThermalTier.FROSTBITE, BodyThermalTier.HYPOTHERMIA ->
+                recordMoraleEvent("freezing_cold", thermalTier.label, -26, 4f, MoraleCategory.ENVIRONMENT)
+            BodyThermalTier.FREEZING ->
+                recordMoraleEvent("freezing_cold", "Freezing Chill", -12, 4f, MoraleCategory.ENVIRONMENT)
+            BodyThermalTier.HEATSTROKE ->
+                recordMoraleEvent("heat_exhaust", "Heatstroke", -24, 4f, MoraleCategory.ENVIRONMENT)
+            BodyThermalTier.OVERHEATED ->
+                recordMoraleEvent("heat_exhaust", "Sweltering Heat", -10, 4f, MoraleCategory.ENVIRONMENT)
+            else -> Unit
+        }
+        if (nearHeatSource) {
+            recordMoraleEvent("hearth_warmth", "Warm Hearth", 12, 5f, MoraleCategory.COMFORT)
+        } else if (isSheltered && weather.isWetPrecipitation) {
+            recordMoraleEvent("dry_shelter", "Dry Shelter", 6, 4f, MoraleCategory.COMFORT)
+        }
+        if (painTier == PainTier.SEVERE || painTier == PainTier.AGONIZING) {
+            val painPen = if (painTier == PainTier.AGONIZING) -24 else -14
+            recordMoraleEvent("pain_misery", painTier.label, painPen, 4f, MoraleCategory.PAIN)
+        }
+        if (fatigueTier == FatigueTier.EXHAUSTED || wearinessTier == WearinessTier.EXTREME) {
+            recordMoraleEvent("exhaustion_misery", "Exhausted", -12, 4f, MoraleCategory.PAIN)
+        }
+
+        val targetFocus = (BASELINE_FOCUS + moraleTotal()).coerceIn(MIN_FOCUS, MAX_FOCUS)
+        val delta = targetFocus - focus
+        val step = (dt * 2.2f).coerceAtLeast(0f)
+        focus = if (kotlin.math.abs(delta) <= step) {
+            targetFocus
+        } else {
+            focus + kotlin.math.sign(delta) * step
+        }.coerceIn(MIN_FOCUS, MAX_FOCUS)
     }
 
     /** Picks the most urgent limb needing care when the caller did not target a specific limb. */
@@ -651,7 +979,11 @@ class CddaSurvivalState {
     }
 
     /** Applies hydration effects for water bottles, tea, murky water, and moist foods. */
-    fun applyHydration(itemId: Int, rng: Random): MedicalActionOutcome {
+    fun applyHydration(
+        itemId: Int,
+        rng: Random,
+        stomachVulnerabilityMultiplier: Float = 1f,
+    ): MedicalActionOutcome {
         return when (itemId) {
             ItemId.WATER_BOTTLE -> {
                 thirst = (thirst + 42f).coerceAtMost(MAX_THIRST)
@@ -666,10 +998,18 @@ class CddaSurvivalState {
             }
             ItemId.MURKY_WATER -> {
                 thirst = (thirst + 24f).coerceAtMost(MAX_THIRST)
-                val sick = rng.nextFloat() < 0.35f
+                val sickChance = (0.35f * stomachVulnerabilityMultiplier).coerceIn(0.15f, 0.85f)
+                val sick = rng.nextFloat() < sickChance
                 if (sick) {
-                    pain = (pain + 12f).coerceAtMost(MAX_PAIN)
-                    systemicInfection = (systemicInfection + 16f).coerceAtMost(100f)
+                    pain = (pain + 12f * stomachVulnerabilityMultiplier).coerceAtMost(MAX_PAIN)
+                    systemicInfection = (systemicInfection + 16f * stomachVulnerabilityMultiplier).coerceAtMost(100f)
+                    recordMoraleEvent(
+                        id = "nausea_stomach",
+                        label = "Nausea",
+                        bonus = (-12 * stomachVulnerabilityMultiplier).roundToInt(),
+                        durationSeconds = 240f,
+                        category = MoraleCategory.DISGUST,
+                    )
                     MedicalActionOutcome(true, "Drank Murky Water — stomach cramps & contamination!", 0xFFFB7185, survivalXp = 4)
                 } else {
                     MedicalActionOutcome(true, "Drank Murky Water (+24% Hydration — boil next time)", 0xFFF59E0B, survivalXp = 4)
@@ -696,6 +1036,7 @@ class CddaSurvivalState {
         nearCampfire: Boolean,
         sheltered: Boolean,
         onCot: Boolean = false,
+        healRateMultiplier: Float = 1f,
     ): MedicalActionOutcome {
         val safeHours = hours.coerceIn(0.5f, 12f)
         val envBonus = 1f + (if (nearCampfire) 0.25f else 0f) + (if (sheltered) 0.20f else 0f)
@@ -711,10 +1052,21 @@ class CddaSurvivalState {
         pain = (pain - painRecover + floorSorenessPain).coerceIn(0f, MAX_PAIN)
         thirst = (thirst - safeHours * 4.5f).coerceAtLeast(6f)
 
-        val baseLimbHeal = safeHours * 2.6f * envBonus * cotHealMult
+        val traitHealMult = healRateMultiplier.coerceIn(0.45f, 2.0f)
         for (zone in LimbZone.entries) {
             val s = limb(zone)
-            if (s.bleeding != BleedingLevel.NONE) continue
+            val mendedSplint = s.isSplinted && s.currentHp >= s.maxHp * 0.45f
+            val baseLimbHeal = safeHours * 2.6f * envBonus * cotHealMult * traitHealMult
+            val nextWet = if (sheltered || nearCampfire) (s.wetness - safeHours * 38f).coerceAtLeast(0f) else s.wetness
+            val nextTemp = if (sheltered || nearCampfire) {
+                (s.temperatureC + (BASELINE_BODY_TEMP_C - s.temperatureC) * 0.85f).coerceIn(25.0f, 38.0f)
+            } else {
+                s.temperatureC
+            }
+            if (s.bleeding != BleedingLevel.NONE) {
+                limbMap[zone] = s.copy(temperatureC = nextTemp, wetness = nextWet)
+                continue
+            }
             val healMult = when {
                 s.isInfected -> 0.25f
                 s.isBroken && !s.isSplinted -> 0.15f
@@ -723,14 +1075,19 @@ class CddaSurvivalState {
                 else -> 1.0f
             }
             val nextHp = (s.currentHp + baseLimbHeal * healMult).coerceAtMost(s.maxHp)
-            val mendedSplint = s.isSplinted && nextHp >= s.maxHp * 0.45f
+            val mendedAfterHeal = s.isSplinted && nextHp >= s.maxHp * 0.45f
             limbMap[zone] = s.copy(
                 currentHp = nextHp,
-                isSplinted = if (mendedSplint) false else s.isSplinted,
+                isSplinted = if (mendedSplint || mendedAfterHeal) false else s.isSplinted,
                 isBandaged = if (nextHp >= s.maxHp - 0.5f) false else s.isBandaged,
+                temperatureC = nextTemp,
+                wetness = nextWet,
             )
         }
 
+        if (safeHours >= 3f && (sheltered || onCot)) {
+            recordMoraleEvent("rested_sleep", "Well Rested", 15, 360f, MoraleCategory.COMFORT)
+        }
         val label = if (safeHours >= 4f) "Slept ${safeHours.roundToInt()}h" else "Rested ${safeHours.roundToInt()}h"
         val tags = ArrayList<String>(3)
         if (onCot) tags += "cot +35% rest"
@@ -747,12 +1104,16 @@ class CddaSurvivalState {
 
     /** Produces immutable HUD projection for Body & Medical menu and compact HUD badges. */
     fun toHudState(canSleepSafely: Boolean, sleepBlockedReason: String): BodyMedicalHudState {
-        val alerts = ArrayList<Pair<String, Long>>(5)
+        val alerts = ArrayList<Pair<String, Long>>(6)
         if (hasActiveBleeding) alerts.add("BLEEDING" to 0xFFEF4444)
         if (hasInfection) alerts.add("INFECTED" to 0xFFA78BFA)
         if (hasDeepBite) alerts.add("DEEP BITE" to 0xFFFB7185)
         if (hasBrokenLimb) alerts.add("BROKEN LIMB" to 0xFFEF4444)
         if (grabbedTimer > 0f) alerts.add("GRABBED" to 0xFFFB7185)
+        val therm = bodyThermalTier()
+        if (therm.isHazard) alerts.add(therm.shortLabel to therm.accentHex)
+        val maxWet = (limbMap.values.maxOfOrNull { it.wetness } ?: 0f).roundToInt().coerceIn(0, 100)
+        if (maxWet >= 55 && !therm.isHazard) alerts.add("SOAKED" to 0xFF38BDF8)
         if (painTier == PainTier.SEVERE || painTier == PainTier.AGONIZING) alerts.add(painTier.label.uppercase() to painTier.accentHex)
         if (thirstTier == ThirstTier.DEHYDRATED || thirstTier == ThirstTier.PARCHED) alerts.add(thirstTier.label.uppercase() to thirstTier.accentHex)
         if (fatigueTier == FatigueTier.WEARY || fatigueTier == FatigueTier.EXHAUSTED) alerts.add(fatigueTier.label.uppercase() to fatigueTier.accentHex)
@@ -782,19 +1143,27 @@ class CddaSurvivalState {
             primaryAlertAccentHex = primary?.second ?: 0xFF34D399,
             canSleepSafely = canSleepSafely,
             sleepBlockedReason = sleepBlockedReason,
+            morale = moraleTotal(),
+            focus = focus.roundToInt().coerceIn(0, 200),
+            focusXpMultiplier = focusXpMultiplier(),
+            moraleEntries = moraleEntries(),
+            thermalTier = therm,
+            maxWetnessPercent = maxWet,
+            isDrying = lastDryingActive,
         )
     }
 
     /** Encodes survival state into a compact key-value token string safe for embedding in metadata blobs. */
     fun serialize(): String {
-        val sb = StringBuilder(160)
-        sb.append("v1|")
+        val sb = StringBuilder(220)
+        sb.append("v2|")
         sb.append(pain.roundToInt()).append(',')
         sb.append(painkillerRelief.roundToInt()).append(',')
         sb.append(systemicInfection.roundToInt()).append(',')
         sb.append(thirst.roundToInt()).append(',')
         sb.append(fatigue.roundToInt()).append(',')
-        sb.append(weariness.roundToInt())
+        sb.append(weariness.roundToInt()).append(',')
+        sb.append(focus.roundToInt())
         for (zone in LimbZone.entries) {
             val s = limb(zone)
             sb.append('|')
@@ -805,7 +1174,15 @@ class CddaSurvivalState {
             sb.append(s.biteAgeSeconds.roundToInt()).append(':')
             sb.append(if (s.isInfected) 1 else 0).append(':')
             sb.append(if (s.isBandaged) 1 else 0).append(':')
-            sb.append(if (s.isSplinted) 1 else 0)
+            sb.append(if (s.isSplinted) 1 else 0).append(':')
+            sb.append((s.temperatureC * 10f).roundToInt()).append(':')
+            sb.append(s.wetness.roundToInt())
+        }
+        for (m in moraleMap.values.take(10)) {
+            val cleanLabel = m.label.replace('|', ' ').replace(':', ' ').replace(';', ' ')
+            sb.append("|M:").append(m.id).append(':').append(cleanLabel)
+                .append(':').append(m.bonus).append(':').append(m.remainingSeconds.roundToInt())
+                .append(':').append(m.category.ordinal)
         }
         return sb.toString()
     }
@@ -815,7 +1192,7 @@ class CddaSurvivalState {
         resetFull()
         if (encoded.isNullOrBlank()) return
         val parts = encoded.split('|')
-        if (parts.size < 2 || parts[0] != "v1") return
+        if (parts.size < 2 || (parts[0] != "v1" && parts[0] != "v2")) return
         val vitals = parts[1].split(',')
         if (vitals.size >= 6) {
             pain = (vitals[0].toFloatOrNull() ?: 0f).coerceIn(0f, MAX_PAIN)
@@ -824,9 +1201,23 @@ class CddaSurvivalState {
             thirst = (vitals[3].toFloatOrNull() ?: MAX_THIRST).coerceIn(0f, MAX_THIRST)
             fatigue = (vitals[4].toFloatOrNull() ?: 0f).coerceIn(0f, MAX_FATIGUE)
             weariness = (vitals[5].toFloatOrNull() ?: 0f).coerceIn(0f, MAX_WEARINESS)
+            if (vitals.size >= 7) {
+                focus = (vitals[6].toFloatOrNull() ?: BASELINE_FOCUS).coerceIn(MIN_FOCUS, MAX_FOCUS)
+            }
         }
         for (i in 2 until parts.size) {
             val fields = parts[i].split(':')
+            if (fields.size >= 6 && fields[0] == "M") {
+                val id = fields[1]
+                val label = fields[2]
+                val bonus = (fields[3].toIntOrNull() ?: 0).coerceIn(-60, 60)
+                val rem = (fields[4].toFloatOrNull() ?: 0f).coerceIn(1f, 3600f)
+                val catOrd = (fields[5].toIntOrNull() ?: 0).coerceIn(0, MoraleCategory.entries.lastIndex)
+                if (id.isNotBlank() && bonus != 0) {
+                    moraleMap[id] = MoraleEntry(id, label, bonus, rem, MoraleCategory.entries[catOrd])
+                }
+                continue
+            }
             if (fields.size < 8) continue
             val zone = LimbZone.entries.firstOrNull { it.shortLabel == fields[0] } ?: continue
             val hp = ((fields[1].toIntOrNull() ?: (zone.maxHp * 10f).roundToInt()) / 10f).coerceIn(0f, zone.maxHp)
@@ -836,6 +1227,12 @@ class CddaSurvivalState {
             val infected = fields[5] == "1"
             val bandaged = fields[6] == "1"
             val splinted = fields[7] == "1"
+            val tempC = if (fields.size >= 9) {
+                ((fields[8].toIntOrNull() ?: 370) / 10f).coerceIn(25.0f, 42.5f)
+            } else BASELINE_BODY_TEMP_C
+            val wet = if (fields.size >= 10) {
+                (fields[9].toFloatOrNull() ?: 0f).coerceIn(0f, 100f)
+            } else 0f
             limbMap[zone] = LimbHealthState(
                 zone = zone,
                 currentHp = hp,
@@ -846,6 +1243,8 @@ class CddaSurvivalState {
                 isInfected = infected,
                 isBandaged = bandaged,
                 isSplinted = splinted,
+                temperatureC = tempC,
+                wetness = wet,
             )
         }
     }

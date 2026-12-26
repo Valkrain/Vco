@@ -53,6 +53,9 @@ object CddaInventoryControls {
         ItemId.SHOTGUN to LoadedGearSpec(GearLoadKind.AMMO, ItemId.SHOTGUN_SHELLS, maxUnits = 6, chargePerUnit = 1, unitLabel = "Shells"),
         ItemId.RIFLE to LoadedGearSpec(GearLoadKind.AMMO, ItemId.RIFLE_ROUNDS, maxUnits = 10, chargePerUnit = 1, unitLabel = "Rounds"),
         ItemId.GRENADE_LAUNCHER to LoadedGearSpec(GearLoadKind.AMMO, ItemId.GRENADE_40MM, maxUnits = 4, chargePerUnit = 1, unitLabel = "40mm"),
+        ItemId.MAG_9MM to LoadedGearSpec(GearLoadKind.AMMO, ItemId.AMMO_9MM, maxUnits = 15, chargePerUnit = 1, unitLabel = "9mm"),
+        ItemId.MAG_SMG to LoadedGearSpec(GearLoadKind.AMMO, ItemId.AMMO_9MM, maxUnits = 24, chargePerUnit = 1, unitLabel = "9mm"),
+        ItemId.MAG_RIFLE to LoadedGearSpec(GearLoadKind.AMMO, ItemId.RIFLE_ROUNDS, maxUnits = 10, chargePerUnit = 1, unitLabel = "Rounds"),
         ItemId.FLASHLIGHT to LoadedGearSpec(GearLoadKind.BATTERY, ItemId.BATTERY, maxUnits = 1, chargePerUnit = 100, unitLabel = "Battery"),
         ItemId.SIGNAL_RADIO to LoadedGearSpec(GearLoadKind.BATTERY, ItemId.BATTERY, maxUnits = 1, chargePerUnit = 100, unitLabel = "Battery"),
         ItemId.WELDING_TORCH to LoadedGearSpec(GearLoadKind.BATTERY, ItemId.BATTERY, maxUnits = 1, chargePerUnit = 100, unitLabel = "Battery"),
@@ -67,7 +70,15 @@ object CddaInventoryControls {
         val spec = loadedGearSpecFor(slot.itemId) ?: return null
         val units = loadedUnits(slot, spec)
         return when (spec.kind) {
-            GearLoadKind.AMMO -> "Mag $units/${spec.maxUnits}"
+            GearLoadKind.AMMO -> {
+                if (CddaFirearmSystem.isJammed(slot)) {
+                    "JAM! $units/${spec.maxUnits}"
+                } else {
+                    val foul = CddaFirearmSystem.foulingOf(slot)
+                    val base = if (CddaFirearmSystem.isSpareMagazine(slot.itemId)) "Spare $units/${spec.maxUnits}" else "Mag $units/${spec.maxUnits}"
+                    if (foul >= CddaFirearmSystem.FOULING_WARN_THRESHOLD) "$base · ${foul}%" else base
+                }
+            }
             GearLoadKind.BATTERY -> if (units > 0) "Bat ${(slot.durability.coerceIn(0, spec.maxDurability) * 100) / spec.maxDurability}%" else "No Bat"
         }
     }
@@ -97,13 +108,14 @@ object CddaInventoryControls {
                         existing.count < maxStack
                     ) {
                         val take = min(rem, maxStack - existing.count)
-                        merged[j] = existing.copy(count = existing.count + take)
+                        val blended = FoodSpoilageEngine.blendSpoilSeconds(existing.count, existing.spoilSeconds, take, s.spoilSeconds)
+                        merged[j] = existing.copy(count = existing.count + take, spoilSeconds = blended)
                         rem -= take
                     }
                 }
                 while (rem > 0) {
                     val chunk = min(rem, maxStack)
-                    merged.add(InventorySlot(s.itemId, chunk))
+                    merged.add(InventorySlot(s.itemId, chunk, spoilSeconds = s.spoilSeconds))
                     rem -= chunk
                 }
             } else {
@@ -175,7 +187,8 @@ object CddaInventoryControls {
             val maxStack = ItemRegistry.get(src.itemId)?.maxStack ?: 64
             if (dst.count < maxStack) {
                 val move = min(src.count, maxStack - dst.count)
-                slots[to] = dst.copy(count = dst.count + move)
+                val blended = FoodSpoilageEngine.blendSpoilSeconds(dst.count, dst.spoilSeconds, move, src.spoilSeconds)
+                slots[to] = dst.copy(count = dst.count + move, spoilSeconds = blended)
                 val left = src.count - move
                 slots[from] = if (left <= 0) InventorySlot() else src.copy(count = left)
                 return SlotSwapOutcome.Stacked(move)

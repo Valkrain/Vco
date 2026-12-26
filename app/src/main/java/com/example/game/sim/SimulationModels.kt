@@ -21,7 +21,7 @@ class Particle(
 )
 
 enum class ProjectileKind {
-    ARROW, SNOWBALL, BULLET, PELLET, GRENADE
+    ARROW, SNOWBALL, BULLET, PELLET, GRENADE, ACID_SPIT, ELECTRIC_BOLT
 }
 
 class Projectile(
@@ -125,6 +125,12 @@ class ActiveBossState(
     var walkAnim: Float = 0f,
     var swingAnim: Float = 0f,
     var spawnTimeMs: Long = System.currentTimeMillis(),
+    val body: com.example.game.core.CreatureBodyState = com.example.game.core.CreatureBodyState(
+        maxTotalHp = def.maxHp,
+        anatomy = com.example.game.core.CreatureAnatomy.HUMANOID,
+        allowDestruction = true,
+        headDestructionIsFatal = false,
+    ),
 )
 
 class PassiveAnimalEntityState(
@@ -155,6 +161,13 @@ class PassiveAnimalEntityState(
     var turnCooldown: Float = 0f,
     var stuckPauseTimer: Float = 0f,
     var blockedAngle: Float = Float.NaN,
+    val maxHp: Float = hp.coerceAtLeast(5f),
+    val body: com.example.game.core.CreatureBodyState = com.example.game.core.CreatureBodyState(
+        maxTotalHp = hp.coerceAtLeast(5f),
+        anatomy = com.example.game.core.CreatureAnatomy.forAnimalBodyType(kind.bodyType),
+        allowDestruction = false,
+        headDestructionIsFatal = false,
+    ),
 )
 
 class GrowthNode(
@@ -218,6 +231,12 @@ class ActiveDragonState(
         EndCrystalState(9f, 5.2f, -9f),
         EndCrystalState(-9f, 5.2f, 9f),
         EndCrystalState(9f, 5.2f, 9f),
+    ),
+    val body: com.example.game.core.CreatureBodyState = com.example.game.core.CreatureBodyState(
+        maxTotalHp = maxHp,
+        anatomy = com.example.game.core.CreatureAnatomy.DRAGON,
+        allowDestruction = true,
+        headDestructionIsFatal = false,
     ),
 )
 

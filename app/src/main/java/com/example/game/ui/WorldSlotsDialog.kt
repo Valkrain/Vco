@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.Button
@@ -51,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.game.core.CddaCharacterSummary
 import com.example.game.core.WorldMode
 import com.example.game.core.WorldSlotSummary
 import com.example.game.data.BackupSummary
@@ -76,10 +78,16 @@ internal fun WorldSlotsDialog(
     onCreateNewWorld: () -> Unit,
     onPreviewRandomName: () -> String,
     onDismiss: () -> Unit,
+    cddaCharactersBySlot: Map<String, List<CddaCharacterSummary>> = emptyMap(),
+    onSwitchCddaCharacter: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    onCreateCharacterInWorld: (String, String, Int) -> Unit = { _, _, _ -> },
+    onDeleteCddaCharacter: (String, String) -> Unit = { _, _ -> },
 ) {
     var renamingSlot by remember { mutableStateOf<WorldSlotSummary?>(null) }
     var renameDraft by remember { mutableStateOf("") }
     var deletingSlot by remember { mutableStateOf<WorldSlotSummary?>(null) }
+    var rosterSlotId by remember { mutableStateOf<String?>(null) }
+    var deletingCharacter by remember { mutableStateOf<CddaCharacterSummary?>(null) }
 
     val externalOnlyBackups = remember(worldSlots, externalBackup.availableBackups) {
         val localIds = worldSlots.map { it.slotId }.toSet()
@@ -88,6 +96,8 @@ internal fun WorldSlotsDialog(
 
     val handleBack = {
         when {
+            deletingCharacter != null -> deletingCharacter = null
+            rosterSlotId != null -> rosterSlotId = null
             renamingSlot != null -> renamingSlot = null
             deletingSlot != null -> deletingSlot = null
             else -> onDismiss()
@@ -114,14 +124,18 @@ internal fun WorldSlotsDialog(
         ) {
             val activeRename = renamingSlot
             val activeDelete = deletingSlot
+            val activeDeleteChar = deletingCharacter
+            val activeRosterSlot = rosterSlotId?.let { id -> worldSlots.find { it.slotId == id } }
 
             Text(
                 text = when {
+                    activeDeleteChar != null -> stringResource(R.string.roster_delete_title)
+                    activeRosterSlot != null -> stringResource(R.string.roster_dialog_title, activeRosterSlot.worldName)
                     activeRename != null -> stringResource(R.string.worlds_rename_title)
                     activeDelete != null -> stringResource(R.string.worlds_delete_title)
                     else -> stringResource(R.string.worlds_dialog_title)
                 },
-                color = if (activeDelete != null) CrimsonHeart else CrispIvory,
+                color = if (activeDelete != null || activeDeleteChar != null) CrimsonHeart else CrispIvory,
                 style = MaterialTheme.typography.titleLarge,
             )
 
@@ -186,6 +200,184 @@ internal fun WorldSlotsDialog(
                         }
                     }
                 }
+                activeDeleteChar != null -> {
+                    Text(
+                        stringResource(R.string.roster_delete_confirm, activeDeleteChar.characterName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = CrispIvory,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(
+                            onClick = { deletingCharacter = null },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.action_cancel), color = MutedMist)
+                        }
+                        TextButton(
+                            onClick = {
+                                onDeleteCddaCharacter(activeDeleteChar.slotId, activeDeleteChar.characterId)
+                                deletingCharacter = null
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_confirm_delete_character"),
+                        ) {
+                            Text(stringResource(R.string.action_delete), color = CrimsonHeart)
+                        }
+                    }
+                }
+                activeRosterSlot != null -> {
+                    val rosterChars = cddaCharactersBySlot[activeRosterSlot.slotId].orEmpty()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.roster_shared_world_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF38BDF8),
+                        )
+                        if (rosterChars.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.roster_empty_state),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MutedMist,
+                            )
+                        }
+                        rosterChars.forEach { ch ->
+                            val statusColor = if (ch.isAlive) VoidEmerald else CrimsonHeart
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = if (ch.isActiveInWorld) Color(0xFF38BDF8) else SteelBorder,
+                                        shape = RoundedCornerShape(8.dp),
+                                    )
+                                    .padding(10.dp)
+                                    .testTag("roster_char_card_${ch.characterId}"),
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = ch.characterName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = CrispIvory,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        if (ch.isActiveInWorld) {
+                                            Text(
+                                                text = stringResource(R.string.worlds_active_badge),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = ObsidianSlateDeep,
+                                                modifier = Modifier
+                                                    .background(Color(0xFF38BDF8), RoundedCornerShape(4.dp))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                        Text(
+                                            text = if (ch.isAlive) stringResource(R.string.roster_alive_badge) else stringResource(R.string.roster_fallen_badge),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = ObsidianSlateDeep,
+                                            modifier = Modifier
+                                                .background(statusColor, RoundedCornerShape(4.dp))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "${ch.profession.label}  ·  STR ${ch.strength} DEX ${ch.dexterity} INT ${ch.intelligence} PER ${ch.perception}  ·  ${ch.traitCount} traits",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MutedMist,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            onDismiss()
+                                            onSwitchCddaCharacter(activeRosterSlot.slotId, ch.characterId, true)
+                                        },
+                                        enabled = ch.isAlive,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (ch.isActiveInWorld) VoidEmerald else Color(0xFF38BDF8),
+                                            contentColor = ObsidianSlateDeep,
+                                        ),
+                                        shape = RoundedCornerShape(6.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_roster_play_${ch.characterId}"),
+                                    ) {
+                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = if (!ch.isAlive) stringResource(R.string.roster_fallen_badge)
+                                            else if (ch.isActiveInWorld) stringResource(R.string.worlds_play_slot)
+                                            else stringResource(R.string.roster_switch_char),
+                                            style = MaterialTheme.typography.labelLarge,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { deletingCharacter = ch },
+                                        modifier = Modifier.testTag("btn_roster_delete_${ch.characterId}"),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.DeleteOutline,
+                                            contentDescription = stringResource(R.string.roster_cd_delete_char),
+                                            tint = CrimsonHeart,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val slotId = activeRosterSlot.slotId
+                                val name = activeRosterSlot.worldName
+                                onDismiss()
+                                onCreateCharacterInWorld(slotId, name, 1)
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_roster_new_character"),
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, tint = VoidEmerald, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.roster_new_char_in_world), color = CrispIvory)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(
+                            onClick = { rosterSlotId = null },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("btn_roster_back"),
+                        ) {
+                            Text(stringResource(R.string.action_back), color = MutedMist)
+                        }
+                    }
+                }
                 activeDelete != null -> {
                     Text(
                         stringResource(R.string.worlds_delete_confirm, activeDelete.worldName),
@@ -240,13 +432,20 @@ internal fun WorldSlotsDialog(
                                     WorldMode.FORGIVING -> R.string.hud_mode_forgiving
                                 },
                             )
+                            val isLegacy = slot.isLegacyIncompatible
+                            val isCddaWorld = slot.worldMode == WorldMode.TIME_FREEZE_DEBUG
+                            val slotChars = if (isCddaWorld) cddaCharactersBySlot[slot.slotId].orEmpty() else emptyList()
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
                                     .border(
                                         width = 1.5.dp,
-                                        color = if (slot.isActive) VoidEmerald else SteelBorder,
+                                        color = when {
+                                            isLegacy -> CrimsonHeart
+                                            slot.isActive -> VoidEmerald
+                                            else -> SteelBorder
+                                        },
                                         shape = RoundedCornerShape(8.dp),
                                     )
                                     .padding(10.dp)
@@ -265,7 +464,19 @@ internal fun WorldSlotsDialog(
                                         modifier = Modifier.weight(1f),
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        if (slot.isActive) {
+                                        if (isLegacy) {
+                                            Text(
+                                                text = stringResource(R.string.worlds_legacy_incompatible_badge),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = CrispIvory,
+                                                modifier = Modifier
+                                                    .background(CrimsonHeart, RoundedCornerShape(4.dp))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    .testTag("legacy_badge_${slot.slotId}"),
+                                            )
+                                        }
+                                        if (slot.isActive && !isLegacy) {
                                             Text(
                                                 text = stringResource(R.string.worlds_active_badge),
                                                 style = MaterialTheme.typography.labelSmall,
@@ -274,6 +485,19 @@ internal fun WorldSlotsDialog(
                                                 modifier = Modifier
                                                     .background(VoidEmerald, RoundedCornerShape(4.dp))
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                        if (isCddaWorld && !isLegacy && slot.worldUnlockCount > 0) {
+                                            val unlockLabel = if (slot.worldUnlockCount == 1) "1 UNLOCK" else "${slot.worldUnlockCount} UNLOCKS"
+                                            Text(
+                                                text = unlockLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = ObsidianSlateDeep,
+                                                modifier = Modifier
+                                                    .background(Color(0xFF22D3EE), RoundedCornerShape(4.dp))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    .testTag("unlocks_badge_${slot.slotId}"),
                                             )
                                         }
                                         if (slot.worldMode == WorldMode.TRADITIONAL && slot.worldSeed != 0L) {
@@ -322,6 +546,7 @@ internal fun WorldSlotsDialog(
                                             onDismiss()
                                             onSwitchSlot(slot.slotId, true)
                                         },
+                                        enabled = !isLegacy,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = if (slot.isActive) VoidEmerald else ArcaneAmethyst,
                                             contentColor = ObsidianSlateDeep,
@@ -335,9 +560,32 @@ internal fun WorldSlotsDialog(
                                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text(
-                                            stringResource(if (slot.isActive) R.string.worlds_play_slot else R.string.worlds_load_slot),
+                                            stringResource(
+                                                when {
+                                                    isLegacy -> R.string.worlds_legacy_blocked_btn
+                                                    slot.isActive -> R.string.worlds_play_slot
+                                                    else -> R.string.worlds_load_slot
+                                                },
+                                            ),
                                             style = MaterialTheme.typography.labelLarge,
                                         )
+                                    }
+                                    if (isCddaWorld && !isLegacy) {
+                                        OutlinedButton(
+                                            onClick = { rosterSlotId = slot.slotId },
+                                            shape = RoundedCornerShape(6.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("btn_slot_characters_${slot.slotId}"),
+                                        ) {
+                                            Icon(Icons.Rounded.Group, contentDescription = stringResource(R.string.roster_cd_open_roster), tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = "${slotChars.size}",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = Color(0xFF38BDF8),
+                                            )
+                                        }
                                     }
                                     IconButton(
                                         onClick = {

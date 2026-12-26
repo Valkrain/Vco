@@ -680,6 +680,11 @@ class PlayerSkills {
 
     fun isMastered(prof: ProficiencyId): Boolean = getProficiencyProgress(prof).isMastered
 
+    fun setLevel(skill: SkillId, level: Int) {
+        val clamped = level.coerceIn(0, SkillProgress.MAX_LEVEL)
+        skillXpMap[skill] = clamped * SkillProgress.XP_PER_LEVEL
+    }
+
     /**
      * Adjusts [skill] XP, clamping safely to [0, MAX_XP].
      * Gameplay callers always pass positive deltas (smaller on failure, higher on success).

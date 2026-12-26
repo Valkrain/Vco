@@ -80,7 +80,7 @@ internal object CddaResourceSprites {
             IconStyle.ROAD_MAP -> paintFoldedMap(b, paperColor = 0xFFEDE2CC.toInt(), lineColor = 0xFF566270.toInt(), accentColor = 0xFF38BDF8.toInt())
             IconStyle.METRO_MAP -> paintFoldedMap(b, paperColor = 0xFFDCE4EC.toInt(), lineColor = 0xFFF59E0B.toInt(), accentColor = 0xFFEF4444.toInt())
             IconStyle.LAB_BLUEPRINT -> paintFoldedMap(b, paperColor = 0xFF1E3A8A.toInt(), lineColor = 0xFF93C5FD.toInt(), accentColor = 0xFF34D399.toInt())
-            else -> return false
+            else -> return CddaTier2Sprites.paintIfTier2(b, def) || CddaTier3Sprites.paintIfTier3(b, def) || CddaTier3BSprites.paintIfTier3B(b, def)
         }
         return true
     }

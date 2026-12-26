@@ -299,6 +299,21 @@ object BlockRegistry {
         register(BlockDef(BlockId.METAL_GRATE, "Steel Catwalk", CddaTileId.METAL_GRATE, CddaTileId.METAL_GRATE, CddaTileId.METAL_GRATE, 1.3f, ToolType.PICKAXE, translucent = true, dropItemId = ItemId.SCRAP_METAL, dropMin = 1, dropMax = 3, xpDrop = 1, colorRgb = 0xFF64748B.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.STONE, scope = ContentScope.CDDA))
         register(BlockDef(BlockId.BUNKER_DOOR, "Vault Door", CddaTileId.REINFORCED_FRAME, CddaTileId.BUNKER_DOOR, CddaTileId.REINFORCED_FRAME, 3.2f, ToolType.PICKAXE, dropItemId = ItemId.REFINED_ALLOY, dropMin = 2, dropMax = 3, xpDrop = 4, colorRgb = 0xFF334155.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.IRON, frontTile = CddaTileId.BUNKER_DOOR, renderStyle = RenderStyle.DOOR, scope = ContentScope.CDDA))
         register(BlockDef(BlockId.GLOWSTICK_TORCH, "Glowstick", CddaTileId.GLOWSTICK_TORCH, CddaTileId.GLOWSTICK_TORCH, CddaTileId.GLOWSTICK_TORCH, 0.1f, ToolType.NONE, emissive = 0.90f, translucent = true, solid = false, dropItemId = ItemId.GLOWSTICK, dropMin = 1, dropMax = 1, xpDrop = 0, colorRgb = 0xFF4ADE80.toInt(), sound = SoundKind.GLASS, renderStyle = RenderStyle.TORCH, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.WINDOW_CURTAIN_CLOSED, "Curtained Window", CddaTileId.CURTAIN_WINDOW, CddaTileId.CURTAIN_WINDOW, CddaTileId.CURTAIN_WINDOW, 0.45f, ToolType.NONE, translucent = false, solid = true, dropItemId = ItemId.CLOTH_RAG, dropMin = 1, dropMax = 2, xpDrop = 0, colorRgb = 0xFF5A655C.toInt(), sound = SoundKind.WOOD, scope = ContentScope.CDDA))
+
+        // Tier 3B Traps, Reinforced Barricade, Power Grid & Autodoc (222..233)
+        register(BlockDef(BlockId.BEAR_TRAP, "Bear Trap", CddaTileId.BEAR_TRAP, CddaTileId.BEAR_TRAP, CddaTileId.BEAR_TRAP, 0.7f, ToolType.PICKAXE, translucent = true, solid = false, dropItemId = ItemId.ITEM_BEAR_TRAP, dropMin = 1, dropMax = 1, xpDrop = 0, colorRgb = 0xFF475569.toInt(), sound = SoundKind.ORE, renderStyle = RenderStyle.CARPET, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.NAILBOARD_TRAP, "Nailboard Trap", CddaTileId.NAILBOARD_TRAP, CddaTileId.NAILBOARD_TRAP, CddaTileId.NAILBOARD_TRAP, 0.5f, ToolType.AXE, translucent = true, solid = false, dropItemId = ItemId.ITEM_NAILBOARD_TRAP, dropMin = 1, dropMax = 1, xpDrop = 0, colorRgb = 0xFF8C6239.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.CARPET, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.CALTROPS, "Caltrops", CddaTileId.CALTROPS, CddaTileId.CALTROPS, CddaTileId.CALTROPS, 0.4f, ToolType.PICKAXE, translucent = true, solid = false, dropItemId = ItemId.ITEM_CALTROPS, dropMin = 1, dropMax = 1, xpDrop = 0, colorRgb = 0xFF94A3B8.toInt(), sound = SoundKind.ORE, renderStyle = RenderStyle.CARPET, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.TRIPWIRE_ALARM, "Tripwire Alarm", CddaTileId.TRIPWIRE_ALARM, CddaTileId.TRIPWIRE_ALARM, CddaTileId.TRIPWIRE_ALARM, 0.35f, ToolType.NONE, translucent = true, solid = false, dropItemId = ItemId.ITEM_TRIPWIRE_ALARM, dropMin = 1, dropMax = 1, xpDrop = 0, colorRgb = 0xFFF59E0B.toInt(), sound = SoundKind.ORE, renderStyle = RenderStyle.CARPET, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.REINFORCED_BARRICADE, "Reinforced Barricade", CddaTileId.REINFORCED_BARRICADE, CddaTileId.REINFORCED_BARRICADE, CddaTileId.REINFORCED_BARRICADE, 2.8f, ToolType.AXE, dropItemId = ItemId.ITEM_REINFORCED_BARRICADE, dropMin = 1, dropMax = 1, xpDrop = 2, colorRgb = 0xFF5A5248.toInt(), sound = SoundKind.WOOD, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.SOLAR_PANEL, "Solar Panel Array", CddaTileId.SOLAR_PANEL, CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, 1.2f, ToolType.PICKAXE, dropItemId = ItemId.ITEM_SOLAR_PANEL, dropMin = 1, dropMax = 1, xpDrop = 2, colorRgb = 0xFF0EA5E9.toInt(), sound = SoundKind.GLASS, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.BATTERY_BANK, "Storage Battery Bank", CddaTileId.BATTERY_BANK, CddaTileId.BATTERY_BANK, CddaTileId.CORRUGATED_STEEL, 1.6f, ToolType.PICKAXE, dropItemId = ItemId.ITEM_BATTERY_BANK, dropMin = 1, dropMax = 1, xpDrop = 2, colorRgb = 0xFF22D3EE.toInt(), sound = SoundKind.ORE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.FUEL_GENERATOR, "Fuel Generator", CddaTileId.FUEL_GENERATOR, CddaTileId.FUEL_GENERATOR, CddaTileId.CORRUGATED_STEEL, 2.0f, ToolType.PICKAXE, dropItemId = ItemId.ITEM_FUEL_GENERATOR, dropMin = 1, dropMax = 1, xpDrop = 3, colorRgb = 0xFFF59E0B.toInt(), sound = SoundKind.ORE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.POWERED_WORKLIGHT, "Powered Worklight", CddaTileId.POWERED_WORKLIGHT, CddaTileId.POWERED_WORKLIGHT, CddaTileId.POWERED_WORKLIGHT, 0.8f, ToolType.PICKAXE, emissive = 1.0f, translucent = true, dropItemId = ItemId.ITEM_POWERED_WORKLIGHT, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFFE0F2FE.toInt(), sound = SoundKind.GLASS, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.POWERED_MINIFRIDGE, "Powered Minifridge", CddaTileId.CORRUGATED_STEEL, CddaTileId.POWERED_MINIFRIDGE, CddaTileId.CORRUGATED_STEEL, 1.6f, ToolType.PICKAXE, dropItemId = ItemId.ITEM_POWERED_MINIFRIDGE, dropMin = 1, dropMax = 1, xpDrop = 2, colorRgb = 0xFFCBD5E1.toInt(), sound = SoundKind.ORE, frontTile = CddaTileId.POWERED_MINIFRIDGE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.CHARGING_STATION, "Charging Station", CddaTileId.CHARGING_STATION, CddaTileId.CHARGING_STATION, CddaTileId.CORRUGATED_STEEL, 1.4f, ToolType.PICKAXE, emissive = 0.50f, dropItemId = ItemId.ITEM_CHARGING_STATION, dropMin = 1, dropMax = 1, xpDrop = 2, colorRgb = 0xFF38BDF8.toInt(), sound = SoundKind.ORE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.AUTODOC_RIG, "Autodoc Rig", CddaTileId.AUTODOC_RIG, CddaTileId.AUTODOC_RIG, CddaTileId.CORRUGATED_STEEL, 2.2f, ToolType.PICKAXE, emissive = 0.65f, dropItemId = ItemId.ITEM_AUTODOC_RIG, dropMin = 1, dropMax = 1, xpDrop = 4, colorRgb = 0xFF34D399.toInt(), sound = SoundKind.ORE, scope = ContentScope.CDDA))
     }
 
     private fun register(def: BlockDef) {
@@ -375,6 +390,23 @@ object BlockRegistry {
             id == BlockId.CROP_ROW ||
             id == BlockId.SWAMP_REEDS ||
             id == BlockId.BARN_PLANK ||
+            id == BlockId.BRIDGE_DECK ||
+            id == BlockId.DRYWALL ||
+            id == BlockId.PLYWOOD_BARRICADE ||
+            id == BlockId.WINDOW_CURTAIN_CLOSED ||
+            id == BlockId.SUPPLY_CRATE ||
+            id == BlockId.STORE_SHELF ||
+            id == BlockId.PARK_BENCH ||
+            id == BlockId.COMMERCIAL_AWNING ||
+            id == BlockId.CANVAS_COT ||
+            id == BlockId.STORAGE_CRATE ||
+            id == BlockId.WOODEN_TABLE ||
+            id == BlockId.CDDA_BOOKSHELF ||
+            id == BlockId.IMPROVISED_WORKBENCH ||
+            id == BlockId.WOOD_DOOR ||
+            id == BlockId.REINFORCED_DOOR ||
+            id == BlockId.BOOKSHELF ||
+            id == BlockId.CHEST ||
             id == BlockId.FORAGE_BUSH_FULL ||
             id == BlockId.FORAGE_BUSH_BARE ||
             id == BlockId.WILD_GRASS_TUFT

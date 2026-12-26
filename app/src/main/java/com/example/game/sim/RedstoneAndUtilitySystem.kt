@@ -244,7 +244,13 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
                 val d = dest[i]
                 if (d.itemId == src.itemId && d.enchant == ToolEnchant.NONE && d.durability == 0 && d.count < maxStack) {
                     val add = minOf(rem, maxStack - d.count)
-                    dest[i] = d.copy(count = d.count + add)
+                    val blended = com.example.game.core.FoodSpoilageEngine.blendSpoilSeconds(
+                        d.count,
+                        d.spoilSeconds,
+                        add,
+                        src.spoilSeconds,
+                    )
+                    dest[i] = d.copy(count = d.count + add, spoilSeconds = blended)
                     rem -= add
                 }
             }
@@ -521,7 +527,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             roll < 0.82f -> {
                 val t = sim.rng.nextFloat()
                 when {
-                    sim.phaseIndex >= 6 && t < 0.14f -> Triple(ItemId.ENDER_EYE, 1, 14)
+                    sim.worldMode != com.example.game.core.WorldMode.TIME_FREEZE_DEBUG && sim.phaseIndex >= 6 && t < 0.14f -> Triple(ItemId.ENDER_EYE, 1, 14)
                     t < 0.35f -> Triple(ItemId.LAPIS, 2, 10)
                     t < 0.55f -> Triple(ItemId.EMERALD, 1, 12)
                     t < 0.75f -> Triple(ItemId.RELIC_DUST, 2, 10)
@@ -611,6 +617,13 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
     }
 
     fun cycleCompassTarget() {
+        if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+            sim.compassTarget = CompassTarget.CORE
+            sim.audio.playLeverClick()
+            sim.showToast("Set tactical waypoints from the Overmap!", 0xFF38BDF8)
+            sim.pushHudSnapshot()
+            return
+        }
         val entries = CompassTarget.entries
         sim.compassTarget = entries[(sim.compassTarget.ordinal + 1) % entries.size]
         sim.audio.playLeverClick()

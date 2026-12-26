@@ -592,8 +592,23 @@ object BlockId {
     const val METAL_GRATE: Byte = (218).toByte()
     const val BUNKER_DOOR: Byte = (219).toByte()
     const val GLOWSTICK_TORCH: Byte = (220).toByte()
+    const val WINDOW_CURTAIN_CLOSED: Byte = (221).toByte()
 
-    const val MAX_ID: Int = 220
+    // Tier 3B Traps, Reinforced Barricade, Power Grid & Autodoc (222..233)
+    const val BEAR_TRAP: Byte = (222).toByte()
+    const val NAILBOARD_TRAP: Byte = (223).toByte()
+    const val CALTROPS: Byte = (224).toByte()
+    const val TRIPWIRE_ALARM: Byte = (225).toByte()
+    const val REINFORCED_BARRICADE: Byte = (226).toByte()
+    const val SOLAR_PANEL: Byte = (227).toByte()
+    const val BATTERY_BANK: Byte = (228).toByte()
+    const val FUEL_GENERATOR: Byte = (229).toByte()
+    const val POWERED_WORKLIGHT: Byte = (230).toByte()
+    const val POWERED_MINIFRIDGE: Byte = (231).toByte()
+    const val CHARGING_STATION: Byte = (232).toByte()
+    const val AUTODOC_RIG: Byte = (233).toByte()
+
+    const val MAX_ID: Int = 233
 
     fun isCddaContainer(id: Byte): Boolean =
         id == SUPPLY_CRATE || id == METAL_LOCKER || id == STORE_SHELF || id == TOOL_BIN || id == SECURITY_SAFE
@@ -611,7 +626,19 @@ object BlockId {
         id == METAL_LOCKER || id == TOOL_BIN || id == SECURITY_SAFE
 
     fun isCddaTrap(id: Byte): Boolean =
-        id == SNARE_TRAP || id == SPIKE_TRAP
+        id == SNARE_TRAP || id == SPIKE_TRAP ||
+            id == BEAR_TRAP || id == NAILBOARD_TRAP || id == CALTROPS || id == TRIPWIRE_ALARM
+
+    fun isPowerGridBlock(id: Byte): Boolean = when (id) {
+        SOLAR_PANEL,
+        BATTERY_BANK,
+        FUEL_GENERATOR,
+        POWERED_WORKLIGHT,
+        POWERED_MINIFRIDGE,
+        CHARGING_STATION,
+        AUTODOC_RIG -> true
+        else -> false
+    }
 
     fun isSubsurfaceHazard(id: Byte): Boolean =
         id == THIRD_RAIL || id == CHEMICAL_SPILL || id == MURKY_SLUDGE
@@ -628,7 +655,19 @@ object BlockId {
         SPIKE_TRAP,
         SANDBAG_WALL,
         PLYWOOD_BARRICADE,
-        SNARE_TRAP -> true
+        SNARE_TRAP,
+        BEAR_TRAP,
+        NAILBOARD_TRAP,
+        CALTROPS,
+        TRIPWIRE_ALARM,
+        REINFORCED_BARRICADE,
+        SOLAR_PANEL,
+        BATTERY_BANK,
+        FUEL_GENERATOR,
+        POWERED_WORKLIGHT,
+        POWERED_MINIFRIDGE,
+        CHARGING_STATION,
+        AUTODOC_RIG -> true
         else -> false
     }
 

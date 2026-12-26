@@ -6,6 +6,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.game.audio.ProceduralAudioEngine
 import com.example.game.core.BlockId
+import com.example.game.core.BossProgressRecord
+import com.example.game.core.CDDA_TIER3B_SAVE_VERSION
+import com.example.game.core.CddaCharacterBuild
+import com.example.game.core.CddaCharacterCreatorTarget
+import com.example.game.core.CddaCharacterSummary
+import com.example.game.core.CddaLockSystem
 import com.example.game.core.ChestSlotSave
 import com.example.game.core.CommandBus
 import com.example.game.core.GameCommand
@@ -35,9 +41,11 @@ import com.example.game.sim.GameSimulation
 import com.example.game.sim.GrowthNode
 import com.example.game.sim.RedstoneAndUtilitySystem
 import java.security.SecureRandom
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -83,16 +91,58 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _worldGenStatus = MutableStateFlow<String?>(null)
     val worldGenStatus: StateFlow<String?> = _worldGenStatus.asStateFlow()
 
+    private val _pendingCharacterCreator = MutableStateFlow<CddaCharacterCreatorTarget?>(null)
+    val pendingCharacterCreator: StateFlow<CddaCharacterCreatorTarget?> = _pendingCharacterCreator.asStateFlow()
+
+    private val _legacySaveNotice = MutableStateFlow<String?>(null)
+    val legacySaveNotice: StateFlow<String?> = _legacySaveNotice.asStateFlow()
+
+    val cddaCharactersBySlot: StateFlow<Map<String, List<CddaCharacterSummary>>> =
+        combine(repository.charactersFlow, _legacySaveNotice) { entities, _ ->
+            with(repository) {
+                entities.map { it.toSummary() }
+                    .groupBy { it.slotId }
+                    .mapValues { (_, list) ->
+                        list.sortedWith(
+                            compareByDescending<CddaCharacterSummary> { it.isActiveInWorld }
+                                .thenByDescending { it.isAlive }
+                                .thenByDescending { it.lastPlayedAtMs },
+                        )
+                    }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    private val _worldUnlockCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    private fun refreshWorldUnlockCounts(entities: List<com.example.game.data.WorldSlotEntity>) {
+        val cddaSlots = entities.filter { it.worldModeName == WorldMode.TIME_FREEZE_DEBUG.name }
+        if (cddaSlots.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val map = HashMap<String, Int>(cddaSlots.size)
+            for (entity in cddaSlots) {
+                map[entity.slotId] = repository.getWorldUnlocksForSlot(entity.slotId).totalCount()
+            }
+            _worldUnlockCounts.value = map
+        }
+    }
+
     val worldSlots: StateFlow<List<WorldSlotSummary>> = combine(
         repository.slotsFlow,
+        repository.charactersFlow,
         _externalBackup,
-    ) { entities, ext ->
+        _worldUnlockCounts,
+    ) { entities, chars, ext, unlockCounts ->
+        refreshWorldUnlockCounts(entities)
         val extSlotIds = ext.availableBackups.map { it.slotId }.toSet()
+        val charsBySlot = chars.groupBy { it.slotId }
         entities.map { entity ->
+            val mode = runCatching { WorldMode.valueOf(entity.worldModeName) }.getOrDefault(WorldMode.FORGIVING)
+            val slotChars = charsBySlot[entity.slotId].orEmpty()
+            val activeChar = slotChars.firstOrNull { it.isActiveInWorld } ?: slotChars.firstOrNull()
             WorldSlotSummary(
                 slotId = entity.slotId,
                 worldName = entity.worldName,
-                worldMode = runCatching { WorldMode.valueOf(entity.worldModeName) }.getOrDefault(WorldMode.FORGIVING),
+                worldMode = mode,
                 blocksMined = entity.blocksMined,
                 phaseIndex = entity.phaseIndex,
                 discoveredBiomeCount = entity.discoveredBiomeCount,
@@ -101,6 +151,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 lastSavedAtMs = entity.lastSavedAt,
                 hasExternalBackup = entity.slotId in extSlotIds,
                 worldSeed = entity.worldSeed,
+                isLegacyIncompatible = (mode == WorldMode.TIME_FREEZE_DEBUG && entity.cddaSaveVersion < CDDA_TIER3B_SAVE_VERSION),
+                characterCount = slotChars.size,
+                activeCharacterName = activeChar?.characterName.orEmpty(),
+                worldUnlockCount = if (mode == WorldMode.TIME_FREEZE_DEBUG) unlockCounts[entity.slotId] ?: 0 else 0,
             )
         }.sortedWith(
             compareByDescending<WorldSlotSummary> { it.isActive }
@@ -112,6 +166,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val saveMutex = Mutex()
     @Volatile
     private var pendingForceExternalBackup = false
+    @Volatile
+    private var pendingFlushSignal: CompletableDeferred<Unit>? = null
+
+    private suspend fun awaitOutgoingSaveFlush() {
+        if (_screenMode.value == GameScreenMode.TITLE || !_hud.value.loaded) return
+        val signal = CompletableDeferred<Unit>()
+        pendingFlushSignal = signal
+        commands.post(GameCommand.RequestSaveFlush)
+        withTimeoutOrNull(1_200L) { signal.await() }
+        if (pendingFlushSignal === signal) pendingFlushSignal = null
+    }
 
     val simulation = GameSimulation(
         input = input,
@@ -121,38 +186,44 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         onRequestSave = { saveSnap ->
             val forceExternal = pendingForceExternalBackup
             pendingForceExternalBackup = false
+            val flushSignal = pendingFlushSignal
+            pendingFlushSignal = null
             persistenceScope.launch {
-                saveMutex.withLock {
-                    repository.saveWorld(saveSnap, makeActive = true)
-                    externalBackupManager.recordUsedWorldName(saveSnap.meta.worldName)
-                    if (forceExternal || externalBackupManager.shouldAutoMirror()) {
-                        externalBackupManager.writeBackup(saveSnap).fold(
-                            onSuccess = { summary ->
-                                val prev = _externalBackup.value
-                                val merged = (listOf(summary) + prev.availableBackups.filterNot { it.slotId == summary.slotId })
-                                    .sortedByDescending { it.savedAtMs }
-                                _externalBackup.value = externalBackupManager.currentState(
-                                    remoteSummary = summary,
-                                    availableBackups = merged,
-                                    statusMessage = if (forceExternal) {
-                                        "Backed up \"${summary.worldName}\" (${summary.blocksMined} breaks)"
-                                    } else {
-                                        prev.statusMessage
-                                    },
-                                )
-                            },
-                            onFailure = { err ->
-                                if (forceExternal) {
+                try {
+                    saveMutex.withLock {
+                        repository.saveWorld(saveSnap, makeActive = true)
+                        externalBackupManager.recordUsedWorldName(saveSnap.meta.worldName)
+                        if (forceExternal || externalBackupManager.shouldAutoMirror()) {
+                            externalBackupManager.writeBackup(saveSnap).fold(
+                                onSuccess = { summary ->
                                     val prev = _externalBackup.value
+                                    val merged = (listOf(summary) + prev.availableBackups.filterNot { it.slotId == summary.slotId })
+                                        .sortedByDescending { it.savedAtMs }
                                     _externalBackup.value = externalBackupManager.currentState(
-                                        remoteSummary = prev.remoteBackupSummary,
-                                        availableBackups = prev.availableBackups,
-                                        statusMessage = err.message ?: "External backup failed",
+                                        remoteSummary = summary,
+                                        availableBackups = merged,
+                                        statusMessage = if (forceExternal) {
+                                            "Backed up \"${summary.worldName}\" (${summary.blocksMined} breaks)"
+                                        } else {
+                                            prev.statusMessage
+                                        },
                                     )
-                                }
-                            },
-                        )
+                                },
+                                onFailure = { err ->
+                                    if (forceExternal) {
+                                        val prev = _externalBackup.value
+                                        _externalBackup.value = externalBackupManager.currentState(
+                                            remoteSummary = prev.remoteBackupSummary,
+                                            availableBackups = prev.availableBackups,
+                                            statusMessage = err.message ?: "External backup failed",
+                                        )
+                                    }
+                                },
+                            )
+                        }
                     }
+                } finally {
+                    flushSignal?.complete(Unit)
                 }
             }
         },
@@ -196,9 +267,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             renderer.prewarmAtlas()
         }
         viewModelScope.launch {
-            val payload = repository.loadWorld()
-            if (!payload.isNewWorld) {
-                externalBackupManager.recordUsedWorldName(payload.meta.worldName)
+            val loaded = repository.loadWorld()
+            val payload = if (repository.isLegacyIncompatiblePayload(loaded)) {
+                _legacySaveNotice.value =
+                    "Pre-Tier-3A Cataclysm world \"${loaded.meta.worldName}\" requires a new character build. Create a new CDDA world or delete the legacy slot in Worlds."
+                WorldLoadPayload(
+                    meta = WorldMetaData(),
+                    chunks = emptyList(),
+                    slots = emptyList(),
+                    bossProgress = List(5) { BossProgressRecord(it) },
+                    isNewWorld = true,
+                )
+            } else {
+                if (!loaded.isNewWorld) {
+                    externalBackupManager.recordUsedWorldName(loaded.meta.worldName)
+                }
+                loaded
             }
             commands.post(GameCommand.LoadWorld(payload))
             syncTouchSettingsToEngine(_touchSettings.value, emitCommand = true)
@@ -230,6 +314,108 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val hex = Integer.toHexString(slotIdRng.nextInt()).padStart(8, '0')
             val candidate = "w_$hex"
             if (candidate !in usedIds) return candidate
+        }
+    }
+
+    private fun generateUniqueCharacterId(): String {
+        val usedIds = HashSet<String>().apply {
+            cddaCharactersBySlot.value.values.flatten().forEach { add(it.characterId) }
+        }
+        while (true) {
+            val hex = Integer.toHexString(slotIdRng.nextInt()).padStart(8, '0')
+            val candidate = "c_$hex"
+            if (candidate !in usedIds) return candidate
+        }
+    }
+
+    fun openCddaCharacterCreator(target: CddaCharacterCreatorTarget) {
+        _pendingCharacterCreator.value = target
+        if (target is CddaCharacterCreatorTarget.ExistingWorld) {
+            viewModelScope.launch {
+                val realDay = repository.getDayNumberForSlot(target.slotId)
+                val ledger = repository.getWorldUnlocksForSlot(target.slotId)
+                val cur = _pendingCharacterCreator.value
+                if (cur is CddaCharacterCreatorTarget.ExistingWorld && cur.slotId == target.slotId) {
+                    _pendingCharacterCreator.value = cur.copy(
+                        dayNumber = realDay,
+                        worldUnlockLedger = ledger,
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelCddaCharacterCreator() {
+        _pendingCharacterCreator.value = null
+    }
+
+    fun dismissLegacySaveNotice() {
+        _legacySaveNotice.value = null
+    }
+
+    fun launchCddaCharacter(target: CddaCharacterCreatorTarget, rawBuild: CddaCharacterBuild) {
+        val stampedBuild = rawBuild.copy(
+            characterId = generateUniqueCharacterId(),
+            saveVersion = CDDA_TIER3B_SAVE_VERSION,
+        )
+        _pendingCharacterCreator.value = null
+        _legacySaveNotice.value = null
+        when (target) {
+            is CddaCharacterCreatorTarget.NewWorld -> {
+                startNewWorld(
+                    mode = WorldMode.TIME_FREEZE_DEBUG,
+                    customName = target.customWorldName,
+                    customSeedInput = target.customSeedInput,
+                    characterBuild = stampedBuild,
+                )
+            }
+            is CddaCharacterCreatorTarget.ExistingWorld -> {
+                persistenceScope.launch {
+                    awaitOutgoingSaveFlush()
+                    val payload = saveMutex.withLock {
+                        repository.addNewCharacterToExistingWorld(target.slotId, stampedBuild)
+                    } ?: return@launch
+                    commands.post(GameCommand.LoadWorld(payload))
+                    _activeDrawer.value = null
+                    _screenMode.value = GameScreenMode.PLAYING
+                    input.inPauseMenu = false
+                    commands.post(GameCommand.StartPlaying)
+                    _externalBackup.value = externalBackupManager.refreshState(activeSlotId = target.slotId)
+                }
+            }
+        }
+    }
+
+    fun switchToCddaCharacter(slotId: String, characterId: String, playImmediately: Boolean = true) {
+        persistenceScope.launch {
+            awaitOutgoingSaveFlush()
+            val payload = saveMutex.withLock {
+                repository.switchToCddaCharacter(slotId, characterId)
+            } ?: return@launch
+            commands.post(GameCommand.LoadWorld(payload))
+            if (playImmediately) {
+                _activeDrawer.value = null
+                _screenMode.value = GameScreenMode.PLAYING
+                input.inPauseMenu = false
+                commands.post(GameCommand.StartPlaying)
+            }
+            _externalBackup.value = externalBackupManager.refreshState(activeSlotId = slotId)
+        }
+    }
+
+    fun deleteCddaCharacter(slotId: String, characterId: String) {
+        persistenceScope.launch {
+            val result = saveMutex.withLock {
+                repository.deleteCddaCharacter(slotId, characterId)
+            }
+            if (result.fallbackPayload != null) {
+                commands.post(GameCommand.LoadWorld(result.fallbackPayload))
+            } else if (result.deletedActiveCharacter) {
+                _activeDrawer.value = null
+                _screenMode.value = GameScreenMode.TITLE
+                input.inPauseMenu = false
+                commands.post(GameCommand.ReturnToTitle)
+            }
         }
     }
 
@@ -320,7 +506,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _externalBackup.value = _externalBackup.value.copy(isBusy = true, statusMessage = null)
         persistenceScope.launch {
             val result = saveMutex.withLock {
-                externalBackupManager.readBackup(targetSlotId).map { decoded ->
+                externalBackupManager.readBackup(targetSlotId).mapCatching { decoded ->
+                    if (CddaLockSystem.isLegacyCddaSave(decoded.snapshot.meta.worldMode, decoded.snapshot.meta.skillsBlob)) {
+                        val msg = "Pre-Tier-3A Cataclysm backup \"${decoded.summary.worldName}\" requires a new character build and cannot be restored."
+                        _legacySaveNotice.value = msg
+                        throw IllegalStateException(msg)
+                    }
                     val payload = repository.importBackupAsSlot(decoded, activate = true)
                     externalBackupManager.recordUsedWorldName(payload.meta.worldName)
                     decoded to payload
@@ -348,6 +539,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun switchToWorldSlot(slotId: String, playImmediately: Boolean = false) {
         persistenceScope.launch {
+            awaitOutgoingSaveFlush()
             val payload = saveMutex.withLock {
                 repository.switchToSlot(slotId)
             } ?: return@launch
@@ -449,6 +641,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         mode: WorldMode = WorldMode.CLASSIC,
         customName: String? = null,
         customSeedInput: String? = null,
+        characterBuild: CddaCharacterBuild? = null,
     ) {
         val newSlotId = generateUniqueSlotId()
         val resolvedName = WorldNameGenerator.resolveName(customName, collectAllUsedNames())
@@ -461,12 +654,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 0L
             }
+            val resolvedBuild = if (mode == WorldMode.TIME_FREEZE_DEBUG) {
+                (characterBuild ?: CddaCharacterBuild.defaultSurvivor(characterId = generateUniqueCharacterId()))
+                    .copy(saveVersion = CDDA_TIER3B_SAVE_VERSION)
+            } else null
             commands.post(
                 GameCommand.NewWorld(
                     mode = mode,
                     slotId = newSlotId,
                     worldName = resolvedName,
                     worldSeed = resolvedSeed,
+                    characterBuild = resolvedBuild,
                 ),
             )
             _screenMode.value = GameScreenMode.PLAYING

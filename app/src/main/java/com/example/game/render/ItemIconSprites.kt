@@ -60,6 +60,14 @@ internal object ItemIconSprites {
             )
         }
 
+        fun fillRect(x0: Int, y0: Int, x1: Int, y1: Int, col: Int) {
+            val ix0 = x0.coerceIn(0, LAST)
+            val ix1 = x1.coerceIn(0, LAST)
+            val iy0 = y0.coerceIn(0, LAST)
+            val iy1 = y1.coerceIn(0, LAST)
+            for (y in iy0..iy1) for (x in ix0..ix1) blend(x, y, col)
+        }
+
         fun fillRoundRect(x0: Float, y0: Float, x1: Float, y1: Float, r: Float, col: Int, aa: Float = 1.0f) {
             val ix0 = floor(x0 - aa - 1f).toInt().coerceIn(0, LAST)
             val ix1 = ceil(x1 + aa + 1f).toInt().coerceIn(0, LAST)
@@ -392,7 +400,7 @@ internal object ItemIconSprites {
                 b.fillRoundRect(14f, 30f, 23f, 45f, 2f, base)
                 b.fillRoundRect(41f, 30f, 50f, 45f, 2f, sh)
             }
-            ArmorSlot.CHEST -> {
+            ArmorSlot.CHEST, ArmorSlot.BASE_TORSO, ArmorSlot.OUTER_TORSO -> {
                 val xs = floatArrayOf(9f, 23f, 32f, 41f, 55f, 55f, 46f, 46f, 18f, 18f, 9f)
                 val ys = floatArrayOf(14f, 14f, 24f, 14f, 14f, 30f, 32f, 54f, 54f, 32f, 30f)
                 b.fillPoly(xs, ys, sh)
@@ -401,6 +409,17 @@ internal object ItemIconSprites {
                 b.fillRoundRect(20f, 27f, 32f, 48f, 3f, hi)
                 b.line(23f, 29f, 36f, 29f, 1.6f, spec)
                 b.fillRoundRect(18f, 46f, 46f, 51f, 1.5f, sec)
+            }
+            ArmorSlot.HANDS -> {
+                // Pair of cel-shaded tactical/leather gloves
+                b.fillRoundRect(10f, 20f, 27f, 50f, 4f, base)
+                b.fillRoundRect(10f, 42f, 27f, 52f, 2f, sec)
+                b.fillRoundRect(13f, 24f, 22f, 39f, 2f, hi)
+                b.fillRoundRect(24f, 28f, 30f, 39f, 2f, sh)
+                b.fillRoundRect(37f, 20f, 54f, 50f, 4f, sh)
+                b.fillRoundRect(37f, 42f, 54f, 52f, 2f, sec)
+                b.fillRoundRect(40f, 24f, 49f, 39f, 2f, base)
+                b.fillRoundRect(34f, 28f, 40f, 39f, 2f, sh)
             }
             ArmorSlot.LEGS -> {
                 b.fillRoundRect(14f, 12f, 50f, 22f, 3f, sec)

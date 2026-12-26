@@ -11,8 +11,8 @@ import kotlin.math.max
 object VoxelLightProps {
     const val MAX_LIGHT = 15
 
-    /** Emitted block light radius (0..15). Furnaces radiate warm hearth light only while actively smelting. */
-    fun emissionFor(id: Byte, furnaceLit: Boolean = false): Int = when (id) {
+    /** Emitted block light radius (0..15). Furnaces radiate warm hearth light only while actively smelting; worklights only when powered. */
+    fun emissionFor(id: Byte, furnaceLit: Boolean = false, worklightPowered: Boolean = false): Int = when (id) {
         BlockId.LAVA,
         BlockId.FIRE,
         BlockId.GLOWSTONE,
@@ -23,6 +23,7 @@ object VoxelLightProps {
         BlockId.SOLAR_GLASS,
         BlockId.LAB_FLUORESCENT,
         -> 15
+        BlockId.POWERED_WORKLIGHT -> if (worklightPowered) 15 else 0
         BlockId.TORCH,
         BlockId.DRAGON_EGG,
         -> 14
@@ -303,8 +304,9 @@ object VoxelLightEngine {
             computeColumnLight(world, world.toChunkX(wx), world.toChunkZ(wz), furnaceLit)
             return
         }
-        val oldEm = VoxelLightProps.emissionFor(oldId, furnaceLit)
-        val newEm = VoxelLightProps.emissionFor(newId, furnaceLit)
+        val wlLit = ContainerCoord(wx, wy, wz) in world.litWorklightCoords
+        val oldEm = VoxelLightProps.emissionFor(oldId, furnaceLit, worklightPowered = wlLit)
+        val newEm = VoxelLightProps.emissionFor(newId, furnaceLit, worklightPowered = wlLit)
         val oldBlock = VoxelLightProps.isLightBlocker(oldId)
         val newBlock = VoxelLightProps.isLightBlocker(newId)
         val oldAtten = VoxelLightProps.skyAttenuationFor(oldId)
@@ -448,7 +450,9 @@ object VoxelLightEngine {
             val x = unpackX(world, p)
             val y = unpackY(world, p)
             val z = unpackZ(world, p)
-            val em = VoxelLightProps.emissionFor(world.getBlock(x, y, z), furnaceLit = world.furnacesLit)
+            val bid = world.getBlock(x, y, z)
+            val wlLit = bid == BlockId.POWERED_WORKLIGHT && ContainerCoord(x, y, z) in world.litWorklightCoords
+            val em = VoxelLightProps.emissionFor(bid, furnaceLit = world.furnacesLit, worklightPowered = wlLit)
             if (em > world.getBlockLightRaw(x, y, z)) {
                 world.setBlockLightRaw(x, y, z, em)
                 markLightChunkDirty(world, x, y, z)
@@ -693,7 +697,7 @@ object VoxelLightEngine {
     /** Fast column-local sky & block light pass for infinite streaming worlds (works at any signed chunk coord). */
     fun computeColumnLight(world: WorldGrid, cx: Int, cz: Int, furnaceLit: Boolean) {
         val col = world.getColumnOrNull(cx, cz) ?: return
-        computeColumnLight(col, world.minY, world.maxY, world.chunksY, furnaceLit)
+        computeColumnLight(col, world.minY, world.maxY, world.chunksY, furnaceLit, world.litWorklightCoords)
     }
 
     /** Thread-safe detached column lighting pass runnable on background worker threads. */
@@ -703,6 +707,7 @@ object VoxelLightEngine {
         maxY: Int,
         chunksY: Int,
         furnaceLit: Boolean,
+        litWorklights: Set<ContainerCoord> = emptySet(),
     ) {
         val height = (maxY - minY + 1).coerceAtLeast(1)
         for (cy in 0 until chunksY) {
@@ -719,6 +724,8 @@ object VoxelLightEngine {
         var blkTail = 0
 
         // 1. Vertical sunlight sweep & emissive block scan
+        val baseWx = col.cx * 16
+        val baseWz = col.cz * 16
         for (lz in 0 until 16) {
             for (lx in 0 until 16) {
                 var sky = MAX_LIGHT
@@ -728,7 +735,10 @@ object VoxelLightEngine {
                     val vi = WorldGrid.voxelIndex(lx, ly, lz)
                     val id = col.voxels[cy][vi]
                     val atten = VoxelLightProps.skyAttenuationFor(id)
-                    val em = VoxelLightProps.emissionFor(id, furnaceLit)
+                    val wlLit = id == BlockId.POWERED_WORKLIGHT &&
+                        litWorklights.isNotEmpty() &&
+                        ContainerCoord(baseWx + lx, wy, baseWz + lz) in litWorklights
+                    val em = VoxelLightProps.emissionFor(id, furnaceLit, worklightPowered = wlLit)
                     if (atten >= MAX_LIGHT) {
                         sky = 0
                     } else if (atten > 0) {

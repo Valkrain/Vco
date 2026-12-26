@@ -49,6 +49,7 @@ import com.example.game.core.HudSnapshot
 import com.example.game.core.ProficiencyHudEntry
 import com.example.game.core.SkillCategory
 import com.example.game.core.SkillHudEntry
+import com.example.game.core.WorldMode
 import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.CrispIvory
 import com.example.ui.theme.MutedMist
@@ -60,9 +61,11 @@ import com.example.ui.theme.VoidEmerald
 
 @Composable
 internal fun SkillsOverlayContent(hud: HudSnapshot) {
+    val isCdda = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG
     val categories = SkillCategory.entries
+    var showCharacterTab by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf(SkillCategory.CRAFTING) }
-    val selectedIndex = categories.indexOf(selectedCategory).coerceAtLeast(0)
+    val selectedIndex = if (showCharacterTab) 0 else categories.indexOf(selectedCategory).coerceAtLeast(0) + (if (isCdda) 1 else 0)
 
     val totalLevels = remember(hud.skills) { hud.skills.sumOf { it.level } }
     val masteredCount = remember(hud.proficiencies) { hud.proficiencies.count { it.isMastered } }
@@ -107,8 +110,40 @@ internal fun SkillsOverlayContent(hud: HudSnapshot) {
             )
         }
 
+        if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            val body = hud.bodyMedical
+            val xpMult = body.focusXpMultiplier
+            val focusBannerAccent = when {
+                xpMult >= 1.08f -> VoidEmerald
+                xpMult <= 0.85f -> Color(0xFFFB7185)
+                else -> Color(0xFF38BDF8)
+            }
+            val signedMorale = if (body.morale > 0) "+${body.morale}" else "${body.morale}"
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                    .border(1.dp, focusBannerAccent.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .testTag("skills_focus_xp_banner"),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.skills_focus_xp_banner, body.focus, signedMorale, xpMult),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = focusBannerAccent,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(R.string.skills_focus_xp_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedMist,
+                )
+            }
+        }
+
         // Grouped category tab bar (minimum 48.dp touch target per tab)
-        val activeAccent = categoryAccent(selectedCategory)
+        val activeAccent = if (showCharacterTab) Color(0xFF38BDF8) else categoryAccent(selectedCategory)
         PrimaryScrollableTabRow(
             selectedTabIndex = selectedIndex,
             containerColor = ObsidianSlateDeep,
@@ -135,14 +170,36 @@ internal fun SkillsOverlayContent(hud: HudSnapshot) {
                 .border(1.dp, SteelBorder, RoundedCornerShape(8.dp))
                 .testTag("skills_category_tabs"),
         ) {
+            if (isCdda) {
+                val active = showCharacterTab
+                val accent = Color(0xFF38BDF8)
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable { showCharacterTab = true }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("skills_tab_character"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.skills_tab_character),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (active) accent else CrispIvory,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
+            }
             categories.forEach { category ->
                 val count = hud.skills.count { it.category == category }
-                val active = category == selectedCategory
+                val active = !showCharacterTab && category == selectedCategory
                 val accent = categoryAccent(category)
                 Box(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .clickable { selectedCategory = category }
+                        .clickable {
+                            showCharacterTab = false
+                            selectedCategory = category
+                        }
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                         .testTag("skills_tab_${category.name.lowercase()}"),
                     contentAlignment = Alignment.Center,
@@ -177,6 +234,9 @@ internal fun SkillsOverlayContent(hud: HudSnapshot) {
         }
 
         // Tab content
+        if (isCdda && showCharacterTab) {
+            CharacterAndArmorTabContent(hud = hud, modifier = Modifier.weight(1f).fillMaxWidth())
+        } else {
         AnimatedContent(
             targetState = selectedCategory,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -228,6 +288,160 @@ internal fun SkillsOverlayContent(hud: HudSnapshot) {
                         SkillCard(skill = skill, proficiencies = linkedProfs)
                     }
                 }
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun CharacterAndArmorTabContent(
+    hud: HudSnapshot,
+    modifier: Modifier = Modifier,
+) {
+    val ch = hud.characterHud
+    val zones = hud.zoneArmorHud
+    LazyColumn(
+        modifier = modifier.testTag("character_armor_sheet"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (ch != null) {
+            item(key = "char_identity") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                        .border(1.5.dp, Color(ch.profession.accentHex).copy(alpha = 0.72f), RoundedCornerShape(8.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(ch.characterName, style = MaterialTheme.typography.titleLarge, color = CrispIvory, fontWeight = FontWeight.Bold)
+                            Text(ch.profession.label, style = MaterialTheme.typography.labelMedium, color = Color(ch.profession.accentHex))
+                        }
+                        Text(
+                            text = ch.creationMode.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ObsidianSlateDeep,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(Color(ch.profession.accentHex), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.character_sheet_stats_header),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedMist,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            Triple("STR", ch.effectiveStrength, ch.baseStrength),
+                            Triple("DEX", ch.effectiveDexterity, ch.baseDexterity),
+                            Triple("INT", ch.effectiveIntelligence, ch.baseIntelligence),
+                            Triple("PER", ch.effectivePerception, ch.basePerception),
+                        ).forEach { (code, eff, base) ->
+                            val statCol = when {
+                                eff > base -> VoidEmerald
+                                eff < base -> Color(0xFFFB7185)
+                                else -> Color(0xFF38BDF8)
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(SteelSurface, RoundedCornerShape(6.dp))
+                                    .border(1.dp, statCol.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                                    .padding(vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(code, style = MaterialTheme.typography.labelSmall, color = MutedMist, fontWeight = FontWeight.Bold)
+                                Text("$eff", style = MaterialTheme.typography.titleMedium, color = statCol, fontWeight = FontWeight.ExtraBold)
+                                if (eff != base) {
+                                    Text("base $base", style = MaterialTheme.typography.labelSmall, color = MutedMist)
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.character_sheet_traits_header),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedMist,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (ch.traits.isEmpty()) {
+                        Text(stringResource(R.string.character_sheet_no_traits), style = MaterialTheme.typography.bodySmall, color = MutedMist)
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ch.traits.forEach { tr ->
+                                val tCol = if (tr.isPositive) VoidEmerald else Color(0xFFFB7185)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(SteelSurface.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                                        .border(1.dp, tCol.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(tr.label, style = MaterialTheme.typography.labelLarge, color = tCol, fontWeight = FontWeight.Bold)
+                                    Text(tr.summary, style = MaterialTheme.typography.labelSmall, color = MutedMist, modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "zone_armor_hdr") {
+            Text(
+                text = stringResource(R.string.character_sheet_armor_header),
+                style = MaterialTheme.typography.labelLarge,
+                color = SolarGold,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        items(zones, key = { it.zone.name }) { z ->
+            val condCol = z.worstCondition?.let { Color(it.accentHex) } ?: MutedMist
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                    .border(1.dp, condCol.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .testTag("armor_zone_row_${z.zone.name.lowercase()}"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(z.zone.label, style = MaterialTheme.typography.titleSmall, color = CrispIvory, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = stringResource(
+                            R.string.character_sheet_zone_line,
+                            z.coveragePercent,
+                            z.cutDefense,
+                            z.bashDefense,
+                            z.acidDefense,
+                            z.layerCount,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedMist,
+                    )
+                }
+                Text(
+                    text = z.worstCondition?.let { "${it.shortTag} ${it.label}" } ?: "Bare",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (z.worstCondition != null) ObsidianSlateDeep else MutedMist,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .background(if (z.worstCondition != null) condCol else SteelSurface, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
             }
         }
     }

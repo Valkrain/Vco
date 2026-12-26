@@ -3,6 +3,7 @@ package com.example.game.sim
 import com.example.R
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
+import com.example.game.core.ContainerCoord
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
@@ -11,17 +12,77 @@ import com.example.game.core.ToolTier
 import com.example.game.core.ToolType
 import com.example.game.core.WorldGrid
 
+/** Rising smoke plume cell emitted by fires in CDDA mode. */
+internal class SmokeCloudNode(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var density: Float = 0.85f,
+    var ttl: Float = 9.0f,
+    val maxTtl: Float = ttl,
+)
+
 /**
  * Owns farmland tilling, hydration, dry-out reversion, jump trampling, unified plant/tree/column
- * growth (including 33% single-step Bone Meal), and fire ignition, burn-out, and safe spread.
+ * growth (including 33% single-step Bone Meal), and fire ignition, burn-out, hardcore CDDA spread,
+ * choking smoke clouds, and structural ceiling collapse.
  */
 internal class FarmingAndFireSystem(private val sim: GameSimulation) {
+    companion object {
+        const val MAX_SMOKE_CLOUDS = 96
+        const val SMOKE_SAMPLE_RADIUS = 2.6f
+        const val MAX_COLLAPSE_BLOCKS_PER_EVENT = 48
+    }
+
+    val smokeClouds = mutableListOf<SmokeCloudNode>()
+
     private var farmlandTickTimer = 0f
     private var fireSpreadAccum = 0f
+    private var smokeEmitAccum = 0f
+    private var smokeCoughCooldown = 0f
 
     fun resetTimers() {
         farmlandTickTimer = 0f
         fireSpreadAccum = 0f
+        smokeEmitAccum = 0f
+        smokeCoughCooldown = 0f
+        smokeClouds.clear()
+    }
+
+    /** True if the player currently wears a respirator / Gas Mask with >= 0.80 filter defense. */
+    fun hasGasMaskEquipped(): Boolean {
+        val helmet = sim.slots.getOrNull(com.example.game.core.ArmorSlot.HELMET.slotIndex) ?: return false
+        if (helmet.isEmpty) return false
+        val def = ItemRegistry.get(helmet.itemId) ?: return false
+        return def.filterDefense >= 0.80f
+    }
+
+    /** Samples cumulative choking smoke density in [0f..1f] at world position ([x],[y],[z]). */
+    fun sampleSmokeDensityAt(x: Float, y: Float, z: Float): Float {
+        if (smokeClouds.isEmpty()) return 0f
+        var sum = 0f
+        val rSqMax = SMOKE_SAMPLE_RADIUS * SMOKE_SAMPLE_RADIUS
+        for (c in smokeClouds) {
+            val dx = c.x - x
+            val dy = c.y - y
+            val dz = c.z - z
+            val dSq = dx * dx + dy * dy + dz * dz
+            if (dSq < rSqMax) {
+                val dist = kotlin.math.sqrt(dSq)
+                val falloff = 1f - (dist / SMOKE_SAMPLE_RADIUS)
+                sum += c.density * falloff
+                if (sum >= 1f) return 1f
+            }
+        }
+        return sum.coerceIn(0f, 1f)
+    }
+
+    /** Spawns a rising smoke plume node at ([x],[y],[z]), capping total active smoke clouds. */
+    fun spawnSmokeCloud(x: Float, y: Float, z: Float, density: Float = 0.85f, ttl: Float = 9.5f) {
+        if (smokeClouds.size >= MAX_SMOKE_CLOUDS) {
+            smokeClouds.removeAt(0)
+        }
+        smokeClouds.add(SmokeCloudNode(x, y, z, density.coerceIn(0.2f, 1f), ttl, ttl))
     }
 
     fun tryIgniteFire(fx: Int, fy: Int, fz: Int): Boolean {
@@ -181,12 +242,90 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
             b == BlockId.DRAGON_EGG
     }
 
+    private fun isIndoorsCell(x: Int, y: Int, z: Int): Boolean {
+        for (dy in 1..6) {
+            if (sim.world.inBounds(x, y + dy, z) && BlockRegistry.isSolid(sim.world.getBlock(x, y + dy, z))) {
+                return true
+            }
+        }
+        return false
+    }
+
+    fun updateSmokeClouds(dt: Float) {
+        if (dt <= 0f) return
+        if (smokeCoughCooldown > 0f) smokeCoughCooldown = (smokeCoughCooldown - dt).coerceAtLeast(0f)
+        if (smokeClouds.isEmpty()) return
+        val windX = kotlin.math.cos(sim.zombieAndStealthSystem.windAngleRad) * 0.28f
+        val windZ = kotlin.math.sin(sim.zombieAndStealthSystem.windAngleRad) * 0.28f
+        val it = smokeClouds.iterator()
+        while (it.hasNext()) {
+            val c = it.next()
+            c.ttl -= dt
+            if (c.ttl <= 0f) {
+                it.remove()
+                continue
+            }
+            val nextY = c.y + dt * 0.42f
+            val bx = kotlin.math.floor(c.x).toInt()
+            val by = kotlin.math.floor(nextY).toInt()
+            val bz = kotlin.math.floor(c.z).toInt()
+            if (sim.world.inBounds(bx, by, bz) && BlockRegistry.isSolid(sim.world.getBlock(bx, by, bz))) {
+                // Trapped indoors under a ceiling — spread horizontally and stay thicker!
+                c.x += windX * dt * 1.4f
+                c.z += windZ * dt * 1.4f
+                c.density = (c.density + dt * 0.04f).coerceAtMost(1.0f)
+            } else {
+                c.y = nextY
+                c.x += windX * dt
+                c.z += windZ * dt
+            }
+        }
+
+        if (sim.worldMode != com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) return
+        val playerSmoke = sampleSmokeDensityAt(sim.playerX, sim.playerY + 1.4f, sim.playerZ)
+        if (playerSmoke >= 0.28f && !hasGasMaskEquipped()) {
+            sim.stamina = (sim.stamina - dt * (5.5f * playerSmoke * sim.effectiveStats.smokeVulnerabilityMultiplier)).coerceAtLeast(0f)
+            if (smokeCoughCooldown <= 0f) {
+                smokeCoughCooldown = if (playerSmoke >= 0.65f) 2.2f else 3.4f
+                sim.zombieAndStealthSystem.emitNoise(sim.playerX, sim.playerY + 1.2f, sim.playerZ, 48f)
+                sim.cddaSurvival.recordMoraleEvent(
+                    id = "smoke_inhalation",
+                    label = "Choking Smoke",
+                    bonus = -14,
+                    durationSeconds = 45f,
+                    category = com.example.game.core.MoraleCategory.COMFORT,
+                )
+                if (playerSmoke >= 0.55f) {
+                    val hit = sim.cddaSurvival.applyLimbDamage(
+                        rawDamage = 3.2f * playerSmoke * sim.effectiveStats.smokeVulnerabilityMultiplier,
+                        rng = sim.rng,
+                        forcedLimb = com.example.game.core.LimbZone.TORSO,
+                        armorDefense = 0f,
+                    )
+                    sim.syncScalarHealthFromLimbs()
+                    sim.hitFlashAlpha = maxOf(sim.hitFlashAlpha, 0.25f)
+                    sim.showToast("Choking on dense smoke — coughing! Equip a Gas Mask!", 0xFFF59E0B)
+                    if (hit.fatalVitalLoss) {
+                        sim.physicsSystem.handleCddaPlayerDeath()
+                    }
+                } else {
+                    sim.showToast("Coughing in thick smoke — cover your mouth!", 0xFFF59E0B)
+                }
+            }
+        }
+    }
+
     fun updateFire(dt: Float) {
+        updateSmokeClouds(dt)
         if (sim.activeFireTimers.isEmpty()) {
             fireSpreadAccum = 0f
+            smokeEmitAccum = 0f
             return
         }
+        val isCdda = sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG
+        val rainIntensity = if (isCdda) sim.weatherState.weather.rainIntensity else 0f
         var changed = false
+        val burnedOutCells = mutableListOf<Triple<Int, Int, Int>>()
         val snapshot = sim.activeFireTimers.keys.toList()
         for (packed in snapshot) {
             val fx = GrowthNode.unpackX(packed)
@@ -200,9 +339,15 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
             if (below == BlockId.NETHERRACK) {
                 sim.activeFireTimers[packed] = 0f
             } else {
-                val nextAge = (sim.activeFireTimers[packed] ?: 0f) + dt
+                val outdoorRainMult = if (isCdda && rainIntensity > 0.15f && !isIndoorsCell(fx, fy, fz)) {
+                    1f + rainIntensity * 1.8f
+                } else {
+                    1f
+                }
+                val nextAge = (sim.activeFireTimers[packed] ?: 0f) + dt * outdoorRainMult
                 if (nextAge >= GameSimulation.FIRE_BURNOUT_SECONDS) {
                     sim.world.setBlock(fx, fy, fz, BlockId.AIR)
+                    burnedOutCells.add(Triple(fx, fy, fz))
                     changed = true
                 } else {
                     sim.activeFireTimers[packed] = nextAge
@@ -210,8 +355,34 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
             }
         }
 
+        // Emit rising smoke plumes above active fires in CDDA mode
+        if (isCdda) {
+            smokeEmitAccum += dt
+            if (smokeEmitAccum >= 0.9f) {
+                smokeEmitAccum = 0f
+                var emitted = 0
+                for (packed in sim.activeFireTimers.keys) {
+                    if (emitted >= 8) break
+                    val fx = GrowthNode.unpackX(packed)
+                    val fy = GrowthNode.unpackY(packed)
+                    val fz = GrowthNode.unpackZ(packed)
+                    if (sim.world.getBlock(fx, fy, fz) != BlockId.FIRE) continue
+                    val indoors = isIndoorsCell(fx, fy, fz)
+                    spawnSmokeCloud(
+                        x = fx + 0.5f + (sim.rng.nextFloat() - 0.5f) * 0.4f,
+                        y = fy + 0.95f,
+                        z = fz + 0.5f + (sim.rng.nextFloat() - 0.5f) * 0.4f,
+                        density = if (indoors) 0.92f else 0.72f,
+                        ttl = if (indoors) 12.5f else 7.5f,
+                    )
+                    emitted++
+                }
+            }
+        }
+
+        val spreadInterval = if (isCdda) 1.8f else 2.5f
         fireSpreadAccum += dt
-        if (fireSpreadAccum >= 2.5f) {
+        if (fireSpreadAccum >= spreadInterval) {
             fireSpreadAccum = 0f
             val spreadDirs = arrayOf(
                 intArrayOf(1, 0, 0), intArrayOf(-1, 0, 0),
@@ -225,6 +396,13 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
                 val fy = GrowthNode.unpackY(packed)
                 val fz = GrowthNode.unpackZ(packed)
                 if (sim.world.getBlock(fx, fy, fz) != BlockId.FIRE) continue
+                val indoors = isCdda && isIndoorsCell(fx, fy, fz)
+                val spreadChance = when {
+                    !isCdda -> 0.22f
+                    rainIntensity > 0.2f && !indoors -> 0.08f
+                    indoors -> 0.42f
+                    else -> 0.30f
+                }
                 for (dir in spreadDirs) {
                     if (sim.activeFireTimers.size >= GameSimulation.MAX_TRACKED_FIRE) break
                     val nx = fx + dir[0]
@@ -233,20 +411,223 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
                     if (!sim.world.inBounds(nx, ny, nz) || isProtectedFromFire(nx, ny, nz)) continue
                     val nb = sim.world.getBlock(nx, ny, nz)
                     if (!BlockRegistry.isFlammableBlock(nb)) continue
-                    if (sim.rng.nextFloat() >= 0.22f) continue
-                    if (sim.world.inBounds(nx, ny + 1, nz) && sim.world.getBlock(nx, ny + 1, nz) == BlockId.AIR) {
+                    if (sim.rng.nextFloat() >= spreadChance) continue
+                    val consumeStructural = isCdda && (
+                        nb == BlockId.OAK_PLANKS ||
+                            nb == BlockId.OAK_LOG ||
+                            nb == BlockId.DRYWALL ||
+                            nb == BlockId.WINDOW_CURTAIN_CLOSED ||
+                            nb == BlockId.WOOD_DOOR ||
+                            nb == BlockId.PLYWOOD_BARRICADE ||
+                            BlockId.isCddaFurniture(nb)
+                        )
+                    if (!consumeStructural && sim.world.inBounds(nx, ny + 1, nz) && sim.world.getBlock(nx, ny + 1, nz) == BlockId.AIR) {
                         sim.world.setBlock(nx, ny + 1, nz, BlockId.FIRE)
                         changed = true
                     } else {
                         sim.growthNodes.remove(GrowthNode.packCoord(nx, ny, nz))
+                        sim.blockStates.remove(GrowthNode.packCoord(nx, ny, nz))
                         sim.world.setBlock(nx, ny, nz, BlockId.FIRE)
+                        if (consumeStructural) {
+                            burnedOutCells.add(Triple(nx, ny, nz))
+                        }
                         changed = true
                     }
                     break
                 }
             }
         }
+
+        if (isCdda && burnedOutCells.isNotEmpty()) {
+            val first = burnedOutCells.first()
+            checkStructuralCollapse(first.first, first.second, first.third)
+        }
         if (changed) sim.saveDirty = true
+    }
+
+    private fun isStructuralSupportCandidate(bid: Byte): Boolean {
+        if (!BlockRegistry.isSolid(bid)) return false
+        return BlockRegistry.isBuildingBlock(bid) ||
+            bid == BlockId.OAK_PLANKS ||
+            bid == BlockId.OAK_LOG ||
+            bid == BlockId.DRYWALL ||
+            bid == BlockId.URBAN_BRICK ||
+            bid == BlockId.BRICK_BLOCK ||
+            bid == BlockId.CINDER_BLOCK ||
+            bid == BlockId.CONCRETE_BRICK ||
+            bid == BlockId.CORRUGATED_STEEL ||
+            bid == BlockId.PLYWOOD_BARRICADE ||
+            bid == BlockId.WINDOW_CURTAIN_CLOSED ||
+            bid == BlockId.COBBLESTONE ||
+            bid == BlockId.BARN_PLANK ||
+            bid == BlockId.BRIDGE_DECK
+    }
+
+    /**
+     * Hardcore CDDA structural collapse check: when a load-bearing wall or pillar at
+     * ([originX],[originY],[originZ]) burns out, explodes, or is smashed by a Hulk,
+     * checks nearby overhead building blocks via bounded connectivity BFS. Any ceiling/roof
+     * component no longer anchored to a grounded load-bearing pillar collapses into rubble
+     * with falling-debris damage and loud structural crash noise.
+     */
+    fun checkStructuralCollapse(originX: Int, originY: Int, originZ: Int): Int {
+        if (sim.worldMode != com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) return 0
+        val minX = originX - 6
+        val maxX = originX + 6
+        val minZ = originZ - 6
+        val maxZ = originZ + 6
+        val minY = originY + 1
+        val maxY = originY + 4
+
+        val candidates = HashSet<Int>()
+        for (y in minY..maxY) for (z in minZ..maxZ) for (x in minX..maxX) {
+            if (!sim.world.inBounds(x, y, z)) continue
+            if (isStructuralSupportCandidate(sim.world.getBlock(x, y, z))) {
+                candidates.add(GrowthNode.packCoord(x, y, z))
+            }
+        }
+        if (candidates.isEmpty()) return 0
+
+        val supported = HashSet<Int>()
+        val queue = ArrayDeque<Int>()
+
+        fun isGroundedAnchor(ax: Int, ay: Int, az: Int): Boolean {
+            if (!sim.world.inBounds(ax, ay, az)) return false
+            val bid = sim.world.getBlock(ax, ay, az)
+            if (!BlockRegistry.isSolid(bid) || bid == BlockId.FIRE) return false
+            // Trace straight down up to 8 blocks to confirm column rests on earth/foundation
+            var cy = ay
+            var steps = 0
+            while (steps < 8 && sim.world.inBounds(ax, cy - 1, az)) {
+                val below = sim.world.getBlock(ax, cy - 1, az)
+                if (!BlockRegistry.isSolid(below) || below == BlockId.FIRE) return false
+                if (!isStructuralSupportCandidate(below)) return true
+                cy--
+                steps++
+            }
+            return steps >= 8
+        }
+
+        // Seed BFS with every candidate block directly resting on a grounded non-candidate block
+        // or horizontally connected to a grounded wall/pillar outside the collapse box
+        val dirs = arrayOf(
+            intArrayOf(1, 0, 0), intArrayOf(-1, 0, 0),
+            intArrayOf(0, 1, 0), intArrayOf(0, -1, 0),
+            intArrayOf(0, 0, 1), intArrayOf(0, 0, -1),
+        )
+        for (packed in candidates) {
+            val x = GrowthNode.unpackX(packed)
+            val y = GrowthNode.unpackY(packed)
+            val z = GrowthNode.unpackZ(packed)
+            // Direct vertical support below
+            val belowKey = GrowthNode.packCoord(x, y - 1, z)
+            if (belowKey !in candidates && isGroundedAnchor(x, y - 1, z)) {
+                if (supported.add(packed)) queue.addLast(packed)
+                continue
+            }
+            // Boundary horizontal support anchored to remaining structure outside the local box
+            if (x == minX || x == maxX || z == minZ || z == maxZ) {
+                for (d in dirs) {
+                    val nx = x + d[0]; val ny = y + d[1]; val nz = z + d[2]
+                    val nKey = GrowthNode.packCoord(nx, ny, nz)
+                    if (nKey !in candidates && isGroundedAnchor(nx, ny, nz)) {
+                        if (supported.add(packed)) queue.addLast(packed)
+                        break
+                    }
+                }
+            }
+        }
+
+        // Propagate structural support through connected overhead roof/ceiling blocks
+        while (queue.isNotEmpty()) {
+            val curr = queue.removeFirst()
+            val cx = GrowthNode.unpackX(curr)
+            val cy = GrowthNode.unpackY(curr)
+            val cz = GrowthNode.unpackZ(curr)
+            for (d in dirs) {
+                val nKey = GrowthNode.packCoord(cx + d[0], cy + d[1], cz + d[2])
+                if (nKey in candidates && supported.add(nKey)) {
+                    queue.addLast(nKey)
+                }
+            }
+        }
+
+        val unsupported = candidates.filter { it !in supported }.take(MAX_COLLAPSE_BLOCKS_PER_EVENT)
+        if (unsupported.isEmpty()) return 0
+
+        var collapsedCount = 0
+        var playerHitByDebris = false
+        val hitZombieIds = HashSet<Int>()
+        for (packed in unsupported) {
+            val bx = GrowthNode.unpackX(packed)
+            val by = GrowthNode.unpackY(packed)
+            val bz = GrowthNode.unpackZ(packed)
+            val oldBid = sim.world.getBlock(bx, by, bz)
+            sim.blockStates.remove(packed)
+            sim.blockDamage.remove(ContainerCoord(bx, by, bz))
+            sim.world.setBlock(bx, by, bz, BlockId.AIR)
+            collapsedCount++
+
+            // Drop rubble onto the solid floor below
+            var floorY = by - 1
+            while (floorY > sim.world.minY + 1 && !BlockRegistry.isSolid(sim.world.getBlock(bx, floorY, bz))) {
+                floorY--
+            }
+            val rubbleY = floorY + 1
+            if (sim.world.inBounds(bx, rubbleY, bz) && sim.world.getBlock(bx, rubbleY, bz) == BlockId.AIR) {
+                sim.world.setBlock(bx, rubbleY, bz, BlockId.RUBBLE_PILE)
+            }
+            if (collapsedCount <= 12) {
+                sim.spawnBlockParticles(bx + 0.5f, by + 0.3f, bz + 0.5f, BlockRegistry.get(oldBid).sideTile, 4, 0f)
+                spawnSmokeCloud(bx + 0.5f, rubbleY + 0.6f, bz + 0.5f, density = 0.65f, ttl = 6.0f)
+            }
+
+            // Falling debris hazard to player and zombies standing underneath
+            if (!playerHitByDebris &&
+                kotlin.math.abs(sim.playerX - (bx + 0.5f)) <= 1.15f &&
+                kotlin.math.abs(sim.playerZ - (bz + 0.5f)) <= 1.15f &&
+                sim.playerY <= by.toFloat() &&
+                sim.playerY >= floorY.toFloat() - 0.5f
+            ) {
+                playerHitByDebris = true
+            }
+            for (z in sim.zombieAndStealthSystem.zombies.toList()) {
+                if (z.id in hitZombieIds) continue
+                if (kotlin.math.abs(z.x - (bx + 0.5f)) <= 1.15f &&
+                    kotlin.math.abs(z.z - (bz + 0.5f)) <= 1.15f &&
+                    z.y <= by.toFloat() &&
+                    z.y >= floorY.toFloat() - 0.5f
+                ) {
+                    hitZombieIds.add(z.id)
+                    sim.zombieAndStealthSystem.damageZombie(z, 28f, isCrit = true, hitZone = com.example.game.core.LimbZone.HEAD)
+                }
+            }
+        }
+
+        if (collapsedCount > 0) {
+            sim.zombieAndStealthSystem.emitNoise(originX + 0.5f, originY + 1.5f, originZ + 0.5f, 78f)
+            sim.screenShake = maxOf(sim.screenShake, 0.52f)
+            sim.audio.playExplosion()
+            if (playerHitByDebris) {
+                val targetLimb = if (sim.rng.nextFloat() < 0.55f) com.example.game.core.LimbZone.HEAD else com.example.game.core.LimbZone.TORSO
+                val hit = sim.applyCddaArmorMitigatedHit(
+                    rawDamage = 14f,
+                    damageKind = com.example.game.core.DamageKind.BASH,
+                    forcedLimb = targetLimb,
+                    bluntFractureBonus = 1.6f,
+                )
+                sim.syncScalarHealthFromLimbs()
+                sim.hitFlashAlpha = maxOf(sim.hitFlashAlpha, 0.72f)
+                sim.showToast("Ceiling collapsed — struck by falling rubble!", 0xFFEF4444)
+                if (hit.fatalVitalLoss) {
+                    sim.physicsSystem.handleCddaPlayerDeath()
+                }
+            } else {
+                sim.showToast("Structure collapsed into rubble! ($collapsedCount blocks)", 0xFFF59E0B)
+            }
+            sim.saveDirty = true
+        }
+        return collapsedCount
     }
 
     fun maxColumnHeight(blockId: Byte): Int = when (blockId) {

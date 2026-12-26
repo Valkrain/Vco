@@ -60,6 +60,7 @@ import com.example.game.core.HudSnapshot
 import com.example.game.core.ItemRegistry
 import com.example.game.core.ToolEnchant
 import com.example.game.core.TouchSettings
+import com.example.game.core.WorldMode
 import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.ArmorSilver
 import com.example.ui.theme.CrimsonHeart
@@ -375,7 +376,15 @@ internal fun BoxScope.HudStatusAndHotbar(
                     .size(slotPx)
                     .clip(RoundedCornerShape(6.dp))
                     .background(ObsidianSlateDeep.copy(alpha = 0.9f))
-                    .border(1.dp, SolarGold.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                    .border(
+                        1.dp,
+                        if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG && hud.nearbyGroundDrops.isNotEmpty()) {
+                            Color(0xFF38BDF8)
+                        } else {
+                            SolarGold.copy(alpha = 0.6f)
+                        },
+                        RoundedCornerShape(6.dp),
+                    )
                     .testTag("btn_open_pack")
                     .clickable { onToggleDrawer(HudDrawer.CRAFT) },
                 contentAlignment = Alignment.Center,
@@ -386,6 +395,20 @@ internal fun BoxScope.HudStatusAndHotbar(
                     tint = SolarGold,
                     modifier = Modifier.size(22.dp),
                 )
+                if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG && hud.nearbyGroundDrops.isNotEmpty()) {
+                    Text(
+                        text = "${hud.nearbyGroundDrops.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ObsidianSlateDeep,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(2.dp)
+                            .background(Color(0xFF38BDF8), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 3.dp)
+                            .testTag("badge_pack_ground_count"),
+                    )
+                }
             }
         }
     }

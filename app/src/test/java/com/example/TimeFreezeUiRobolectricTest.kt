@@ -2,6 +2,7 @@ package com.example
 
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
@@ -26,6 +27,7 @@ import com.example.game.core.InputState
 import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemId
+import com.example.game.core.NearbyGroundDropHud
 import com.example.game.core.StealthAlertLevel
 import com.example.game.core.StealthHudState
 import com.example.game.core.TargetedFurnitureHudState
@@ -442,5 +444,94 @@ class TimeFreezeUiRobolectricTest {
             .assertIsDisplayed()
             .performClick()
         assertTrue(GameCommand.ChestTransferSlot(fromChest = true, slotIndex = 26) in commands)
+    }
+
+    @Test
+    fun cddaGroundTabListsNearbyDropsAndDispatchesPickupCommandsWith48dpTargets() {
+        val commands = mutableListOf<GameCommand>()
+        val slots = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
+        val drops = listOf(
+            NearbyGroundDropHud(
+                id = 101L,
+                itemId = ItemId.WATER_BOTTLE,
+                count = 2,
+                totalWeightGrams = 1000,
+                totalVolumeMl = 1000,
+                distance = 0.8f,
+            ),
+            NearbyGroundDropHud(
+                id = 102L,
+                itemId = ItemId.BANDAGE,
+                count = 3,
+                totalWeightGrams = 150,
+                totalVolumeMl = 150,
+                distance = 1.4f,
+            ),
+        )
+
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                CraftAndPackContent(
+                    hud = HudSnapshot(
+                        loaded = true,
+                        worldMode = WorldMode.TIME_FREEZE_DEBUG,
+                        slots = slots.toList(),
+                        nearbyGroundDrops = drops,
+                    ),
+                    slotArray = slots,
+                    station = CraftStation.INVENTORY,
+                    onCommand = { commands.add(it) },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("btn_right_pane_ground")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("cdda_ground_list").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ground_item_row_101").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ground_item_row_102").assertIsDisplayed()
+
+        for (tag in listOf("btn_ground_get_all", "btn_ground_get_101", "btn_ground_get_102")) {
+            composeTestRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        composeTestRule.onNodeWithTag("btn_ground_get_101").performClick()
+        composeTestRule.onNodeWithTag("btn_ground_get_all").performClick()
+        assertTrue(GameCommand.PickupGroundDrop(101L) in commands)
+        assertTrue(GameCommand.PickupAllGroundDrops in commands)
+    }
+
+    @Test
+    fun cddaHudPackButtonShowsNearbyGroundDropBadge() {
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                GameHudOverlay(
+                    hud = HudSnapshot(
+                        loaded = true,
+                        worldMode = WorldMode.TIME_FREEZE_DEBUG,
+                        nearbyGroundDrops = listOf(
+                            NearbyGroundDropHud(1L, ItemId.WATER_BOTTLE, 1, 500, 500, 1.0f),
+                            NearbyGroundDropHud(2L, ItemId.BANDAGE, 2, 100, 100, 1.5f),
+                        ),
+                    ),
+                    input = InputState(),
+                    touchSettings = TouchSettings(),
+                    onCommand = {},
+                    onToggleDrawer = {},
+                    onTogglePause = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("btn_open_pack").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("badge_pack_ground_count", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("2")
     }
 }

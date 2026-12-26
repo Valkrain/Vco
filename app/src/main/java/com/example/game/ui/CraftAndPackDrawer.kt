@@ -43,18 +43,23 @@ import com.example.R
 import androidx.compose.ui.graphics.Color
 import com.example.game.core.ArmorSlot
 import com.example.game.core.BlockId
+import com.example.game.core.CddaBookCatalog
 import com.example.game.core.CddaCraftTab
 import com.example.game.core.CddaEncumbranceHudState
+import com.example.game.core.CddaFirearmSystem
 import com.example.game.core.CddaRecipeCatalog
 import com.example.game.core.CddaTimedInventoryActions
 import com.example.game.core.CddaWeightAndEncumbrance
 import com.example.game.core.CraftStation
 import com.example.game.core.CraftTab
+import com.example.game.core.FoodSpoilageEngine
+import com.example.game.core.FreshnessTier
 import com.example.game.core.FurnitureCategory
 import com.example.game.core.GameCommand
 import com.example.game.core.HudSnapshot
 import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
+import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
 import com.example.game.core.PackSortMode
 import com.example.game.core.PlayerSkills
@@ -149,7 +154,7 @@ internal fun CraftAndPackContent(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ArmorSlot.entries.forEach { armor ->
+                    ArmorSlot.entries.filter { !it.cddaOnly }.forEach { armor ->
                         val s = hud.slots.getOrNull(armor.slotIndex)
                         val desc = if (s != null && !s.isEmpty) {
                             stringResource(R.string.craft_slot_item_cd, ItemRegistry.nameOf(s.itemId), s.count)
@@ -287,6 +292,41 @@ internal fun CraftAndPackContent(
                     }
                 } else null,
                 dropTimeLabel = dropTimeStr,
+                onDiscard = if (isCdda && !inspectingWorn && inspectedSlot != null && inspectedIdx != null) {
+                    {
+                        onCommand(GameCommand.DiscardSlot(inspectedIdx))
+                        if (heldSlotIndex == inspectedIdx) heldSlotIndex = null
+                    }
+                } else null,
+                onReadBook = if (isCdda && !inspectingWorn && inspectedSlot != null && inspectedIdx != null &&
+                    CddaBookCatalog.isBook(inspectedSlot.itemId)
+                ) {
+                    { onCommand(GameCommand.ReadBook(inspectedIdx)) }
+                } else null,
+                onClearJam = if (isCdda && !inspectingWorn && inspectedSlot != null && inspectedIdx != null &&
+                    CddaFirearmSystem.isJammed(inspectedSlot)
+                ) {
+                    { onCommand(GameCommand.ClearFirearmJam(inspectedIdx)) }
+                } else null,
+                onCleanGun = if (isCdda && !inspectingWorn && inspectedSlot != null && inspectedIdx != null &&
+                    inspectedSlot.itemId == ItemId.GUN_CLEANING_KIT
+                ) {
+                    { onCommand(GameCommand.CleanFirearm(inspectedIdx)) }
+                } else null,
+                onRepairGarment = if (isCdda && inspectedSlot != null && inspectedIdx != null &&
+                    com.example.game.core.CddaClothingAndArmor.specFor(inspectedSlot.itemId) != null &&
+                    (com.example.game.core.CddaClothingAndArmor.isShredded(inspectedSlot) ||
+                        com.example.game.core.CddaClothingAndArmor.currentDurabilityFor(inspectedSlot) <
+                        com.example.game.core.CddaClothingAndArmor.maxDurabilityFor(inspectedSlot))
+                ) {
+                    { onCommand(GameCommand.RepairGarment(inspectedIdx)) }
+                } else null,
+                onReinforceGarment = if (isCdda && inspectedSlot != null && inspectedIdx != null &&
+                    com.example.game.core.CddaClothingAndArmor.specFor(inspectedSlot.itemId) != null &&
+                    !com.example.game.core.CddaClothingAndArmor.isReinforced(inspectedSlot)
+                ) {
+                    { onCommand(GameCommand.ReinforceGarment(inspectedIdx)) }
+                } else null,
             )
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val slotSize = 48.dp
@@ -351,6 +391,7 @@ internal fun CraftAndPackContent(
                                     selected = inspectedSlotIndex == idx,
                                     held = heldSlotIndex == idx,
                                     dropTarget = heldSlot != null && heldSlotIndex != idx,
+                                    isCdda = isCdda,
                                     tag = "backpack_slot_$idx",
                                 ) {
                                     onSlotTap(idx) { onCommand(GameCommand.EquipOrUseSlot(idx)) }
@@ -371,6 +412,7 @@ internal fun CraftAndPackContent(
                                     selected = col == hud.selectedHotbarIndex,
                                     held = heldSlotIndex == col,
                                     dropTarget = heldSlot != null && heldSlotIndex != col,
+                                    isCdda = isCdda,
                                     tag = "pack_hotbar_slot_$col",
                                 ) {
                                     onSlotTap(col) { onCommand(GameCommand.SelectHotbar(col)) }
@@ -717,12 +759,14 @@ internal fun CraftAndPackContent(
                 items(recipes, key = { it.id }) { recipe ->
                     val cddaEntry = if (isCdda) CddaRecipeCatalog.findEntryById(recipe.id) else null
                     val requiresHeat = cddaEntry?.requiresHeat == true
+                    val requiredBook = if (isCdda) CddaBookCatalog.requiredBooksForRecipe(recipe.id).firstOrNull() else null
+                    val hasRequiredBook = !isCdda || CddaBookCatalog.isRecipeUnlockedByBooks(recipe.id, hud.tacticalHud.availableBookIds)
                     val effectiveIngredients = if (cddaEntry != null) {
                         cddaEntry.effectiveIngredients(hud.nearCampfire)
                     } else {
                         recipe.ingredients
                     }
-                    val canCraft = InventoryOps.canAfford(slotArray, effectiveIngredients)
+                    val canCraft = InventoryOps.canAfford(slotArray, effectiveIngredients) && hasRequiredBook
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -741,8 +785,21 @@ internal fun CraftAndPackContent(
                                     recipe.outputCount,
                                 ),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = CrispIvory,
+                                color = if (hasRequiredBook) CrispIvory else MutedMist,
                             )
+                            if (requiredBook != null) {
+                                Text(
+                                    text = if (hasRequiredBook) {
+                                        stringResource(R.string.cdda_book_nearby_badge, requiredBook.title)
+                                    } else {
+                                        stringResource(R.string.cdda_book_missing_badge, requiredBook.title)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (hasRequiredBook) VoidEmerald else SolarGold,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.testTag("recipe_book_badge_${recipe.id}"),
+                                )
+                            }
                             Text(
                                 text = effectiveIngredients.joinToString("  ") { ing ->
                                     val have = InventoryOps.countFor(slotArray, ing)
@@ -995,6 +1052,7 @@ private fun SlotBox(
     selected: Boolean,
     held: Boolean = false,
     dropTarget: Boolean = false,
+    isCdda: Boolean = false,
     tag: String,
     onClick: () -> Unit,
 ) {
@@ -1003,9 +1061,12 @@ private fun SlotBox(
     } else {
         stringResource(R.string.craft_slot_empty)
     }
+    val perishable = isCdda && slot != null && !slot.isEmpty && FoodSpoilageEngine.isPerishable(slot.itemId)
+    val freshnessTier = if (perishable && slot != null) FoodSpoilageEngine.tierFor(slot) else FreshnessTier.STABLE
     val borderColor = when {
         held -> SolarGold
         dropTarget -> Color(0xFF38BDF8).copy(alpha = 0.72f)
+        freshnessTier == FreshnessTier.ROTTEN -> Color(0xFFEF4444)
         selected -> VoidEmerald
         else -> SteelBorder
     }
@@ -1022,6 +1083,37 @@ private fun SlotBox(
     ) {
         if (slot != null && !slot.isEmpty) {
             PixelItemIcon(slot.itemId, Modifier.size(30.dp).align(Alignment.Center))
+            if (perishable) {
+                val frac = FoodSpoilageEngine.freshnessFraction(slot)
+                val barColor = Color(freshnessTier.accentHex)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(SteelSurface),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(if (freshnessTier == FreshnessTier.ROTTEN) 1f else frac.coerceIn(0.06f, 1f))
+                            .background(barColor),
+                    )
+                }
+                if (freshnessTier == FreshnessTier.ROTTEN) {
+                    Text(
+                        text = stringResource(R.string.slot_rotten_tag),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrispIvory,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 2.dp, top = 3.dp)
+                            .background(Color(0xFFDC2626), RoundedCornerShape(3.dp))
+                            .padding(horizontal = 2.dp),
+                    )
+                }
+            }
             if (slot.count > 1) {
                 Text(
                     "${slot.count}",

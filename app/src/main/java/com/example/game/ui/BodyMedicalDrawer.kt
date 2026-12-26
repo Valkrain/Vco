@@ -64,7 +64,9 @@ import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
 import com.example.game.core.LimbHealthState
 import com.example.game.core.LimbZone
+import com.example.game.core.MoraleEntry
 import com.example.game.core.StealthHudState
+import com.example.game.core.WeatherHudState
 import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.CrispIvory
 import com.example.ui.theme.CrimsonHeart
@@ -106,6 +108,10 @@ fun BodyMedicalDrawerContent(
         counts
     }
 
+    var activeSection by remember { mutableStateOf("LIMBS") }
+    val cbmCount = hud.characterHud.installedBionics.size
+    val mutCount = hud.characterHud.mutations.size
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -114,71 +120,119 @@ fun BodyMedicalDrawerContent(
     ) {
         MedicalSummaryBanner(body = body, stealth = stealth)
 
-        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            val wideLayout = maxWidth >= 560.dp
-            if (wideLayout) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(0.45f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        LimbSilhouettePanel(
-                            limbs = body.limbs,
-                            selected = selectedLimb,
-                            onSelect = { selectedLimb = it },
-                        )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(0.55f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SelectedLimbTreatmentCard(
-                            limb = selectedState,
-                            itemCounts = itemCounts,
-                            onApply = { itemId ->
-                                onCommand(GameCommand.ApplyMedicalTreatment(itemId, selectedLimb))
-                            },
-                        )
-                        SurvivalVitalsAndRestCard(
-                            hud = hud,
-                            itemCounts = itemCounts,
-                            onCommand = onCommand,
-                        )
-                    }
-                }
-            } else {
-                Column(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val tabs = listOf(
+                Triple("LIMBS", "Limbs", VoidEmerald),
+                Triple("BIONICS", if (cbmCount > 0) "Bionics ($cbmCount)" else "Bionics", Color(0xFF22D3EE)),
+                Triple("MUTATIONS", if (mutCount > 0) "Mutations ($mutCount)" else "Mutations", ArcaneAmethyst),
+            )
+            tabs.forEach { (key, label, accent) ->
+                val selected = activeSection == key
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) accent.copy(alpha = 0.22f) else ObsidianSlateDeep)
+                        .border(if (selected) 1.5.dp else 1.dp, if (selected) accent else SteelBorder, RoundedCornerShape(8.dp))
+                        .clickable { activeSection = key }
+                        .testTag("medical_tab_${key.lowercase()}"),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    LimbSilhouettePanel(
-                        limbs = body.limbs,
-                        selected = selectedLimb,
-                        onSelect = { selectedLimb = it },
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) accent else CrispIvory,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    SelectedLimbTreatmentCard(
-                        limb = selectedState,
-                        itemCounts = itemCounts,
-                        onApply = { itemId ->
-                            onCommand(GameCommand.ApplyMedicalTreatment(itemId, selectedLimb))
-                        },
-                    )
-                    SurvivalVitalsAndRestCard(
-                        hud = hud,
-                        itemCounts = itemCounts,
-                        onCommand = onCommand,
-                    )
+                }
+            }
+        }
+
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when (activeSection) {
+                "BIONICS" -> BionicsTabContent(hud = hud, onCommand = onCommand)
+                "MUTATIONS" -> MutationsTabContent(hud = hud, onCommand = onCommand)
+                else -> {
+                    val wideLayout = maxWidth >= 560.dp
+                    if (wideLayout) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.45f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                LimbSilhouettePanel(
+                                    limbs = body.limbs,
+                                    selected = selectedLimb,
+                                    onSelect = { selectedLimb = it },
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.55f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                SelectedLimbTreatmentCard(
+                                    limb = selectedState,
+                                    itemCounts = itemCounts,
+                                    onApply = { itemId ->
+                                        onCommand(GameCommand.ApplyMedicalTreatment(itemId, selectedLimb))
+                                    },
+                                )
+                                MoraleAndFocusCard(
+                                    body = body,
+                                    weather = hud.weather,
+                                )
+                                SurvivalVitalsAndRestCard(
+                                    hud = hud,
+                                    itemCounts = itemCounts,
+                                    onCommand = onCommand,
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            LimbSilhouettePanel(
+                                limbs = body.limbs,
+                                selected = selectedLimb,
+                                onSelect = { selectedLimb = it },
+                            )
+                            SelectedLimbTreatmentCard(
+                                limb = selectedState,
+                                itemCounts = itemCounts,
+                                onApply = { itemId ->
+                                    onCommand(GameCommand.ApplyMedicalTreatment(itemId, selectedLimb))
+                                },
+                            )
+                            MoraleAndFocusCard(
+                                body = body,
+                                weather = hud.weather,
+                            )
+                            SurvivalVitalsAndRestCard(
+                                hud = hud,
+                                itemCounts = itemCounts,
+                                onCommand = onCommand,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -434,6 +488,20 @@ private fun LimbStatusTile(
                     .background(hpColor, RoundedCornerShape(2.dp)),
             )
         }
+        val wetPct = limb.wetness.roundToInt().coerceIn(0, 100)
+        val thermalText = if (wetPct >= 5) {
+            stringResource(R.string.medical_limb_temp_wet, limb.temperatureC, wetPct)
+        } else {
+            stringResource(R.string.medical_limb_temp, limb.temperatureC)
+        }
+        Text(
+            text = thermalText,
+            style = MaterialTheme.typography.labelSmall,
+            color = limbThermalColor(limb.temperatureC, wetPct),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("limb_thermal_${limb.zone.shortLabel.lowercase()}"),
+        )
         val tagText = buildLimbShortCondition(limb)
         if (tagText.isNotEmpty()) {
             Text(
@@ -498,6 +566,17 @@ private fun SelectedLimbTreatmentCard(
                 val labelRes = if (limb.isSplinted) R.string.medical_status_splinted else R.string.medical_status_broken
                 StatusBadgeChip(stringResource(labelRes).uppercase(), if (limb.isSplinted) HydrationCyan else CrimsonHeart)
             }
+            val selectedWetPct = limb.wetness.roundToInt().coerceIn(0, 100)
+            val selectedThermalLabel = if (selectedWetPct >= 5) {
+                stringResource(R.string.medical_limb_temp_wet, limb.temperatureC, selectedWetPct)
+            } else {
+                stringResource(R.string.medical_limb_temp, limb.temperatureC)
+            }
+            StatusBadgeChip(
+                text = selectedThermalLabel,
+                accent = limbThermalColor(limb.temperatureC, selectedWetPct),
+                tag = "selected_limb_thermal_badge",
+            )
             if (limb.isBandaged) {
                 StatusBadgeChip(stringResource(R.string.medical_status_bandaged).uppercase(), VoidEmerald)
             }
@@ -528,6 +607,113 @@ private fun SelectedLimbTreatmentCard(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MoraleAndFocusCard(
+    body: BodyMedicalHudState,
+    weather: WeatherHudState,
+) {
+    val moraleSigned = if (body.morale > 0) "+${body.morale}" else "${body.morale}"
+    val moraleAccent = when {
+        body.morale >= 10 -> VoidEmerald
+        body.morale <= -10 -> CrimsonHeart
+        body.morale < 0 -> SolarGold
+        else -> CrispIvory
+    }
+    val focusAccent = when {
+        body.focus >= 120 -> VoidEmerald
+        body.focus >= 85 -> HydrationCyan
+        body.focus >= 55 -> SolarGold
+        else -> CrimsonHeart
+    }
+    val thermalAccent = Color(weather.bodyThermalTier.accentHex)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.5.dp, SteelBorder, RoundedCornerShape(8.dp))
+            .padding(10.dp)
+            .testTag("body_morale_focus_card"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.medical_morale_focus_header),
+                style = MaterialTheme.typography.labelLarge,
+                color = ArcaneAmethyst,
+            )
+            StatusBadgeChip(
+                text = stringResource(R.string.medical_morale_signed, moraleSigned),
+                accent = moraleAccent,
+                tag = "body_morale_badge",
+            )
+        }
+
+        VitalBarRow(
+            label = stringResource(R.string.medical_focus_xp_badge, body.focus, body.focusXpMultiplier),
+            valueText = "${body.focus}/200",
+            progress = (body.focus / 200f).coerceIn(0f, 1f),
+            accent = focusAccent,
+        )
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            StatusBadgeChip(
+                text = "${weather.bodyThermalTier.label.uppercase()} · ${weather.feelsLikeTempC}°C",
+                accent = thermalAccent,
+                tag = "body_thermal_tier_badge",
+            )
+            if (weather.nearHeatSource) {
+                StatusBadgeChip(stringResource(R.string.medical_thermal_fire), SolarGold)
+            }
+            if (weather.isUnderground) {
+                StatusBadgeChip(stringResource(R.string.medical_thermal_underground), HydrationCyan)
+            } else if (weather.isSheltered) {
+                StatusBadgeChip(stringResource(R.string.medical_thermal_sheltered), VoidEmerald)
+            }
+            if (weather.isDrying || body.isDrying) {
+                StatusBadgeChip(stringResource(R.string.medical_thermal_drying), SolarGold)
+            }
+        }
+
+        if (body.moraleEntries.isEmpty()) {
+            Text(
+                text = stringResource(R.string.medical_morale_empty_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedMist,
+            )
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                body.moraleEntries.forEach { entry ->
+                    MoraleMoodletChip(entry)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoraleMoodletChip(entry: MoraleEntry) {
+    val accent = if (entry.bonus >= 0) VoidEmerald else Color(entry.category.accentHex)
+    val signed = if (entry.bonus >= 0) "+${entry.bonus}" else "${entry.bonus}"
+    val mins = (entry.remainingSeconds / 60f).roundToInt().coerceAtLeast(1)
+    StatusBadgeChip(
+        text = "${entry.label} $signed (${mins}m)",
+        accent = accent,
+        tag = "morale_moodlet_${entry.id}",
+    )
 }
 
 @Composable
@@ -758,6 +944,15 @@ private fun limbRatioColor(ratio: Float, broken: Boolean): Color = when {
     ratio >= 0.75f -> VoidEmerald
     ratio >= 0.42f -> SolarGold
     else -> Color(0xFFFB7185)
+}
+
+private fun limbThermalColor(tempC: Float, wetPct: Int): Color = when {
+    tempC <= 33.5f -> Color(0xFF60A5FA)
+    tempC <= 35.5f -> HydrationCyan
+    tempC >= 39.5f -> CrimsonHeart
+    tempC >= 38.4f -> SolarGold
+    wetPct >= 35 -> HydrationCyan
+    else -> MutedMist
 }
 
 private fun buildLimbShortCondition(limb: LimbHealthState): String {

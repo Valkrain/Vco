@@ -1,8 +1,10 @@
 package com.example.game.sim
 
+import com.example.game.core.AcidPoolNode
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
 import com.example.game.core.CddaMovementAndTime
+import com.example.game.core.CddaTileId
 import com.example.game.core.CombatSkillResolver
 import com.example.game.core.ItemId
 import com.example.game.core.LimbZone
@@ -48,6 +50,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     val corpses = mutableListOf<ZombieCorpseState>()
     val noiseEvents = mutableListOf<NoiseEvent>()
     val scentCells = mutableListOf<ScentCell>()
+    val acidPools = mutableListOf<AcidPoolNode>()
 
     internal var nextEntityId = 1
     var windAngleRad: Float = 0.45f
@@ -56,6 +59,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     private var footstepNoiseAccum: Float = 0f
     private var spawnAccum: Float = 0f
     private var stealthXpAccum: Float = 0f
+    private var acidBurnCooldown: Float = 0f
     private val zombieTrapCooldowns = HashMap<Int, Float>()
 
     fun clearAll() {
@@ -63,6 +67,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         corpses.clear()
         noiseEvents.clear()
         scentCells.clear()
+        acidPools.clear()
         zombieTrapCooldowns.clear()
         nextEntityId = 1
         lastNoiseDb = 0f
@@ -70,6 +75,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         footstepNoiseAccum = 0f
         spawnAccum = 0f
         stealthXpAccum = 0f
+        acidBurnCooldown = 0f
     }
 
     fun currentEvolutionDay(): Int =
@@ -113,9 +119,12 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         val holdingGlowstick = sim.slots.getOrNull(sim.selectedHotbarIndex)?.itemId == ItemId.GLOWSTICK
         val inDarkSubsurface = sim.playerY < -0.5f && localSky < 0.20f
 
+        val beamOn = sim.flashlightOn || sim.cddaBionics.computeModifiers().headlightActive
+        val headlightOn = sim.cddaBionics.computeModifiers().headlightActive
         var base = if (inDarkSubsurface) {
             when {
-                sim.flashlightOn -> 18.0f
+                headlightOn -> 20.5f
+                beamOn -> 18.0f
                 holdingGlowstick -> 11.5f
                 localBlk >= 0.45f -> 14.0f
                 localBlk >= 0.18f -> 9.0f
@@ -123,10 +132,11 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             }
         } else {
             when {
-                isNight && sim.flashlightOn -> 18.5f
+                isNight && headlightOn -> 21.0f
+                isNight && beamOn -> 18.5f
                 isNight && holdingGlowstick -> 11.0f
                 isNight -> 6.5f
-                isDuskOrDawn && sim.flashlightOn -> 17.0f
+                isDuskOrDawn && beamOn -> 18.0f
                 isDuskOrDawn -> 11.5f
                 else -> 16.0f
             }
@@ -166,6 +176,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             if (!sim.world.inBounds(sx, sy, sz)) continue
             val b = sim.world.getBlock(sx, sy, sz)
             if (BlockRegistry.isOpaque(b)) return false
+            if (sim.farmingAndFireSystem.sampleSmokeDensityAt(sx + 0.5f, sy + 0.5f, sz + 0.5f) >= 0.55f) return false
         }
         return true
     }
@@ -217,18 +228,22 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         val r = sim.rng.nextInt(100)
         return when {
             om.special == com.example.game.core.OvermapSpecialKind.MILITARY_BUNKER -> when {
-                r < 45 -> ZombieVariant.BRUTE
-                r < 75 -> ZombieVariant.RUNNER
+                r < 28 -> ZombieVariant.HULK
+                r < 58 -> ZombieVariant.BRUTE
+                r < 80 -> ZombieVariant.RUNNER
                 else -> ZombieVariant.GRABBER
             }
             om.special == com.example.game.core.OvermapSpecialKind.SCIENCE_LAB || groundY <= -20 -> when {
-                r < 35 -> ZombieVariant.BRUTE
-                r < 72 -> ZombieVariant.GRABBER
-                else -> ZombieVariant.RUNNER
+                r < 28 -> ZombieVariant.SHOCKER
+                r < 56 -> ZombieVariant.SPITTER
+                r < 78 -> ZombieVariant.BRUTE
+                else -> ZombieVariant.GRABBER
             }
             groundY in -18..-2 -> when {
-                r < 35 -> ZombieVariant.GRABBER
-                r < 70 -> ZombieVariant.RUNNER
+                r < 22 -> ZombieVariant.SPITTER
+                r < 42 -> ZombieVariant.SHOCKER
+                r < 68 -> ZombieVariant.GRABBER
+                r < 88 -> ZombieVariant.RUNNER
                 else -> ZombieVariant.SHAMBLER
             }
             else -> ZombieEvolutionTable.pickVariantForDay(day, sim.rng)
@@ -308,7 +323,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                     sim.input.isSneaking -> 7f
                     else -> 15f
                 }
-                emitNoise(sim.playerX, sim.playerY, sim.playerZ, db)
+                emitNoise(sim.playerX, sim.playerY, sim.playerZ, db * sim.effectiveStats.noiseMultiplier)
             }
         }
 
@@ -332,6 +347,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             if (z.hitFlash > 0f) z.hitFlash = (z.hitFlash - dt * 3.5f).coerceAtLeast(0f)
             if (z.swingAnim > 0f) z.swingAnim = (z.swingAnim - dt * 3.2f).coerceAtLeast(0f)
             if (z.attackCooldown > 0f) z.attackCooldown = (z.attackCooldown - dt).coerceAtLeast(0f)
+            if (z.specialCooldown > 0f) z.specialCooldown = (z.specialCooldown - dt).coerceAtLeast(0f)
             val prevTrapCd = zombieTrapCooldowns[z.id] ?: 0f
             if (prevTrapCd > 0f) {
                 val nextTrapCd = prevTrapCd - dt
@@ -374,6 +390,62 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         }
 
         updateCorpses(dt)
+        updateAcidPools(dt)
+    }
+
+    /** Spawns or refreshes a caustic acid puddle left by an Acid Spitter. */
+    fun spawnAcidPool(x: Float, y: Float, z: Float) {
+        for (existing in acidPools) {
+            val dx = existing.x - x
+            val dz = existing.z - z
+            if (dx * dx + dz * dz < 0.85f * 0.85f && abs(existing.y - y) < 1.2f) {
+                existing.ttl = maxOf(existing.ttl, 9.0f)
+                return
+            }
+        }
+        if (acidPools.size >= 18) acidPools.removeAt(0)
+        acidPools.add(AcidPoolNode(x = x, y = y, z = z, radius = 1.15f, ttl = 9.0f))
+    }
+
+    /** Decays acid pools and burns player legs/feet when standing in caustic puddles. */
+    fun updateAcidPools(dt: Float) {
+        if (acidBurnCooldown > 0f) acidBurnCooldown = (acidBurnCooldown - dt).coerceAtLeast(0f)
+        if (acidPools.isEmpty()) return
+        val it = acidPools.iterator()
+        var playerInAcid = false
+        while (it.hasNext()) {
+            val pool = it.next()
+            pool.ttl -= dt
+            if (pool.ttl <= 0f) {
+                it.remove()
+                continue
+            }
+            val dx = sim.playerX - pool.x
+            val dz = sim.playerZ - pool.z
+            if (dx * dx + dz * dz <= pool.radius * pool.radius && abs(sim.playerY - pool.y) <= 1.25f) {
+                playerInAcid = true
+            }
+        }
+        if (playerInAcid && acidBurnCooldown <= 0f) {
+            acidBurnCooldown = 0.85f
+            val targetLeg = if (sim.rng.nextBoolean()) LimbZone.LEFT_LEG else LimbZone.RIGHT_LEG
+            val hit = sim.applyCddaArmorMitigatedHit(
+                rawDamage = 3.6f,
+                damageKind = com.example.game.core.DamageKind.ACID,
+                forcedLimb = targetLeg,
+                bleedChance = 0.12f,
+                heavyBleedChance = 0.0f,
+                deepBiteChance = 0.0f,
+            )
+            sim.cddaSurvival.pain = (sim.cddaSurvival.pain + 3.0f).coerceAtMost(100f)
+            sim.syncScalarHealthFromLimbs()
+            sim.hitFlashAlpha = maxOf(sim.hitFlashAlpha, 0.35f)
+            sim.spawnBlockParticles(sim.playerX, sim.playerY + 0.25f, sim.playerZ, CddaTileId.CHEMICAL_SPILL, 5, 0.85f)
+            sim.showToast("Caustic acid burns your ${hit.limb.label}! Move out!", 0xFF84CC16)
+            if (hit.fatalVitalLoss) {
+                sim.physicsSystem.handleCddaPlayerDeath()
+            }
+        }
     }
 
     private fun evaluateZombieSenses(
@@ -385,7 +457,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         visRadius: Float,
         playerEyeY: Float,
     ) {
-        val effectiveSight = minOf(z.variant.sightRange, visRadius)
+        val effectiveSight = minOf(z.variant.sightRange * z.body.sightMultiplier(), visRadius)
         // 1. Sight check (vision cone + close proximity awareness + voxel LOS)
         if (distHoriz <= effectiveSight && abs(dyP) <= 6.5f) {
             val yawRad = Math.toRadians(z.yaw.toDouble()).toFloat()
@@ -479,12 +551,34 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                 val tx = z.targetX - z.x
                 val tz = z.targetZ - z.z
                 val td = sqrt(tx * tx + tz * tz)
-                if (td > z.variant.attackRange * 0.72f) {
+                val preferredStopDist = when {
+                    z.variant.spitsAcid && distHoriz in 3.6f..8.0f -> 4.2f
+                    else -> z.variant.attackRange * 0.72f
+                }
+                if (td > preferredStopDist) {
                     moveDirX = tx / td
                     moveDirZ = tz / td
                     speed = z.variant.chaseSpeed
                 }
                 z.yaw = Math.toDegrees(atan2(dxP.toDouble(), (-dzP).toDouble())).toFloat()
+                // Ranged mutant specials (Spitter acid glob & Shocker electric arc)
+                if (z.variant.spitsAcid &&
+                    !z.body.isDestroyed(LimbZone.HEAD) &&
+                    distHoriz in 2.6f..11.5f &&
+                    abs(dyP) <= 4.5f &&
+                    z.specialCooldown <= 0f &&
+                    hasLineOfSight(z.x, z.y + 1.45f, z.z, sim.playerX, sim.playerY + 1.1f, sim.playerZ)
+                ) {
+                    launchSpitterAcidGlob(z, dxP, dyP, dzP, distHoriz)
+                } else if (z.variant.firesElectricity &&
+                    !z.body.isDestroyed(LimbZone.TORSO) &&
+                    distHoriz in 2.1f..8.2f &&
+                    abs(dyP) <= 4.0f &&
+                    z.specialCooldown <= 0f &&
+                    hasLineOfSight(z.x, z.y + 1.45f, z.z, sim.playerX, sim.playerY + 1.1f, sim.playerZ)
+                ) {
+                    launchShockerElectricBolt(z, dxP, dyP, dzP, distHoriz)
+                }
                 // Melee strike if close enough
                 if (distHoriz <= z.variant.attackRange && abs(dyP) <= 1.8f && z.attackCooldown <= 0f) {
                     performZombieMeleeAttack(z, dxP, dzP)
@@ -524,6 +618,9 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             }
         }
 
+        // Scale movement speed by leg integrity (crawlers move at ~24% speed)
+        speed *= z.body.speedMultiplier()
+
         // Check floor traps & slow-obstacle furniture at zombie's feet
         val fx = floor(z.x).toInt()
         val fy = floor(z.y + 0.12f).toInt()
@@ -536,7 +633,8 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                         zombieTrapCooldowns[z.id] = 0.95f
                         sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
                         emitNoise(z.x, z.y, z.z, 26f)
-                        if (damageZombie(z, 8f)) return
+                        val legZone = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
+                        if (damageZombie(z, 8f, hitZone = legZone)) return
                     }
                 }
                 BlockId.SNARE_TRAP -> {
@@ -544,7 +642,33 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                     if ((zombieTrapCooldowns[z.id] ?: 0f) <= 0f) {
                         zombieTrapCooldowns[z.id] = 1.25f
                         sim.audio.playHit(com.example.game.core.SoundKind.GRASS)
-                        if (damageZombie(z, 3.5f)) return
+                        val legZone = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
+                        if (damageZombie(z, 3.5f, hitZone = legZone)) return
+                    }
+                }
+                BlockId.BEAR_TRAP,
+                BlockId.NAILBOARD_TRAP,
+                BlockId.CALTROPS,
+                BlockId.TRIPWIRE_ALARM -> {
+                    val tr = sim.cddaTraps.triggerAt(fx, fy, fz)
+                    if (tr != null) {
+                        speed *= if (tr.kind == com.example.game.core.CddaTrapKind.BEAR_TRAP) 0.22f else 0.50f
+                        zombieTrapCooldowns[z.id] = tr.slowSeconds.coerceAtLeast(0.6f)
+                        emitNoise(z.x, z.y, z.z, tr.noiseRadius)
+                        sim.audio.playHit(
+                            if (tr.kind == com.example.game.core.CddaTrapKind.TRIPWIRE_ALARM) com.example.game.core.SoundKind.ORE else com.example.game.core.SoundKind.WOOD,
+                        )
+                        sim.showToast(tr.logMessage, if (tr.kind == com.example.game.core.CddaTrapKind.TRIPWIRE_ALARM) 0xFFF59E0B else 0xFFEF4444)
+                        if (tr.consumed) {
+                            sim.world.setBlock(fx, fy, fz, BlockId.AIR)
+                        }
+                        if (tr.damage > 0f) {
+                            val legZone = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
+                            if (damageZombie(z, tr.damage, hitZone = legZone)) return
+                        }
+                        sim.saveDirty = true
+                    } else {
+                        speed *= 0.72f
                     }
                 }
                 BlockId.WOODEN_TABLE -> {
@@ -553,9 +677,10 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             }
         }
 
-        // Apply horizontal movement with 1-block step-up and barrier/furniture bashing
+        // Apply horizontal movement with 1-block step-up (blocked for legless crawlers) and barrier/furniture bashing
         z.isMoving = speed > 0.05f
         if (z.isMoving) {
+            val canStepUp = !z.body.isCrawler()
             val stepX = moveDirX * speed * dt
             val stepZ = moveDirZ * speed * dt
             val nextX = z.x + stepX
@@ -564,7 +689,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             val probeEdgeZ = nextZ + if (stepZ >= 0f) ZOMBIE_HALF_WIDTH else -ZOMBIE_HALF_WIDTH
             if (!collidesZombie(nextX, z.y, z.z)) {
                 z.x = nextX
-            } else if (!collidesZombie(nextX, z.y + 1.05f, z.z)) {
+            } else if (canStepUp && !collidesZombie(nextX, z.y + 1.05f, z.z)) {
                 z.x = nextX
                 z.y += 1.02f
             } else if (z.aiState == ZombieAiState.CHASING) {
@@ -573,7 +698,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
 
             if (!collidesZombie(z.x, z.y, nextZ)) {
                 z.z = nextZ
-            } else if (!collidesZombie(z.x, z.y + 1.05f, nextZ)) {
+            } else if (canStepUp && !collidesZombie(z.x, z.y + 1.05f, nextZ)) {
                 z.z = nextZ
                 z.y += 1.02f
             } else if (z.aiState == ZombieAiState.CHASING) {
@@ -598,20 +723,93 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         }
     }
 
+    private fun launchSpitterAcidGlob(z: ZombieEntityState, dxP: Float, dyP: Float, dzP: Float, distHoriz: Float) {
+        z.specialCooldown = 3.8f
+        z.swingAnim = 1.0f
+        val safeDist = distHoriz.coerceAtLeast(0.5f)
+        val horizSpeed = 10.5f
+        val flightTime = (safeDist / horizSpeed).coerceIn(0.25f, 1.3f)
+        val gravity = 7.5f
+        val startY = z.y + 1.42f * z.variant.bodyScale
+        val targetY = sim.playerY + 0.95f
+        val vy = ((targetY - startY) + 0.5f * gravity * flightTime * flightTime) / flightTime
+        sim.projectiles.add(
+            Projectile(
+                x = z.x + (dxP / safeDist) * 0.45f,
+                y = startY,
+                z = z.z + (dzP / safeDist) * 0.45f,
+                vx = (dxP / safeDist) * horizSpeed,
+                vy = vy,
+                vz = (dzP / safeDist) * horizSpeed,
+                damage = 7.5f,
+                life = 2.4f,
+                tileId = CddaTileId.CHEMICAL_SPILL,
+                fromPlayer = false,
+                gravity = gravity,
+                kind = ProjectileKind.ACID_SPIT,
+            ),
+        )
+        sim.spawnBlockParticles(z.x, startY, z.z, CddaTileId.CHEMICAL_SPILL, 6, 0.9f)
+        emitNoise(z.x, z.y, z.z, 26f)
+    }
+
+    private fun launchShockerElectricBolt(z: ZombieEntityState, dxP: Float, dyP: Float, dzP: Float, distHoriz: Float) {
+        z.specialCooldown = 3.2f
+        z.swingAnim = 1.0f
+        val startY = z.y + 1.45f * z.variant.bodyScale
+        val dY = (sim.playerY + 1.05f) - startY
+        val dist3d = sqrt(dxP * dxP + dY * dY + dzP * dzP).coerceAtLeast(0.5f)
+        val speed = 15.5f
+        sim.projectiles.add(
+            Projectile(
+                x = z.x + (dxP / dist3d) * 0.45f,
+                y = startY,
+                z = z.z + (dzP / dist3d) * 0.45f,
+                vx = (dxP / dist3d) * speed,
+                vy = (dY / dist3d) * speed,
+                vz = (dzP / dist3d) * speed,
+                damage = 9.0f,
+                life = 1.2f,
+                tileId = TileId.SWATCH_DIAMOND,
+                fromPlayer = false,
+                gravity = 0f,
+                kind = ProjectileKind.ELECTRIC_BOLT,
+            ),
+        )
+        sim.spawnBlockParticles(z.x, startY, z.z, TileId.SWATCH_DIAMOND, 9, 1.0f)
+        emitNoise(z.x, z.y, z.z, 36f)
+    }
+
     private fun tryBruteSmashAhead(z: ZombieEntityState, probeX: Float, probeZ: Float, dt: Float) {
         val bx = floor(probeX).toInt()
         val by = floor(z.y + 0.6f).toInt()
         val bz = floor(probeZ).toInt()
         if (!sim.world.inBounds(bx, by, bz)) return
         val bid = sim.world.getBlock(bx, by, bz)
+        val isHeavyWall = bid == BlockId.WINDOW_CURTAIN_CLOSED ||
+            bid == BlockId.DRYWALL ||
+            bid == BlockId.URBAN_BRICK ||
+            bid == BlockId.BRICK_BLOCK ||
+            bid == BlockId.CINDER_BLOCK ||
+            bid == BlockId.CONCRETE_BRICK ||
+            bid == BlockId.SANDBAG_WALL ||
+            bid == BlockId.OAK_PLANKS ||
+            bid == BlockId.OAK_LOG ||
+            bid == BlockId.BARN_PLANK
         val isBashable = BlockRegistry.isGlassBlock(bid) ||
             bid == BlockId.PLYWOOD_BARRICADE ||
             bid == BlockId.WOOD_DOOR ||
             bid == BlockId.REINFORCED_DOOR ||
-            BlockId.isCddaFurniture(bid)
+            BlockId.isCddaFurniture(bid) ||
+            (z.variant.smashesHeavyWalls && isHeavyWall)
         if (!isBashable) return
         if (!z.variant.breaksWeakBlocks && !BlockId.isCddaFurniture(bid) && bid != BlockId.WOOD_DOOR) return
-        val bashDps = if (z.variant.breaksWeakBlocks) 18f else 5.5f
+        val baseDps = when {
+            z.variant.smashesHeavyWalls -> 34f
+            z.variant.breaksWeakBlocks -> 18f
+            else -> 5.5f
+        }
+        val bashDps = baseDps * z.body.attackDamageMultiplier()
         val res = sim.blockDamageSystem.applyDamage(bx, by, bz, amount = bashDps * dt)
         if (res.destroyed) {
             if (com.example.game.core.CddaFurnitureCatalog.blueprintForBlock(bid) != null) {
@@ -619,8 +817,12 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             }
             sim.blockStates.remove(GrowthNode.packCoord(bx, by, bz))
             sim.world.setBlock(bx, by, bz, BlockId.AIR)
-            sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, BlockRegistry.get(bid).sideTile, 10, 0f)
-            emitNoise(bx + 0.5f, by + 0.5f, bz + 0.5f, 52f)
+            sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, BlockRegistry.get(bid).sideTile, if (z.variant.smashesHeavyWalls) 16 else 10, 0f)
+            emitNoise(bx + 0.5f, by + 0.5f, bz + 0.5f, if (z.variant.smashesHeavyWalls) 68f else 52f)
+            if (z.variant.smashesHeavyWalls) {
+                sim.screenShake = maxOf(sim.screenShake, 0.28f)
+                sim.farmingAndFireSystem.checkStructuralCollapse(bx, by, bz)
+            }
             sim.saveDirty = true
         }
     }
@@ -637,25 +839,34 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         )
         if (dodged) return
 
-        val armorDef = com.example.game.core.InventoryOps.totalArmorDefense(sim.slots)
-        val hit = sim.cddaSurvival.applyLimbDamage(
-            rawDamage = z.variant.attackDamage,
-            rng = sim.rng,
+        val atkMult = z.body.attackDamageMultiplier()
+        val hitKind = if (z.variant == ZombieVariant.BRUTE || z.variant == ZombieVariant.HULK) {
+            com.example.game.core.DamageKind.BASH
+        } else {
+            com.example.game.core.DamageKind.CUT
+        }
+        val hit = sim.applyCddaArmorMitigatedHit(
+            rawDamage = z.variant.attackDamage * atkMult,
+            damageKind = hitKind,
             bleedChance = z.variant.bleedChance,
             heavyBleedChance = z.variant.heavyBleedChance,
             deepBiteChance = z.variant.deepBiteChance,
-            bluntFractureBonus = if (z.variant.knocksBack) 1.5f else 0f,
-            armorDefense = armorDef,
+            bluntFractureBonus = if (z.variant.smashesHeavyWalls) 2.2f else if (z.variant.knocksBack && atkMult >= 0.65f) 1.5f else 0f,
         )
         sim.syncScalarHealthFromLimbs()
         sim.hitFlashAlpha = 0.68f
-        sim.screenShake = maxOf(sim.screenShake, if (z.variant.knocksBack) 0.42f else 0.22f)
+        val shake = when {
+            z.variant == ZombieVariant.HULK -> 0.58f
+            z.variant.knocksBack && atkMult >= 0.65f -> 0.42f
+            else -> 0.22f
+        }
+        sim.screenShake = maxOf(sim.screenShake, shake)
         sim.audio.playHurt()
-        emitNoise(sim.playerX, sim.playerY, sim.playerZ, 28f)
+        emitNoise(sim.playerX, sim.playerY, sim.playerZ, if (z.variant == ZombieVariant.HULK) 42f else 28f)
 
-        if (z.variant.grabsPlayer) {
-            sim.cddaSurvival.grabbedTimer = maxOf(sim.cddaSurvival.grabbedTimer, 2.8f)
-            sim.showToast("Grabber latched onto your ${hit.limb.label}!", 0xFFFB7185)
+        if (z.variant.grabsPlayer && z.body.canGrab()) {
+            sim.cddaSurvival.grabbedTimer = maxOf(sim.cddaSurvival.grabbedTimer, if (z.variant == ZombieVariant.HULK) 3.2f else 2.8f)
+            sim.showToast("${z.variant.label} latched onto your ${hit.limb.label}!", 0xFFFB7185)
         } else if (hit.brokeLimb) {
             sim.showToast("${z.variant.label} fractured your ${hit.limb.label}!", 0xFFEF4444)
         } else if (hit.causedDeepBite) {
@@ -664,11 +875,13 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             sim.showToast("${hit.limb.label} is bleeding! Apply a Bandage", 0xFFEF4444)
         }
 
-        if (z.variant.knocksBack) {
+        if (z.variant.knocksBack && atkMult >= 0.65f) {
             val len = sqrt(dxP * dxP + dzP * dzP).coerceAtLeast(0.1f)
-            sim.velX += (dxP / len) * 6.5f
-            sim.velZ += (dzP / len) * 6.5f
-            sim.velY = maxOf(sim.velY, 3.2f)
+            val horizLaunch = if (z.variant == ZombieVariant.HULK) 9.0f else 6.5f
+            val vertLaunch = if (z.variant == ZombieVariant.HULK) 4.2f else 3.2f
+            sim.velX += (dxP / len) * horizLaunch
+            sim.velZ += (dzP / len) * horizLaunch
+            sim.velY = maxOf(sim.velY, vertLaunch)
         }
 
         if (hit.fatalVitalLoss) {
@@ -677,16 +890,72 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         sim.saveDirty = true
     }
 
-    /** Applies player melee/ranged/explosion damage to a zombie; spawns a revivable corpse on defeat. */
+    /** Breaks free from an active zombie grab using stamina/strength and shoves nearby grabbers back. */
+    fun tryBreakFreeFromGrab(): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (sim.cddaSurvival.grabbedTimer <= 0f) return false
+        val staminaCost = 10f
+        if (sim.stamina < 4f) {
+            sim.showToast("Too exhausted to break free — catch your breath!", 0xFFF59E0B)
+            return false
+        }
+        sim.stamina = (sim.stamina - staminaCost).coerceAtLeast(0f)
+        sim.cddaSurvival.addExertion(3.2f)
+        val meleeLv = sim.skills.getLevel(SkillId.MELEE)
+        val unarmedLv = sim.skills.getLevel(SkillId.UNARMED)
+        val armEff = sim.cddaSurvival.armEfficiencyMultiplier()
+        val strBonus = (sim.effectiveStats.strength - 8) * 0.03f
+        val escapeChance = (0.68f + meleeLv * 0.04f + unarmedLv * 0.05f + strBonus) * armEff
+        val brokeFree = sim.cddaSurvival.grabbedTimer <= 1.4f || sim.rng.nextFloat() < escapeChance.coerceIn(0.45f, 0.98f)
+        sim.swingProgress = 1f
+        sim.audio.playSword()
+        emitNoise(sim.playerX, sim.playerY, sim.playerZ, 28f)
+        sim.adjustSkillXp(SkillId.UNARMED, if (brokeFree) 12 else 5, announce = false)
+        sim.adjustSkillXp(SkillId.MELEE, if (brokeFree) 8 else 3, announce = false)
+        if (brokeFree) {
+            sim.cddaSurvival.grabbedTimer = 0f
+            for (z in zombies) {
+                val dx = z.x - sim.playerX
+                val dz = z.z - sim.playerZ
+                val dist = sqrt(dx * dx + dz * dz)
+                if (dist <= 3.0f && dist > 0.01f) {
+                    val push = if (z.variant.knocksBack) 0.75f else 1.55f
+                    val nx = z.x + (dx / dist) * push
+                    val nz = z.z + (dz / dist) * push
+                    if (!collidesZombie(nx, z.y, nz)) {
+                        z.x = nx
+                        z.z = nz
+                    }
+                    z.attackCooldown = maxOf(z.attackCooldown, 0.9f)
+                }
+            }
+            sim.screenShake = maxOf(sim.screenShake, 0.18f)
+            sim.showToast("Broke free and shoved zombie back!", 0xFF34D399)
+        } else {
+            sim.cddaSurvival.grabbedTimer = (sim.cddaSurvival.grabbedTimer - 1.2f).coerceAtLeast(0.5f)
+            sim.showToast("Struggled against grab — tap BREAK FREE again!", 0xFFF59E0B)
+        }
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+        return brokeFree
+    }
+
+    /** Applies localized player melee/ranged/trap/explosion damage to a zombie body segment; spawns a revivable corpse on defeat. */
     fun damageZombie(
         z: ZombieEntityState,
         damage: Float,
         knockX: Float = 0f,
         knockZ: Float = 0f,
         isCrit: Boolean = false,
+        hitZone: com.example.game.core.LimbZone? = null,
     ): Boolean {
         if (z.hp <= 0f) return false
-        z.hp -= damage
+        val targetZone = hitZone ?: com.example.game.core.LimbZone.TORSO
+        val segHit = z.body.applyHit(targetZone, damage, isCrit = isCrit)
+        z.hp -= segHit.effectiveTotalDamage
+        if (segHit.fatalSegmentDestroyed) {
+            z.hp = 0f
+        }
         z.hitFlash = 1.0f
         z.aiState = ZombieAiState.CHASING
         z.targetX = sim.playerX
@@ -695,7 +964,11 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         z.investigateTimer = 10f
         val kLen = sqrt(knockX * knockX + knockZ * knockZ)
         if (kLen > 0.01f) {
-            val push = if (z.variant == ZombieVariant.BRUTE) 0.25f else 0.55f
+            val push = when (z.variant) {
+                ZombieVariant.HULK -> 0.10f
+                ZombieVariant.BRUTE -> 0.25f
+                else -> 0.55f
+            }
             val nx = z.x + (knockX / kLen) * push
             val nz = z.z + (knockZ / kLen) * push
             if (!collidesZombie(nx, z.y, nz)) {
@@ -703,41 +976,89 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                 z.z = nz
             }
         }
-        sim.spawnBlockParticles(z.x, z.y + 1.1f, z.z, if (isCrit) TileId.SWATCH_GOLD else TileId.SWATCH_FIRE, if (isCrit) 10 else 6, 0.3f)
+        val impactY = when (segHit.zone) {
+            com.example.game.core.LimbZone.HEAD -> z.y + (if (z.body.isCrawler()) 0.55f else 1.62f) * z.variant.bodyScale
+            com.example.game.core.LimbZone.LEFT_LEG, com.example.game.core.LimbZone.RIGHT_LEG -> z.y + 0.42f * z.variant.bodyScale
+            else -> z.y + (if (z.body.isCrawler()) 0.40f else 1.05f) * z.variant.bodyScale
+        }
+        val particleTile = when {
+            segHit.newlyDestroyed -> TileId.MAT_CRIMSON_LACQUER
+            isCrit -> TileId.SWATCH_GOLD
+            else -> TileId.SWATCH_FIRE
+        }
+        sim.spawnBlockParticles(z.x, impactY, z.z, particleTile, if (segHit.newlyDestroyed) 14 else if (isCrit) 10 else 6, if (isCrit) 0.45f else 0.18f)
 
-        if (z.hp <= 0f) {
-            zombies.remove(z)
-            if (corpses.size >= MAX_CORPSES) {
-                // Evict oldest pulped corpse first, else oldest corpse
-                val pulpedIdx = corpses.indexOfFirst { it.isPulped }
-                corpses.removeAt(if (pulpedIdx >= 0) pulpedIdx else 0)
+        val statusLabel = when {
+            segHit.newlyDestroyed -> "${segHit.zoneLabel} DESTROYED"
+            segHit.newlyInjured -> "${segHit.zoneLabel} injured"
+            else -> "Hit ${segHit.zoneLabel}"
+        }
+        if (z.hp > 0f) {
+            when {
+                segHit.becameCrawler -> sim.showToast("${z.variant.label} legs DESTROYED — crawling!", 0xFFEF4444)
+                segHit.newlyDestroyed -> sim.showToast("${z.variant.label} ${segHit.zoneLabel} DESTROYED!", 0xFFEF4444)
+                segHit.newlyInjured -> sim.showToast("${z.variant.label} ${segHit.zoneLabel} injured", 0xFFF59E0B)
             }
-            corpses.add(
-                ZombieCorpseState(
-                    id = nextEntityId++,
-                    variant = z.variant,
-                    x = z.x,
-                    y = z.y,
-                    z = z.z,
-                    yaw = z.yaw,
-                    isPulped = false,
-                    reviveTimerSeconds = ZombieCorpseState.DEFAULT_REVIVE_SECONDS * (0.85f + sim.rng.nextFloat() * 0.45f),
+            sim.recordTargetCreatureHud(
+                z.body.toHudState(
+                    name = z.variant.label,
+                    hp = z.hp,
+                    maxHp = z.variant.maxHp,
+                    accentHex = z.variant.accentHex,
+                    lastHitLabel = statusLabel,
                 ),
             )
-            // Occasional practical scavenger drops
-            if (sim.rng.nextFloat() < 0.45f) {
-                sim.spawnLootDrop(z.x, z.y + 0.35f, z.z, ItemId.CLOTH_RAG, 1)
+            return false
+        }
+
+        // Defeated
+        zombies.remove(z)
+        if (corpses.size >= MAX_CORPSES) {
+            val pulpedIdx = corpses.indexOfFirst { it.isPulped }
+            corpses.removeAt(if (pulpedIdx >= 0) pulpedIdx else 0)
+        }
+        val decapitated = segHit.zone == com.example.game.core.LimbZone.HEAD && segHit.newlyDestroyed
+        corpses.add(
+            ZombieCorpseState(
+                id = nextEntityId++,
+                variant = z.variant,
+                x = z.x,
+                y = z.y,
+                z = z.z,
+                yaw = z.yaw,
+                isPulped = decapitated,
+                reviveTimerSeconds = if (decapitated) Float.POSITIVE_INFINITY else ZombieCorpseState.DEFAULT_REVIVE_SECONDS * (0.85f + sim.rng.nextFloat() * 0.45f),
+                destroyedLimbMask = z.body.destroyedMask(),
+                appearanceSeed = z.appearanceSeed,
+            ),
+        )
+        if (sim.rng.nextFloat() < 0.45f) {
+            sim.spawnLootDrop(z.x, z.y + 0.35f, z.z, ItemId.CLOTH_RAG, 1)
+        }
+        when {
+            z.variant == ZombieVariant.HULK -> {
+                sim.spawnLootDrop(z.x, z.y + 0.45f, z.z, if (sim.rng.nextBoolean()) ItemId.MEDKIT else ItemId.PAINKILLERS, 1)
             }
-            if (z.variant == ZombieVariant.BRUTE || sim.rng.nextFloat() < 0.22f) {
+            z.variant == ZombieVariant.SHOCKER -> {
+                sim.spawnLootDrop(z.x, z.y + 0.4f, z.z, ItemId.BATTERY, 1)
+            }
+            z.variant == ZombieVariant.SPITTER && sim.rng.nextFloat() < 0.5f -> {
+                sim.spawnLootDrop(z.x, z.y + 0.4f, z.z, ItemId.ANTISEPTIC_VIAL, 1)
+            }
+            z.variant == ZombieVariant.BRUTE || sim.rng.nextFloat() < 0.22f -> {
                 val medDrop = if (sim.rng.nextFloat() < 0.5f) ItemId.PAINKILLERS else ItemId.BANDAGE
                 sim.spawnLootDrop(z.x, z.y + 0.4f, z.z, medDrop, 1)
             }
-            sim.addXp(z.variant.combatXp)
-            sim.showToast("${z.variant.label} downed — pulp the corpse so it can't rise!", z.variant.accentHex)
-            sim.saveDirty = true
-            return true
         }
-        return false
+        sim.addXp(z.variant.combatXp)
+        sim.recordTargetCreatureHud(null)
+        if (decapitated) {
+            sim.showToast("${z.variant.label} HEAD DESTROYED — won't revive!", 0xFF34D399)
+        } else {
+            sim.showToast("${z.variant.label} downed — pulp the corpse so it can't rise!", z.variant.accentHex)
+        }
+        sim.saveDirty = true
+        return true
     }
 
     /** Pulps an unpulped downed corpse permanently so it cannot reanimate. */
@@ -783,13 +1104,14 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         return best
     }
 
-    /** Ray-sphere pick for melee swings against active zombies. */
+    /** Ray-sphere pick for melee swings against active zombies (adapts height for legless crawlers). */
     fun pickZombieInAim(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float, reach: Float): ZombieEntityState? {
         var best: ZombieEntityState? = null
         var bestDist = reach
         for (z in zombies) {
+            val isCrawler = z.body.isCrawler()
             val cx = z.x
-            val cy = z.y + 0.95f * z.variant.bodyScale
+            val cy = z.y + (if (isCrawler) 0.42f else 0.95f) * z.variant.bodyScale
             val cz = z.z
             val vx = cx - ox
             val vy = cy - oy
@@ -799,8 +1121,9 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             val px = ox + dx * proj - cx
             val py = oy + dy * proj - cy
             val pz = oz + dz * proj - cz
-            val hitRadius = 0.65f * z.variant.widthScale
-            if (px * px + pz * pz <= hitRadius * hitRadius && abs(py) <= 1.05f * z.variant.bodyScale) {
+            val hitRadius = (if (isCrawler) 0.78f else 0.65f) * z.variant.widthScale
+            val halfH = (if (isCrawler) 0.58f else 1.05f) * z.variant.bodyScale
+            if (px * px + pz * pz <= hitRadius * hitRadius && abs(py) <= halfH) {
                 bestDist = proj
                 best = z
             }
@@ -841,7 +1164,10 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                     targetY = sim.playerY,
                     targetZ = sim.playerZ,
                     investigateTimer = 8f,
-                )
+                    appearanceSeed = c.appearanceSeed,
+                ).also {
+                    it.body.applyDestroyedMask(c.destroyedLimbMask, intactRatio = 0.70f)
+                }
                 zombies.add(revived)
                 val dist = sqrt((c.x - sim.playerX) * (c.x - sim.playerX) + (c.z - sim.playerZ) * (c.z - sim.playerZ))
                 if (dist <= 26f) {
@@ -852,7 +1178,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         }
     }
 
-    /** Applies radial explosion damage to zombies and auto-pulps nearby corpses. */
+    /** Applies radial explosion damage across multiple zombie body segments and auto-pulps nearby corpses. */
     fun applyExplosionToZombies(cx: Float, cy: Float, cz: Float, radius: Float, peakDamage: Float) {
         emitNoise(cx, cy, cz, 95f)
         val snapshot = zombies.toList()
@@ -863,7 +1189,12 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             val dist = sqrt(dx * dx + dy * dy + dz * dz)
             if (dist < radius) {
                 val falloff = (1f - dist / radius).coerceIn(0.15f, 1f)
-                damageZombie(z, peakDamage * falloff, dx, dz, isCrit = falloff > 0.7f)
+                val totalBlast = peakDamage * falloff
+                val z1 = com.example.game.core.CreatureBodyPartMath.pickExplosionZone(sim.rng, preferLowerBody = cy <= z.y + 0.6f)
+                val z2 = com.example.game.core.CreatureBodyPartMath.pickExplosionZone(sim.rng, preferLowerBody = false)
+                if (!damageZombie(z, totalBlast * 0.55f, dx, dz, isCrit = falloff > 0.7f, hitZone = z1)) {
+                    damageZombie(z, totalBlast * 0.45f, dx * 0.3f, dz * 0.3f, isCrit = false, hitZone = z2)
+                }
             }
         }
         for (c in corpses) {
@@ -895,12 +1226,13 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         return true to ""
     }
 
-    /** Checks whether the player has solid blocks overhead (indoor/sheltered rest bonus). */
+    /** Checks whether the player is underground or has solid blocks overhead (indoor/sheltered roof). */
     fun isPlayerSheltered(): Boolean {
+        if (sim.playerY < 0f) return true
         val px = floor(sim.playerX).toInt()
         val py = floor(sim.playerY + 1.8f).toInt()
         val pz = floor(sim.playerZ).toInt()
-        for (dy in 1..6) {
+        for (dy in 1..8) {
             if (sim.world.inBounds(px, py + dy, pz) && BlockRegistry.isSolid(sim.world.getBlock(px, py + dy, pz))) {
                 return true
             }
@@ -914,7 +1246,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         val level = when {
             anyChasing -> StealthAlertLevel.SPOTTED
             anyInvestigating -> StealthAlertLevel.INVESTIGATED
-            lastNoiseDb >= 28f || sim.flashlightOn -> StealthAlertLevel.CAUTIOUS
+            lastNoiseDb >= 28f || sim.flashlightOn || sim.cddaBionics.computeModifiers().headlightActive -> StealthAlertLevel.CAUTIOUS
             else -> StealthAlertLevel.HIDDEN
         }
         val currentScent = scentCells.lastOrNull()?.strength?.roundToInt() ?: 0

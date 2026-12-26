@@ -72,8 +72,22 @@ object CddaTileId {
     const val METAL_GRATE = 323
     const val BUNKER_DOOR = 324
     const val GLOWSTICK_TORCH = 325
+    const val CURTAIN_WINDOW = 326
+    // Tier 3B Traps, Barricade, Power Grid & Autodoc (327..338)
+    const val BEAR_TRAP = 327
+    const val NAILBOARD_TRAP = 328
+    const val CALTROPS = 329
+    const val TRIPWIRE_ALARM = 330
+    const val REINFORCED_BARRICADE = 331
+    const val SOLAR_PANEL = 332
+    const val BATTERY_BANK = 333
+    const val FUEL_GENERATOR = 334
+    const val POWERED_WORKLIGHT = 335
+    const val POWERED_MINIFRIDGE = 336
+    const val CHARGING_STATION = 337
+    const val AUTODOC_RIG = 338
     const val FIRST = 256
-    const val LAST = 325
+    const val LAST = 338
 }
 
 /** Content scope separates fantasy Skyblock/Survival content from grounded CDDA urban content. */

@@ -27,7 +27,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.OpenWith
-import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -124,7 +124,7 @@ internal fun CddaBlueprintPlacementBanner(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
-                Icons.Rounded.RotateRight,
+                Icons.Rounded.Refresh,
                 contentDescription = stringResource(R.string.bp_cd_rotate),
                 tint = BlueprintCyan,
                 modifier = Modifier.size(18.dp),

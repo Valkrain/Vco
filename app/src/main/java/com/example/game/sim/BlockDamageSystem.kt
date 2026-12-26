@@ -296,6 +296,10 @@ internal class BlockDamageSystem(private val sim: GameSimulation) {
         }
         if (destroyedBuildingCells.isNotEmpty()) {
             populateExplosionRubble(cx, cy, cz, radius, destroyedBuildingCells, protectCoreBlock)
+            if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                val anchor = destroyedBuildingCells.first()
+                sim.farmingAndFireSystem.checkStructuralCollapse(anchor.first, anchor.second, anchor.third)
+            }
         }
         if (blocksDestroyed > 0 || blocksDamaged > 0 || itemsDestroyed > 0) {
             sim.saveDirty = true

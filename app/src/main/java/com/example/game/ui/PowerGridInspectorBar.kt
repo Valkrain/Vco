@@ -1,0 +1,192 @@
+package com.example.game.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.game.core.GameCommand
+import com.example.game.core.PowerGridInspectorHudState
+import com.example.game.core.PowerNodeKind
+import com.example.ui.theme.CrimsonHeart
+import com.example.ui.theme.CrispIvory
+import com.example.ui.theme.MutedMist
+import com.example.ui.theme.ObsidianSlateDeep
+import com.example.ui.theme.ObsidianSlatePanel
+import com.example.ui.theme.SolarGold
+import com.example.ui.theme.SteelBorder
+import com.example.ui.theme.VoidEmerald
+import kotlin.math.roundToInt
+
+private val GridCyan = Color(0xFF22D3EE)
+
+/** Bottom-docked compact Base Power Grid inspector card matching ObsidianSlate styling. */
+@Composable
+internal fun PowerGridInspectorBar(
+    inspector: PowerGridInspectorHudState,
+    onCommand: (GameCommand) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cluster = inspector.cluster
+    val statusColor = if (cluster.isPowered) VoidEmerald else SolarGold
+    val netSign = if (cluster.netWatts >= 0f) "+" else ""
+
+    Column(
+        modifier = modifier
+            .widthIn(max = 460.dp)
+            .fillMaxWidth()
+            .background(ObsidianSlatePanel.copy(alpha = 0.96f), RoundedCornerShape(10.dp))
+            .border(1.5.dp, if (cluster.isPowered) GridCyan else SteelBorder, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("power_grid_inspector_bar"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Bolt,
+                contentDescription = null,
+                tint = statusColor,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = inspector.nodeKind.label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = CrispIvory,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Cluster: ${cluster.nodeCount} nodes · ${if (cluster.isPowered) "POWERED" else "OFFLINE"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = statusColor,
+                )
+            }
+            IconButton(
+                onClick = { onCommand(GameCommand.DismissPowerInspector) },
+                modifier = Modifier.testTag("btn_dismiss_power_inspector"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Close power inspector",
+                    tint = CrispIvory,
+                )
+            }
+        }
+
+        // Power Flow Stats
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "Gen: ${cluster.generationWatts.roundToInt()} W",
+                style = MaterialTheme.typography.labelSmall,
+                color = VoidEmerald,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "Load: ${cluster.loadWatts.roundToInt()} W",
+                style = MaterialTheme.typography.labelSmall,
+                color = CrimsonHeart,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "Net: $netSign${cluster.netWatts.roundToInt()} W",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (cluster.netWatts >= 0f) GridCyan else SolarGold,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        if (cluster.maxKj > 0f) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Battery Bank: ${cluster.storedKj.roundToInt()} / ${cluster.maxKj.roundToInt()} kJ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedMist,
+                )
+                LinearProgressIndicator(
+                    progress = { cluster.chargeRatio },
+                    color = GridCyan,
+                    trackColor = ObsidianSlateDeep,
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                )
+            }
+        }
+
+        if (inspector.nodeKind.usesFuel) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Fuel Tank: ${inspector.fuelPercent.roundToInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SolarGold,
+                )
+                LinearProgressIndicator(
+                    progress = { (inspector.fuelPercent / 100f).coerceIn(0f, 1f) },
+                    color = SolarGold,
+                    trackColor = ObsidianSlateDeep,
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = { onCommand(GameCommand.TogglePowerNode(inspector.x, inspector.y, inspector.z)) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (inspector.nodeEnabled) GridCyan else ObsidianSlateDeep,
+                    contentColor = if (inspector.nodeEnabled) ObsidianSlateDeep else CrispIvory,
+                ),
+                modifier = Modifier.weight(1f).height(48.dp).testTag("btn_toggle_power_node"),
+            ) {
+                Text(if (inspector.nodeEnabled) "Switch OFF" else "Switch ON", fontWeight = FontWeight.Bold)
+            }
+            if (inspector.nodeKind.usesFuel) {
+                OutlinedButton(
+                    onClick = { onCommand(GameCommand.RefuelPowerGenerator(inspector.x, inspector.y, inspector.z)) },
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("btn_refuel_generator"),
+                ) {
+                    Text("Refuel (+50%)", color = SolarGold, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (inspector.nodeKind == PowerNodeKind.CHARGING_STATION) {
+                OutlinedButton(
+                    onClick = { onCommand(GameCommand.ChargeFromStation(inspector.x, inspector.y, inspector.z)) },
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("btn_charge_from_station"),
+                ) {
+                    Text("Recharge Gear", color = GridCyan, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}

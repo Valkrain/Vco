@@ -47,6 +47,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.game.HudDrawer
@@ -55,10 +57,13 @@ import com.example.game.core.CompassHudState
 import com.example.game.core.FishingStateKind
 import com.example.game.core.GameCommand
 import com.example.game.core.HudSnapshot
+import com.example.game.core.SegmentCondition
+import com.example.game.core.TargetedCreatureHudState
 import com.example.game.core.TimeFreezeState
 import com.example.game.core.WorldMode
 import com.example.game.core.asString
 import com.example.ui.theme.ArcaneAmethyst
+import com.example.ui.theme.CrimsonHeart
 import com.example.ui.theme.CrispIvory
 import com.example.ui.theme.MutedMist
 import com.example.ui.theme.ObsidianSlateDeep
@@ -216,6 +221,70 @@ internal fun BoxScope.HudTopChrome(
                         .border(1.dp, SteelBorder, RoundedCornerShape(4.dp))
                         .padding(horizontal = 6.dp, vertical = 1.dp),
                 )
+                val w = hud.weather
+                val weatherAccent = Color(w.weather.accentHex)
+                val microTag = when {
+                    w.nearHeatSource -> stringResource(R.string.hud_weather_tag_fire)
+                    w.isUnderground -> stringResource(R.string.hud_weather_tag_sub)
+                    w.isSheltered -> stringResource(R.string.hud_weather_tag_shelter)
+                    else -> ""
+                }
+                val weatherText = if (microTag.isNotEmpty()) {
+                    stringResource(
+                        R.string.hud_weather_pill_tag,
+                        w.season.shortLabel,
+                        w.weather.shortLabel,
+                        w.feelsLikeTempC,
+                        microTag,
+                    )
+                } else {
+                    stringResource(
+                        R.string.hud_weather_pill,
+                        w.season.shortLabel,
+                        w.weather.shortLabel,
+                        w.feelsLikeTempC,
+                    )
+                }
+                Text(
+                    text = weatherText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = weatherAccent,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .testTag("hud_weather_pill")
+                        .background(ObsidianSlateDeep.copy(alpha = 0.84f), RoundedCornerShape(4.dp))
+                        .border(1.dp, weatherAccent.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+                if (w.bodyThermalTier.isHazard || w.maxWetnessPercent >= 55) {
+                    val thermalAccent = if (w.bodyThermalTier.isHazard) {
+                        Color(w.bodyThermalTier.accentHex)
+                    } else {
+                        Color(0xFF38BDF8)
+                    }
+                    val thermalLabel = when {
+                        w.bodyThermalTier.isHazard && w.maxWetnessPercent >= 25 -> stringResource(
+                            R.string.hud_thermal_wet_pill,
+                            w.bodyThermalTier.shortLabel,
+                            w.maxWetnessPercent,
+                        )
+                        w.bodyThermalTier.isHazard -> w.bodyThermalTier.shortLabel
+                        else -> stringResource(R.string.hud_wet_only_pill, w.maxWetnessPercent)
+                    }
+                    Text(
+                        text = thermalLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ObsidianSlateDeep,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .testTag("hud_thermal_pill")
+                            .background(thermalAccent, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
                 val enc = hud.encumbrance
                 if (enc.overburdened || enc.overVolume) {
                     val warnRes = when {
@@ -403,89 +472,95 @@ internal fun BoxScope.HudTopChrome(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        hud.activeDragon?.let { dragon ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
-                    .border(1.5.dp, ArcaneAmethyst, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+        if (hud.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            hud.activeDragon?.let { dragon ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
+                        .border(1.5.dp, ArcaneAmethyst, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(stringResource(R.string.hud_dragon_name), style = MaterialTheme.typography.labelLarge, color = ArcaneAmethyst)
-                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        for (i in 0 until 4) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.hud_dragon_name), style = MaterialTheme.typography.labelLarge, color = ArcaneAmethyst)
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            for (i in 0 until 4) {
+                                Text(
+                                    text = "◆",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (i < dragon.crystalsAlive) ArcaneAmethyst else SteelBorder,
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
                             Text(
-                                text = "◆",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (i < dragon.crystalsAlive) ArcaneAmethyst else SteelBorder,
+                                stringResource(R.string.hud_fraction, dragon.hp.roundToInt(), dragon.maxHp.roundToInt()),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = CrispIvory,
                             )
                         }
-                        Spacer(Modifier.width(4.dp))
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .background(ObsidianSlateDeep, RoundedCornerShape(3.dp)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth((dragon.hp / dragon.maxHp).coerceIn(0f, 1f))
+                                .background(ArcaneAmethyst, RoundedCornerShape(3.dp)),
+                        )
+                    }
+                }
+            }
+            hud.activeBoss?.let { boss ->
+                val bossColor = Color(boss.accentHex)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
+                        .border(1.5.dp, bossColor, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(boss.name.uppercase(), style = MaterialTheme.typography.labelLarge, color = bossColor)
                         Text(
-                            stringResource(R.string.hud_fraction, dragon.hp.roundToInt(), dragon.maxHp.roundToInt()),
+                            stringResource(R.string.hud_fraction, boss.hp.roundToInt(), boss.maxHp.roundToInt()),
                             style = MaterialTheme.typography.labelMedium,
                             color = CrispIvory,
                         )
                     }
-                }
-                Spacer(Modifier.height(3.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .background(ObsidianSlateDeep, RoundedCornerShape(3.dp)),
-                ) {
+                    Spacer(Modifier.height(3.dp))
                     Box(
                         modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth((dragon.hp / dragon.maxHp).coerceIn(0f, 1f))
-                            .background(ArcaneAmethyst, RoundedCornerShape(3.dp)),
-                    )
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .background(ObsidianSlateDeep, RoundedCornerShape(3.dp)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth((boss.hp / boss.maxHp).coerceIn(0f, 1f))
+                                .background(bossColor, RoundedCornerShape(3.dp)),
+                        )
+                    }
                 }
             }
         }
-        hud.activeBoss?.let { boss ->
-            val bossColor = Color(boss.accentHex)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
-                    .border(1.5.dp, bossColor, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(boss.name.uppercase(), style = MaterialTheme.typography.labelLarge, color = bossColor)
-                    Text(
-                        stringResource(R.string.hud_fraction, boss.hp.roundToInt(), boss.maxHp.roundToInt()),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = CrispIvory,
-                    )
-                }
-                Spacer(Modifier.height(3.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(7.dp)
-                        .background(ObsidianSlateDeep, RoundedCornerShape(3.dp)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth((boss.hp / boss.maxHp).coerceIn(0f, 1f))
-                            .background(bossColor, RoundedCornerShape(3.dp)),
-                    )
-                }
-            }
+
+        hud.targetCreature?.let { target ->
+            TargetCreatureBodyStrip(target = target)
         }
 
         if (hud.compassState.visible) {
@@ -612,7 +687,9 @@ internal fun BoxScope.HudTopChrome(
         modifier = Modifier.align(Alignment.TopEnd),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+        val showMedicalButton = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG ||
+            hud.bodyMedical.limbs.any { it.needsAttention }
+        if (showMedicalButton) {
             val medicalAlerts = hud.bodyMedical.urgentAlertCount
             Box {
                 HudIconButton(
@@ -627,7 +704,7 @@ internal fun BoxScope.HudTopChrome(
                         text = "$medicalAlerts",
                         style = MaterialTheme.typography.labelSmall,
                         color = CrispIvory,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(2.dp)
@@ -636,6 +713,8 @@ internal fun BoxScope.HudTopChrome(
                     )
                 }
             }
+        }
+        if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
             HudIconButton(
                 icon = Icons.Rounded.MilitaryTech,
                 contentDesc = stringResource(R.string.hud_cd_skills),
@@ -660,13 +739,15 @@ internal fun BoxScope.HudTopChrome(
             tint = if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) Color(0xFF38BDF8) else VoidEmerald,
             onClick = { onToggleDrawer(HudDrawer.BIOMES) },
         )
-        HudIconButton(
-            icon = Icons.Rounded.AutoAwesome,
-            contentDesc = stringResource(R.string.hud_cd_altar_portal),
-            tag = "btn_open_altar",
-            tint = ArcaneAmethyst,
-            onClick = { onToggleDrawer(HudDrawer.ALTAR) },
-        )
+        if (hud.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            HudIconButton(
+                icon = Icons.Rounded.AutoAwesome,
+                contentDesc = stringResource(R.string.hud_cd_altar_portal),
+                tag = "btn_open_altar",
+                tint = ArcaneAmethyst,
+                onClick = { onToggleDrawer(HudDrawer.ALTAR) },
+            )
+        }
         HudIconButton(
             icon = if (hud.cameraMode == CameraMode.FIRST_PERSON) Icons.Rounded.Videocam else Icons.Rounded.Person,
             contentDesc = stringResource(R.string.hud_cd_toggle_camera),
@@ -683,9 +764,12 @@ internal fun BoxScope.HudTopChrome(
         )
     }
 
-    // Context-sensitive pop-up pill + Targeted Furniture Action Strip OR Blueprint Placement Banner above hotbar
+    // Context-sensitive pop-up pill + Targeted Furniture Action Strip + CDDA Tier 2 Tactical Pills above hotbar
     val activePlacement = hud.activeBlueprintPlacement
     val targetedFurniture = hud.targetedFurnitureActions
+    val tac = hud.tacticalHud
+    val showCddaTacticalRow = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG &&
+        (tac.isGrabbed || tac.heldGunJammed || tac.canPeekHere || tac.isPeeking || tac.heldWeaponReachTiles >= 2)
     if (activePlacement != null) {
         CddaBlueprintPlacementBanner(
             placement = activePlacement,
@@ -694,42 +778,133 @@ internal fun BoxScope.HudTopChrome(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 96.dp),
         )
-    } else if (hud.contextPrompt != null || targetedFurniture != null) {
-        Row(
+    } else if (hud.contextPrompt != null || targetedFurniture != null || showCddaTacticalRow) {
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 96.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            AnimatedVisibility(
-                visible = hud.contextPrompt != null,
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
-                hud.contextPrompt?.let { prompt ->
-                    Row(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(ObsidianSlatePanel.copy(alpha = 0.94f))
-                            .border(1.5.dp, VoidEmerald, RoundedCornerShape(24.dp))
-                            .testTag("btn_context_action")
-                            .clickable { onCommand(GameCommand.TriggerContextAction) }
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = VoidEmerald, modifier = Modifier.size(18.dp))
-                        Text(prompt.text.asString(), style = MaterialTheme.typography.labelLarge, color = CrispIvory)
+            if (showCddaTacticalRow) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (tac.isGrabbed) {
+                        Row(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Color(0xFF991B1B))
+                                .border(2.dp, CrimsonHeart, RoundedCornerShape(24.dp))
+                                .testTag("cdda_break_free_button")
+                                .clickable { onCommand(GameCommand.BreakFreeFromGrab) }
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.hud_break_free),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = CrispIvory,
+                            )
+                        }
+                    }
+                    if (tac.heldGunJammed) {
+                        Row(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Color(0xFF7F1D1D))
+                                .border(2.dp, SolarGold, RoundedCornerShape(24.dp))
+                                .testTag("cdda_clear_jam_button")
+                                .clickable { onCommand(GameCommand.ClearFirearmJam()) }
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.hud_clear_jam),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = SolarGold,
+                            )
+                        }
+                    }
+                    if (tac.canPeekHere || tac.isPeeking) {
+                        Row(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(if (tac.isPeeking) Color(0xFF0C4A6E) else ObsidianSlatePanel.copy(alpha = 0.94f))
+                                .border(1.5.dp, Color(0xFF38BDF8), RoundedCornerShape(24.dp))
+                                .testTag("cdda_peek_button")
+                                .clickable { onCommand(GameCommand.TogglePeek) }
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (tac.isPeeking) {
+                                    stringResource(R.string.hud_unpeek, tac.peekLabel)
+                                } else {
+                                    stringResource(R.string.hud_peek)
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color(0xFF38BDF8),
+                            )
+                        }
+                    }
+                    if (tac.heldWeaponReachTiles >= 2) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(ObsidianSlatePanel.copy(alpha = 0.90f))
+                                .border(1.dp, Color(0xFF22D3EE), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .testTag("cdda_reach_badge"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.hud_reach_2_tiles),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF22D3EE),
+                            )
+                        }
                     }
                 }
             }
-            if (targetedFurniture != null) {
-                CddaTargetedFurnitureStrip(
-                    target = targetedFurniture,
-                    onCommand = onCommand,
-                )
+            if (hud.contextPrompt != null || targetedFurniture != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AnimatedVisibility(
+                        visible = hud.contextPrompt != null,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        hud.contextPrompt?.let { prompt ->
+                            Row(
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(ObsidianSlatePanel.copy(alpha = 0.94f))
+                                    .border(1.5.dp, VoidEmerald, RoundedCornerShape(24.dp))
+                                    .testTag("btn_context_action")
+                                    .clickable { onCommand(GameCommand.TriggerContextAction) }
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = VoidEmerald, modifier = Modifier.size(18.dp))
+                                Text(prompt.text.asString(), style = MaterialTheme.typography.labelLarge, color = CrispIvory)
+                            }
+                        }
+                    }
+                    if (targetedFurniture != null) {
+                        CddaTargetedFurnitureStrip(
+                            target = targetedFurniture,
+                            onCommand = onCommand,
+                        )
+                    }
+                }
             }
         }
     }
@@ -787,5 +962,136 @@ private fun HudIconButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = contentDesc, tint = tint, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun TargetCreatureBodyStrip(target: TargetedCreatureHudState) {
+    val accent = Color(target.accentHex)
+    val hpFraction = (target.hp / target.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlatePanel.copy(alpha = 0.92f), RoundedCornerShape(6.dp))
+            .border(1.2.dp, accent.copy(alpha = 0.78f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .testTag("hud_target_creature_card"),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = target.name.uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CrispIvory,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                if (target.isCrawler) {
+                    Text(
+                        text = stringResource(R.string.hud_target_crawler),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = CrispIvory,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .testTag("hud_target_crawler_badge")
+                            .background(Color(0xFFDC2626), RoundedCornerShape(3.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                }
+                if (target.lastHitLabel.isNotBlank()) {
+                    Text(
+                        text = target.lastHitLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SolarGold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+            Text(
+                text = stringResource(
+                    R.string.hud_target_hp_fraction,
+                    target.hp.roundToInt(),
+                    target.maxHp.roundToInt(),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedMist,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .background(ObsidianSlateDeep, RoundedCornerShape(2.dp)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(hpFraction)
+                    .background(accent, RoundedCornerShape(2.dp)),
+            )
+        }
+        if (target.segments.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (seg in target.segments) {
+                    val isDestroyed = seg.condition == SegmentCondition.DESTROYED
+                    val isSevere = seg.condition == SegmentCondition.INJURED && seg.hpRatio < 0.34f
+                    val borderColor = when {
+                        isDestroyed -> Color(0xFFEF4444).copy(alpha = 0.65f)
+                        isSevere -> Color(0xFFEF4444)
+                        seg.condition == SegmentCondition.INJURED -> SolarGold
+                        else -> VoidEmerald.copy(alpha = 0.65f)
+                    }
+                    val bgColor = when {
+                        isDestroyed -> Color(0xFF1F1215)
+                        isSevere -> Color(0xFFEF4444).copy(alpha = 0.22f)
+                        seg.condition == SegmentCondition.INJURED -> SolarGold.copy(alpha = 0.16f)
+                        else -> ObsidianSlateDeep.copy(alpha = 0.85f)
+                    }
+                    val textColor = when {
+                        isDestroyed -> MutedMist
+                        isSevere -> Color(0xFFFCA5A5)
+                        seg.condition == SegmentCondition.INJURED -> SolarGold
+                        else -> VoidEmerald
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(bgColor, RoundedCornerShape(4.dp))
+                            .border(1.dp, borderColor, RoundedCornerShape(4.dp))
+                            .padding(vertical = 2.dp)
+                            .testTag("hud_target_seg_${seg.zone.name.lowercase()}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = seg.shortLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textColor,
+                            textDecoration = if (isDestroyed) TextDecoration.LineThrough else TextDecoration.None,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

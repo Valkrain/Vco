@@ -38,9 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.game.core.ArmorSlot
+import com.example.game.core.CddaClothingAndArmor
 import com.example.game.core.CddaTimedInventoryActions
 import com.example.game.core.HudSnapshot
-import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemRegistry
 import com.example.game.core.StealthAlertLevel
@@ -77,14 +77,17 @@ internal fun CddaPaperDollPanel(
     modifier: Modifier = Modifier,
 ) {
     val headSlot = hud.slots.getOrNull(ArmorSlot.HELMET.slotIndex)
+    val baseTorsoSlot = hud.slots.getOrNull(ArmorSlot.BASE_TORSO.slotIndex)
     val chestSlot = hud.slots.getOrNull(ArmorSlot.CHEST.slotIndex)
+    val outerTorsoSlot = hud.slots.getOrNull(ArmorSlot.OUTER_TORSO.slotIndex)
+    val handsSlot = hud.slots.getOrNull(ArmorSlot.HANDS.slotIndex)
     val backSlot = hud.slots.getOrNull(ArmorSlot.BACK.slotIndex)
     val legsSlot = hud.slots.getOrNull(ArmorSlot.LEGS.slotIndex)
     val bootsSlot = hud.slots.getOrNull(ArmorSlot.BOOTS.slotIndex)
     val handSlot = hud.slots.getOrNull(hud.selectedHotbarIndex)
     val hasHandItem = handSlot != null && !handSlot.isEmpty
 
-    val totalDef = InventoryOps.totalArmorDefense(hud.slots.toTypedArray()).roundToInt()
+    val totalDef = CddaClothingAndArmor.computeCombinedArmorDefense(hud.slots.toTypedArray()).roundToInt()
     val threatActive = hud.stealthState.activeZombieCount > 0 &&
         (hud.stealthState.alertLevel == StealthAlertLevel.SPOTTED || hud.stealthState.alertLevel == StealthAlertLevel.INVESTIGATED)
     val alertZombies = if (threatActive) hud.stealthState.activeZombieCount else 0
@@ -246,6 +249,44 @@ internal fun CddaPaperDollPanel(
             }
         }
 
+        // Extra CDDA clothing layers: Base (Undershirt), Outer (Coat/Jacket), Hands (Gloves)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PaperDollArmorSlotBox(
+                armor = ArmorSlot.BASE_TORSO,
+                shortCode = stringResource(R.string.paper_doll_slot_base),
+                slot = baseTorsoSlot,
+                selected = inspectedSlotIndex == ArmorSlot.BASE_TORSO.slotIndex,
+                moving = heldMoveSlotIndex == ArmorSlot.BASE_TORSO.slotIndex,
+                acceptsHeld = heldMoveSlot != null && ItemRegistry.get(heldMoveSlot.itemId)?.armorSlot == ArmorSlot.BASE_TORSO,
+                accent = Color(0xFF34D399),
+                onClick = { onArmorSlotTap(ArmorSlot.BASE_TORSO) },
+            )
+            PaperDollArmorSlotBox(
+                armor = ArmorSlot.OUTER_TORSO,
+                shortCode = stringResource(R.string.paper_doll_slot_outer),
+                slot = outerTorsoSlot,
+                selected = inspectedSlotIndex == ArmorSlot.OUTER_TORSO.slotIndex,
+                moving = heldMoveSlotIndex == ArmorSlot.OUTER_TORSO.slotIndex,
+                acceptsHeld = heldMoveSlot != null && ItemRegistry.get(heldMoveSlot.itemId)?.armorSlot == ArmorSlot.OUTER_TORSO,
+                accent = SolarGold,
+                onClick = { onArmorSlotTap(ArmorSlot.OUTER_TORSO) },
+            )
+            PaperDollArmorSlotBox(
+                armor = ArmorSlot.HANDS,
+                shortCode = stringResource(R.string.paper_doll_slot_hands),
+                slot = handsSlot,
+                selected = inspectedSlotIndex == ArmorSlot.HANDS.slotIndex,
+                moving = heldMoveSlotIndex == ArmorSlot.HANDS.slotIndex,
+                acceptsHeld = heldMoveSlot != null && ItemRegistry.get(heldMoveSlot.itemId)?.armorSlot == ArmorSlot.HANDS,
+                accent = PackCyan,
+                onClick = { onArmorSlotTap(ArmorSlot.HANDS) },
+            )
+        }
+
         // Bottom strip: currently held readout + quick timed STOW button
         Row(
             modifier = Modifier
@@ -343,6 +384,20 @@ private fun PaperDollArmorSlotBox(
     ) {
         if (filled) {
             PixelItemIcon(slot.itemId, Modifier.size(28.dp))
+            val armorSpec = com.example.game.core.CddaClothingAndArmor.specFor(slot.itemId)
+            if (armorSpec != null) {
+                val cond = com.example.game.core.CddaClothingAndArmor.conditionOf(slot)
+                Text(
+                    text = cond.shortTag,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(cond.accentHex),
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .background(ObsidianSlateDeep.copy(alpha = 0.88f), RoundedCornerShape(3.dp))
+                        .padding(horizontal = 2.dp),
+                )
+            }
             Text(
                 text = shortCode,
                 style = MaterialTheme.typography.labelSmall,

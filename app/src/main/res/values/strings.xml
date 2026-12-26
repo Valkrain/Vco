@@ -247,7 +247,8 @@
     <string name="cdda_ground_get">GET</string>
     <string name="cdda_ground_get_all">GET ALL</string>
     <string name="cdda_ground_empty_title">Nothing on the ground nearby</string>
-    <string name="cdda_ground_empty_body">Drop items here or open containers within reach to transfer gear cleanly.</string>
+    <string name="cdda_ground_empty_body">Items dropped from containers, enemies, or your pack appear here within reach.</string>
+    <string name="cdda_ground_manual_hint">Autopickup is off — tap GET or GET ALL to move nearby items into your pack.</string>
     <string name="cdda_ground_row_meta">%1$s · %2$s · %3$.1fm</string>
     <string name="cdda_inspector_unload">UNLOAD</string>
     <string name="cdda_inspector_reload">RELOAD</string>
@@ -492,7 +493,7 @@
     <string name="toast_composter_collected">Collected 1× Dirt!</string>
     <string name="toast_new_world_time_freeze">CDDA Time Freeze: explore districts, scavenge &amp; hold WAIT to flow time!</string>
     <string name="toast_entered_district">Entered %1$s district</string>
-    <string name="toast_cdda_looted">Scavenged %1$s</string>
+    <string name="toast_cdda_looted">Searched %1$s — pick up from Inventory</string>
     <string name="toast_need_ammo">Out of %1$s!</string>
     <string name="toast_flashlight_on">Flashlight ON</string>
     <string name="toast_flashlight_off">Flashlight OFF</string>
@@ -581,4 +582,92 @@
     <string name="overmap_sub_lab">Deep Science Lab (Y -39..-16)</string>
     <string name="overmap_sub_solid">Solid Bedrock / Clay</string>
     <string name="overmap_legend_hint">Tap any tile to inspect · ◆ Waypoint syncs to Compass</string>
+
+    <!-- Dynamic Weather, Thermal Limbs, Morale/Focus & Food Spoilage -->
+    <string name="hud_weather_pill">%1$s · %2$s · %3$d°C</string>
+    <string name="hud_weather_pill_tag">%1$s · %2$s · %3$d°C · %4$s</string>
+    <string name="hud_weather_tag_sub">SUB</string>
+    <string name="hud_weather_tag_fire">FIRE</string>
+    <string name="hud_weather_tag_shelter">SHLT</string>
+    <string name="hud_thermal_wet_pill">%1$s · %2$d%% WET</string>
+    <string name="hud_wet_only_pill">%1$d%% WET</string>
+    <string name="medical_limb_temp">%1$.1f°C</string>
+    <string name="medical_limb_temp_wet">%1$.1f°C · %2$d%% WET</string>
+    <string name="medical_morale_focus_header">MORALE &amp; FOCUS LOOP</string>
+    <string name="medical_morale_signed">MORALE %1$s</string>
+    <string name="medical_focus_xp_badge">FOCUS %1$d · %2$.2f× XP</string>
+    <string name="medical_morale_empty_hint">No active moodlets — hot meals, shelter &amp; rest boost Focus and speed up skill XP.</string>
+    <string name="medical_thermal_drying">DRYING</string>
+    <string name="medical_thermal_sheltered">SHELTERED</string>
+    <string name="medical_thermal_underground">UNDERGROUND</string>
+    <string name="medical_thermal_fire">WARM HEARTH</string>
+    <string name="skills_focus_xp_banner">FOCUS %1$d/200  ·  MORALE %2$s  ·  %3$.2f× XP GAIN</string>
+    <string name="skills_focus_xp_hint">High morale raises Focus to accelerate skill &amp; proficiency gains; cold, pain &amp; rotten food slow learning.</string>
+    <string name="cdda_inspector_discard">DISCARD</string>
+    <string name="slot_rotten_tag">ROT</string>
+    <string name="chest_cool_storage_badge">COOL STORAGE · 0.3× ROT</string>
+
+    <!-- Creature Body-Part Target HUD -->
+    <string name="hud_target_crawler">CRAWLER</string>
+    <string name="hud_target_hp_fraction">%1$d/%2$d</string>
+    <string name="hud_cd_target_creature">Targeted creature body status</string>
+
+    <!-- CDDA Tier 2: Skill Books, Tactical Firearms, Peeking, Grab Escape & Choking Smoke -->
+    <string name="cdda_book_nearby_badge">✓ Book Nearby: %1$s</string>
+    <string name="cdda_book_missing_badge">🔒 Needs Nearby: %1$s</string>
+    <string name="cdda_inspector_read_chapter">READ CHAPTER</string>
+    <string name="cdda_inspector_clear_jam">CLEAR JAM</string>
+    <string name="cdda_inspector_clean_gun">CLEAN GUN</string>
+    <string name="cdda_inspector_book_meta">%1$s Lv.%2$d–%3$d · %4$d recipes</string>
+    <string name="cdda_inspector_gun_jammed">JAMMED · %1$d%% FOULED</string>
+    <string name="cdda_inspector_gun_fouling">%1$d%% FOULED</string>
+    <string name="hud_break_free">BREAK FREE</string>
+    <string name="hud_clear_jam">CLEAR JAM</string>
+    <string name="hud_peek">PEEK</string>
+    <string name="hud_unpeek">UNPEEK %1$s</string>
+    <string name="hud_reach_2_tiles">2-TILE REACH</string>
+    <string name="hud_smoke_choking">CHOKING SMOKE — COUGHING</string>
+    <string name="hud_smoke_filtered">GAS MASK FILTERING SMOKE</string>
+
+    <!-- CDDA Tier 3A: Character Creator, Multi-Character Roster, Legacy Gating & Tailoring -->
+    <string name="action_back">Back</string>
+    <string name="creator_title">CDDA CHARACTER CREATOR</string>
+    <string name="creator_subtitle_new_world">Configure survivor before generating world</string>
+    <string name="creator_subtitle_new_world_named">New world: %1$s</string>
+    <string name="creator_subtitle_existing_world">Joining %1$s · Day %2$d</string>
+    <string name="creator_pts_remaining">%1$d PTS</string>
+    <string name="creator_mode_preset_badge">PRESET</string>
+    <string name="creator_mode_freeform_badge">FREE</string>
+    <string name="creator_launch_survivor">Launch Survivor</string>
+    <string name="creator_name_label">Survivor Name</string>
+    <string name="creator_cd_random_name">Generate random survivor name</string>
+    <string name="worlds_legacy_incompatible_badge">LEGACY — REQUIRES NEW BUILD</string>
+    <string name="worlds_legacy_blocked_btn">Incompatible</string>
+    <string name="roster_dialog_title">%1$s · Survivors</string>
+    <string name="roster_shared_world_hint">All survivors share this persistent world, loot, structures, and clock.</string>
+    <string name="roster_empty_state">No survivors found yet. Create a new survivor to enter this world.</string>
+    <string name="roster_alive_badge">ALIVE</string>
+    <string name="roster_fallen_badge">FALLEN</string>
+    <string name="roster_switch_char">Switch</string>
+    <string name="roster_cd_open_roster">Open character roster</string>
+    <string name="roster_cd_delete_char">Delete character</string>
+    <string name="roster_new_char_in_world">+ New Character in World</string>
+    <string name="roster_delete_title">Delete Survivor?</string>
+    <string name="roster_delete_confirm">Delete %1$s permanently? The shared world and other characters will remain intact.</string>
+    <string name="cdda_fallen_title">SURVIVOR FALLEN</string>
+    <string name="cdda_fallen_body">%1$s perished in %2$s. The world remains saved — switch to another survivor or create a new one.</string>
+    <string name="cdda_fallen_new_char">+ New Character in This World</string>
+    <string name="cdda_fallen_roster">Worlds &amp; Characters</string>
+    <string name="skills_tab_character">Character &amp; Armor</string>
+    <string name="character_sheet_stats_header">EFFECTIVE ATTRIBUTES</string>
+    <string name="character_sheet_traits_header">ACTIVE TRAITS</string>
+    <string name="character_sheet_no_traits">No active traits.</string>
+    <string name="character_sheet_armor_header">ZONE ARMOR &amp; COVERAGE</string>
+    <string name="character_sheet_zone_line">Cov %1$d%% · Cut %2$.1f · Bash %3$.1f · Acid %4$.1f · %5$d layer(s)</string>
+    <string name="paper_doll_slot_base">BS</string>
+    <string name="paper_doll_slot_outer">OT</string>
+    <string name="paper_doll_slot_hands">HN</string>
+    <string name="cdda_inspector_garment_status">%1$s %2$s · Cov %3$d%% · %4$d/%5$d</string>
+    <string name="cdda_inspector_repair_garment">REPAIR</string>
+    <string name="cdda_inspector_reinforce_garment">REINFORCE ++</string>
 </resources>

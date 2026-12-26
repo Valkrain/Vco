@@ -9,12 +9,21 @@ enum class CddaCraftTab(val label: String) {
     BUILD("Build"),
 }
 
+/** Recipe unlock tier contract for Phase 2 Skill Books & File Folders gating. */
+enum class CddaUnlockTier(val label: String) {
+    BASIC("Basic"),
+    MID("Mid"),
+    HIGH("High"),
+    ENDGAME("Endgame"),
+}
+
 data class CddaCraftRecipe(
     val tab: CddaCraftTab,
     val recipe: CraftRecipe,
     val skillSpec: SkillActionSpec? = null,
     val requiresHeat: Boolean = false,
     val fuelItemId: Int = ItemId.KINDLING,
+    val unlockTier: CddaUnlockTier = CddaUnlockTier.BASIC,
 ) {
     val skill: SkillId? get() = skillSpec?.skill
 
@@ -520,6 +529,41 @@ object CddaRecipeCatalog {
             ),
             requiresHeat = true,
         ),
+        cdda(
+            "cdda_smoked_ration", CddaCraftTab.MEDICAL, ItemId.SMOKED_RATION, 1,
+            listOf(
+                RecipeIngredient(ItemId.COOKED_RATION, 1),
+                RecipeIngredient(ItemId.WILD_HERBS, 1),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.FOOD_HANDLING,
+                difficulty = 1,
+                requiredProficiencies = listOf(ProficiencyId.FOOD_PRESERVATION),
+                successSkillXp = 26,
+                failSkillXp = 6,
+                successProfXp = 20,
+                failProfXp = 7,
+            ),
+            requiresHeat = true,
+        ),
+        cdda(
+            "cdda_preserved_meal", CddaCraftTab.MEDICAL, ItemId.PRESERVED_MEAL, 1,
+            listOf(
+                RecipeIngredient(ItemId.COOKED_RATION, 1),
+                RecipeIngredient(ItemId.WILD_BERRIES, 1),
+                RecipeIngredient(ItemId.GLASS_SHARD, 1),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.FOOD_HANDLING,
+                difficulty = 2,
+                requiredProficiencies = listOf(ProficiencyId.FOOD_PRESERVATION, ProficiencyId.FERMENTATION),
+                successSkillXp = 30,
+                failSkillXp = 7,
+                successProfXp = 22,
+                failProfXp = 8,
+            ),
+            requiresHeat = true,
+        ),
 
         // Gear & Tools
         cdda(
@@ -996,6 +1040,266 @@ object CddaRecipeCatalog {
                 failProfXp = 8,
             ),
         ),
+        // Tier 2 Polearm, Gas Mask, Detachable Magazines & Firearm Maintenance
+        cdda(
+            "cdda_pike", CddaCraftTab.GEAR, ItemId.PIKE, 1,
+            listOf(
+                RecipeIngredient(ItemId.SPEAR, 1),
+                RecipeIngredient(ItemId.REFINED_ALLOY, 1),
+                RecipeIngredient(ItemId.STEEL_HARDWARE, 2),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.FABRICATION,
+                difficulty = 2,
+                requiredProficiencies = listOf(ProficiencyId.METALWORKING),
+                successSkillXp = 34,
+                failSkillXp = 9,
+                successProfXp = 24,
+                failProfXp = 8,
+            ),
+        ),
+        cdda(
+            "cdda_gas_mask", CddaCraftTab.GEAR, ItemId.GAS_MASK, 1,
+            listOf(
+                RecipeIngredient(ItemId.RUBBER, 2),
+                RecipeIngredient(ItemId.GLASS_SHARD, 2),
+                RecipeIngredient(ItemId.CHEMICAL_REAGENT, 1),
+                RecipeIngredient(ItemId.CLOTH_RAG, 2),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.HEALTH_CARE,
+                difficulty = 2,
+                requiredProficiencies = listOf(ProficiencyId.PRINCIPLES_OF_CHEMISTRY),
+                successSkillXp = 34,
+                failSkillXp = 9,
+                successProfXp = 22,
+                failProfXp = 8,
+            ),
+        ),
+        cdda(
+            "cdda_gun_cleaning_kit", CddaCraftTab.GEAR, ItemId.GUN_CLEANING_KIT, 1,
+            listOf(
+                RecipeIngredient(ItemId.CLOTH_RAG, 2),
+                RecipeIngredient(ItemId.COPPER_WIRE, 2),
+                RecipeIngredient(ItemId.CHEMICAL_REAGENT, 1),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.MECHANICS,
+                difficulty = 2,
+                requiredProficiencies = listOf(ProficiencyId.BASIC_MECHANICS),
+                successSkillXp = 28,
+                failSkillXp = 7,
+                successProfXp = 20,
+                failProfXp = 7,
+            ),
+        ),
+        cdda(
+            "cdda_mag_9mm", CddaCraftTab.AMMO, ItemId.MAG_9MM, 1,
+            listOf(
+                RecipeIngredient(ItemId.SCRAP_METAL, 2),
+                RecipeIngredient(ItemId.STEEL_HARDWARE, 1),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.FABRICATION,
+                difficulty = 2,
+                requiredProficiencies = listOf(ProficiencyId.METALWORKING),
+                successSkillXp = 26,
+                failSkillXp = 7,
+                successProfXp = 18,
+                failProfXp = 7,
+            ),
+        ),
+        cdda(
+            "cdda_mag_smg", CddaCraftTab.AMMO, ItemId.MAG_SMG, 1,
+            listOf(
+                RecipeIngredient(ItemId.SCRAP_METAL, 3),
+                RecipeIngredient(ItemId.STEEL_HARDWARE, 2),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.FABRICATION,
+                difficulty = 2,
+                requiredProficiencies = listOf(ProficiencyId.METALWORKING),
+                successSkillXp = 28,
+                failSkillXp = 7,
+                successProfXp = 20,
+                failProfXp = 7,
+            ),
+        ),
+        cdda(
+            "cdda_mag_rifle", CddaCraftTab.AMMO, ItemId.MAG_RIFLE, 1,
+            listOf(
+                RecipeIngredient(ItemId.REFINED_ALLOY, 1),
+                RecipeIngredient(ItemId.STEEL_HARDWARE, 2),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.FABRICATION,
+                difficulty = 3,
+                requiredProficiencies = listOf(ProficiencyId.METALWORKING),
+                successSkillXp = 32,
+                failSkillXp = 8,
+                successProfXp = 22,
+                failProfXp = 8,
+            ),
+        ),
+        // Tier 3A Layered Clothing, Tactical Armor, Hiking Pack & Tailoring Patches
+        cdda(
+            "cdda_leather_patch", CddaCraftTab.SALVAGE, ItemId.LEATHER_PATCH, 2,
+            listOf(
+                RecipeIngredient(ItemId.FABRIC_PATCH, 2),
+                RecipeIngredient(ItemId.RUBBER, 1),
+                RecipeIngredient(ItemId.CORDAGE, 1),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 1,
+                requiredProficiencies = listOf(ProficiencyId.LEATHERWORKING),
+                successSkillXp = 22,
+                failSkillXp = 6,
+                successProfXp = 18,
+                failProfXp = 6,
+            ),
+        ),
+        cdda(
+            "cdda_kevlar_plate", CddaCraftTab.SALVAGE, ItemId.KEVLAR_PLATE, 1,
+            listOf(
+                RecipeIngredient(ItemId.FABRIC_PATCH, 2),
+                RecipeIngredient(ItemId.PLASTIC_SCRAP, 2),
+                RecipeIngredient(ItemId.REFINED_ALLOY, 1),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 3,
+                requiredProficiencies = listOf(ProficiencyId.REPAIRING_FABRICS, ProficiencyId.LEATHERWORKING),
+                successSkillXp = 34,
+                failSkillXp = 8,
+                successProfXp = 24,
+                failProfXp = 8,
+            ),
+        ),
+        cdda(
+            "cdda_thermal_undershirt", CddaCraftTab.GEAR, ItemId.THERMAL_UNDERSHIRT, 1,
+            listOf(
+                RecipeIngredient(ItemId.CLOTH_RAG, 4),
+                RecipeIngredient(ItemId.CORDAGE, 2),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 1,
+                requiredProficiencies = listOf(ProficiencyId.SEWING),
+                successSkillXp = 24,
+                failSkillXp = 6,
+                successProfXp = 18,
+                failProfXp = 6,
+            ),
+        ),
+        cdda(
+            "cdda_leather_jacket", CddaCraftTab.GEAR, ItemId.LEATHER_JACKET, 1,
+            listOf(
+                RecipeIngredient(ItemId.LEATHER_PATCH, 4),
+                RecipeIngredient(ItemId.CORDAGE, 3),
+                RecipeIngredient(ItemId.STEEL_HARDWARE, 1),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 2,
+                requiredProficiencies = listOf(ProficiencyId.LEATHERWORKING, ProficiencyId.SEWING),
+                successSkillXp = 32,
+                failSkillXp = 8,
+                successProfXp = 22,
+                failProfXp = 8,
+            ),
+        ),
+        cdda(
+            "cdda_tactical_gloves", CddaCraftTab.GEAR, ItemId.TACTICAL_GLOVES, 1,
+            listOf(
+                RecipeIngredient(ItemId.LEATHER_PATCH, 2),
+                RecipeIngredient(ItemId.RUBBER, 1),
+                RecipeIngredient(ItemId.CORDAGE, 2),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 2,
+                requiredProficiencies = listOf(ProficiencyId.LEATHERWORKING),
+                successSkillXp = 28,
+                failSkillXp = 7,
+                successProfXp = 20,
+                failProfXp = 7,
+            ),
+        ),
+        cdda(
+            "cdda_hiking_pack", CddaCraftTab.GEAR, ItemId.HIKING_PACK, 1,
+            listOf(
+                RecipeIngredient(ItemId.SCAVENGER_BACKPACK, 1),
+                RecipeIngredient(ItemId.LEATHER_PATCH, 2),
+                RecipeIngredient(ItemId.STEEL_HARDWARE, 2),
+                RecipeIngredient(ItemId.CORDAGE, 4),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 3,
+                requiredProficiencies = listOf(ProficiencyId.SEWING, ProficiencyId.LEATHERWORKING),
+                successSkillXp = 36,
+                failSkillXp = 9,
+                successProfXp = 24,
+                failProfXp = 9,
+            ),
+        ),
+        cdda(
+            "cdda_kevlar_vest", CddaCraftTab.GEAR, ItemId.KEVLAR_VEST, 1,
+            listOf(
+                RecipeIngredient(ItemId.PADDED_VEST, 1),
+                RecipeIngredient(ItemId.KEVLAR_PLATE, 3),
+                RecipeIngredient(ItemId.CORDAGE, 3),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.TAILORING,
+                difficulty = 4,
+                requiredProficiencies = listOf(ProficiencyId.REPAIRING_FABRICS, ProficiencyId.LEATHERWORKING),
+                successSkillXp = 42,
+                failSkillXp = 10,
+                successProfXp = 28,
+                failProfXp = 9,
+            ),
+        ),
+        cdda(
+            "cdda_steel_helmet", CddaCraftTab.GEAR, ItemId.STEEL_HELMET, 1,
+            listOf(
+                RecipeIngredient(ItemId.REFINED_ALLOY, 2),
+                RecipeIngredient(ItemId.LEATHER_PATCH, 2),
+                RecipeIngredient(ItemId.STEEL_HARDWARE, 2),
+            ),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.FABRICATION,
+                difficulty = 3,
+                requiredProficiencies = listOf(ProficiencyId.METALWORKING),
+                successSkillXp = 38,
+                failSkillXp = 9,
+                successProfXp = 24,
+                failProfXp = 8,
+            ),
+        ),
+        // Tier 3B: Traps & Reinforced Barricade
+        cdda("cdda_bear_trap", CddaCraftTab.GEAR, ItemId.ITEM_BEAR_TRAP, 1, listOf(RecipeIngredient(ItemId.SCRAP_METAL, 4), RecipeIngredient(ItemId.STEEL_HARDWARE, 2), RecipeIngredient(ItemId.NAILS, 2)), SkillActionSpec(SkillId.DEVICES, 2, listOf(ProficiencyId.METALWORKING), 28, 7, 20, 7)),
+        cdda("cdda_nailboard_trap", CddaCraftTab.GEAR, ItemId.ITEM_NAILBOARD_TRAP, 1, listOf(RecipeIngredient(ItemId.WOOD_PLANK, 2), RecipeIngredient(ItemId.NAILS, 6))),
+        cdda("cdda_caltrops", CddaCraftTab.GEAR, ItemId.ITEM_CALTROPS, 2, listOf(RecipeIngredient(ItemId.SCRAP_METAL, 2), RecipeIngredient(ItemId.NAILS, 4))),
+        cdda("cdda_tripwire_alarm", CddaCraftTab.GEAR, ItemId.ITEM_TRIPWIRE_ALARM, 1, listOf(RecipeIngredient(ItemId.CORDAGE, 2), RecipeIngredient(ItemId.EMPTY_CAN, 2), RecipeIngredient(ItemId.COPPER_WIRE, 1))),
+        cdda("cdda_reinforced_barricade", CddaCraftTab.GEAR, ItemId.ITEM_REINFORCED_BARRICADE, 1, listOf(RecipeIngredient(ItemId.WOOD_PLANK, 4), RecipeIngredient(ItemId.STEEL_HARDWARE, 2), RecipeIngredient(ItemId.NAILS, 6))),
+        // Tier 3B: Base Power Grid & Autodoc Rig
+        cdda("cdda_solar_panel", CddaCraftTab.GEAR, ItemId.ITEM_SOLAR_PANEL, 1, listOf(RecipeIngredient(ItemId.GLASS_SHARD, 4), RecipeIngredient(ItemId.CIRCUIT_BOARD, 2), RecipeIngredient(ItemId.COPPER_WIRE, 4), RecipeIngredient(ItemId.REFINED_ALLOY, 2)), SkillActionSpec(SkillId.ELECTRONICS, 3, listOf(ProficiencyId.ELECTRONICS_ASSEMBLY), 44, 11, 28, 9)),
+        cdda("cdda_battery_bank", CddaCraftTab.GEAR, ItemId.ITEM_BATTERY_BANK, 1, listOf(RecipeIngredient(ItemId.BATTERY, 4), RecipeIngredient(ItemId.COPPER_WIRE, 3), RecipeIngredient(ItemId.SCRAP_METAL, 3)), SkillActionSpec(SkillId.ELECTRONICS, 2, listOf(ProficiencyId.ELECTRONICS_ASSEMBLY), 36, 9, 24, 8)),
+        cdda("cdda_fuel_generator", CddaCraftTab.GEAR, ItemId.ITEM_FUEL_GENERATOR, 1, listOf(RecipeIngredient(ItemId.ENGINE_PART, 2), RecipeIngredient(ItemId.COPPER_WIRE, 3), RecipeIngredient(ItemId.REFINED_ALLOY, 2), RecipeIngredient(ItemId.STEEL_HARDWARE, 3)), SkillActionSpec(SkillId.MECHANICS, 3, listOf(ProficiencyId.METALWORKING), 44, 11, 28, 9)),
+        cdda("cdda_powered_worklight", CddaCraftTab.GEAR, ItemId.ITEM_POWERED_WORKLIGHT, 1, listOf(RecipeIngredient(ItemId.GLASS_SHARD, 2), RecipeIngredient(ItemId.COPPER_WIRE, 2), RecipeIngredient(ItemId.BATTERY, 1), RecipeIngredient(ItemId.PLASTIC_SCRAP, 2))),
+        cdda("cdda_powered_minifridge", CddaCraftTab.GEAR, ItemId.ITEM_POWERED_MINIFRIDGE, 1, listOf(RecipeIngredient(ItemId.REFINED_ALLOY, 2), RecipeIngredient(ItemId.CIRCUIT_BOARD, 1), RecipeIngredient(ItemId.COPPER_WIRE, 3), RecipeIngredient(ItemId.PLASTIC_SCRAP, 3)), SkillActionSpec(SkillId.ELECTRONICS, 2, listOf(ProficiencyId.ELECTRONICS_ASSEMBLY), 38, 9, 24, 8)),
+        cdda("cdda_charging_station", CddaCraftTab.GEAR, ItemId.ITEM_CHARGING_STATION, 1, listOf(RecipeIngredient(ItemId.CIRCUIT_BOARD, 2), RecipeIngredient(ItemId.BATTERY, 2), RecipeIngredient(ItemId.COPPER_WIRE, 4), RecipeIngredient(ItemId.SCRAP_METAL, 2)), SkillActionSpec(SkillId.ELECTRONICS, 2, listOf(ProficiencyId.ELECTRONICS_ASSEMBLY), 38, 9, 24, 8)),
+        cdda("cdda_autodoc_rig", CddaCraftTab.MEDICAL, ItemId.ITEM_AUTODOC_RIG, 1, listOf(RecipeIngredient(ItemId.CIRCUIT_BOARD, 3), RecipeIngredient(ItemId.REFINED_ALLOY, 3), RecipeIngredient(ItemId.ANTISEPTIC_VIAL, 2), RecipeIngredient(ItemId.COPPER_WIRE, 4)), SkillActionSpec(SkillId.ELECTRONICS, 4, listOf(ProficiencyId.ELECTRONICS_ASSEMBLY), 56, 14, 34, 11)),
+        // Tier 3B: Serums, Purifier & Power Storage CBM
+        cdda("cdda_purifier_vial", CddaCraftTab.MEDICAL, ItemId.PURIFIER_VIAL, 1, listOf(RecipeIngredient(ItemId.CHEMICAL_REAGENT, 2), RecipeIngredient(ItemId.ANTISEPTIC_VIAL, 1), RecipeIngredient(ItemId.WATER_BOTTLE, 1)), SkillActionSpec(SkillId.APPLIED_SCIENCE, 3, listOf(ProficiencyId.PRINCIPLES_OF_CHEMISTRY), 42, 10, 26, 9)),
+        cdda("cdda_mutagen_vial", CddaCraftTab.MEDICAL, ItemId.MUTAGEN_VIAL, 1, listOf(RecipeIngredient(ItemId.CHEMICAL_REAGENT, 3), RecipeIngredient(ItemId.ANTISEPTIC_VIAL, 1), RecipeIngredient(ItemId.EMPTY_CAN, 1)), SkillActionSpec(SkillId.APPLIED_SCIENCE, 3, listOf(ProficiencyId.PRINCIPLES_OF_CHEMISTRY), 44, 11, 28, 9)),
+        cdda("cdda_serum_alpha", CddaCraftTab.MEDICAL, ItemId.SERUM_ALPHA, 1, listOf(RecipeIngredient(ItemId.MUTAGEN_VIAL, 1), RecipeIngredient(ItemId.CHEMICAL_REAGENT, 2), RecipeIngredient(ItemId.ANTIBIOTICS, 1)), SkillActionSpec(SkillId.APPLIED_SCIENCE, 4, listOf(ProficiencyId.PRINCIPLES_OF_CHEMISTRY), 50, 12, 30, 10)),
+        cdda("cdda_serum_beast", CddaCraftTab.MEDICAL, ItemId.SERUM_BEAST, 1, listOf(RecipeIngredient(ItemId.MUTAGEN_VIAL, 1), RecipeIngredient(ItemId.WILD_HERBS, 3), RecipeIngredient(ItemId.CHEMICAL_REAGENT, 1)), SkillActionSpec(SkillId.APPLIED_SCIENCE, 3, listOf(ProficiencyId.PRINCIPLES_OF_CHEMISTRY), 46, 11, 28, 9)),
+        cdda("cdda_serum_medical", CddaCraftTab.MEDICAL, ItemId.SERUM_MEDICAL, 1, listOf(RecipeIngredient(ItemId.MUTAGEN_VIAL, 1), RecipeIngredient(ItemId.TRAUMA_KIT, 1), RecipeIngredient(ItemId.ANTISEPTIC_VIAL, 1)), SkillActionSpec(SkillId.HEALTH_CARE, 3, listOf(ProficiencyId.FIRST_AID_PREP), 48, 12, 28, 9)),
+        cdda("cdda_serum_chitin", CddaCraftTab.MEDICAL, ItemId.SERUM_CHITIN, 1, listOf(RecipeIngredient(ItemId.MUTAGEN_VIAL, 1), RecipeIngredient(ItemId.CHEMICAL_REAGENT, 2), RecipeIngredient(ItemId.LEATHER_PATCH, 1)), SkillActionSpec(SkillId.APPLIED_SCIENCE, 3, listOf(ProficiencyId.PRINCIPLES_OF_CHEMISTRY), 46, 11, 28, 9)),
+        cdda("cdda_cbm_power_storage", CddaCraftTab.GEAR, ItemId.CBM_POWER_STORAGE, 1, listOf(RecipeIngredient(ItemId.BATTERY, 3), RecipeIngredient(ItemId.CIRCUIT_BOARD, 2), RecipeIngredient(ItemId.REFINED_ALLOY, 2)), SkillActionSpec(SkillId.ELECTRONICS, 3, listOf(ProficiencyId.ELECTRONICS_ASSEMBLY), 48, 12, 30, 10)),
     )
 
     val allRecipes: List<CraftRecipe> get() = entries.map { it.recipe }
@@ -1024,6 +1328,7 @@ object CddaRecipeCatalog {
         skillSpec: SkillActionSpec? = null,
         requiresHeat: Boolean = false,
         fuelItemId: Int = ItemId.KINDLING,
+        unlockTier: CddaUnlockTier = CddaBookCatalog.unlockTierForRecipe(id),
     ) = CddaCraftRecipe(
         tab = tab,
         recipe = CraftRecipe(
@@ -1037,5 +1342,6 @@ object CddaRecipeCatalog {
         skillSpec = skillSpec,
         requiresHeat = requiresHeat,
         fuelItemId = fuelItemId,
+        unlockTier = unlockTier,
     )
 }

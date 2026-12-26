@@ -95,6 +95,9 @@ object CddaTimedInventoryActions {
             ArmorSlot.BOOTS -> 1.50f
             ArmorSlot.LEGS -> 1.85f
             ArmorSlot.CHEST -> 2.05f
+            ArmorSlot.BASE_TORSO -> 1.65f
+            ArmorSlot.OUTER_TORSO -> 1.75f
+            ArmorSlot.HANDS -> 0.85f
         }
         var baseSeconds = slotBase + itemBulkSeconds(itemId) * 0.45f
         if (!replacingSlot.isEmpty) {
@@ -120,6 +123,9 @@ object CddaTimedInventoryActions {
             ArmorSlot.BOOTS -> 1.25f
             ArmorSlot.LEGS -> 1.50f
             ArmorSlot.CHEST -> 1.65f
+            ArmorSlot.BASE_TORSO -> 1.35f
+            ArmorSlot.OUTER_TORSO -> 1.30f
+            ArmorSlot.HANDS -> 0.65f
         }
         return slotBase + itemBulkSeconds(itemId) * 0.35f
     }

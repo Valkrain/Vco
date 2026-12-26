@@ -1,0 +1,197 @@
+package com.example.game.render
+
+import com.example.game.core.CddaTileId
+import com.example.game.render.AtlasPainter.fillCelBands
+import com.example.game.render.AtlasPainter.paintBevel64
+import com.example.game.render.AtlasPainter.paintCircle64
+import com.example.game.render.AtlasPainter.paintHeightRect64
+import com.example.game.render.AtlasPainter.paintLine64
+import com.example.game.render.AtlasPainter.paintRect64
+
+/**
+ * Paints 12 dedicated 64x64 cel-shaded Tier 3B block tiles (327..338):
+ * Bear Trap, Nailboard, Caltrops, Tripwire Alarm, Reinforced Barricade,
+ * Solar Panel Array, Storage Battery Bank, Fuel Generator, Powered Worklight,
+ * Powered Minifridge, Charging Station, and Autodoc Rig.
+ */
+internal object ProceduralAtlasCddaTier3BTiles {
+    fun paint(c: AtlasCanvas) {
+        paintBearTrap(c, CddaTileId.BEAR_TRAP)
+        paintNailboard(c, CddaTileId.NAILBOARD_TRAP)
+        paintCaltrops(c, CddaTileId.CALTROPS)
+        paintTripwire(c, CddaTileId.TRIPWIRE_ALARM)
+        paintReinforcedBarricade(c, CddaTileId.REINFORCED_BARRICADE)
+        paintSolarPanel(c, CddaTileId.SOLAR_PANEL)
+        paintBatteryBank(c, CddaTileId.BATTERY_BANK)
+        paintFuelGenerator(c, CddaTileId.FUEL_GENERATOR)
+        paintWorklight(c, CddaTileId.POWERED_WORKLIGHT)
+        paintMinifridge(c, CddaTileId.POWERED_MINIFRIDGE)
+        paintChargingStation(c, CddaTileId.CHARGING_STATION)
+        paintAutodocRig(c, CddaTileId.AUTODOC_RIG)
+    }
+
+    private fun paintBearTrap(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF282F38.toInt(), 0xFF39424E.toInt(), 0xFF4B5665.toInt(), 3271, period = 6)
+        c.clearHeightTile(tid, 0.45f)
+        c.paintCircle64(tid, 32f, 32f, 22f, 0xFF1F262E.toInt())
+        c.paintCircle64(tid, 32f, 32f, 18f, 0xFF6B7785.toInt())
+        c.paintCircle64(tid, 32f, 32f, 12f, 0xFF1E242B.toInt())
+        c.paintCircle64(tid, 32f, 32f, 7f, 0xFFB83A32.toInt())
+        for (i in 0 until 8) {
+            val ang = i * Math.PI / 4.0
+            val tx = (32f + kotlin.math.cos(ang) * 15f).toFloat()
+            val ty = (32f + kotlin.math.sin(ang) * 15f).toFloat()
+            c.paintCircle64(tid, tx, ty, 2.8f, 0xFFD9E3EE.toInt())
+        }
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF1A2029.toInt())
+    }
+
+    private fun paintNailboard(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF543820.toInt(), 0xFF7B5434.toInt(), 0xFF9C6D46.toInt(), 3281, period = 7)
+        c.clearHeightTile(tid, 0.50f)
+        c.paintLine64(tid, 0f, 20f, 63f, 20f, 1.4f, 0xFF3B2614.toInt())
+        c.paintLine64(tid, 0f, 44f, 63f, 44f, 1.4f, 0xFF3B2614.toInt())
+        for (y in listOf(12f, 32f, 52f)) {
+            for (x in listOf(12f, 26f, 40f, 54f)) {
+                c.paintCircle64(tid, x, y, 2.8f, 0xFF282F38.toInt())
+                c.paintCircle64(tid, x - 0.5f, y - 0.5f, 1.7f, 0xFFCFD8E3.toInt())
+            }
+        }
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF1A2029.toInt())
+    }
+
+    private fun paintCaltrops(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF2E343D.toInt(), 0xFF3F4652.toInt(), 0xFF505968.toInt(), 3291, period = 5)
+        c.clearHeightTile(tid, 0.44f)
+        val pts = listOf(14f to 16f, 46f to 18f, 30f to 32f, 18f to 48f, 48f to 46f)
+        for ((px, py) in pts) {
+            c.paintLine64(tid, px - 6f, py + 5f, px + 6f, py + 5f, 1.8f, 0xFF1E242B.toInt())
+            c.paintLine64(tid, px, py - 6f, px - 5f, py + 5f, 1.8f, 0xFFAEB9C7.toInt())
+            c.paintLine64(tid, px, py - 6f, px + 5f, py + 5f, 1.8f, 0xFFE2E8F0.toInt())
+        }
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF1A2029.toInt())
+    }
+
+    private fun paintTripwire(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF2B313B.toInt(), 0xFF3A424F.toInt(), 0xFF4B5565.toInt(), 3301, period = 6)
+        c.clearHeightTile(tid, 0.46f)
+        // Left & right hazard stakes + taut amber/crimson wire
+        c.paintRect64(tid, 6f, 18f, 14f, 46f, 1.0f, 0xFF475569.toInt())
+        c.paintRect64(tid, 50f, 18f, 58f, 46f, 1.0f, 0xFF475569.toInt())
+        c.paintRect64(tid, 7f, 20f, 13f, 28f, 1.0f, 0xFFF59E0B.toInt())
+        c.paintRect64(tid, 51f, 20f, 57f, 28f, 1.0f, 0xFFF59E0B.toInt())
+        c.paintLine64(tid, 12f, 32f, 52f, 32f, 1.6f, 0xFFEF4444.toInt())
+        c.paintCircle64(tid, 32f, 32f, 4.5f, 0xFFEF4444.toInt())
+        c.paintCircle64(tid, 32f, 32f, 2.2f, 0xFFFEF08A.toInt())
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF1A2029.toInt())
+    }
+
+    private fun paintReinforcedBarricade(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF4A311C.toInt(), 0xFF6E4A2C.toInt(), 0xFF8C603A.toInt(), 3311, period = 7)
+        c.clearHeightTile(tid, 0.62f)
+        for (y in listOf(16f, 32f, 48f)) {
+            c.paintLine64(tid, 0f, y, 63f, y, 1.8f, 0xFF2F1E10.toInt())
+        }
+        // Heavy steel X-brace & corner bolts
+        c.paintLine64(tid, 4f, 4f, 60f, 60f, 3.2f, 0xFF282F38.toInt())
+        c.paintLine64(tid, 60f, 4f, 4f, 60f, 3.2f, 0xFF282F38.toInt())
+        c.paintLine64(tid, 4f, 4f, 60f, 60f, 1.6f, 0xFF94A3B8.toInt())
+        c.paintLine64(tid, 60f, 4f, 4f, 60f, 1.6f, 0xFF94A3B8.toInt())
+        c.paintRect64(tid, 0f, 0f, 64f, 6f, 0f, 0xFF475569.toInt())
+        c.paintRect64(tid, 0f, 58f, 64f, 64f, 0f, 0xFF475569.toInt())
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF1A2029.toInt())
+    }
+
+    private fun paintSolarPanel(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF0C2A4A.toInt(), 0xFF1A4678.toInt(), 0xFF2762A6.toInt(), 3321, period = 6)
+        c.clearHeightTile(tid, 0.68f)
+        // Aluminum frame perimeter
+        c.paintRect64(tid, 0f, 0f, 64f, 4f, 0f, 0xFFB4C2D1.toInt())
+        c.paintRect64(tid, 0f, 60f, 64f, 64f, 0f, 0xFF7D8FA3.toInt())
+        c.paintRect64(tid, 0f, 0f, 4f, 64f, 0f, 0xFFB4C2D1.toInt())
+        c.paintRect64(tid, 60f, 0f, 64f, 64f, 0f, 0xFF7D8FA3.toInt())
+        // Photovoltaic cell grid
+        for (x in listOf(16f, 32f, 48f)) c.paintLine64(tid, x, 4f, x, 60f, 1.2f, 0xFFE2E8F0.toInt())
+        for (y in listOf(20f, 42f)) c.paintLine64(tid, 4f, y, 60f, y, 1.2f, 0xFFE2E8F0.toInt())
+        c.paintLine64(tid, 8f, 10f, 26f, 10f, 2.0f, 0xFF7DD3FC.toInt())
+        c.paintLine64(tid, 36f, 28f, 54f, 28f, 1.6f, 0xFF38BDF8.toInt())
+        c.paintHeightRect64(tid, 4f, 4f, 60f, 60f, 1.0f, 0.58f)
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF1A2029.toInt())
+    }
+
+    private fun paintBatteryBank(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF28323E.toInt(), 0xFF394657.toInt(), 0xFF4D5E73.toInt(), 3331, period = 6)
+        c.clearHeightTile(tid, 0.62f)
+        c.paintRect64(tid, 8f, 10f, 56f, 54f, 2.0f, 0xFF1A222B.toInt())
+        // Segmented glowing emerald/cyan charge bars
+        c.paintRect64(tid, 14f, 40f, 50f, 48f, 1.0f, 0xFF34D399.toInt())
+        c.paintRect64(tid, 14f, 28f, 50f, 36f, 1.0f, 0xFF34D399.toInt())
+        c.paintRect64(tid, 14f, 16f, 50f, 24f, 1.0f, 0xFF22D3EE.toInt())
+        c.paintRect64(tid, 12f, 4f, 24f, 9f, 0f, 0xFFEF4444.toInt())
+        c.paintRect64(tid, 40f, 4f, 52f, 9f, 0f, 0xFF22D3EE.toInt())
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF1A2029.toInt())
+    }
+
+    private fun paintFuelGenerator(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF2C323B.toInt(), 0xFF3C4450.toInt(), 0xFF4E5766.toInt(), 3341, period = 6)
+        c.clearHeightTile(tid, 0.60f)
+        // Red industrial engine hood
+        c.paintRect64(tid, 6f, 6f, 58f, 26f, 2.0f, 0xFFB91C1C.toInt())
+        c.paintRect64(tid, 8f, 8f, 56f, 15f, 1.0f, 0xFFEF4444.toInt())
+        // Vent louvres
+        for (y in listOf(32f, 38f, 44f, 50f)) {
+            c.paintLine64(tid, 10f, y, 40f, y, 2.0f, 0xFF1A2029.toInt())
+        }
+        // Amber power indicator gauge
+        c.paintCircle64(tid, 49f, 41f, 7f, 0xFF1A2029.toInt())
+        c.paintCircle64(tid, 49f, 41f, 4.8f, 0xFFF59E0B.toInt())
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF1A2029.toInt())
+    }
+
+    private fun paintWorklight(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF3F3B20.toInt(), 0xFF78681C.toInt(), 0xFFCA8A04.toInt(), 3351, period = 6)
+        c.clearHeightTile(tid, 0.64f)
+        c.paintRect64(tid, 8f, 10f, 56f, 54f, 3.0f, 0xFFF59E0B.toInt())
+        c.paintRect64(tid, 13f, 15f, 51f, 49f, 2.0f, 0xFFFEF08A.toInt())
+        c.paintRect64(tid, 19f, 21f, 45f, 43f, 1.0f, 0xFFFFFFFF.toInt())
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF1A2029.toInt())
+    }
+
+    private fun paintMinifridge(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF9FB0C4.toInt(), 0xFFC8D6E5.toInt(), 0xFFE6EEF6.toInt(), 3361, period = 8)
+        c.clearHeightTile(tid, 0.60f)
+        c.paintLine64(tid, 4f, 24f, 60f, 24f, 2.0f, 0xFF475569.toInt())
+        c.paintRect64(tid, 48f, 10f, 54f, 20f, 1.0f, 0xFF334155.toInt())
+        c.paintRect64(tid, 48f, 30f, 54f, 48f, 1.0f, 0xFF334155.toInt())
+        // Frost emblem
+        c.paintCircle64(tid, 26f, 42f, 9f, 0xFF0EA5E9.toInt())
+        c.paintLine64(tid, 26f, 35f, 26f, 49f, 1.8f, 0xFFFFFFFF.toInt())
+        c.paintLine64(tid, 19f, 42f, 33f, 42f, 1.8f, 0xFFFFFFFF.toInt())
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF1A2029.toInt())
+    }
+
+    private fun paintChargingStation(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF1F2834.toInt(), 0xFF2E3B4C.toInt(), 0xFF3E4F66.toInt(), 3371, period = 6)
+        c.clearHeightTile(tid, 0.58f)
+        c.paintCircle64(tid, 32f, 32f, 20f, 0xFF22D3EE.toInt())
+        c.paintCircle64(tid, 32f, 32f, 14f, 0xFF0F172A.toInt())
+        c.paintLine64(tid, 35f, 20f, 26f, 33f, 2.6f, 0xFFFFFFFF.toInt())
+        c.paintLine64(tid, 26f, 33f, 36f, 33f, 2.6f, 0xFFFFFFFF.toInt())
+        c.paintLine64(tid, 36f, 33f, 29f, 45f, 2.6f, 0xFFFFFFFF.toInt())
+        c.paintCircle64(tid, 14f, 52f, 3f, 0xFF34D399.toInt())
+        c.paintCircle64(tid, 24f, 52f, 3f, 0xFF22D3EE.toInt())
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF1A2029.toInt())
+    }
+
+    private fun paintAutodocRig(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF94A3B8.toInt(), 0xFFC8D4E0.toInt(), 0xFFE2E8F0.toInt(), 3381, period = 8)
+        c.clearHeightTile(tid, 0.62f)
+        // Cyan surgical scanner bar across top
+        c.paintRect64(tid, 6f, 6f, 58f, 16f, 1.0f, 0xFF0F172A.toInt())
+        c.paintRect64(tid, 10f, 9f, 54f, 13f, 0.5f, 0xFF22D3EE.toInt())
+        // Emerald medical cross
+        c.paintRect64(tid, 26f, 26f, 38f, 52f, 1.0f, 0xFF34D399.toInt())
+        c.paintRect64(tid, 19f, 33f, 45f, 45f, 1.0f, 0xFF34D399.toInt())
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF1A2029.toInt())
+    }
+}

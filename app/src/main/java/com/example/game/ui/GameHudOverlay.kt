@@ -75,6 +75,8 @@ fun GameHudOverlay(
     onCommand: (GameCommand) -> Unit,
     onToggleDrawer: (HudDrawer) -> Unit,
     onTogglePause: () -> Unit,
+    onCreateNewCharacterInWorld: () -> Unit = {},
+    onOpenWorldsAndCharacters: () -> Unit = {},
 ) {
     val density = LocalDensity.current.density
     val tapToInteract = touchSettings.isTapToInteract()
@@ -200,6 +202,22 @@ fun GameHudOverlay(
                     .background(ArcaneAmethyst.copy(alpha = hud.voidRescueAlpha * 0.55f)),
             )
         }
+        val smokeDens = if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) hud.tacticalHud.smokeDensity else 0f
+        if (smokeDens > 0.18f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("hud_smoke_vignette")
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF1F2937).copy(alpha = (0.14f * smokeDens).coerceIn(0f, 0.28f)),
+                                Color(0xFF0F172A).copy(alpha = (0.58f * smokeDens).coerceIn(0f, 0.65f)),
+                            ),
+                        ),
+                    ),
+            )
+        }
 
         // 3. Optional Center Crosshair (Crosshair mode or D-Pad Split Controls) & Break Arc
         Box(modifier = Modifier.align(Alignment.Center)) {
@@ -263,6 +281,32 @@ fun GameHudOverlay(
                 onTogglePause = onTogglePause,
             )
 
+            if (smokeDens > 0.22f) {
+                val filtered = hud.tacticalHud.gasMaskEquipped
+                val smokeAccent = if (filtered) VoidEmerald else CrimsonHeart
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 56.dp)
+                        .background(ObsidianSlatePanel.copy(alpha = 0.94f), RoundedCornerShape(16.dp))
+                        .border(1.5.dp, smokeAccent, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                        .testTag("hud_smoke_status_pill"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = if (filtered) {
+                            stringResource(R.string.hud_smoke_filtered)
+                        } else {
+                            stringResource(R.string.hud_smoke_choking)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = smokeAccent,
+                    )
+                }
+            }
+
             HudTouchControls(
                 hud = hud,
                 input = input,
@@ -281,6 +325,48 @@ fun GameHudOverlay(
                 onCommand = onCommand,
                 onToggleDrawer = onToggleDrawer,
             )
+
+            if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG && hud.nearMinifridgePowered) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = if (smokeDens > 0.22f) 94.dp else 56.dp)
+                        .background(ObsidianSlatePanel.copy(alpha = 0.92f), RoundedCornerShape(14.dp))
+                        .border(1.dp, Color(0xFF38BDF8), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .testTag("hud_minifridge_cooling_badge"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "COLD STORAGE ACTIVE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF38BDF8),
+                    )
+                }
+            }
+
+            if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                val inspector = hud.powerGridInspector
+                if (inspector != null) {
+                    PowerGridInspectorBar(
+                        inspector = inspector,
+                        onCommand = onCommand,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 104.dp),
+                    )
+                } else {
+                    hud.targetedTrap?.let { trap ->
+                        TrapPromptCard(
+                            trap = trap,
+                            onCommand = onCommand,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 104.dp),
+                        )
+                    }
+                }
+            }
 
             hud.biomePreview?.let { preview ->
                 val badgeColor = if (preview.isValid) VoidEmerald else CrimsonHeart
@@ -314,7 +400,7 @@ fun GameHudOverlay(
             }
 
             // Victory Summary Card after slaying the Ender Void Dragon
-            if (hud.showVictoryBanner) {
+            if (hud.showVictoryBanner && hud.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -367,6 +453,64 @@ fun GameHudOverlay(
                                     color = ArcaneAmethyst,
                                 )
                             }
+                        }
+                    }
+                }
+            }
+            // CDDA Survivor Fallen Overlay (multi-character persistent world remains intact!)
+            if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG && hud.cddaCharacterDead) {
+                val fallenName = hud.characterHud.characterName.ifBlank { "Survivor" }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(ObsidianSlateDeep.copy(alpha = 0.78f))
+                        .testTag("cdda_character_fallen_overlay"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = 400.dp)
+                            .background(ObsidianSlatePanel, RoundedCornerShape(12.dp))
+                            .border(2.dp, CrimsonHeart, RoundedCornerShape(12.dp))
+                            .padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_fallen_title),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = CrimsonHeart,
+                        )
+                        Text(
+                            text = stringResource(R.string.cdda_fallen_body, fallenName, hud.worldName),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = CrispIvory,
+                        )
+                        Button(
+                            onClick = onCreateNewCharacterInWorld,
+                            colors = ButtonDefaults.buttonColors(containerColor = VoidEmerald, contentColor = ObsidianSlateDeep),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("btn_fallen_new_character"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.cdda_fallen_new_char),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onOpenWorldsAndCharacters,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("btn_fallen_worlds_roster"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.cdda_fallen_roster),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color(0xFF38BDF8),
+                            )
                         }
                     }
                 }

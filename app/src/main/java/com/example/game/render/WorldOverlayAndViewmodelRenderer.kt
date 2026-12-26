@@ -37,8 +37,14 @@ internal class WorldOverlayAndViewmodelRenderer(
         .order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val projectileTrailBuf: FloatBuffer = ByteBuffer.allocateDirect(2 * 3 * 4)
         .order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private val weatherLinesBuf: FloatBuffer = ByteBuffer.allocateDirect(MAX_WEATHER_STREAKS * 2 * 3 * 4)
+        .order(ByteOrder.nativeOrder()).asFloatBuffer()
     private var projectileTrailFade = 0f
     private var lastOverlayWorldTime = 0f
+
+    companion object {
+        private const val MAX_WEATHER_STREAKS = 180
+    }
 
     fun drawOverlays() {
         // Persistent crack stage overlays over all nearby damaged blocks
@@ -303,7 +309,82 @@ internal class WorldOverlayAndViewmodelRenderer(
         // Subtle cool ice-cyan arc trails behind suspended projectiles when time is frozen
         drawFrozenProjectileTrails()
 
+        // Roof-occluded 3D rain streaks and drifting snow flurries in CDDA weather
+        drawWeatherPrecipitation()
+
         GLES30.glDisableVertexAttribArray(0)
+    }
+
+    private fun drawWeatherPrecipitation() {
+        if (sim.input.inTitleDiorama || sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        if (sim.playerY < -1.5f) return
+        val w = sim.weatherState.weather
+        val rain = w.rainIntensity
+        val snow = w.snowIntensity
+        if (rain <= 0.01f && snow <= 0.01f) return
+
+        val isSnow = snow > rain
+        val intensity = maxOf(rain, snow).coerceIn(0f, 1f)
+        val count = (48 + (MAX_WEATHER_STREAKS - 48) * intensity).toInt().coerceIn(0, MAX_WEATHER_STREAKS)
+        val anchorX = kotlin.math.floor(sim.playerX).toFloat()
+        val anchorY = kotlin.math.floor(sim.playerY).toFloat()
+        val anchorZ = kotlin.math.floor(sim.playerZ).toFloat()
+        val t = sim.simTime
+        val fallSpeed = if (isSnow) 2.2f else 15.5f
+        val spanY = 14f
+        val radiusXZ = 11.5f
+        val streakLen = if (isSnow) 0.22f else 0.78f
+        val slantX = if (isSnow) 0.10f else 0.16f
+        val slantZ = if (isSnow) 0.08f else 0.10f
+
+        weatherLinesBuf.clear()
+        var vertCount = 0
+        for (i in 0 until count) {
+            val h1 = ((i * 73856093) xor 0x27d4eb2d) and 0x7FFFFFFF
+            val h2 = ((i * 19349663) xor 0x165667b1) and 0x7FFFFFFF
+            val h3 = ((i * 83492791) xor 0x45d9f3b) and 0x7FFFFFFF
+            val rx = ((h1 % 1000) / 1000f - 0.5f) * 2f * radiusXZ
+            val rz = ((h2 % 1000) / 1000f - 0.5f) * 2f * radiusXZ
+            if (rx * rx + rz * rz < 1.3f) continue
+            val yPhase = ((h3 % 1000) / 1000f) * spanY
+            val rawY = ((yPhase - t * fallSpeed) % spanY + spanY) % spanY
+            val sway = if (isSnow) sin(t * 2.1f + i * 0.7f) * 0.35f else 0f
+            val x0 = anchorX + rx + sway
+            val y0 = anchorY - 1.5f + rawY
+            val z0 = anchorZ + rz + (if (isSnow) cos(t * 1.7f + i * 0.5f) * 0.30f else 0f)
+
+            val bx = kotlin.math.floor(x0).toInt()
+            val by = kotlin.math.floor(y0).toInt()
+            val bz = kotlin.math.floor(z0).toInt()
+            if (hasRoofOverhead(bx, by, bz)) continue
+
+            weatherLinesBuf.put(x0).put(y0).put(z0)
+            weatherLinesBuf.put(x0 + slantX).put(y0 - streakLen).put(z0 + slantZ)
+            vertCount += 2
+        }
+        if (vertCount <= 0) return
+
+        weatherLinesBuf.flip()
+        GLES30.glUniformMatrix4fv(host.uColMvp, 1, false, host.vpMatrix, 0)
+        if (isSnow) {
+            GLES30.glUniform4f(host.uColColor, 0.92f, 0.96f, 1.0f, 0.72f)
+            GLES30.glLineWidth(3.2f)
+        } else {
+            GLES30.glUniform4f(host.uColColor, 0.64f, 0.82f, 0.98f, 0.44f)
+            GLES30.glLineWidth(2.0f)
+        }
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, weatherLinesBuf)
+        GLES30.glDrawArrays(GLES30.GL_LINES, 0, vertCount)
+    }
+
+    private fun hasRoofOverhead(bx: Int, by: Int, bz: Int): Boolean {
+        for (dy in 0..8) {
+            val y = by + dy
+            if (sim.world.inBounds(bx, y, bz) && com.example.game.core.BlockRegistry.isSolid(sim.world.getBlock(bx, y, bz))) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun drawFrozenProjectileTrails() {
@@ -326,6 +407,8 @@ internal class WorldOverlayAndViewmodelRenderer(
                 ProjectileKind.GRENADE -> 3.4f
                 ProjectileKind.SNOWBALL -> 2.5f
                 ProjectileKind.ARROW -> 3.0f
+                ProjectileKind.ACID_SPIT -> 3.2f
+                ProjectileKind.ELECTRIC_BOLT -> 2.8f
             }
             GLES30.glLineWidth(lineWidth)
             for (i in 0 until segTotal) {
@@ -354,6 +437,8 @@ internal class WorldOverlayAndViewmodelRenderer(
                     ProjectileKind.GRENADE -> Triple(0.32f, 0.78f, 0.96f)
                     ProjectileKind.SNOWBALL -> Triple(0.72f, 0.90f, 0.99f)
                     ProjectileKind.ARROW -> Triple(0.38f, 0.80f, 0.99f)
+                    ProjectileKind.ACID_SPIT -> Triple(0.52f, 0.94f, 0.14f)
+                    ProjectileKind.ELECTRIC_BOLT -> Triple(0.22f, 0.85f, 1.00f)
                 }
                 projectileTrailBuf.clear()
                 projectileTrailBuf.put(x0).put(y0).put(z0)

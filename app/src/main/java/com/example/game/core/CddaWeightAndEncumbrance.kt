@@ -166,6 +166,9 @@ object CddaWeightAndEncumbrance {
                 ArmorSlot.LEGS -> ItemPhysicalSpec(weightGrams = 2_400, volumeMl = 2_000)
                 ArmorSlot.BOOTS -> ItemPhysicalSpec(weightGrams = 1_400, volumeMl = 1_500)
                 ArmorSlot.BACK -> ItemPhysicalSpec(weightGrams = 1_300, volumeMl = 2_500)
+                ArmorSlot.BASE_TORSO -> ItemPhysicalSpec(weightGrams = 420, volumeMl = 600)
+                ArmorSlot.OUTER_TORSO -> ItemPhysicalSpec(weightGrams = 1_900, volumeMl = 2_400)
+                ArmorSlot.HANDS -> ItemPhysicalSpec(weightGrams = 320, volumeMl = 450)
                 null -> ItemPhysicalSpec(weightGrams = 800, volumeMl = 800)
             }
             ItemCategory.FOOD -> ItemPhysicalSpec(weightGrams = 300, volumeMl = 250)
@@ -219,6 +222,26 @@ object CddaWeightAndEncumbrance {
                 storageWeightGrams = 25_000,
                 volumeEncumberModifier = 0.45f,
             )
+            ArmorSlot.BASE_TORSO -> WornGearSpec(
+                bodyPart = BodyPart.TORSO,
+                layer = ClothingLayer.CLOSE_TO_SKIN,
+                baseEncumbrance = 2,
+                storageVolumeMl = 0,
+            )
+            ArmorSlot.OUTER_TORSO -> WornGearSpec(
+                bodyPart = BodyPart.TORSO,
+                layer = ClothingLayer.OUTER,
+                baseEncumbrance = 9,
+                storageVolumeMl = 3_500,
+                storageWeightGrams = 7_000,
+                volumeEncumberModifier = 0.45f,
+            )
+            ArmorSlot.HANDS -> WornGearSpec(
+                bodyPart = BodyPart.TORSO,
+                layer = ClothingLayer.NORMAL,
+                baseEncumbrance = 3,
+                storageVolumeMl = 0,
+            )
         }
     }
 
@@ -247,10 +270,12 @@ object CddaWeightAndEncumbrance {
     fun computeState(
         slots: Array<InventorySlot>,
         strength: Int = DEFAULT_STRENGTH,
+        pocketVolumeMultiplier: Float = 1.0f,
     ): CddaEncumbranceSnapshot {
         var carriedWeightG = 0
         var carriedVolumeMl = 0
         val wornSpecs = ArrayList<WornGearSpec>(ArmorSlot.entries.size)
+        val effVolMult = pocketVolumeMultiplier.coerceIn(0.5f, 2.0f)
 
         val packLimit = minOf(36, slots.size)
         for (i in 0 until packLimit) {
@@ -268,7 +293,11 @@ object CddaWeightAndEncumbrance {
             if (s.isEmpty) continue
             val spec = specFor(s.itemId)
             carriedWeightG += spec.weightGrams * s.count
-            wornGearFor(s.itemId)?.let { wornSpecs.add(it) }
+            wornGearFor(s.itemId)?.let { gear ->
+                val condMult = CddaClothingAndArmor.conditionOf(s).storageMult
+                val scaledVol = (gear.storageVolumeMl * condMult * effVolMult).roundToInt().coerceAtLeast(0)
+                wornSpecs.add(gear.copy(storageVolumeMl = scaledVol))
+            }
         }
 
         val totalVolumeCapMl = BASE_BODY_VOLUME_ML + wornSpecs.sumOf { it.storageVolumeMl }
@@ -381,9 +410,10 @@ object CddaWeightAndEncumbrance {
         itemId: Int,
         requestedCount: Int,
         strength: Int = DEFAULT_STRENGTH,
+        pocketVolumeMultiplier: Float = 1.0f,
     ): Int {
         if (itemId == 0 || requestedCount <= 0) return 0
-        val state = computeState(slots, strength)
+        val state = computeState(slots, strength, pocketVolumeMultiplier)
         val spec = specFor(itemId)
         val remVol = (state.totalVolumeCapacityMl - state.carriedVolumeMl).coerceAtLeast(0)
         val remWt = (state.maxPickupCapacityGrams - state.carriedWeightGrams).coerceAtLeast(0)
@@ -413,7 +443,7 @@ object CddaWeightAndEncumbrance {
         ),
         ItemId.PADDED_VEST to WornGearSpec(
             bodyPart = BodyPart.TORSO,
-            layer = ClothingLayer.OUTER,
+            layer = ClothingLayer.NORMAL,
             baseEncumbrance = 10,
             storageVolumeMl = 3_000,
             storageWeightGrams = 6_000,
@@ -440,6 +470,50 @@ object CddaWeightAndEncumbrance {
             storageVolumeMl = 24_000,
             storageWeightGrams = 35_000,
             volumeEncumberModifier = 0.4f,
+        ),
+        ItemId.THERMAL_UNDERSHIRT to WornGearSpec(
+            bodyPart = BodyPart.TORSO,
+            layer = ClothingLayer.CLOSE_TO_SKIN,
+            baseEncumbrance = 2,
+            storageVolumeMl = 0,
+        ),
+        ItemId.LEATHER_JACKET to WornGearSpec(
+            bodyPart = BodyPart.TORSO,
+            layer = ClothingLayer.OUTER,
+            baseEncumbrance = 9,
+            storageVolumeMl = 3_500,
+            storageWeightGrams = 7_500,
+            volumeEncumberModifier = 0.45f,
+        ),
+        ItemId.KEVLAR_VEST to WornGearSpec(
+            bodyPart = BodyPart.TORSO,
+            layer = ClothingLayer.NORMAL,
+            baseEncumbrance = 14,
+            storageVolumeMl = 2_000,
+            storageWeightGrams = 5_000,
+            volumeEncumberModifier = 0.25f,
+            isRigid = true,
+        ),
+        ItemId.TACTICAL_GLOVES to WornGearSpec(
+            bodyPart = BodyPart.TORSO,
+            layer = ClothingLayer.CLOSE_TO_SKIN,
+            baseEncumbrance = 3,
+            storageVolumeMl = 0,
+        ),
+        ItemId.STEEL_HELMET to WornGearSpec(
+            bodyPart = BodyPart.HEAD,
+            layer = ClothingLayer.OUTER,
+            baseEncumbrance = 12,
+            storageVolumeMl = 0,
+            isRigid = true,
+        ),
+        ItemId.HIKING_PACK to WornGearSpec(
+            bodyPart = BodyPart.TORSO,
+            layer = ClothingLayer.STRAPPED,
+            baseEncumbrance = 11,
+            storageVolumeMl = 38_000,
+            storageWeightGrams = 52_000,
+            volumeEncumberModifier = 0.42f,
         ),
     )
 
@@ -484,6 +558,8 @@ object CddaWeightAndEncumbrance {
         ItemId.BERRY_JAM to ItemPhysicalSpec(350, 280),
         ItemId.PICKLED_HERBS to ItemPhysicalSpec(280, 260),
         ItemId.CANNED_STEW to ItemPhysicalSpec(520, 420),
+        ItemId.SMOKED_RATION to ItemPhysicalSpec(310, 260),
+        ItemId.PRESERVED_MEAL to ItemPhysicalSpec(460, 380),
         ItemId.WILD_BERRIES to ItemPhysicalSpec(60, 75),
         ItemId.DRIED_BERRIES to ItemPhysicalSpec(45, 55),
         ItemId.WILD_HERBS to ItemPhysicalSpec(25, 45),
@@ -532,5 +608,37 @@ object CddaWeightAndEncumbrance {
         ItemId.GRENADE_LAUNCHER to ItemPhysicalSpec(3_900, 3_100),
         ItemId.GRENADE_40MM to ItemPhysicalSpec(240, 180),
         ItemId.CDDA_COMPUTER_TERMINAL to ItemPhysicalSpec(14_000, 9_500),
+        // Subsurface maps & lights
+        ItemId.GLOWSTICK to ItemPhysicalSpec(45, 40),
+        ItemId.ROAD_MAP to ItemPhysicalSpec(85, 95),
+        ItemId.METRO_MAP to ItemPhysicalSpec(90, 95),
+        ItemId.LAB_BLUEPRINT to ItemPhysicalSpec(110, 110),
+        // Tier 2 Skill Books, Technical Manuals & File Folders
+        ItemId.BOOK_SURVIVAL_GUIDE to ItemPhysicalSpec(520, 620),
+        ItemId.BOOK_WORKSHOP_MANUAL to ItemPhysicalSpec(680, 740),
+        ItemId.BOOK_TAILORING_MAGAZINE to ItemPhysicalSpec(260, 340),
+        ItemId.BOOK_FIRST_AID_MANUAL to ItemPhysicalSpec(590, 660),
+        ItemId.BOOK_ELECTRONICS_TEXTBOOK to ItemPhysicalSpec(980, 920),
+        ItemId.BOOK_MECHANICS_MANUAL to ItemPhysicalSpec(1_050, 980),
+        ItemId.BOOK_GUNSMITH_DIGEST to ItemPhysicalSpec(640, 710),
+        ItemId.FOLDER_PHARMA_DOSSIER to ItemPhysicalSpec(310, 420),
+        ItemId.FOLDER_MILITARY_ORDNANCE to ItemPhysicalSpec(340, 450),
+        ItemId.FOLDER_LAB_SYNTHESIS to ItemPhysicalSpec(360, 460),
+        // Tier 2 Detachable Magazines, Maintenance, Gas Mask & Polearm
+        ItemId.MAG_9MM to ItemPhysicalSpec(140, 110),
+        ItemId.MAG_SMG to ItemPhysicalSpec(220, 180),
+        ItemId.MAG_RIFLE to ItemPhysicalSpec(210, 175),
+        ItemId.GUN_CLEANING_KIT to ItemPhysicalSpec(480, 420),
+        ItemId.GAS_MASK to ItemPhysicalSpec(880, 1_150),
+        ItemId.PIKE to ItemPhysicalSpec(2_450, 2_100),
+        // Tier 3A Layered Clothing, Armor, Hiking Pack & Tailoring Patches
+        ItemId.THERMAL_UNDERSHIRT to ItemPhysicalSpec(360, 520),
+        ItemId.LEATHER_JACKET to ItemPhysicalSpec(1_850, 2_200),
+        ItemId.KEVLAR_VEST to ItemPhysicalSpec(3_200, 2_600),
+        ItemId.TACTICAL_GLOVES to ItemPhysicalSpec(280, 360),
+        ItemId.STEEL_HELMET to ItemPhysicalSpec(1_420, 1_650),
+        ItemId.HIKING_PACK to ItemPhysicalSpec(1_850, 3_400),
+        ItemId.LEATHER_PATCH to ItemPhysicalSpec(130, 110),
+        ItemId.KEVLAR_PLATE to ItemPhysicalSpec(460, 280),
     )
 }

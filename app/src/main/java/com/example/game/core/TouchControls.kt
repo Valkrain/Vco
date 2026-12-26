@@ -104,6 +104,7 @@ enum class ContextActionKind {
     USE_WORKBENCH,
     USE_STOVE,
     TOGGLE_MANHOLE,
+    TOGGLE_CURTAIN,
 }
 
 data class ContextActionPrompt(

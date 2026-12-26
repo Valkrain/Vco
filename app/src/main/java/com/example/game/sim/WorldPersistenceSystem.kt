@@ -46,6 +46,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         slotId: String = WorldMetaData.DEFAULT_SLOT_ID,
         worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
         worldSeed: Long = 0L,
+        characterBuild: com.example.game.core.CddaCharacterBuild? = null,
     ) {
         sim.slotId = slotId.ifBlank { WorldMetaData.DEFAULT_SLOT_ID }
         sim.worldName = worldName.ifBlank { WorldMetaData.DEFAULT_WORLD_NAME }
@@ -113,6 +114,13 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.currentMoveMode = com.example.game.core.CddaMoveMode.WALK
         sim.worldElapsedSeconds = com.example.game.core.CddaMovementAndTime.STARTING_CLOCK_SECONDS
         sim.flashlightOn = false
+        sim.cddaBionics.reset()
+        sim.cddaMutations.reset()
+        sim.cddaTraps.clear()
+        sim.cddaPowerGrid.clear()
+        sim.world.litWorklightCoords = emptySet()
+        sim.worldUnlockLedger.clear()
+        sim.inspectedPowerNodeCoord = null
         sim.input.waitHeld = false
         sim.input.isRunning = false
         sim.input.isSprinting = false
@@ -186,42 +194,19 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 wx = floor(sim.world.spawnX).toInt(),
                 wz = floor(sim.world.spawnZ).toInt(),
             )
-            // Scavenger hotbar (slots 0..8)
-            sim.slots[0] = InventorySlot(ItemId.CROWBAR, 1)
-            sim.slots[1] = InventorySlot(ItemId.PISTOL, 1)
-            sim.slots[2] = InventorySlot(ItemId.SHOTGUN, 1)
-            sim.slots[3] = InventorySlot(ItemId.RIFLE, 1)
-            sim.slots[4] = InventorySlot(ItemId.FRAG_GRENADE, 8)
-            sim.slots[5] = InventorySlot(ItemId.FLASHLIGHT, 1, durability = 100)
-            sim.slots[6] = InventorySlot(ItemId.BANDAGE, 6)
-            sim.slots[7] = InventorySlot(ItemId.CANNED_FOOD, 6)
-            sim.slots[8] = InventorySlot(ItemId.WATER_BOTTLE, 6)
-            // Scavenger & crafting backpack (slots 9..23)
-            sim.slots[9] = InventorySlot(ItemId.AMMO_9MM, 48)
-            sim.slots[10] = InventorySlot(ItemId.SHOTGUN_SHELLS, 24)
-            sim.slots[11] = InventorySlot(ItemId.RIFLE_ROUNDS, 24)
-            sim.slots[12] = InventorySlot(ItemId.MEDKIT, 2)
-            sim.slots[13] = InventorySlot(ItemId.SCRAP_METAL, 12)
-            sim.slots[14] = InventorySlot(ItemId.DUCT_TAPE, 6)
-            sim.slots[15] = InventorySlot(ItemId.BATTERY, 4)
-            sim.slots[16] = InventorySlot(ItemId.WOOD_PLANK, 8)
-            sim.slots[17] = InventorySlot(ItemId.PLASTIC_SCRAP, 6)
-            sim.slots[18] = InventorySlot(ItemId.CLOTH_RAG, 8)
-            sim.slots[19] = InventorySlot(ItemId.NAILS, 16)
-            sim.slots[20] = InventorySlot(ItemId.CASING_POWDER, 10)
-            sim.slots[21] = InventorySlot(ItemId.EMPTY_CAN, 4)
-            sim.slots[22] = InventorySlot(ItemId.COPPER_WIRE, 6)
-            sim.slots[23] = InventorySlot(ItemId.RUBBER, 4)
-            sim.slots[24] = InventorySlot(ItemId.PAINKILLERS, 2)
-            sim.slots[25] = InventorySlot(ItemId.ANTISEPTIC_VIAL, 1)
-            sim.slots[26] = InventorySlot(ItemId.SPLINT, 1)
-            sim.slots[27] = InventorySlot(ItemId.ANTIBIOTICS, 1)
-            // Starter worn clothing & backpack (provides pocket volume for starter gear)
-            sim.slots[com.example.game.core.ArmorSlot.CHEST.slotIndex] = InventorySlot(ItemId.PADDED_VEST, 1)
-            sim.slots[com.example.game.core.ArmorSlot.LEGS.slotIndex] = InventorySlot(ItemId.CARGO_PANTS, 1)
-            sim.slots[com.example.game.core.ArmorSlot.BOOTS.slotIndex] = InventorySlot(ItemId.CANVAS_BOOTS, 1)
-            sim.slots[com.example.game.core.ArmorSlot.BACK.slotIndex] = InventorySlot(ItemId.SCAVENGER_BACKPACK, 1)
-            sim.selectedHotbarIndex = 1 // Spawn holding the Pistol
+            val resolvedBuild = characterBuild ?: com.example.game.core.CddaCharacterBuild.defaultSurvivor()
+            sim.characterBuild = resolvedBuild
+            sim.activeCharacterId = resolvedBuild.characterId
+            sim.cddaCharacterDead = false
+            val starterHotbar = if (characterBuild != null) {
+                com.example.game.core.CddaCharacterRuntimeCodec.populateStarterSlotsForCharacter(
+                    build = characterBuild,
+                    targetSlots = sim.slots,
+                )
+            } else {
+                populateClassicCddaDebugLoadout(sim.slots)
+            }
+            sim.selectedHotbarIndex = starterHotbar
             sim.playerX = sim.world.spawnX
             sim.playerY = sim.world.spawnY
             sim.playerZ = sim.world.spawnZ
@@ -271,6 +256,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.pitch = if (mode == WorldMode.CLASSIC) -65f else -20f
             sim.input.isSneaking = (mode == WorldMode.CLASSIC)
         }
+        sim.weatherState.reset(sim.dayCount, sim.dayTime)
 
         sim.velX = 0f; sim.velY = 0f; sim.velZ = 0f
         sim.onGround = true
@@ -278,6 +264,20 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.xp = 0; sim.level = 1
         sim.skills.reset()
         sim.resetAthleticsAccumulators()
+        if (mode == WorldMode.TIME_FREEZE_DEBUG) {
+            val build = sim.characterBuild
+            for ((skillId, level) in build.profession.startingSkills) {
+                val targetXp = (level * com.example.game.core.SkillProgress.XP_PER_LEVEL)
+                    .coerceAtMost(com.example.game.core.SkillProgress.MAX_XP)
+                val delta = targetXp - sim.skills.getXp(skillId)
+                if (delta > 0) sim.skills.adjustXp(skillId, delta)
+            }
+            val eff = build.computeEffectiveStats()
+            sim.cddaSurvival.applyMaxHpMultipliers(eff.limbHpMultiplier, eff.vitalHpMultiplier, healToFull = true)
+            sim.syncScalarHealthFromLimbs()
+            sim.refreshCddaMovementStats()
+            sim.stamina = sim.maxStamina
+        }
         sim.activeCraft = null
         sim.bushRegrowthTimers.clear()
         sim.unlockedContainers.clear()
@@ -289,8 +289,11 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         if (mode != WorldMode.TIME_FREEZE_DEBUG) {
             sim.overmapState.clear()
             sim.resetOvermapTracking()
+            sim.selectedHotbarIndex = 0
+            sim.characterBuild = com.example.game.core.CddaCharacterBuild.defaultSurvivor()
+            sim.activeCharacterId = ""
+            sim.cddaCharacterDead = false
         }
-        sim.selectedHotbarIndex = if (mode == WorldMode.TIME_FREEZE_DEBUG) 1 else 0
         sim.breakProgress = 0f
         sim.hitFlashAlpha = 0f
         sim.voidRescueAlpha = 0f
@@ -424,6 +427,13 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.unlockedContainers.clear()
         sim.unlockedContainers.addAll(com.example.game.core.CddaLockSystem.decodeUnlocked(baseSkills))
         sim.cddaSurvival.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "SURV"))
+        sim.weatherState.reset(sim.dayCount, sim.dayTime)
+        if (isStreaming) {
+            sim.weatherState.deserialize(
+                com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "WTHR"),
+                sim.dayTime,
+            )
+        }
         sim.zombieAndStealthSystem.clearAll()
         com.example.game.core.ZombieEvolutionTable.deserializeEntities(
             encoded = com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "ZOMB"),
@@ -432,7 +442,43 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             nextId = { sim.zombieAndStealthSystem.nextEntityId++ },
         )
         if (isStreaming) {
+            val loadedBuild = com.example.game.core.CddaCharacterBuild.deserialize(
+                com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "CBLD"),
+            )
+            sim.characterBuild = loadedBuild ?: com.example.game.core.CddaCharacterBuild.defaultSurvivor()
+            sim.activeCharacterId = com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "CHID")
+                ?.ifBlank { sim.characterBuild.characterId }
+                ?: sim.characterBuild.characterId
+            sim.cddaCharacterDead = com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "CALV") == "0"
+            val cfl = com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "CFL")
+            sim.flashlightOn = cfl == "1"
+            val eff = sim.characterBuild.computeEffectiveStats(
+                pain = sim.cddaSurvival.effectivePain,
+                fatigue = sim.cddaSurvival.fatigue,
+                morale = sim.cddaSurvival.moraleTotal().toFloat(),
+            )
+            sim.effectiveStats = eff
+            sim.cddaSurvival.applyMaxHpMultipliers(eff.limbHpMultiplier, eff.vitalHpMultiplier, healToFull = false)
             sim.syncScalarHealthFromLimbs()
+            sim.cddaBionics.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "BION"))
+            sim.cddaMutations.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "MUTS"))
+            sim.cddaTraps.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "TRAP"))
+            sim.cddaPowerGrid.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "GRID"))
+            sim.world.litWorklightCoords = emptySet()
+            sim.syncWorklightLighting()
+            sim.worldUnlockLedger.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "WUNL"))
+            sim.inspectedPowerNodeCoord = null
+            sim.refreshCddaMovementStats()
+            sim.syncScalarHealthFromLimbs()
+        } else {
+            sim.cddaCharacterDead = false
+            sim.cddaBionics.reset()
+            sim.cddaMutations.reset()
+            sim.cddaTraps.clear()
+            sim.cddaPowerGrid.clear()
+            sim.world.litWorklightCoords = emptySet()
+            sim.worldUnlockLedger.clear()
+            sim.inspectedPowerNodeCoord = null
         }
         sim.terminalLockouts.clear()
         sim.blockDamage.clear()
@@ -599,7 +645,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                     Array(cap) { InventorySlot() }
                 }
                 if (cs.slotIndex < arr.size) {
-                    arr[cs.slotIndex] = InventorySlot(cs.itemId, cs.count, cs.durability, cs.enchant)
+                    arr[cs.slotIndex] = InventorySlot(cs.itemId, cs.count, cs.durability, cs.enchant, cs.spoilSeconds)
                 }
             }
         }
@@ -763,7 +809,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         for ((packed, arr) in sim.chestInventories) {
             arr.forEachIndexed { idx, s ->
                 if (!s.isEmpty) {
-                    chestSlotCopies.add(ChestSlotSave(packed, idx, s.itemId, s.count, s.durability, s.enchant))
+                    chestSlotCopies.add(ChestSlotSave(packed, idx, s.itemId, s.count, s.durability, s.enchant, s.spoilSeconds))
                 }
             }
         }
@@ -844,6 +890,21 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 overmapBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                     sim.overmapState.encode()
                 } else "",
+                weatherBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.weatherState.serialize()
+                } else "",
+                cddaSaveVersion = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    com.example.game.core.CDDA_TIER3B_SAVE_VERSION
+                } else null,
+                activeCharacterId = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.activeCharacterId else "",
+                characterBuildBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.characterBuild.serialize() else "",
+                characterAlive = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) !sim.cddaCharacterDead else null,
+                characterFlashlightOn = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.flashlightOn else null,
+                worldUnlocksBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.worldUnlockLedger.serialize() else "",
+                bionicsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaBionics.serialize() else "",
+                mutationsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaMutations.serialize() else "",
+                powerGridBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaPowerGrid.serialize() else "",
+                trapsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaTraps.serialize() else "",
             ),
         )
         sim.onRequestSave(
@@ -895,19 +956,20 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             (sim.playerX - (sim.world.portalX + 0.5f)) * (sim.playerX - (sim.world.portalX + 0.5f)) +
                 (sim.playerZ - (sim.world.portalZ + 0.5f)) * (sim.playerZ - (sim.world.portalZ + 0.5f)),
         )
+        val isCddaMode = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
         val timeLabel = when {
-            sim.activeDragon != null -> "The End"
-            sim.activeBoss != null -> "Boss Wave"
+            !isCddaMode && sim.activeDragon != null -> "The End"
+            !isCddaMode && sim.activeBoss != null -> "Boss Wave"
             sim.dayTime in 0.12f..0.48f -> "Day"
             sim.dayTime in 0.48f..0.60f -> "Sunset"
             sim.dayTime in 0.0f..0.12f -> "Dawn"
             else -> "Night"
         }
-        val b = sim.activeBoss
+        val b = if (isCddaMode) null else sim.activeBoss
         val bossHud = if (b != null) {
             ActiveBossHud(b.def.id, b.def.name, b.def.title, b.hp.coerceAtLeast(0f), b.def.maxHp, b.def.accentColor.toLong() and 0xFFFFFFFFL)
         } else null
-        val dr = sim.activeDragon
+        val dr = if (isCddaMode) null else sim.activeDragon
         val dragonHud = if (dr != null) {
             DragonHud(dr.hp.coerceAtLeast(0f), dr.maxHp, dr.crystals.count { it.alive })
         } else null
@@ -935,13 +997,13 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 coreBlockName = BlockRegistry.get(sim.coreBlockId).name,
                 targetBlockName = targetName,
                 targetDistance = hit?.distance ?: 0f,
-                nearAltar = altarDist < 4.5f,
-                nearPortal = portalDist < 4.5f,
-                portalUnlocked = sim.portalUnlocked,
-                portalEyesSocketed = sim.portalEyesSocketed,
-                portalActive = sim.portalActive,
-                dragonDefeatedCount = sim.dragonDefeatedCount,
-                showVictoryBanner = sim.showVictoryBanner,
+                nearAltar = !isCddaMode && altarDist < 4.5f,
+                nearPortal = !isCddaMode && portalDist < 4.5f,
+                portalUnlocked = !isCddaMode && sim.portalUnlocked,
+                portalEyesSocketed = if (isCddaMode) 0 else sim.portalEyesSocketed,
+                portalActive = !isCddaMode && sim.portalActive,
+                dragonDefeatedCount = if (isCddaMode) 0 else sim.dragonDefeatedCount,
+                showVictoryBanner = !isCddaMode && sim.showVictoryBanner,
                 breakProgress = sim.breakProgress.coerceIn(0f, 1f),
                 health = sim.health,
                 maxHealth = sim.maxHealth,
@@ -1034,7 +1096,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                     val (canSleep, sleepReason) = sim.zombieAndStealthSystem.evaluateSleepSafety()
                     sim.cddaSurvival.toHudState(canSleep, sleepReason)
                 } else {
-                    com.example.game.core.BodyMedicalHudState()
+                    sim.cddaSurvival.toHudState(canSleepSafely = true, sleepBlockedReason = "")
                 },
                 stealthState = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                     sim.zombieAndStealthSystem.computeStealthHudState()
@@ -1050,7 +1112,136 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 } else {
                     com.example.game.core.OvermapHudSnapshot()
                 },
+                weather = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.weatherState.toHudState(
+                        isSheltered = sim.zombieAndStealthSystem.isPlayerSheltered(),
+                        isUnderground = sim.playerY < 0f,
+                        nearHeatSource = sim.isNearCampfire(),
+                        survival = sim.cddaSurvival,
+                    )
+                } else {
+                    com.example.game.core.WeatherHudState()
+                },
+                targetCreature = sim.aimedTargetCreatureHud ?: sim.recentTargetCreatureHud,
+                tacticalHud = if (isCddaMode) {
+                    val held = sim.slots[sim.selectedHotbarIndex]
+                    com.example.game.core.CddaTacticalHudState(
+                        availableBookIds = sim.progressionAndLootSystem.availableBookIds(),
+                        heldGunJammed = com.example.game.core.CddaFirearmSystem.isJammed(held),
+                        heldGunFouling = com.example.game.core.CddaFirearmSystem.foulingOf(held),
+                        heldWeaponReachTiles = ItemRegistry.get(held.itemId)?.reachTiles ?: 1,
+                        isGrabbed = sim.cddaSurvival.grabbedTimer > 0f,
+                        isPeeking = !sim.peekDirLabel.isNullOrEmpty(),
+                        peekLabel = sim.peekDirLabel.orEmpty(),
+                        canPeekHere = sim.furnitureSystem.canPeekHere(),
+                        smokeDensity = sim.farmingAndFireSystem.sampleSmokeDensityAt(sim.playerX, sim.playerY + 1.4f, sim.playerZ),
+                        gasMaskEquipped = sim.farmingAndFireSystem.hasGasMaskEquipped(),
+                    )
+                } else {
+                    com.example.game.core.CddaTacticalHudState()
+                },
+                characterHud = if (isCddaMode) {
+                    sim.characterBuild.toHudState(sim.effectiveStats).copy(
+                        bionicPowerKj = sim.cddaBionics.powerKj,
+                        maxBionicPowerKj = sim.cddaBionics.maxPowerKj(),
+                        bionicDrainPerSec = sim.cddaBionics.drainPerSecond(),
+                        installedBionics = sim.cddaBionics.installed.toList(),
+                        activeBionics = sim.cddaBionics.active.toSet(),
+                        adrenalineActiveSec = sim.cddaBionics.adrenalineTimerSec,
+                        mutations = sim.cddaMutations.mutations.toList(),
+                        mutationLineDoses = sim.cddaMutations.lineDoses.toMap(),
+                        thresholdLine = sim.cddaMutations.thresholdLine,
+                        worldUnlockCount = sim.worldUnlockLedger.totalCount(),
+                        nearPoweredAutodoc = sim.cddaPowerGrid.isAutodocPoweredNear(
+                            sim.playerX, sim.playerY, sim.playerZ, sim.dayTime, sim.weatherState.solarMultiplier(),
+                        ),
+                        nearPoweredCharger = sim.cddaPowerGrid.isChargerPoweredNear(
+                            sim.playerX, sim.playerY, sim.playerZ, sim.dayTime, sim.weatherState.solarMultiplier(),
+                        ),
+                    )
+                } else {
+                    com.example.game.core.CddaCharacterHudState()
+                },
+                zoneArmorHud = if (isCddaMode) {
+                    com.example.game.core.CddaClothingAndArmor.computeZoneArmorSummary(sim.slots)
+                } else {
+                    emptyList()
+                },
+                cddaCharacterDead = isCddaMode && sim.cddaCharacterDead,
+                powerGridInspector = if (isCddaMode) {
+                    sim.inspectedPowerNodeCoord?.let { c ->
+                        val node = sim.cddaPowerGrid.nodeAt(c.x, c.y, c.z)
+                        val cluster = sim.cddaPowerGrid.clusterSnapshotFor(c.x, c.y, c.z, sim.dayTime, sim.weatherState.solarMultiplier())
+                        if (node != null && cluster != null) {
+                            com.example.game.core.PowerGridInspectorHudState(
+                                x = node.x,
+                                y = node.y,
+                                z = node.z,
+                                nodeKind = node.kind,
+                                nodeEnabled = node.enabled,
+                                fuelPercent = node.fuelPercent,
+                                cluster = cluster,
+                            )
+                        } else null
+                    }
+                } else null,
+                targetedTrap = if (isCddaMode) {
+                    val h = hit
+                    val bid = if (h != null && sim.world.inBounds(h.x, h.y, h.z)) sim.world.getBlock(h.x, h.y, h.z) else BlockId.AIR
+                    if (h != null && BlockId.isCddaTrap(bid)) {
+                        val kind = com.example.game.core.CddaTrapKind.fromBlockId(bid)
+                        if (kind != null) {
+                            val rec = sim.cddaTraps.trapAt(h.x, h.y, h.z)
+                            val hasKit = InventoryOps.countOf(sim.slots, ItemId.LOCKPICK_KIT) > 0
+                            val hasPick = InventoryOps.countOf(sim.slots, ItemId.IMPROVISED_LOCKPICK) > 0
+                            val hasMultitool = sim.cddaBionics.computeModifiers().multitoolPassive
+                            val preview = com.example.game.core.CddaLockSystem.previewAction(
+                                bid, sim.skills, hasKit, hasPick, hasMultitool,
+                            )
+                            com.example.game.core.TargetedTrapHudState(
+                                x = h.x,
+                                y = h.y,
+                                z = h.z,
+                                trapKind = kind,
+                                armed = rec?.armed ?: true,
+                                usesLeft = rec?.usesLeft ?: kind.defaultUses,
+                                playerPlaced = rec?.playerPlaced ?: false,
+                                disarmSuccessPercent = preview.successPercent,
+                                devicesLevel = sim.skills.getLevel(com.example.game.core.SkillId.DEVICES),
+                            )
+                        } else null
+                    } else null
+                } else null,
+                nearMinifridgePowered = isCddaMode && sim.cddaPowerGrid.isMinifridgePoweredNear(
+                    sim.playerX, sim.playerY, sim.playerZ, sim.dayTime, sim.weatherState.solarMultiplier(),
+                ),
+                worldUnlockLedger = if (isCddaMode) sim.worldUnlockLedger.copy() else com.example.game.core.CddaWorldUnlockLedger(),
             ),
         )
+    }
+
+    private fun populateClassicCddaDebugLoadout(slots: Array<InventorySlot>): Int {
+        for (i in slots.indices) slots[i] = InventorySlot()
+        slots[0] = InventorySlot(ItemId.CROWBAR, 1, durability = ItemRegistry.get(ItemId.CROWBAR)?.toolTier?.durability ?: 0)
+        slots[1] = InventorySlot(ItemId.PISTOL, 1)
+        slots[2] = InventorySlot(ItemId.SHOTGUN, 1)
+        slots[3] = InventorySlot(ItemId.RIFLE, 1)
+        slots[4] = InventorySlot(ItemId.FRAG_GRENADE, 8)
+        slots[5] = InventorySlot(ItemId.FLASHLIGHT, 1, durability = 100)
+        slots[6] = InventorySlot(ItemId.BANDAGE, 6)
+        slots[7] = InventorySlot(ItemId.CANNED_FOOD, 4)
+        slots[8] = InventorySlot(ItemId.WATER_BOTTLE, 6)
+        slots[9] = InventorySlot(ItemId.AMMO_9MM, 48)
+        slots[10] = InventorySlot(ItemId.SHOTGUN_SHELLS, 24)
+        slots[11] = InventorySlot(ItemId.RIFLE_ROUNDS, 24)
+        slots[12] = InventorySlot(ItemId.MEDKIT, 2)
+        slots[13] = InventorySlot(ItemId.SCRAP_METAL, 12)
+        slots[14] = InventorySlot(ItemId.DUCT_TAPE, 6)
+        slots[15] = InventorySlot(ItemId.BATTERY, 4)
+        slots[com.example.game.core.ArmorSlot.CHEST.slotIndex] = com.example.game.core.CddaClothingAndArmor.initializedSlot(ItemId.PADDED_VEST)
+        slots[com.example.game.core.ArmorSlot.LEGS.slotIndex] = com.example.game.core.CddaClothingAndArmor.initializedSlot(ItemId.CARGO_PANTS)
+        slots[com.example.game.core.ArmorSlot.BOOTS.slotIndex] = com.example.game.core.CddaClothingAndArmor.initializedSlot(ItemId.CANVAS_BOOTS)
+        slots[com.example.game.core.ArmorSlot.BACK.slotIndex] = com.example.game.core.CddaClothingAndArmor.initializedSlot(ItemId.SCAVENGER_BACKPACK)
+        return 1
     }
 }

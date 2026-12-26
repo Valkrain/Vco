@@ -48,6 +48,7 @@ data class InventorySlot(
     val count: Int = 0,
     val durability: Int = 0,
     val enchant: Int = ToolEnchant.NONE,
+    val spoilSeconds: Float = 0f,
 ) {
     val isEmpty: Boolean get() = itemId == 0 || count <= 0
 }
@@ -105,6 +106,7 @@ data class ChestSlotSave(
     val count: Int,
     val durability: Int,
     val enchant: Int,
+    val spoilSeconds: Float = 0f,
 )
 
 data class SignTextSave(
@@ -183,6 +185,10 @@ data class WorldSlotSummary(
     val lastSavedAtMs: Long,
     val hasExternalBackup: Boolean = false,
     val worldSeed: Long = 0L,
+    val isLegacyIncompatible: Boolean = false,
+    val characterCount: Int = 0,
+    val activeCharacterName: String = "",
+    val worldUnlockCount: Int = 0,
 ) {
     val phaseName: String
         get() = ProgressionRegistry.phases[phaseIndex.coerceIn(0, ProgressionRegistry.phases.lastIndex)].name
@@ -363,6 +369,7 @@ sealed interface GameCommand {
         val slotId: String = WorldMetaData.DEFAULT_SLOT_ID,
         val worldName: String = WorldMetaData.DEFAULT_WORLD_NAME,
         val worldSeed: Long = 0L,
+        val characterBuild: CddaCharacterBuild? = null,
     ) : GameCommand
     data class SelectHotbar(val index: Int) : GameCommand
     data object ToggleCamera : GameCommand
@@ -384,6 +391,7 @@ sealed interface GameCommand {
     data object DismissVictory : GameCommand
     data class EquipOrUseSlot(val slotIndex: Int) : GameCommand
     data class DropSlot(val slotIndex: Int, val count: Int = -1) : GameCommand
+    data class DiscardSlot(val slotIndex: Int) : GameCommand
     data class UnequipSlot(val armorSlotIndex: Int) : GameCommand
     data class SortPack(val mode: PackSortMode) : GameCommand
     data class PickupGroundDrop(val dropId: Long) : GameCommand
@@ -440,7 +448,64 @@ sealed interface GameCommand {
         val omZ: Int,
         val zTier: OvermapZTier,
     ) : GameCommand
+    data class ReadBook(val slotIndex: Int) : GameCommand
+    data class ClearFirearmJam(val slotIndex: Int = -1) : GameCommand
+    data class CleanFirearm(val kitSlotIndex: Int) : GameCommand
+    data object BreakFreeFromGrab : GameCommand
+    data object TogglePeek : GameCommand
+    data class RepairGarment(val slotIndex: Int) : GameCommand
+    data class ReinforceGarment(val slotIndex: Int) : GameCommand
+    // Tier 3B: Bionics, Mutations, Traps & Base Power Grid
+    data class InstallBionic(val slotIndex: Int) : GameCommand
+    data class ToggleBionic(val bionic: BionicId) : GameCommand
+    data class ActivateBionic(val bionic: BionicId) : GameCommand
+    data class UninstallBionic(val bionic: BionicId) : GameCommand
+    data class InjectMutagenItem(val slotIndex: Int) : GameCommand
+    data class AttemptDisarmTrap(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class DisarmOrResetTrap(val x: Int, val y: Int, val z: Int, val reset: Boolean) : GameCommand
+    data class TogglePowerNode(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class RefuelPowerGenerator(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class ChargeFromStation(val x: Int, val y: Int, val z: Int) : GameCommand
+    data object DismissPowerInspector : GameCommand
 }
+
+/** Compact HUD state for the contextual Trap Disarm / Reset prompt card in Cataclysm mode. */
+data class TargetedTrapHudState(
+    val x: Int,
+    val y: Int,
+    val z: Int,
+    val trapKind: CddaTrapKind,
+    val armed: Boolean,
+    val usesLeft: Int,
+    val playerPlaced: Boolean,
+    val disarmSuccessPercent: Int,
+    val devicesLevel: Int,
+)
+
+/** Compact HUD snapshot for the bottom Power Grid Inspector overlay. */
+data class PowerGridInspectorHudState(
+    val x: Int,
+    val y: Int,
+    val z: Int,
+    val nodeKind: PowerNodeKind,
+    val nodeEnabled: Boolean,
+    val fuelPercent: Float,
+    val cluster: PowerClusterSnapshot,
+)
+
+/** Compact HUD projection for Tier 2 CDDA tactical combat, books, peeking, and choking smoke. */
+data class CddaTacticalHudState(
+    val availableBookIds: Set<Int> = emptySet(),
+    val heldGunJammed: Boolean = false,
+    val heldGunFouling: Int = 0,
+    val heldWeaponReachTiles: Int = 1,
+    val isGrabbed: Boolean = false,
+    val isPeeking: Boolean = false,
+    val peekLabel: String = "",
+    val canPeekHere: Boolean = false,
+    val smokeDensity: Float = 0f,
+    val gasMaskEquipped: Boolean = false,
+)
 
 data class HudToast(
     val id: Long,
@@ -594,6 +659,16 @@ data class HudSnapshot(
     val stationBonuses: FurnitureStationBonuses = FurnitureStationBonuses(),
     val placedGhostCount: Int = 0,
     val overmap: OvermapHudSnapshot = OvermapHudSnapshot(),
+    val weather: WeatherHudState = WeatherHudState(),
+    val targetCreature: TargetedCreatureHudState? = null,
+    val tacticalHud: CddaTacticalHudState = CddaTacticalHudState(),
+    val characterHud: CddaCharacterHudState = CddaCharacterHudState(),
+    val zoneArmorHud: List<CddaZoneArmorHud> = emptyList(),
+    val cddaCharacterDead: Boolean = false,
+    val powerGridInspector: PowerGridInspectorHudState? = null,
+    val targetedTrap: TargetedTrapHudState? = null,
+    val nearMinifridgePowered: Boolean = false,
+    val worldUnlockLedger: CddaWorldUnlockLedger = CddaWorldUnlockLedger(),
 ) {
     val discoveredBiomeCount: Int
         get() = BiomeRegistry.discoveredCount(discoveredBiomesMask)
@@ -601,7 +676,7 @@ data class HudSnapshot(
 
 /** Helper operations shared by both simulation and unit tests. */
 object InventoryOps {
-    const val TOTAL_SLOTS = 41
+    const val TOTAL_SLOTS = 44
     const val HOTBAR_SIZE = 9
 
     fun countOf(slots: Array<InventorySlot>, itemId: Int): Int {
@@ -681,18 +756,26 @@ object InventoryOps {
         return true
     }
 
-    fun addItem(slots: Array<InventorySlot>, itemId: Int, count: Int, enchant: Int = ToolEnchant.NONE): Int {
+    fun addItem(
+        slots: Array<InventorySlot>,
+        itemId: Int,
+        count: Int,
+        enchant: Int = ToolEnchant.NONE,
+        spoilSeconds: Float = 0f,
+    ): Int {
         if (itemId == 0 || count <= 0) return 0
         val maxStack = ItemRegistry.get(itemId)?.maxStack ?: 64
+        val clampedSpoil = spoilSeconds.coerceAtLeast(0f)
         var rem = count
         if (enchant == ToolEnchant.NONE) {
-            // Stack into existing matching slots (hotbar then backpack)
+            // Stack into existing matching slots (hotbar then backpack) while blending freshness
             for (i in 0 until 36) {
                 if (rem <= 0) break
                 val s = slots[i]
                 if (s.itemId == itemId && s.enchant == ToolEnchant.NONE && s.count < maxStack) {
                     val add = minOf(rem, maxStack - s.count)
-                    slots[i] = s.copy(count = s.count + add)
+                    val blended = FoodSpoilageEngine.blendSpoilSeconds(s.count, s.spoilSeconds, add, clampedSpoil)
+                    slots[i] = s.copy(count = s.count + add, spoilSeconds = blended)
                     rem -= add
                 }
             }
@@ -703,7 +786,7 @@ object InventoryOps {
             if (slots[i].isEmpty) {
                 val add = minOf(rem, maxStack)
                 val dur = ItemRegistry.get(itemId)?.toolTier?.durability ?: 0
-                slots[i] = InventorySlot(itemId, add, dur, enchant)
+                slots[i] = InventorySlot(itemId, add, dur, enchant, clampedSpoil)
                 rem -= add
             }
         }

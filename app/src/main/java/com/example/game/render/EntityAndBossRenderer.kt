@@ -2,8 +2,10 @@ package com.example.game.render
 
 import android.opengl.GLES30
 import android.opengl.Matrix
+import com.example.game.core.BleedingLevel
 import com.example.game.core.CameraMode
 import com.example.game.core.ItemRegistry
+import com.example.game.core.LimbZone
 import com.example.game.core.TileId
 import com.example.game.core.VoxelLightEngine
 import com.example.game.core.VoxelLightProps
@@ -107,8 +109,8 @@ internal class EntityAndBossRenderer(
             batch.addBox(0.5f, 0.5f, 0.5f, pulse, pulse, pulse, TileId.VOID_CORE_OVERLAY, TileId.VOID_CORE_OVERLAY, TileId.VOID_CORE_OVERLAY, emissive = 1f)
         }
 
-        // Draw floating Trophy Crystal above the nearest Boss Altar for each defeated boss tier
-        val altarCoord = sim.findNearestAltarCoord()
+        // Draw floating Trophy Crystal above the nearest Boss Altar for each defeated boss tier (non-CDDA only)
+        val altarCoord = if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) sim.findNearestAltarCoord() else null
         if (altarCoord != null) {
             for (i in 0..4) {
                 if (sim.bossProgress[i].trophyUnlocked) {
@@ -159,16 +161,16 @@ internal class EntityAndBossRenderer(
             drawPlayerAvatar()
         }
 
-        // Articulated Active Boss Model
-        val boss = sim.activeBoss
-        if (boss != null) {
-            drawBossModel(boss)
-        }
-
-        // Articulated Ender Void Dragon + Healing Void Crystals
-        val dragon = sim.activeDragon
-        if (dragon != null) {
-            drawDragonAndCrystals(dragon)
+        // Articulated Active Boss & Ender Void Dragon (Traditional & One-Block only — never in CDDA)
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            val boss = sim.activeBoss
+            if (boss != null) {
+                drawBossModel(boss)
+            }
+            val dragon = sim.activeDragon
+            if (dragon != null) {
+                drawDragonAndCrystals(dragon)
+            }
         }
     }
 
@@ -206,35 +208,85 @@ internal class EntityAndBossRenderer(
         }
         host.drawBatch(batch)
 
-        // Draw Articulated Flapping Ender Void Dragon
+        // Draw Articulated Flapping Ender Void Dragon (reflects injured/destroyed wings, claws, head, torso)
         batch.reset()
         val (dSky, dBlk) = VoxelLightEngine.sampleEntityLight(sim.world, d.x, d.y, d.z)
         batch.setLight(maxOf(dSky, 0.45f), dBlk)
         val s = TileId.DRAGON_SCALE
         val glow = TileId.SWATCH_VOID
-        val flap = sin(d.wingPhase) * 0.9f
+        val flap = sin(d.wingPhase) * (0.9f * d.body.wingEfficiency())
         val tailWave = sin(sim.simTime * 5f) * 0.35f
 
+        val torsoTile = if (d.body.isSeverelyInjured(LimbZone.TORSO)) TileId.NETHERRACK else s
         // Torso
-        batch.addBox(0f, 0f, 0f, 1.6f, 1.3f, 3.6f, s, s, s, emissive = 0.22f)
+        batch.addBox(0f, 0f, 0f, 1.6f, 1.3f, 3.6f, torsoTile, torsoTile, torsoTile, emissive = 0.22f)
+        if (d.body.isInjured(LimbZone.TORSO)) {
+            batch.addBox(0f, 0.1f, -0.3f, 1.72f, 0.34f, 0.9f, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, emissive = 0.25f)
+        }
         // Spine ridges
         batch.addBox(0f, 0.85f, -0.8f, 0.32f, 0.45f, 0.5f, glow, glow, glow, emissive = 1f)
         batch.addBox(0f, 0.85f, 0.2f, 0.32f, 0.45f, 0.5f, glow, glow, glow, emissive = 1f)
         batch.addBox(0f, 0.85f, 1.2f, 0.32f, 0.45f, 0.5f, glow, glow, glow, emissive = 1f)
-        // Neck & Head with glowing eyes
+        // Neck & Head with glowing eyes (or severed crimson neck stump if head destroyed)
         batch.addBox(0f, 0.28f, -2.5f, 0.88f, 0.82f, 1.6f, s, s, s, emissive = 0.25f)
-        batch.addBox(0f, 0.40f, -3.7f, 1.15f, 0.92f, 1.4f, s, s, s, emissive = 0.25f)
-        batch.addBox(-0.34f, 0.55f, -4.42f, 0.26f, 0.16f, 0.1f, glow, glow, glow, emissive = 1f)
-        batch.addBox(0.34f, 0.55f, -4.42f, 0.26f, 0.16f, 0.1f, glow, glow, glow, emissive = 1f)
+        if (!d.body.isDestroyed(LimbZone.HEAD)) {
+            val headTile = if (d.body.isSeverelyInjured(LimbZone.HEAD)) TileId.NETHERRACK else s
+            batch.addBox(0f, 0.40f, -3.7f, 1.15f, 0.92f, 1.4f, headTile, headTile, headTile, emissive = 0.25f)
+            if (d.body.isInjured(LimbZone.HEAD)) {
+                batch.addBox(0f, 0.72f, -3.6f, 0.85f, 0.22f, 0.75f, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, emissive = 0.35f)
+            }
+            val eyeTile = if (d.body.isInjured(LimbZone.HEAD)) TileId.MAT_CRIMSON_LACQUER else glow
+            batch.addBox(-0.34f, 0.55f, -4.42f, 0.26f, 0.16f, 0.1f, eyeTile, eyeTile, eyeTile, emissive = 1f)
+            batch.addBox(0.34f, 0.55f, -4.42f, 0.26f, 0.16f, 0.1f, eyeTile, eyeTile, eyeTile, emissive = 1f)
+        } else {
+            batch.addBox(0f, 0.34f, -3.35f, 0.72f, 0.64f, 0.36f, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW, emissive = 0.4f)
+        }
+        // Lower Talons / Claws (LEFT_LEG & RIGHT_LEG)
+        if (!d.body.isDestroyed(LimbZone.LEFT_LEG)) {
+            val lcTile = if (d.body.isSeverelyInjured(LimbZone.LEFT_LEG)) TileId.NETHERRACK else s
+            batch.addBox(-0.74f, -0.82f, -0.55f, 0.42f, 0.74f, 0.48f, lcTile, lcTile, glow, emissive = 0.2f)
+            if (d.body.isInjured(LimbZone.LEFT_LEG)) {
+                batch.addBox(-0.74f, -0.78f, -0.55f, 0.48f, 0.20f, 0.52f, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER)
+            }
+        } else {
+            batch.addBox(-0.74f, -0.58f, -0.55f, 0.36f, 0.22f, 0.36f, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW)
+        }
+        if (!d.body.isDestroyed(LimbZone.RIGHT_LEG)) {
+            val rcTile = if (d.body.isSeverelyInjured(LimbZone.RIGHT_LEG)) TileId.NETHERRACK else s
+            batch.addBox(0.74f, -0.82f, -0.55f, 0.42f, 0.74f, 0.48f, rcTile, rcTile, glow, emissive = 0.2f)
+            if (d.body.isInjured(LimbZone.RIGHT_LEG)) {
+                batch.addBox(0.74f, -0.78f, -0.55f, 0.48f, 0.20f, 0.52f, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER)
+            }
+        } else {
+            batch.addBox(0.74f, -0.58f, -0.55f, 0.36f, 0.22f, 0.36f, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW)
+        }
         // Undulating Tail
         batch.addBox(tailWave * 0.5f, -0.1f, 2.5f, 0.72f, 0.65f, 1.8f, s, s, s)
         batch.addBox(tailWave, -0.15f, 4.1f, 0.46f, 0.42f, 1.6f, glow, s, s, emissive = 0.5f)
-        // Huge Flapping Wings (ribbed DRAGON_WING membranes trimmed with armored DRAGON_SCALE edges)
+        // Huge Flapping Wings (LEFT_ARM & RIGHT_ARM — omitted with severed crimson wing-root stumps if destroyed)
         val wing = TileId.DRAGON_WING
-        batch.addBoxFaces(-2.2f, 0.4f + flap * 0.7f, -0.3f, 2.8f, 0.22f, 2.2f, wing, wing, s, s, glow, s, emissive = 0.22f)
-        batch.addBoxFaces(-4.4f, 0.6f + flap * 1.6f, 0.2f, 2.2f, 0.16f, 1.8f, wing, wing, glow, s, s, s, emissive = 0.38f)
-        batch.addBoxFaces(2.2f, 0.4f + flap * 0.7f, -0.3f, 2.8f, 0.22f, 2.2f, wing, wing, s, s, glow, s, emissive = 0.22f)
-        batch.addBoxFaces(4.4f, 0.6f + flap * 1.6f, 0.2f, 2.2f, 0.16f, 1.8f, wing, wing, s, glow, s, s, emissive = 0.38f)
+        if (!d.body.isDestroyed(LimbZone.LEFT_ARM)) {
+            val lwTile = if (d.body.isSeverelyInjured(LimbZone.LEFT_ARM)) TileId.NETHERRACK else wing
+            val lFlap = flap * if (d.body.isInjured(LimbZone.LEFT_ARM)) 0.55f else 1f
+            batch.addBoxFaces(-2.2f, 0.4f + lFlap * 0.7f, -0.3f, 2.8f, 0.22f, 2.2f, lwTile, lwTile, s, s, glow, s, emissive = 0.22f)
+            batch.addBoxFaces(-4.4f, 0.6f + lFlap * 1.6f, 0.2f, 2.2f, 0.16f, 1.8f, lwTile, lwTile, glow, s, s, s, emissive = 0.38f)
+            if (d.body.isInjured(LimbZone.LEFT_ARM)) {
+                batch.addBox(-2.1f, 0.52f + lFlap * 0.7f, -0.3f, 0.75f, 0.16f, 1.4f, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, emissive = 0.3f)
+            }
+        } else {
+            batch.addBox(-1.05f, 0.38f, -0.3f, 0.55f, 0.34f, 0.95f, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW, emissive = 0.35f)
+        }
+        if (!d.body.isDestroyed(LimbZone.RIGHT_ARM)) {
+            val rwTile = if (d.body.isSeverelyInjured(LimbZone.RIGHT_ARM)) TileId.NETHERRACK else wing
+            val rFlap = flap * if (d.body.isInjured(LimbZone.RIGHT_ARM)) 0.55f else 1f
+            batch.addBoxFaces(2.2f, 0.4f + rFlap * 0.7f, -0.3f, 2.8f, 0.22f, 2.2f, rwTile, rwTile, s, s, glow, s, emissive = 0.22f)
+            batch.addBoxFaces(4.4f, 0.6f + rFlap * 1.6f, 0.2f, 2.2f, 0.16f, 1.8f, rwTile, rwTile, s, glow, s, s, emissive = 0.38f)
+            if (d.body.isInjured(LimbZone.RIGHT_ARM)) {
+                batch.addBox(2.1f, 0.52f + rFlap * 0.7f, -0.3f, 0.75f, 0.16f, 1.4f, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, emissive = 0.3f)
+            }
+        } else {
+            batch.addBox(1.05f, 0.38f, -0.3f, 0.55f, 0.34f, 0.95f, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW, emissive = 0.35f)
+        }
 
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, d.x, d.y, d.z)
@@ -272,6 +324,22 @@ internal class EntityAndBossRenderer(
         batch.addBox(0.36f, 1.04f, swing * 0.8f - armSwing * 0.4f, 0.18f, 0.64f, 0.18f, chestTile, chestTile, TileId.SWATCH_SKIN)
         // Head
         batch.addBox(0f, 1.62f, 0f, 0.44f, 0.44f, 0.44f, helmTile, TileId.SWATCH_SKIN, TileId.SWATCH_SKIN)
+
+        // Subtle injury / bandage cuffs on injured player limbs in third-person view
+        fun limbMarkerTile(zone: LimbZone): Int? {
+            val l = sim.cddaSurvival.limb(zone)
+            return when {
+                l.isSplinted || l.isBandaged -> TileId.SWATCH_WHITE
+                l.isBroken || l.bleeding != BleedingLevel.NONE || l.ratio < 0.68f -> TileId.MAT_CRIMSON_LACQUER
+                else -> null
+            }
+        }
+        limbMarkerTile(LimbZone.LEFT_LEG)?.let { t -> batch.addBox(-0.14f, 0.38f, swing, 0.25f, 0.11f, 0.25f, t, t, t) }
+        limbMarkerTile(LimbZone.RIGHT_LEG)?.let { t -> batch.addBox(0.14f, 0.38f, -swing, 0.25f, 0.11f, 0.25f, t, t, t) }
+        limbMarkerTile(LimbZone.TORSO)?.let { t -> batch.addBox(0f, 1.06f, 0f, 0.51f, 0.12f, 0.29f, t, t, t) }
+        limbMarkerTile(LimbZone.LEFT_ARM)?.let { t -> batch.addBox(-0.36f, 1.00f, -swing * 0.8f, 0.21f, 0.11f, 0.21f, t, t, t) }
+        limbMarkerTile(LimbZone.RIGHT_ARM)?.let { t -> batch.addBox(0.36f, 1.00f, swing * 0.8f - armSwing * 0.4f, 0.21f, 0.11f, 0.21f, t, t, t) }
+        limbMarkerTile(LimbZone.HEAD)?.let { t -> batch.addBox(0f, 1.78f, 0f, 0.47f, 0.08f, 0.47f, t, t, t) }
 
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, sim.playerX, sim.playerY, sim.playerZ)
@@ -410,24 +478,76 @@ internal class EntityAndBossRenderer(
         val p = boss.def.primaryTile
         val a = boss.def.accentTile
         val s = boss.def.scale
-        val step = sin(boss.walkAnim) * 0.22f
+        val crawler = boss.body.isCrawler()
+        val yDrop = if (crawler) -0.68f * s else 0f
+        val step = sin(boss.walkAnim) * (if (crawler) 0.08f else 0.22f)
         val slam = sin(boss.swingAnim * PI.toFloat()) * 0.48f
 
-        // Heavy articulated legs
-        batch.addBox(-0.28f * s, 0.42f * s, step, 0.30f * s, 0.84f * s, 0.30f * s, p, p, a)
-        batch.addBox(0.28f * s, 0.42f * s, -step, 0.30f * s, 0.84f * s, 0.30f * s, p, p, a)
+        fun bossTile(zone: LimbZone, base: Int): Int =
+            if (boss.body.isSeverelyInjured(zone)) TileId.NETHERRACK else base
+
+        // Heavy articulated legs (or severed hip stumps)
+        if (!boss.body.isDestroyed(LimbZone.LEFT_LEG)) {
+            val lt = bossTile(LimbZone.LEFT_LEG, p)
+            batch.addBox(-0.28f * s, 0.42f * s, step, 0.30f * s, 0.84f * s, 0.30f * s, lt, lt, a)
+            if (boss.body.isInjured(LimbZone.LEFT_LEG)) {
+                batch.addBox(-0.28f * s, 0.46f * s, step, 0.34f * s, 0.14f * s, 0.34f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER)
+            }
+        } else {
+            batch.addBox(-0.28f * s, (0.76f * s + yDrop).coerceAtLeast(0.10f * s), 0f, 0.26f * s, 0.18f * s, 0.26f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW)
+        }
+        if (!boss.body.isDestroyed(LimbZone.RIGHT_LEG)) {
+            val rt = bossTile(LimbZone.RIGHT_LEG, p)
+            batch.addBox(0.28f * s, 0.42f * s, -step, 0.30f * s, 0.84f * s, 0.30f * s, rt, rt, a)
+            if (boss.body.isInjured(LimbZone.RIGHT_LEG)) {
+                batch.addBox(0.28f * s, 0.46f * s, -step, 0.34f * s, 0.14f * s, 0.34f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER)
+            }
+        } else {
+            batch.addBox(0.28f * s, (0.76f * s + yDrop).coerceAtLeast(0.10f * s), 0f, 0.26f * s, 0.18f * s, 0.26f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW)
+        }
+
         // Armored Torso + glowing core chest
-        batch.addBox(0f, 1.18f * s, 0f, 0.92f * s, 0.86f * s, 0.56f * s, p, p, p)
-        batch.addBox(0f, 1.20f * s, -0.26f * s, 0.36f * s, 0.36f * s, 0.16f * s, a, a, a, emissive = 1.0f)
-        // Massive Shoulders & Arms
-        batch.addBox(-0.68f * s, 1.16f * s - slam * 0.4f, -slam * 0.5f, 0.34f * s, 0.98f * s, 0.34f * s, a, p, a)
-        batch.addBox(0.68f * s, 1.16f * s - slam * 0.4f, -slam * 0.5f, 0.34f * s, 0.98f * s, 0.34f * s, a, p, a)
-        // Crowned Head + Glowing Eyes
-        batch.addBox(0f, 1.88f * s, 0f, 0.58f * s, 0.56f * s, 0.56f * s, a, p, p)
-        batch.addBox(-0.14f * s, 1.92f * s, -0.29f * s, 0.12f * s, 0.08f * s, 0.06f * s, a, a, a, emissive = 1.0f)
-        batch.addBox(0.14f * s, 1.92f * s, -0.29f * s, 0.12f * s, 0.08f * s, 0.06f * s, a, a, a, emissive = 1.0f)
-        // Floating Crown Halo Spikes
-        batch.addBox(0f, 2.38f * s + sin(sim.simTime * 4f) * 0.08f, 0f, 0.72f * s, 0.12f * s, 0.72f * s, a, a, a, emissive = 0.95f)
+        val torsoTile = bossTile(LimbZone.TORSO, p)
+        batch.addBox(0f, 1.18f * s + yDrop, 0f, 0.92f * s, 0.86f * s, 0.56f * s, torsoTile, torsoTile, torsoTile)
+        batch.addBox(0f, 1.20f * s + yDrop, -0.26f * s, 0.36f * s, 0.36f * s, 0.16f * s, a, a, a, emissive = 1.0f)
+        if (boss.body.isInjured(LimbZone.TORSO)) {
+            batch.addBox(0f, 1.00f * s + yDrop, -0.30f * s, 0.62f * s, 0.16f * s, 0.08f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER)
+        }
+
+        // Massive Shoulders & Arms (or severed shoulder stumps)
+        if (!boss.body.isDestroyed(LimbZone.LEFT_ARM)) {
+            val laTile = bossTile(LimbZone.LEFT_ARM, p)
+            batch.addBox(-0.68f * s, 1.16f * s + yDrop - slam * 0.4f, -slam * 0.5f, 0.34f * s, 0.98f * s, 0.34f * s, a, laTile, a)
+            if (boss.body.isInjured(LimbZone.LEFT_ARM)) {
+                batch.addBox(-0.68f * s, 1.16f * s + yDrop - slam * 0.4f, -slam * 0.5f, 0.38f * s, 0.16f * s, 0.38f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER)
+            }
+        } else {
+            batch.addBox(-0.56f * s, 1.40f * s + yDrop, 0f, 0.22f * s, 0.28f * s, 0.28f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW)
+        }
+        if (!boss.body.isDestroyed(LimbZone.RIGHT_ARM)) {
+            val raTile = bossTile(LimbZone.RIGHT_ARM, p)
+            batch.addBox(0.68f * s, 1.16f * s + yDrop - slam * 0.4f, -slam * 0.5f, 0.34f * s, 0.98f * s, 0.34f * s, a, raTile, a)
+            if (boss.body.isInjured(LimbZone.RIGHT_ARM)) {
+                batch.addBox(0.68f * s, 1.16f * s + yDrop - slam * 0.4f, -slam * 0.5f, 0.38f * s, 0.16f * s, 0.38f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER)
+            }
+        } else {
+            batch.addBox(0.56f * s, 1.40f * s + yDrop, 0f, 0.22f * s, 0.28f * s, 0.28f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW)
+        }
+
+        // Crowned Head + Glowing Eyes (or shattered crimson neck stump)
+        if (!boss.body.isDestroyed(LimbZone.HEAD)) {
+            val hTile = bossTile(LimbZone.HEAD, p)
+            batch.addBox(0f, 1.88f * s + yDrop, 0f, 0.58f * s, 0.56f * s, 0.56f * s, a, hTile, hTile)
+            if (boss.body.isInjured(LimbZone.HEAD)) {
+                batch.addBox(0f, 2.08f * s + yDrop, -0.14f * s, 0.46f * s, 0.14f * s, 0.36f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER)
+            }
+            batch.addBox(-0.14f * s, 1.92f * s + yDrop, -0.29f * s, 0.12f * s, 0.08f * s, 0.06f * s, a, a, a, emissive = 1.0f)
+            batch.addBox(0.14f * s, 1.92f * s + yDrop, -0.29f * s, 0.12f * s, 0.08f * s, 0.06f * s, a, a, a, emissive = 1.0f)
+            // Floating Crown Halo Spikes
+            batch.addBox(0f, 2.38f * s + yDrop + sin(sim.simTime * 4f) * 0.08f, 0f, 0.72f * s, 0.12f * s, 0.72f * s, a, a, a, emissive = 0.95f)
+        } else {
+            batch.addBox(0f, 1.66f * s + yDrop, 0f, 0.36f * s, 0.20f * s, 0.36f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW, emissive = 0.4f)
+        }
 
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, boss.x, boss.y, boss.z)

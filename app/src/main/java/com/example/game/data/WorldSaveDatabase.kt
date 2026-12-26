@@ -17,7 +17,15 @@ import com.example.game.core.BiomeRegistry
 import com.example.game.core.BlockId
 import com.example.game.core.BlockStateSave
 import com.example.game.core.BossProgressRecord
+import com.example.game.core.CDDA_TIER3B_SAVE_VERSION
+import com.example.game.core.CddaWorldUnlockLedger
 import com.example.game.core.CameraMode
+import com.example.game.core.CddaCharacterBuild
+import com.example.game.core.CddaCharacterRuntimeCodec
+import com.example.game.core.CddaCharacterRuntimeState
+import com.example.game.core.CddaCharacterSummary
+import com.example.game.core.CddaLockSystem
+import com.example.game.core.CddaProfessionId
 import com.example.game.core.ChestSlotSave
 import com.example.game.core.FarmlandDryTimerSave
 import com.example.game.core.FireTimerSave
@@ -113,6 +121,7 @@ data class WorldSlotEntity(
     val lastSavedAt: Long,
     val snapshotBlob: ByteArray,
     val worldSeed: Long = 0L,
+    val cddaSaveVersion: Int = 0,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -126,11 +135,30 @@ data class WorldSlotEntity(
             isActive == other.isActive &&
             createdAt == other.createdAt &&
             lastSavedAt == other.lastSavedAt &&
+            worldSeed == other.worldSeed &&
+            cddaSaveVersion == other.cddaSaveVersion &&
             snapshotBlob.contentEquals(other.snapshotBlob)
     }
 
     override fun hashCode(): Int = slotId.hashCode()
 }
+
+@Entity(
+    tableName = "cdda_characters",
+    indices = [Index("slotId")],
+)
+data class CddaCharacterEntity(
+    @PrimaryKey val characterId: String,
+    val slotId: String,
+    val characterName: String,
+    val professionName: String,
+    val buildBlob: String,
+    val runtimeBlob: String,
+    val isAlive: Boolean = true,
+    val isActiveInWorld: Boolean = false,
+    val createdAt: Long = 0L,
+    val lastPlayedAt: Long = 0L,
+)
 
 @Entity(tableName = "world_chunks")
 data class ChunkDataEntity(
@@ -158,6 +186,7 @@ data class InventorySlotEntity(
     val count: Int,
     val durability: Int,
     val enchant: Int = 0,
+    val spoilSeconds: Float = 0f,
 )
 
 @Entity(tableName = "boss_progress")
@@ -220,6 +249,7 @@ data class ChestSlotEntity(
     val count: Int,
     val durability: Int,
     val enchant: Int = 0,
+    val spoilSeconds: Float = 0f,
 )
 
 @Entity(tableName = "sign_texts")
@@ -280,6 +310,36 @@ interface WorldSaveDao {
 
     @Query("DELETE FROM streamed_chunks")
     suspend fun clearAllStreamedChunks()
+
+    @Query("SELECT * FROM cdda_characters ORDER BY isActiveInWorld DESC, lastPlayedAt DESC")
+    fun observeAllCharacters(): Flow<List<CddaCharacterEntity>>
+
+    @Query("SELECT * FROM cdda_characters WHERE slotId = :slotId ORDER BY isActiveInWorld DESC, lastPlayedAt DESC")
+    fun observeCharactersForSlot(slotId: String): Flow<List<CddaCharacterEntity>>
+
+    @Query("SELECT * FROM cdda_characters WHERE slotId = :slotId ORDER BY isActiveInWorld DESC, lastPlayedAt DESC")
+    suspend fun getCharactersForSlot(slotId: String): List<CddaCharacterEntity>
+
+    @Query("SELECT * FROM cdda_characters WHERE characterId = :characterId LIMIT 1")
+    suspend fun getCharacter(characterId: String): CddaCharacterEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCharacter(character: CddaCharacterEntity)
+
+    @Query("UPDATE cdda_characters SET isActiveInWorld = 0 WHERE slotId = :slotId")
+    suspend fun clearActiveCharacterForSlot(slotId: String)
+
+    @Query("UPDATE cdda_characters SET isActiveInWorld = 1 WHERE characterId = :characterId")
+    suspend fun markCharacterActive(characterId: String)
+
+    @Query("DELETE FROM cdda_characters WHERE characterId = :characterId")
+    suspend fun deleteCharacter(characterId: String)
+
+    @Query("DELETE FROM cdda_characters WHERE slotId = :slotId")
+    suspend fun deleteCharactersForSlot(slotId: String)
+
+    @Query("DELETE FROM cdda_characters")
+    suspend fun clearAllCharacters()
 
     @Query("SELECT * FROM inventory_slots")
     suspend fun getAllSlots(): List<InventorySlotEntity>
@@ -458,8 +518,9 @@ interface WorldSaveDao {
         BlockStateEntity::class,
         WorldSlotEntity::class,
         StreamedChunkEntity::class,
+        CddaCharacterEntity::class,
     ],
-    version = 17,
+    version = 19,
     exportSchema = false,
 )
 abstract class VoidCraftDatabase : RoomDatabase() {
@@ -683,6 +744,39 @@ abstract class VoidCraftDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_17_18 = object : androidx.room.migration.Migration(17, 18) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `inventory_slots` ADD COLUMN `spoilSeconds` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `chest_slots` ADD COLUMN `spoilSeconds` REAL NOT NULL DEFAULT 0.0")
+            }
+        }
+
+        internal val MIGRATION_18_19 = object : androidx.room.migration.Migration(18, 19) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `world_slots` ADD COLUMN `cddaSaveVersion` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cdda_characters` (
+                        `characterId` TEXT NOT NULL,
+                        `slotId` TEXT NOT NULL,
+                        `characterName` TEXT NOT NULL,
+                        `professionName` TEXT NOT NULL,
+                        `buildBlob` TEXT NOT NULL,
+                        `runtimeBlob` TEXT NOT NULL,
+                        `isAlive` INTEGER NOT NULL,
+                        `isActiveInWorld` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `lastPlayedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`characterId`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_cdda_characters_slotId` ON `cdda_characters` (`slotId`)",
+                )
+            }
+        }
+
         fun getInstance(context: Context): VoidCraftDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -698,6 +792,8 @@ abstract class VoidCraftDatabase : RoomDatabase() {
                         MIGRATION_14_15,
                         MIGRATION_15_16,
                         MIGRATION_16_17,
+                        MIGRATION_17_18,
+                        MIGRATION_18_19,
                     )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
@@ -706,31 +802,126 @@ abstract class VoidCraftDatabase : RoomDatabase() {
     }
 }
 
+data class CddaCharacterDeleteResult(
+    val deletedActiveCharacter: Boolean,
+    val fallbackPayload: WorldLoadPayload?,
+    val remainingInWorld: Int,
+)
+
 class WorldSaveRepository(private val dao: WorldSaveDao) {
 
     val metaFlow: Flow<WorldMetaEntity?> = dao.observeMeta()
 
     val slotsFlow: Flow<List<WorldSlotEntity>> = dao.observeWorldSlots()
 
+    val charactersFlow: Flow<List<CddaCharacterEntity>> = dao.observeAllCharacters()
+
     private fun safeFloat(value: Float, fallback: Float, min: Float, max: Float): Float =
         if (value.isFinite()) value.coerceIn(min, max) else fallback
 
-    suspend fun getAllSlots(): List<WorldSlotSummary> = withContext(Dispatchers.IO) {
-        dao.getAllWorldSlots().map { it.toSummary() }
+    fun isLegacyIncompatibleSlot(entity: WorldSlotEntity): Boolean {
+        val mode = runCatching { WorldMode.valueOf(entity.worldModeName) }.getOrDefault(WorldMode.FORGIVING)
+        return mode == WorldMode.TIME_FREEZE_DEBUG && entity.cddaSaveVersion < CDDA_TIER3B_SAVE_VERSION
     }
 
-    fun WorldSlotEntity.toSummary(): WorldSlotSummary = WorldSlotSummary(
-        slotId = slotId,
-        worldName = worldName,
-        worldMode = runCatching { WorldMode.valueOf(worldModeName) }.getOrDefault(WorldMode.FORGIVING),
-        blocksMined = blocksMined,
-        phaseIndex = phaseIndex,
-        discoveredBiomeCount = discoveredBiomeCount,
-        isActive = isActive,
-        createdAtMs = createdAt,
-        lastSavedAtMs = lastSavedAt,
-        worldSeed = worldSeed,
-    )
+    fun isLegacyIncompatiblePayload(payload: WorldLoadPayload): Boolean =
+        !payload.isNewWorld && CddaLockSystem.isLegacyCddaSave(payload.meta.worldMode, payload.meta.skillsBlob)
+
+    fun CddaCharacterEntity.toSummary(): CddaCharacterSummary {
+        val build = CddaCharacterBuild.deserialize(buildBlob)
+        val prof = build?.profession
+            ?: runCatching { CddaProfessionId.valueOf(professionName) }.getOrDefault(CddaProfessionId.EVACUEE)
+        return CddaCharacterSummary(
+            characterId = characterId,
+            slotId = slotId,
+            characterName = characterName.ifBlank { build?.characterName ?: "Survivor" },
+            profession = prof,
+            strength = build?.strength ?: CddaCharacterBuild.BASE_STAT,
+            dexterity = build?.dexterity ?: CddaCharacterBuild.BASE_STAT,
+            intelligence = build?.intelligence ?: CddaCharacterBuild.BASE_STAT,
+            perception = build?.perception ?: CddaCharacterBuild.BASE_STAT,
+            traitCount = build?.traits?.size ?: 0,
+            isAlive = isAlive,
+            isActiveInWorld = isActiveInWorld,
+            createdAtMs = createdAt,
+            lastPlayedAtMs = lastPlayedAt,
+        )
+    }
+
+    suspend fun getAllSlots(): List<WorldSlotSummary> = withContext(Dispatchers.IO) {
+        val slots = dao.getAllWorldSlots()
+        val allChars = slots.associate { slot ->
+            slot.slotId to dao.getCharactersForSlot(slot.slotId)
+        }
+        slots.map { entity ->
+            val chars = allChars[entity.slotId].orEmpty()
+            val activeChar = chars.firstOrNull { it.isActiveInWorld } ?: chars.firstOrNull()
+            val mode = runCatching { WorldMode.valueOf(entity.worldModeName) }.getOrDefault(WorldMode.FORGIVING)
+            val unlockCount = if (mode == WorldMode.TIME_FREEZE_DEBUG) {
+                getWorldUnlocksForSlot(entity.slotId).totalCount()
+            } else 0
+            entity.toSummary(
+                characterCount = chars.size,
+                activeCharacterName = activeChar?.characterName.orEmpty(),
+                worldUnlockCount = unlockCount,
+            )
+        }
+    }
+
+    private val dayNumberBySlot = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val worldUnlocksBySlot = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun extractDayNumber(skillsBlob: String): Int {
+        val clk = CddaLockSystem.extractMetaSection(skillsBlob, "CLK")?.toDoubleOrNull() ?: return 1
+        if (!clk.isFinite() || clk < 0.0) return 1
+        return (clk / 86_400.0).toInt().coerceAtLeast(0) + 1
+    }
+
+    suspend fun getDayNumberForSlot(slotId: String): Int = withContext(Dispatchers.IO) {
+        dayNumberBySlot[slotId]?.let { return@withContext it }
+        val entity = dao.getWorldSlot(slotId) ?: return@withContext 1
+        val decoded = runCatching { WorldBackupCodec.decode(entity.snapshotBlob) }.getOrNull() ?: return@withContext 1
+        val day = extractDayNumber(decoded.snapshot.meta.skillsBlob)
+        dayNumberBySlot[slotId] = day
+        day
+    }
+
+    suspend fun getWorldUnlocksForSlot(slotId: String): CddaWorldUnlockLedger = withContext(Dispatchers.IO) {
+        worldUnlocksBySlot[slotId]?.let { return@withContext CddaWorldUnlockLedger.fromSerialized(it) }
+        val entity = dao.getWorldSlot(slotId) ?: return@withContext CddaWorldUnlockLedger()
+        val decoded = runCatching { WorldBackupCodec.decode(entity.snapshotBlob) }.getOrNull() ?: return@withContext CddaWorldUnlockLedger()
+        val raw = CddaLockSystem.extractMetaSection(decoded.snapshot.meta.skillsBlob, "WUNL").orEmpty()
+        worldUnlocksBySlot[slotId] = raw
+        CddaWorldUnlockLedger.fromSerialized(raw)
+    }
+
+    suspend fun getCharactersForSlot(slotId: String): List<CddaCharacterSummary> = withContext(Dispatchers.IO) {
+        dao.getCharactersForSlot(slotId).map { it.toSummary() }
+    }
+
+    fun WorldSlotEntity.toSummary(
+        characterCount: Int = 0,
+        activeCharacterName: String = "",
+        worldUnlockCount: Int = 0,
+    ): WorldSlotSummary {
+        val mode = runCatching { WorldMode.valueOf(worldModeName) }.getOrDefault(WorldMode.FORGIVING)
+        return WorldSlotSummary(
+            slotId = slotId,
+            worldName = worldName,
+            worldMode = mode,
+            blocksMined = blocksMined,
+            phaseIndex = phaseIndex,
+            discoveredBiomeCount = discoveredBiomeCount,
+            isActive = isActive,
+            createdAtMs = createdAt,
+            lastSavedAtMs = lastSavedAt,
+            worldSeed = worldSeed,
+            isLegacyIncompatible = (mode == WorldMode.TIME_FREEZE_DEBUG && cddaSaveVersion < CDDA_TIER3B_SAVE_VERSION),
+            characterCount = characterCount,
+            activeCharacterName = activeCharacterName,
+            worldUnlockCount = worldUnlockCount,
+        )
+    }
 
     private fun encodePlacedBiomes(regions: List<BiomeRegion>): String =
         regions.joinToString(";") { r ->
@@ -874,7 +1065,15 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             .map { it.chunkIndex to it.voxels }
         val slots = dao.getAllSlots()
             .filter { it.slotIndex in 0 until InventoryOps.TOTAL_SLOTS }
-            .map { it.slotIndex to InventorySlot(it.itemId, it.count, it.durability, it.enchant) }
+            .map {
+                it.slotIndex to InventorySlot(
+                    it.itemId,
+                    it.count,
+                    it.durability,
+                    it.enchant,
+                    safeFloat(it.spoilSeconds, 0f, 0f, 1_000_000f),
+                )
+            }
         val bosses = dao.getAllBossProgress()
             .filter { it.bossId in 0..4 }
             .map { BossProgressRecord(it.bossId, it.defeatCount, it.bestKillTimeMs, it.trophyUnlocked) }
@@ -902,8 +1101,18 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             FireTimerSave(it.packedCoord, safeFloat(it.elapsedSeconds, 0f, 0f, 18f))
         }
         val chestSlots = dao.getAllChestSlots()
-            .filter { it.slotIndex in 0 until 18 && it.itemId > 0 && it.count > 0 }
-            .map { ChestSlotSave(it.packedCoord, it.slotIndex, it.itemId, it.count, it.durability, it.enchant) }
+            .filter { it.slotIndex in 0 until 27 && it.itemId > 0 && it.count > 0 }
+            .map {
+                ChestSlotSave(
+                    it.packedCoord,
+                    it.slotIndex,
+                    it.itemId,
+                    it.count,
+                    it.durability,
+                    it.enchant,
+                    safeFloat(it.spoilSeconds, 0f, 0f, 1_000_000f),
+                )
+            }
         val signTexts = dao.getAllSignTexts().map {
             SignTextSave(it.packedCoord, it.text.take(60))
         }
@@ -1071,6 +1280,9 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             skillsBlob = normalizedMeta.skillsBlob,
         )
         val blob = WorldBackupCodec.encode(normalizedSnapshot, savedAtMs = now)
+        val extractedCddaVer = if (isStreaming) {
+            CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "CVER")?.toIntOrNull() ?: 0
+        } else 0
         val worldSlotEntity = WorldSlotEntity(
             slotId = slotId,
             worldName = worldName,
@@ -1083,7 +1295,67 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             lastSavedAt = now,
             snapshotBlob = blob,
             worldSeed = normalizedMeta.worldSeed,
+            cddaSaveVersion = extractedCddaVer,
         )
+
+        if (isStreaming && extractedCddaVer >= CDDA_TIER3B_SAVE_VERSION) {
+            dayNumberBySlot[slotId] = extractDayNumber(normalizedMeta.skillsBlob)
+            worldUnlocksBySlot[slotId] = CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "WUNL").orEmpty()
+            val charBuild = CddaCharacterBuild.deserialize(
+                CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "CBLD"),
+            ) ?: CddaCharacterBuild.defaultSurvivor(
+                characterId = CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "CHID")
+                    ?.ifBlank { CddaCharacterBuild.DEFAULT_CHARACTER_ID }
+                    ?: CddaCharacterBuild.DEFAULT_CHARACTER_ID,
+            )
+            val charId = CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "CHID")
+                ?.ifBlank { charBuild.characterId }
+                ?: charBuild.characterId
+            val normalizedBuild = charBuild.copy(characterId = charId)
+            val isAlive = CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "CALV") != "0"
+            val flashlightOn = CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "CFL") == "1"
+            val existingChar = dao.getCharacter(charId)
+            val pureSkills = CddaLockSystem.baseSkillsPart(normalizedMeta.skillsBlob)
+                .split(',')
+                .filter { tok -> tok.isNotBlank() && !tok.trim().startsWith("u:") }
+                .joinToString(",")
+            val survivalPart = CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "SURV").orEmpty()
+            val bionicsPart = CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "BION").orEmpty()
+            val mutationsPart = CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "MUTS").orEmpty()
+            val slotPairs = normalizedSnapshot.slots.mapIndexedNotNull { idx, sl -> if (!sl.isEmpty) idx to sl else null }
+            val runtimeBlob = CddaCharacterRuntimeCodec.encode(
+                CddaCharacterRuntimeState(
+                    playerX = safePlayerX,
+                    playerY = metaEntity.playerY,
+                    playerZ = safePlayerZ,
+                    yaw = metaEntity.yaw,
+                    pitch = metaEntity.pitch,
+                    selectedHotbarIndex = metaEntity.selectedHotbarIndex,
+                    flashlightOn = flashlightOn,
+                    isAlive = isAlive,
+                    skillsBlob = pureSkills,
+                    survivalBlob = survivalPart,
+                    slots = slotPairs,
+                    bionicsBlob = bionicsPart,
+                    mutationsBlob = mutationsPart,
+                ),
+            )
+            dao.clearActiveCharacterForSlot(slotId)
+            dao.upsertCharacter(
+                CddaCharacterEntity(
+                    characterId = charId,
+                    slotId = slotId,
+                    characterName = normalizedBuild.characterName,
+                    professionName = normalizedBuild.profession.name,
+                    buildBlob = normalizedBuild.serialize(),
+                    runtimeBlob = runtimeBlob,
+                    isAlive = isAlive,
+                    isActiveInWorld = true,
+                    createdAt = existingChar?.createdAt ?: now,
+                    lastPlayedAt = now,
+                ),
+            )
+        }
 
         if (!makeActive) {
             dao.upsertWorldSlot(worldSlotEntity)
@@ -1092,7 +1364,14 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
 
         val chunkEntities = normalizedSnapshot.chunks.mapIndexed { idx, bytes -> ChunkDataEntity(idx, bytes) }
         val slotEntities = normalizedSnapshot.slots.mapIndexed { idx, slot ->
-            InventorySlotEntity(idx, slot.itemId, slot.count, slot.durability, slot.enchant)
+            InventorySlotEntity(
+                idx,
+                slot.itemId,
+                slot.count,
+                slot.durability,
+                slot.enchant,
+                safeFloat(slot.spoilSeconds, 0f, 0f, 1_000_000f),
+            )
         }
         val bossEntities = normalizedSnapshot.bossProgress.map {
             BossProgressEntity(it.bossId, it.defeatCount, it.bestKillTimeMs, it.trophyUnlocked)
@@ -1120,8 +1399,18 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             FireTimerEntity(it.packedCoord, safeFloat(it.elapsedSeconds, 0f, 0f, 18f))
         }
         val chestSlotEntities = normalizedSnapshot.chestSlots
-            .filter { it.slotIndex in 0 until 18 && it.itemId > 0 && it.count > 0 }
-            .map { ChestSlotEntity(it.packedCoord, it.slotIndex, it.itemId, it.count, it.durability, it.enchant) }
+            .filter { it.slotIndex in 0 until 27 && it.itemId > 0 && it.count > 0 }
+            .map {
+                ChestSlotEntity(
+                    it.packedCoord,
+                    it.slotIndex,
+                    it.itemId,
+                    it.count,
+                    it.durability,
+                    it.enchant,
+                    safeFloat(it.spoilSeconds, 0f, 0f, 1_000_000f),
+                )
+            }
         val signTextEntities = normalizedSnapshot.signTexts.map {
             SignTextEntity(it.packedCoord, it.text.take(60))
         }
@@ -1145,9 +1434,98 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
         )
     }
 
+    /** Overlays a specific CDDA character's build + runtime state onto a decoded persistent world snapshot. */
+    private fun applyCharacterOverlayToWorld(
+        baseSnapshot: SaveSnapshot,
+        slotId: String,
+        worldName: String,
+        build: CddaCharacterBuild,
+        runtime: CddaCharacterRuntimeState,
+    ): Pair<SaveSnapshot, WorldLoadPayload> {
+        val m = baseSnapshot.meta
+        val sharedUnlocked = CddaLockSystem.decodeUnlocked(m.skillsBlob)
+        val mergedSkillsBlob = CddaLockSystem.mergeSaveBlob(
+            skillsBlob = runtime.skillsBlob,
+            unlocked = sharedUnlocked,
+            survivalBlob = runtime.survivalBlob,
+            zombieBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "ZOMB").orEmpty(),
+            clockSeconds = CddaLockSystem.extractMetaSection(m.skillsBlob, "CLK")?.toDoubleOrNull(),
+            ghostsBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "BLUE").orEmpty(),
+            worldBoundsBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "WBND").orEmpty(),
+            overmapBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "OMAP").orEmpty(),
+            weatherBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "WTHR").orEmpty(),
+            cddaSaveVersion = CDDA_TIER3B_SAVE_VERSION,
+            activeCharacterId = build.characterId,
+            characterBuildBlob = build.serialize(),
+            characterAlive = runtime.isAlive,
+            characterFlashlightOn = runtime.flashlightOn,
+            worldUnlocksBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "WUNL").orEmpty(),
+            bionicsBlob = runtime.bionicsBlob,
+            mutationsBlob = runtime.mutationsBlob,
+            powerGridBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "GRID").orEmpty(),
+            trapsBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "TRAP").orEmpty(),
+        )
+        val slotArray = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
+        for ((idx, sl) in runtime.slots) {
+            if (idx in slotArray.indices) slotArray[idx] = sl
+        }
+        val updatedMeta = m.copy(
+            slotId = slotId,
+            worldName = worldName,
+            playerX = runtime.playerX,
+            playerY = runtime.playerY,
+            playerZ = runtime.playerZ,
+            yaw = runtime.yaw,
+            pitch = runtime.pitch,
+            selectedHotbarIndex = runtime.selectedHotbarIndex.coerceIn(0, 8),
+            skillsBlob = mergedSkillsBlob,
+        )
+        val updatedSnap = baseSnapshot.copy(
+            meta = updatedMeta,
+            slots = slotArray,
+        )
+        val payload = WorldLoadPayload(
+            meta = updatedMeta,
+            chunks = updatedSnap.chunks.mapIndexed { idx, bytes -> idx to bytes },
+            slots = runtime.slots,
+            bossProgress = updatedSnap.bossProgress,
+            animals = updatedSnap.animals,
+            growthNodes = updatedSnap.growthNodes,
+            waterFlow = updatedSnap.waterFlow,
+            farmlandDryTimers = updatedSnap.farmlandDryTimers,
+            fireTimers = updatedSnap.fireTimers,
+            chestSlots = updatedSnap.chestSlots,
+            signTexts = updatedSnap.signTexts,
+            blockStates = updatedSnap.blockStates,
+            isNewWorld = false,
+        )
+        return updatedSnap to payload
+    }
+
     suspend fun switchToSlot(slotId: String): WorldLoadPayload? = withContext(Dispatchers.IO + NonCancellable) {
         val entity = dao.getWorldSlot(slotId) ?: return@withContext null
+        if (isLegacyIncompatibleSlot(entity)) return@withContext null
         val decoded = runCatching { WorldBackupCodec.decode(entity.snapshotBlob) }.getOrNull() ?: return@withContext null
+        if (CddaLockSystem.isLegacyCddaSave(decoded.snapshot.meta.worldMode, decoded.snapshot.meta.skillsBlob)) {
+            return@withContext null
+        }
+        // For CDDA worlds, if an active character record exists, ensure it's loaded cleanly
+        if (decoded.snapshot.meta.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            val chars = dao.getCharactersForSlot(slotId)
+            val chosen = chars.firstOrNull { it.isActiveInWorld && it.isAlive }
+                ?: chars.firstOrNull { it.isActiveInWorld }
+                ?: chars.firstOrNull { it.isAlive }
+                ?: chars.firstOrNull()
+            if (chosen != null) {
+                val build = CddaCharacterBuild.deserialize(chosen.buildBlob)
+                val runtime = CddaCharacterRuntimeCodec.decode(chosen.runtimeBlob)
+                if (build != null && runtime != null) {
+                    val (snap, payload) = applyCharacterOverlayToWorld(decoded.snapshot, entity.slotId, entity.worldName, build, runtime)
+                    saveWorld(snap, makeActive = true)
+                    return@withContext payload
+                }
+            }
+        }
         val syncedSnap = decoded.snapshot.copy(
             meta = decoded.snapshot.meta.copy(slotId = entity.slotId, worldName = entity.worldName),
         )
@@ -1155,12 +1533,90 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
         decoded.payload.copy(meta = syncedSnap.meta)
     }
 
+    /** Switches to a specific survivor inside an existing persistent CDDA world, preserving shared world state. */
+    suspend fun switchToCddaCharacter(slotId: String, characterId: String): WorldLoadPayload? =
+        withContext(Dispatchers.IO + NonCancellable) {
+            val entity = dao.getWorldSlot(slotId) ?: return@withContext null
+            if (isLegacyIncompatibleSlot(entity)) return@withContext null
+            val charEntity = dao.getCharacter(characterId)?.takeIf { it.slotId == slotId } ?: return@withContext null
+            val decoded = runCatching { WorldBackupCodec.decode(entity.snapshotBlob) }.getOrNull() ?: return@withContext null
+            val build = CddaCharacterBuild.deserialize(charEntity.buildBlob) ?: return@withContext null
+            val runtime = CddaCharacterRuntimeCodec.decode(charEntity.runtimeBlob) ?: return@withContext null
+            val (snap, payload) = applyCharacterOverlayToWorld(decoded.snapshot, entity.slotId, entity.worldName, build, runtime)
+            saveWorld(snap, makeActive = true)
+            payload
+        }
+
+    /** Adds a brand-new survivor into an existing persistent CDDA world without resetting terrain, chests, zombies, or clock. */
+    suspend fun addNewCharacterToExistingWorld(slotId: String, build: CddaCharacterBuild): WorldLoadPayload? =
+        withContext(Dispatchers.IO + NonCancellable) {
+            val entity = dao.getWorldSlot(slotId) ?: return@withContext null
+            if (isLegacyIncompatibleSlot(entity)) return@withContext null
+            val decoded = runCatching { WorldBackupCodec.decode(entity.snapshotBlob) }.getOrNull() ?: return@withContext null
+            val meta = decoded.snapshot.meta
+            if (meta.worldMode != WorldMode.TIME_FREEZE_DEBUG) return@withContext null
+            val runtime = CddaCharacterRuntimeCodec.buildStarterRuntimeForCharacter(
+                build = build,
+                spawnX = meta.spawnX,
+                spawnY = meta.spawnY,
+                spawnZ = meta.spawnZ,
+            )
+            val (snap, payload) = applyCharacterOverlayToWorld(decoded.snapshot, entity.slotId, entity.worldName, build, runtime)
+            saveWorld(snap, makeActive = true)
+            payload
+        }
+
+    /** Deletes a single survivor from a CDDA world while keeping the persistent world and other survivors intact. */
+    suspend fun deleteCddaCharacter(slotId: String, characterId: String): CddaCharacterDeleteResult =
+        withContext(Dispatchers.IO + NonCancellable) {
+            val existing = dao.getCharacter(characterId)
+            val wasActiveInWorld = existing?.isActiveInWorld == true
+            val activeWorldMeta = dao.getMeta()
+            val isCurrentLoadedWorld = activeWorldMeta?.slotId == slotId
+            dao.deleteCharacter(characterId)
+            val remaining = dao.getCharactersForSlot(slotId)
+            if (wasActiveInWorld && remaining.isNotEmpty()) {
+                val nextChar = remaining.firstOrNull { it.isAlive } ?: remaining.first()
+                dao.clearActiveCharacterForSlot(slotId)
+                dao.markCharacterActive(nextChar.characterId)
+                val fallback = if (isCurrentLoadedWorld) {
+                    switchToCddaCharacter(slotId, nextChar.characterId)
+                } else {
+                    // Refresh stored world slot snapshot to point to the next character without switching active world
+                    val slotEntity = dao.getWorldSlot(slotId)
+                    val decoded = slotEntity?.let { runCatching { WorldBackupCodec.decode(it.snapshotBlob) }.getOrNull() }
+                    val build = CddaCharacterBuild.deserialize(nextChar.buildBlob)
+                    val runtime = CddaCharacterRuntimeCodec.decode(nextChar.runtimeBlob)
+                    if (slotEntity != null && decoded != null && build != null && runtime != null) {
+                        val (snap, _) = applyCharacterOverlayToWorld(decoded.snapshot, slotEntity.slotId, slotEntity.worldName, build, runtime)
+                        saveWorld(snap, makeActive = false)
+                    }
+                    null
+                }
+                return@withContext CddaCharacterDeleteResult(
+                    deletedActiveCharacter = isCurrentLoadedWorld,
+                    fallbackPayload = fallback,
+                    remainingInWorld = remaining.size,
+                )
+            }
+            CddaCharacterDeleteResult(
+                deletedActiveCharacter = wasActiveInWorld && isCurrentLoadedWorld,
+                fallbackPayload = null,
+                remainingInWorld = remaining.size,
+            )
+        }
+
     suspend fun importBackupAsSlot(
         decoded: DecodedWorldBackup,
         activate: Boolean,
         overrideSlotId: String? = null,
         overrideWorldName: String? = null,
     ): WorldLoadPayload = withContext(Dispatchers.IO + NonCancellable) {
+        if (CddaLockSystem.isLegacyCddaSave(decoded.snapshot.meta.worldMode, decoded.snapshot.meta.skillsBlob)) {
+            throw IllegalStateException(
+                "Pre-Tier-3B Cataclysm backup \"${decoded.summary.worldName}\" requires a v3 save and cannot be restored.",
+            )
+        }
         val targetSlotId = (overrideSlotId ?: decoded.summary.slotId).ifBlank { WorldMetaData.DEFAULT_SLOT_ID }
         val targetName = (overrideWorldName ?: decoded.summary.worldName).ifBlank { WorldMetaData.DEFAULT_WORLD_NAME }
         val snap = decoded.snapshot.copy(
@@ -1191,10 +1647,11 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
     suspend fun deleteSlot(slotId: String): WorldLoadPayload? = withContext(Dispatchers.IO + NonCancellable) {
         val existing = dao.getWorldSlot(slotId)
         dao.deleteStreamedChunksForSlot(slotId)
+        dao.deleteCharactersForSlot(slotId)
         dao.deleteWorldSlot(slotId)
         val remaining = dao.getAllWorldSlots()
         if (existing?.isActive == true) {
-            val next = remaining.firstOrNull()
+            val next = remaining.firstOrNull { !isLegacyIncompatibleSlot(it) }
             if (next != null) {
                 return@withContext switchToSlot(next.slotId)
             } else {
@@ -1214,6 +1671,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
     suspend fun clearAll() = withContext(Dispatchers.IO + NonCancellable) {
         dao.clearAllTransaction()
         dao.clearAllStreamedChunks()
+        dao.clearAllCharacters()
         dao.getAllWorldSlots().forEach { dao.deleteWorldSlot(it.slotId) }
     }
 

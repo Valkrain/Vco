@@ -118,12 +118,18 @@ internal object ViewmodelItemMeshes {
                 box(b, 0f, 0.09f, 0.14f, 0.34f, 0.075f, 0.055f, trim, em)
                 box(b, 0f, 0.01f, 0.145f, 0.07f, 0.13f, 0.05f, mat, em)
             }
-            ArmorSlot.CHEST -> {
+            ArmorSlot.CHEST, ArmorSlot.BASE_TORSO, ArmorSlot.OUTER_TORSO -> {
                 box(b, 0f, 0.02f, 0f, 0.30f, 0.34f, 0.16f, mat, em)
                 rbox(b, -0.20f, 0.11f, 0f, 0.14f, 0.15f, 0.19f, 0f, 0f, 16f, mat, em)
                 rbox(b, 0.20f, 0.11f, 0f, 0.14f, 0.15f, 0.19f, 0f, 0f, -16f, mat, em)
                 box(b, 0f, 0.18f, 0f, 0.18f, 0.06f, 0.18f, trim, em)
                 box(b, 0f, -0.13f, 0f, 0.32f, 0.07f, 0.18f, TileId.MAT_LEATHER_WRAP)
+            }
+            ArmorSlot.HANDS -> {
+                for (side in listOf(-0.11f, 0.11f)) {
+                    box(b, side, 0.02f, 0f, 0.12f, 0.18f, 0.10f, mat, em)
+                    box(b, side, -0.07f, 0f, 0.13f, 0.05f, 0.11f, trim, em)
+                }
             }
             ArmorSlot.LEGS -> {
                 box(b, 0f, 0.14f, 0f, 0.32f, 0.09f, 0.16f, TileId.MAT_LEATHER_WRAP)

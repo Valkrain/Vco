@@ -5,6 +5,7 @@ import com.example.game.core.BlockId
 import com.example.game.core.InventoryOps
 import com.example.game.core.ItemCategory
 import com.example.game.core.ItemRegistry
+import com.example.game.core.TimeFreezeState
 import com.example.game.core.WorldGrid
 import com.example.game.core.WorldMode
 import kotlin.math.abs
@@ -51,6 +52,9 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         val mx = sim.input.moveX
         val my = sim.input.moveY
         val stickMag = sqrt(mx * mx + my * my)
+        if (stickMag > 0.12f && sim.peekDirLabel != null) {
+            sim.furnitureSystem.cancelPeek(silent = true)
+        }
         val runningNow = sim.input.isRunning && !sim.input.isSneaking && !sim.input.isSprinting
         val sprintingNow = sim.input.isSprinting && !sim.input.isSneaking
 
@@ -73,19 +77,22 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         if (feetBlock == BlockId.LAVA || bodyBlock == BlockId.LAVA) {
             sim.burnTimer = maxOf(sim.burnTimer, 6.0f)
             if (sim.invulnTimer <= 0f) {
-                damagePlayer(2.5f, canKill = true)
+                val leg = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
+                damagePlayer(2.5f, canKill = true, forcedLimb = leg)
                 sim.invulnTimer = 0.75f
             }
         } else if (feetBlock == BlockId.FIRE || bodyBlock == BlockId.FIRE) {
             sim.burnTimer = maxOf(sim.burnTimer, 4.0f)
             if (sim.invulnTimer <= 0f) {
-                damagePlayer(1.5f, canKill = false)
+                val leg = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
+                damagePlayer(1.5f, canKill = false, forcedLimb = leg)
                 sim.invulnTimer = 0.85f
             }
         } else if (sim.onGround && belowFeetBlock == BlockId.MAGMA && !sim.input.isSneaking) {
             sim.burnTimer = maxOf(sim.burnTimer, 1.8f)
             if (sim.invulnTimer <= 0f) {
-                damagePlayer(1.0f, canKill = true)
+                val leg = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
+                damagePlayer(1.0f, canKill = true, forcedLimb = leg)
                 sim.invulnTimer = 0.9f
             }
         } else if (isTouchingCactus(sim.playerX, sim.playerY, sim.playerZ)) {
@@ -107,7 +114,8 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                     sim.slowTimer = maxOf(sim.slowTimer, 1.5f)
                     if (sim.invulnTimer <= 0f) {
                         sim.velY = maxOf(sim.velY, 3.2f)
-                        damagePlayer(3.5f, canKill = true)
+                        val leg = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
+                        damagePlayer(3.5f, canKill = true, forcedLimb = leg)
                         sim.invulnTimer = 0.75f
                         sim.showToast("Shocked by electrified Third Rail!", 0xFFF59E0B)
                     }
@@ -115,7 +123,8 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                 onChemSpill -> {
                     sim.poisonTimer = maxOf(sim.poisonTimer, 6.0f)
                     if (sim.invulnTimer <= 0f) {
-                        damagePlayer(1.5f, canKill = true)
+                        val leg = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
+                        damagePlayer(1.5f, canKill = true, forcedLimb = leg)
                         sim.invulnTimer = 0.90f
                         sim.showToast("Chemical burn from toxic spill!", 0xFF34D399)
                     }
@@ -174,7 +183,7 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             val rawStaminaDelta = if (baseDelta < 0f) {
                 baseDelta * ath.sprintDrainMultiplier * enc.staminaDrainMultiplier
             } else {
-                baseDelta * ath.staminaRegenMultiplier * enc.staminaRegenMultiplier
+                baseDelta * ath.staminaRegenMultiplier * enc.staminaRegenMultiplier * sim.effectiveStats.staminaRegenMultiplier
             }
             val isFastGait = mode == com.example.game.core.CddaMoveMode.RUN || mode == com.example.game.core.CddaMoveMode.SPRINT
             val overburdenWalkDrain = if (enc.overburdened && moving && !isFastGait) {
@@ -195,6 +204,14 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             )
             com.example.game.core.CddaMovementAndTime.BASE_WALK_SPEED_MPS * mult * iceBoost
         } else {
+            val leftLeg = sim.cddaSurvival.limb(com.example.game.core.LimbZone.LEFT_LEG)
+            val rightLeg = sim.cddaSurvival.limb(com.example.game.core.LimbZone.RIGHT_LEG)
+            var legMult = 1.0f
+            for (leg in listOf(leftLeg, rightLeg)) {
+                if (leg.isBroken) legMult -= 0.22f
+                else if (leg.ratio < 0.65f) legMult -= 0.10f
+            }
+            val safeLegMult = legMult.coerceIn(0.55f, 1.0f)
             when {
                 sim.inWaterNow -> when {
                     sim.input.isSneaking -> 1.75f
@@ -206,7 +223,7 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                 sprintingNow -> 7.85f * iceBoost
                 runningNow -> 6.50f * iceBoost
                 else -> 4.9f * iceBoost
-            } * slowMult
+            } * slowMult * safeLegMult
         }
         val targetVx = (fwdX * my + rightX * mx) * moveSpeed
         val targetVz = (fwdZ * my + rightZ * mx) * moveSpeed
@@ -368,7 +385,23 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                                 landFeetBlock == BlockId.WOOL_CARPET ||
                                 landFeetBlock == BlockId.MOSS_CARPET
                             if (cushioned) fallDmg *= 0.2f
-                            if (fallDmg >= 0.5f) damagePlayer(fallDmg, canKill = true)
+                            if (fallDmg >= 0.5f) {
+                                val primaryLeg = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
+                                val otherLeg = if (primaryLeg == com.example.game.core.LimbZone.LEFT_LEG) com.example.game.core.LimbZone.RIGHT_LEG else com.example.game.core.LimbZone.LEFT_LEG
+                                if (fallDmg >= 3.5f) {
+                                    // Heavy fall jars both legs
+                                    sim.cddaSurvival.applyLimbDamage(
+                                        rawDamage = fallDmg * 2.0f,
+                                        rng = sim.rng,
+                                        forcedLimb = otherLeg,
+                                        bleedChance = 0.08f,
+                                        heavyBleedChance = 0f,
+                                        deepBiteChance = 0f,
+                                        bluntFractureBonus = 1.4f,
+                                    )
+                                }
+                                damagePlayer(fallDmg, canKill = true, forcedLimb = primaryLeg)
+                            }
                         }
                         if (!landedInWater && impactVelY < -4.2f) {
                             sim.trampleFarmland(bx, by, bz)
@@ -391,8 +424,8 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             sim.walkBobPhase += dt * (4f + horizSpeed * 2.1f)
         }
 
-        // Check walking directly into an active End Portal vortex
-        if (sim.portalActive && sim.activeDragon == null) {
+        // Check walking directly into an active End Portal vortex (Traditional & One-Block only)
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG && sim.portalActive && sim.activeDragon == null) {
             val pd = sqrt(
                 (sim.playerX - (sim.world.portalX + 0.5f)) * (sim.playerX - (sim.world.portalX + 0.5f)) +
                     (sim.playerZ - (sim.world.portalZ + 0.5f)) * (sim.playerZ - (sim.world.portalZ + 0.5f)),
@@ -620,7 +653,11 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
 
     fun getEyePosition(): Triple<Float, Float, Float> {
         val eyeOffset = if (sim.input.isSneaking) GameSimulation.CROUCH_EYE_OFFSET else GameSimulation.STAND_EYE_OFFSET
-        return Triple(sim.playerX, sim.playerY + eyeOffset, sim.playerZ)
+        return Triple(
+            sim.playerX + sim.peekOffsetX,
+            sim.playerY + eyeOffset + sim.peekOffsetY,
+            sim.playerZ + sim.peekOffsetZ,
+        )
     }
 
     fun getLookDirection(): Triple<Float, Float, Float> {
@@ -684,6 +721,7 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
 
     fun respawnPlayer() {
         sim.ensureSolidCoreBlock()
+        sim.cddaSurvival.resetFull()
         sim.health = sim.maxHealth
         sim.hunger = 20f
         clearStatusEffects()
@@ -697,28 +735,16 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         sim.showToast(R.string.toast_player_defeated, 0xFFEF4444, fallback = "Defeated! Respawned at One Block.")
     }
 
-    /** Handles vital Head/Torso loss in Cataclysm mode: resets limbs/vitals and respawns cleanly at origin. */
+    /** Handles vital Head/Torso loss in Cataclysm mode: marks this survivor fallen in the persistent world. */
     internal fun handleCddaPlayerDeath() {
-        sim.cddaSurvival.resetFull()
-        sim.health = sim.maxHealth
-        sim.hunger = 20f
-        sim.stamina = sim.maxStamina
-        clearStatusEffects()
-        sim.playerX = sim.world.spawnX
-        sim.playerY = sim.world.spawnY
-        sim.playerZ = sim.world.spawnZ
+        sim.cddaCharacterDead = true
+        sim.input.clearActions()
         sim.velX = 0f; sim.velY = 0f; sim.velZ = 0f
-        sim.invulnTimer = 2.0f
-        sim.voidRescueAlpha = 1f
-        // Clear immediately overlapping zombies around respawn point so player isn't spawn-trapped
-        sim.zombieAndStealthSystem.zombies.removeAll { z ->
-            val dx = z.x - sim.playerX
-            val dz = z.z - sim.playerZ
-            dx * dx + dz * dz < 144f
-        }
-        sim.refreshCddaMovementStats()
-        sim.showToast("Fatal trauma! Revived at safe shelter origin.", 0xFFEF4444)
-        sim.saveDirty = true
+        sim.timeScale = 0f
+        sim.timeFreezeState = TimeFreezeState.FROZEN
+        sim.showToast("Survivor fallen! Switch or create a new character in this world.", 0xFFEF4444)
+        sim.saveDirty = false
+        sim.flushSaveNow()
         sim.pushHudSnapshot()
     }
 
@@ -743,6 +769,7 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             staminaRatio = stamRatio,
             isSneaking = sim.input.isSneaking,
             rng = sim.rng,
+            dodgeBonus = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.effectiveStats.dodgeBonus else 0f,
         )
         val dodgeRes = sim.adjustSkillXp(com.example.game.core.SkillId.DODGE, roll.dodgeSkillXp, announce = false)
         val footRes = sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.EVASIVE_FOOTWORK, roll.footworkProfXp, announce = false)
@@ -770,8 +797,10 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         threatX: Float? = null,
         threatZ: Float? = null,
         dodgeable: Boolean = false,
+        forcedLimb: com.example.game.core.LimbZone? = null,
     ) {
         if (sim.invulnTimer > 0f) return
+        if (sim.peekDirLabel != null) sim.furnitureSystem.cancelPeek(silent = true)
         var effectiveRaw = rawAmount
         if (dodgeable) {
             val weightRatio = if (sim.cddaEncumbrance.weightCapacityGrams > 0) {
@@ -786,6 +815,7 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                 staminaRatio = stamRatio,
                 isSneaking = sim.input.isSneaking,
                 rng = sim.rng,
+                dodgeBonus = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.effectiveStats.dodgeBonus else 0f,
             )
             val dodgeRes = sim.adjustSkillXp(com.example.game.core.SkillId.DODGE, roll.dodgeSkillXp, announce = false)
             val footRes = sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.EVASIVE_FOOTWORK, roll.footworkProfXp, announce = false)
@@ -816,18 +846,21 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         val armor = InventoryOps.totalArmorDefense(sim.slots)
         val reduced = (effectiveRaw * (1f - (armor / 28f).coerceIn(0f, 0.68f))).coerceAtLeast(1f)
         if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
-            val hit = sim.cddaSurvival.applyLimbDamage(
+            val hit = sim.applyCddaArmorMitigatedHit(
                 rawDamage = effectiveRaw * 3.0f,
-                rng = sim.rng,
+                damageKind = com.example.game.core.DamageKind.BASH,
+                forcedLimb = forcedLimb,
                 bleedChance = 0.18f,
                 heavyBleedChance = 0.05f,
                 deepBiteChance = 0f,
-                armorDefense = armor,
             )
-            sim.health = (sim.health - reduced).coerceAtLeast(0f)
+            sim.syncScalarHealthFromLimbs()
             sim.hitFlashAlpha = 0.72f
             sim.screenShake = 0.40f
             sim.audio.playHurt()
+            if (hit.brokeLimb) {
+                sim.showToast("Your ${hit.limb.label} was fractured!", 0xFFEF4444)
+            }
             if ((hit.fatalVitalLoss || sim.health <= 0f) && canKill) {
                 handleCddaPlayerDeath()
             } else if (!canKill && sim.health <= 0f) {
@@ -835,10 +868,23 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             }
             return
         }
+        // Track per-limb player injuries across Classic, Forgiving, and Traditional modes as well
+        val nonCddaHit = sim.cddaSurvival.applyLimbDamage(
+            rawDamage = effectiveRaw * 3.2f,
+            rng = sim.rng,
+            forcedLimb = forcedLimb,
+            bleedChance = 0f,
+            heavyBleedChance = 0f,
+            deepBiteChance = 0f,
+            armorDefense = armor,
+        )
         sim.health -= reduced
         sim.hitFlashAlpha = 0.75f
         sim.screenShake = 0.45f
         sim.audio.playHurt()
+        if (nonCddaHit.brokeLimb && sim.health > 0f) {
+            sim.showToast("${nonCddaHit.limb.label} injured!", 0xFFF59E0B)
+        }
         if (sim.health <= 0f) {
             if (canKill) {
                 respawnPlayer()
@@ -905,9 +951,14 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         hungerTimer += dt
         if (hungerTimer >= 5.5f) {
             hungerTimer = 0f
-            if (sim.health < sim.maxHealth && sim.hunger >= 14f) {
-                sim.health = (sim.health + 1f).coerceAtMost(sim.maxHealth)
-                sim.hunger = (sim.hunger - 0.35f).coerceAtLeast(0f)
+            if (sim.hunger >= 14f) {
+                if (sim.health < sim.maxHealth) {
+                    sim.health = (sim.health + 1f).coerceAtMost(sim.maxHealth)
+                    sim.hunger = (sim.hunger - 0.35f).coerceAtLeast(0f)
+                }
+                if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.cddaSurvival.healAllLimbsMildly(6f)
+                }
             }
         }
     }

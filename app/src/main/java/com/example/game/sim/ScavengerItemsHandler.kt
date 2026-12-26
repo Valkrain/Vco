@@ -31,6 +31,14 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
         if (!isFirearm(itemId)) return false
         if (sim.bowCooldown > 0f) return false
 
+        val held = sim.slots[sim.selectedHotbarIndex]
+        val isCdda = sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG
+        if (isCdda && held.itemId == itemId && com.example.game.core.CddaFirearmSystem.isJammed(held)) {
+            sim.audio.playHit(com.example.game.core.SoundKind.ORE)
+            sim.bowCooldown = 0.25f
+            sim.showToast("${ItemRegistry.nameOf(itemId)} is JAMMED! Tap Clear Jam", 0xFFEF4444)
+            return false
+        }
         val ammoId = when (itemId) {
             ItemId.PISTOL, ItemId.SMG -> ItemId.AMMO_9MM
             ItemId.SHOTGUN -> ItemId.SHOTGUN_SHELLS
@@ -38,9 +46,10 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             else -> ItemId.RIFLE_ROUNDS
         }
         val ammoName = ItemRegistry.nameOf(ammoId)
-        val held = sim.slots[sim.selectedHotbarIndex]
+        var updatedHeld = held
         if (held.itemId == itemId && held.durability > 0) {
-            sim.slots[sim.selectedHotbarIndex] = held.copy(durability = (held.durability - 1).coerceAtLeast(0))
+            updatedHeld = held.copy(durability = (held.durability - 1).coerceAtLeast(0))
+            sim.slots[sim.selectedHotbarIndex] = updatedHeld
         } else {
             if (InventoryOps.countOf(sim.slots, ammoId) <= 0) {
                 sim.showToast(R.string.toast_need_ammo, 0xFFF59E0B, ammoName, fallback = "Out of $ammoName!")
@@ -67,13 +76,14 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
         val spawnY = oy + ndy * 0.65f - 0.04f
         val spawnZ = oz + ndz * 0.65f
 
+        val traitSpreadMult = if (isCdda) sim.effectiveStats.rangedSpreadMultiplier else 1f
         when (itemId) {
             ItemId.PISTOL -> {
                 val speed = 38f * profile.velocityMultiplier
                 val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
                     7.5f, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
                 )
-                val jitter = 0.018f * profile.spreadMultiplier
+                val jitter = 0.018f * profile.spreadMultiplier * traitSpreadMult
                 val sx = ndx + rx * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter) + ux * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
                 val sy = ndy + uy * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
                 val sz = ndz + rz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter) + uz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
@@ -92,7 +102,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             }
             ItemId.SMG -> {
                 val speed = 36f * profile.velocityMultiplier
-                val spread = 0.052f * profile.spreadMultiplier
+                val spread = 0.052f * profile.spreadMultiplier * traitSpreadMult
                 // Rapid 9mm bullet with recoil spread tightened by SMGs + Marksmanship + Recoil Control
                 val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
                     5.5f, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
@@ -118,7 +128,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             }
             ItemId.SHOTGUN -> {
                 val speed = 30f * profile.velocityMultiplier
-                val spreadScale = profile.spreadMultiplier
+                val spreadScale = profile.spreadMultiplier * traitSpreadMult
                 val offsets = listOf(
                     0f to 0f,
                     0.065f to 0.015f,
@@ -197,6 +207,15 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             else -> 92f
         }
         sim.zombieAndStealthSystem.emitNoise(spawnX, spawnY, spawnZ, gunNoiseDb)
+        if (isCdda && updatedHeld.itemId == itemId) {
+            val skillLv = sim.skills.getLevel(profile.weaponSkill)
+            val foulRes = com.example.game.core.CddaFirearmSystem.applyShotFoulingAndJamRoll(updatedHeld, skillLv, sim.rng)
+            sim.slots[sim.selectedHotbarIndex] = foulRes.updatedSlot
+            if (foulRes.newlyJammed) {
+                sim.audio.playHit(com.example.game.core.SoundKind.ORE)
+                sim.showToast("${ItemRegistry.nameOf(itemId)} JAMMED! (Fouling ${foulRes.fouling}%)", 0xFFEF4444)
+            }
+        }
         sim.spawnBlockParticles(spawnX, spawnY, spawnZ, TileId.SWATCH_GOLD, 3, 0.9f)
         sim.swingProgress = 1f
         sim.audio.playSword()
@@ -278,7 +297,11 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             val dist = sqrt((a.x - p.x) * (a.x - p.x) + (a.y + 0.5f - p.y) * (a.y + 0.5f - p.y) + (a.z - p.z) * (a.z - p.z))
             if (dist < radius) {
                 val falloff = (1f - dist / radius).coerceIn(0.15f, 1f)
-                sim.combatAndAiSystem.applyDamageToAnimal(a, peakDmg * falloff)
+                sim.combatAndAiSystem.applyDamageToAnimal(
+                    a,
+                    peakDmg * falloff,
+                    hitZone = com.example.game.core.CreatureBodyPartMath.pickExplosionZone(sim.rng),
+                )
             }
         }
         val boss = sim.activeBoss
@@ -286,7 +309,11 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             val dist = sqrt((boss.x - p.x) * (boss.x - p.x) + (boss.y + 1.0f - p.y) * (boss.y + 1.0f - p.y) + (boss.z - p.z) * (boss.z - p.z))
             if (dist < radius + 0.8f) {
                 val falloff = (1f - dist / (radius + 0.8f)).coerceIn(0.2f, 1f)
-                sim.combatAndAiSystem.applyDamageToBoss(boss, peakDmg * falloff)
+                sim.combatAndAiSystem.applyDamageToBoss(
+                    boss,
+                    peakDmg * falloff,
+                    hitZone = com.example.game.core.CreatureBodyPartMath.pickExplosionZone(sim.rng),
+                )
             }
         }
         val dragon = sim.activeDragon
@@ -299,7 +326,11 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             val dist = sqrt((dragon.x - p.x) * (dragon.x - p.x) + (dragon.y - p.y) * (dragon.y - p.y) + (dragon.z - p.z) * (dragon.z - p.z))
             if (dist < radius + 1.4f) {
                 val falloff = (1f - dist / (radius + 1.4f)).coerceIn(0.2f, 1f)
-                sim.combatAndAiSystem.applyDamageToDragon(dragon, peakDmg * falloff)
+                sim.combatAndAiSystem.applyDamageToDragon(
+                    dragon,
+                    peakDmg * falloff,
+                    hitZone = com.example.game.core.CreatureBodyPartMath.pickExplosionZone(sim.rng),
+                )
             }
         }
         val pdx = sim.playerX - p.x
@@ -367,15 +398,13 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                 true
             }
             ItemId.DRIED_BERRIES -> {
+                if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                    if (sim.consumeCddaFoodSlot(sim.selectedHotbarIndex)) sim.swingProgress = 1f
+                    return true
+                }
                 if (sim.health >= sim.maxHealth && sim.hunger >= 20f) return true
                 sim.hunger = (sim.hunger + 5.0f).coerceAtMost(20f)
                 sim.health = (sim.health + 3.0f).coerceAtMost(sim.maxHealth)
-                sim.advanceCddaTime(
-                    com.example.game.core.CddaMovementAndTime.actionSeconds(
-                        com.example.game.core.CddaMovementAndTime.COST_EAT_FOOD,
-                        sim.cddaSpeed,
-                    ),
-                )
                 consumeOne(held)
                 sim.swingProgress = 1f
                 sim.audio.playPickup()
@@ -383,15 +412,13 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                 true
             }
             ItemId.CANNED_FOOD -> {
+                if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                    if (sim.consumeCddaFoodSlot(sim.selectedHotbarIndex)) sim.swingProgress = 1f
+                    return true
+                }
                 if (sim.health >= sim.maxHealth && sim.hunger >= 20f) return true
                 sim.hunger = (sim.hunger + 7.0f).coerceAtMost(20f)
                 sim.health = (sim.health + 2.0f).coerceAtMost(sim.maxHealth)
-                sim.advanceCddaTime(
-                    com.example.game.core.CddaMovementAndTime.actionSeconds(
-                        com.example.game.core.CddaMovementAndTime.COST_EAT_FOOD,
-                        sim.cddaSpeed,
-                    ),
-                )
                 consumeOne(held)
                 sim.swingProgress = 1f
                 sim.audio.playPickup()
@@ -427,28 +454,22 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             ItemId.BERRY_JAM,
             ItemId.PICKLED_HERBS,
             ItemId.CANNED_STEW,
+            ItemId.SMOKED_RATION,
+            ItemId.PRESERVED_MEAL,
             -> {
                 val def = ItemRegistry.get(held.itemId) ?: return false
-                if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG && itemId == ItemId.HERBAL_TEA) {
-                    val outcome = sim.applyCddaHydrationItem(itemId, consumeFromSlotIndex = sim.selectedHotbarIndex)
-                    if (outcome.applied) sim.swingProgress = 1f
+                if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                    if (itemId == ItemId.HERBAL_TEA) {
+                        val outcome = sim.applyCddaHydrationItem(itemId, consumeFromSlotIndex = sim.selectedHotbarIndex)
+                        if (outcome.applied) sim.swingProgress = 1f
+                    } else if (sim.consumeCddaFoodSlot(sim.selectedHotbarIndex)) {
+                        sim.swingProgress = 1f
+                    }
                     return true
                 }
                 if (sim.health >= sim.maxHealth && sim.hunger >= 20f && sim.stamina >= sim.maxStamina) return true
                 sim.hunger = (sim.hunger + def.hungerAmount).coerceAtMost(20f)
                 sim.health = (sim.health + def.healAmount).coerceAtMost(sim.maxHealth)
-                if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG &&
-                    (itemId == ItemId.CANNED_STEW || itemId == ItemId.BERRY_JAM)
-                ) {
-                    sim.cddaSurvival.applyHydration(itemId, sim.rng)
-                }
-                sim.adjustSkillXp(com.example.game.core.SkillId.FOOD_HANDLING, 6, announce = false)
-                sim.advanceCddaTime(
-                    com.example.game.core.CddaMovementAndTime.actionSeconds(
-                        com.example.game.core.CddaMovementAndTime.COST_EAT_FOOD,
-                        sim.cddaSpeed,
-                    ),
-                )
                 consumeOne(held)
                 sim.swingProgress = 1f
                 sim.audio.playPickup()
@@ -464,7 +485,21 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             ItemId.METRO_MAP,
             ItemId.LAB_BLUEPRINT,
             -> tryUseMapItem(itemId, sim.selectedHotbarIndex)
-            else -> false
+            ItemId.GUN_CLEANING_KIT -> {
+                sim.progressionAndLootSystem.startCleanFirearm(sim.selectedHotbarIndex)
+                true
+            }
+            else -> when {
+                com.example.game.core.CddaBookCatalog.isBook(itemId) -> {
+                    sim.progressionAndLootSystem.startReadBook(sim.selectedHotbarIndex)
+                    true
+                }
+                com.example.game.core.CddaFirearmSystem.isSpareMagazine(itemId) -> {
+                    sim.progressionAndLootSystem.handleReloadSlot(sim.selectedHotbarIndex)
+                    true
+                }
+                else -> false
+            }
         }
     }
 

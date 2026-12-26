@@ -2,15 +2,18 @@ package com.example
 
 import com.example.game.audio.ProceduralAudioEngine
 import com.example.game.core.ArmorSlot
+import com.example.game.core.BlockId
 import com.example.game.core.CddaInventoryControls
 import com.example.game.core.CddaWeightAndEncumbrance
 import com.example.game.core.CommandBus
+import com.example.game.core.GameCommand
 import com.example.game.core.InputState
 import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
 import com.example.game.core.PackSortMode
+import com.example.game.core.RaycastHit
 import com.example.game.core.SlotSwapOutcome
 import com.example.game.core.WorldMode
 import com.example.game.sim.GameSimulation
@@ -269,5 +272,98 @@ class CddaInventoryControlsTest {
         assertEquals(100, sim.slots[0].durability)
         sim.scavengerItemsHandler.tryUseUtilityOrSupply(ItemId.FLASHLIGHT)
         assertTrue("Reloaded flashlight should turn on", sim.flashlightOn)
+    }
+
+    @Test
+    fun cddaDisablesAllGroundAndContainerAutopickupWhileKeepingClassicAndForgivingAutopickup() {
+        val sim = newCddaSim()
+        clearAllSlots(sim)
+
+        // Ensure solid ground beneath player so drops settle cleanly
+        val px = kotlin.math.floor(sim.playerX).toInt()
+        val py = kotlin.math.floor(sim.playerY).toInt()
+        val pz = kotlin.math.floor(sim.playerZ).toInt()
+        for (dx in -1..1) for (dz in -1..1) {
+            sim.world.setBlock(px + dx, py - 1, pz + dz, BlockId.ASPHALT)
+        }
+
+        // 1) Spawn a drop directly beside/on the player and advance 55s (>45s old auto-collect threshold)
+        //    -> MUST NOT magnet-pull, walk-over autopickup, or despawn into pack
+        val nearDrop = LootDrop(
+            x = sim.playerX + 0.1f,
+            y = sim.playerY + 0.4f,
+            z = sim.playerZ,
+            vx = 0f,
+            vy = 0f,
+            vz = 0f,
+            itemId = ItemId.WATER_BOTTLE,
+            count = 1,
+            age = 0.5f,
+            id = sim.nextDropId++,
+        )
+        sim.drops.add(nearDrop)
+        repeat(1100) {
+            sim.progressionAndLootSystem.updateLootDrops(0.05f)
+        }
+        assertEquals(0, InventoryOps.countOf(sim.slots, ItemId.WATER_BOTTLE))
+        assertEquals(1, sim.drops.count { it.id == nearDrop.id })
+        assertEquals(sim.playerX + 0.1f, nearDrop.x, 0.001f)
+        assertEquals(1, sim.progressionAndLootSystem.nearbyGroundDropsHud().count { it.id == nearDrop.id })
+
+        // 2) Subsurface ground drop (y = -25) must NOT be deleted/autopicked up by shallow void threshold
+        sim.world.setBlock(px, -26, pz, BlockId.ASPHALT)
+        val subDrop = LootDrop(
+            x = sim.playerX,
+            y = -25f,
+            z = sim.playerZ,
+            vx = 0f,
+            vy = 0f,
+            vz = 0f,
+            itemId = ItemId.BANDAGE,
+            count = 2,
+            age = 1f,
+            id = sim.nextDropId++,
+        )
+        sim.drops.add(subDrop)
+        repeat(10) { sim.progressionAndLootSystem.updateLootDrops(0.1f) }
+        assertTrue("Subsurface drop at y=-25 must stay on ground", sim.drops.any { it.id == subDrop.id })
+        assertEquals(0, InventoryOps.countOf(sim.slots, ItemId.BANDAGE))
+
+        // 3) Searching an unlocked SUPPLY_CRATE drops loot on ground instead of auto-adding to pack
+        val crateX = px + 1
+        val crateZ = pz
+        sim.world.setBlock(crateX, py, crateZ, BlockId.SUPPLY_CRATE)
+        sim.unlockedContainers.add(com.example.game.core.ContainerCoord(crateX, py, crateZ))
+        val dropsBeforeCrate = sim.drops.size
+        val slotSnapshotBeforeCrate = sim.slots.map { it.copy() }
+        val (ox, oy, oz) = sim.getEyePosition()
+        val (dx, dy, dz) = sim.getLookDirection()
+        sim.worldInteractionSystem.handlePlaceOrUse(ox, oy, oz, dx, dy, dz, RaycastHit(crateX, py, crateZ, -1, 0, 0, 1f))
+        assertEquals(BlockId.AIR, sim.world.getBlock(crateX, py, crateZ))
+        assertTrue("Scavenged crate must spawn drops on the ground", sim.drops.size > dropsBeforeCrate)
+        assertEquals(
+            "Scavenged crate must not auto-insert items into inventory",
+            slotSnapshotBeforeCrate,
+            sim.slots.toList(),
+        )
+
+        // 4) Manual pickup from inventory via PickupGroundDrop moves item to pack and advances clock
+        val elapsedBefore = sim.worldElapsedSeconds
+        sim.commands.queue.add(GameCommand.PickupGroundDrop(nearDrop.id))
+        sim.step(0.05f)
+        assertEquals(1, InventoryOps.countOf(sim.slots, ItemId.WATER_BOTTLE))
+        assertFalse(sim.drops.any { it.id == nearDrop.id })
+        assertTrue("Manual pickup should advance CDDA clock", sim.worldElapsedSeconds > elapsedBefore)
+
+        // 5) Non-CDDA mode (FORGIVING) preserves normal magnet walk-over autopickup
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.FORGIVING, worldSeed = 77L, saveNow = false)
+        sim.input.inTitleDiorama = false
+        sim.input.simPaused = false
+        clearAllSlots(sim)
+        sim.progressionAndLootSystem.spawnLootDrop(sim.playerX, sim.playerY + 0.8f, sim.playerZ, ItemId.DIAMOND, 2)
+        sim.drops[0].age = 0.5f
+        sim.progressionAndLootSystem.updateLootDrops(0.05f)
+        assertTrue("Non-CDDA mode must keep magnet autopickup", sim.drops.isEmpty())
+        assertEquals(2, InventoryOps.countOf(sim.slots, ItemId.DIAMOND))
     }
 }

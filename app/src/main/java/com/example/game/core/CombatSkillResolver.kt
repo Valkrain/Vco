@@ -55,7 +55,7 @@ object CombatSkillResolver {
         if (itemId == 0) return SkillId.UNARMED
         return when (itemId) {
             ItemId.COMBAT_KNIFE -> SkillId.CUTTING
-            ItemId.SPEAR -> SkillId.PIERCING
+            ItemId.SPEAR, ItemId.PIKE -> SkillId.PIERCING
             ItemId.CROWBAR, ItemId.REINFORCED_CROWBAR, ItemId.WRENCH, ItemId.SCRAP_SHOVEL, ItemId.WELDING_TORCH -> SkillId.BASHING
             ItemId.SCRAP_AXE -> SkillId.CUTTING
             else -> {
@@ -67,6 +67,12 @@ object CombatSkillResolver {
                 }
             }
         }
+    }
+
+    /** Returns effective melee raycast reach in blocks (5.0f for 2-tile spears/pikes, 3.8f standard). */
+    fun meleeReachDistance(itemId: Int): Float {
+        val reachTiles = ItemRegistry.get(itemId)?.reachTiles ?: 1
+        return if (reachTiles >= 2) 5.0f else 3.8f
     }
 
     /** Classifies a firearm, bow, or thrown explosive into its governing ranged skill. */
@@ -144,6 +150,7 @@ object CombatSkillResolver {
         encumbranceRatio: Float,
         staminaRatio: Float,
         isSneaking: Boolean = false,
+        dodgeBonus: Float = 0f,
     ): Float {
         val dodgeLv = skills.getLevel(SkillId.DODGE)
         val footworkProg = skills.getProficiencyProgress(ProficiencyId.EVASIVE_FOOTWORK).progress
@@ -151,7 +158,7 @@ object CombatSkillResolver {
         val encPenalty = (encumbranceRatio.coerceIn(0f, 1.5f) - 0.35f).coerceAtLeast(0f) * 0.22f
         val fatiguePenalty = if (staminaRatio < 0.25f) (0.25f - staminaRatio) * 0.35f else 0f
         val sneakPenalty = if (isSneaking) 0.03f else 0f
-        return (base - encPenalty - fatiguePenalty - sneakPenalty).coerceIn(MIN_DODGE_CHANCE, MAX_DODGE_CHANCE)
+        return (base + dodgeBonus - encPenalty - fatiguePenalty - sneakPenalty).coerceIn(MIN_DODGE_CHANCE, MAX_DODGE_CHANCE)
     }
 
     fun rollDodge(
@@ -160,8 +167,9 @@ object CombatSkillResolver {
         staminaRatio: Float,
         isSneaking: Boolean,
         rng: Random,
+        dodgeBonus: Float = 0f,
     ): DodgeRollResult {
-        val chance = dodgeChance(skills, encumbranceRatio, staminaRatio, isSneaking)
+        val chance = dodgeChance(skills, encumbranceRatio, staminaRatio, isSneaking, dodgeBonus)
         val dodged = rng.nextFloat() < chance
         return DodgeRollResult(
             dodged = dodged,

@@ -408,9 +408,8 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         sim.cddaSurvival.addExertion(1.2f)
 
         for (drop in bp.deconstructDrops) {
-            val added = sim.addCddaItem(drop.itemId, drop.count)
-            if (added < drop.count) {
-                sim.spawnLootDrop(bx + 0.5f, by + 0.65f, bz + 0.5f, drop.itemId, drop.count - added)
+            if (drop.count > 0) {
+                sim.spawnLootDrop(bx + 0.5f, by + 0.65f, bz + 0.5f, drop.itemId, drop.count)
             }
         }
         val xp = sim.adjustSkillXp(bp.skillSpec.skill, (bp.skillSpec.successSkillXp * 0.55f).toInt().coerceAtLeast(8), announce = false)
@@ -453,6 +452,13 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         return null
     }
 
+    private fun worldMovableFurnitureInfo(bid: Byte): Pair<String, Float>? = when (bid) {
+        BlockId.SUPPLY_CRATE -> "Supply Crate" to 1.4f
+        BlockId.STORE_SHELF -> "Store Shelf" to 1.8f
+        BlockId.PARK_BENCH -> "Park Bench" to 1.5f
+        else -> null
+    }
+
     fun startDragFurniture(x: Int, y: Int, z: Int): Boolean {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
         if (sim.activeCraft != null) {
@@ -461,35 +467,37 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         }
         if (!sim.world.inBounds(x, y, z)) return false
         val bid = sim.world.getBlock(x, y, z)
-        val bp = CddaFurnitureCatalog.blueprintForBlock(bid) ?: return false
-        val baseDrag = bp.dragSeconds ?: run {
-            sim.showToast("${bp.name} is anchored in place", 0xFFF59E0B)
+        val bp = CddaFurnitureCatalog.blueprintForBlock(bid)
+        val worldMovable = if (bp == null) worldMovableFurnitureInfo(bid) else null
+        val furnName = bp?.name ?: worldMovable?.first ?: return false
+        val baseDrag = bp?.dragSeconds ?: worldMovable?.second ?: run {
+            sim.showToast("$furnName is anchored in place", 0xFFF59E0B)
             return false
         }
         if (distSqToBlock(x, y, z) > 28f) {
-            sim.showToast("Move closer to drag ${bp.name}", 0xFFF59E0B)
+            sim.showToast("Move closer to drag $furnName", 0xFFF59E0B)
             return false
         }
         val dest = findDragDestination(x, y, z) ?: run {
-            sim.showToast("No open adjacent floor tile to drag ${bp.name}", 0xFFF59E0B)
+            sim.showToast("No open adjacent floor tile to drag $furnName", 0xFFF59E0B)
             return false
         }
 
         sim.refreshCddaMovementStats()
         val duration = CddaMovementAndTime.scaleDurationForSpeed(baseDrag, sim.cddaSpeed).coerceAtLeast(0.6f)
         sim.activeCraft = ActiveCraftState(
-            recipeId = "drag_${bp.id}",
+            recipeId = "drag_${bp?.id ?: (bid.toInt() and 0xFF)}",
             station = CraftStation.INVENTORY,
             ingredients = emptyList(),
             elapsed = 0f,
             duration = duration,
             actionKind = TimedActionKind.DRAG_FURNITURE,
-            labelOverride = "Dragging ${bp.name}",
+            labelOverride = "Dragging $furnName",
             targetX = x,
             targetY = y,
             targetZ = z,
             targetBlockId = bid,
-            blueprintId = bp.id,
+            blueprintId = bp?.id ?: "",
             destX = dest.first,
             destY = y,
             destZ = dest.second,
@@ -573,6 +581,125 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             if (nextLatched) 0xFF34D399 else 0xFF94A3B8,
         )
         sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    /** Toggles an intact/cracked window glass block between open view and opaque closed curtain. */
+    fun toggleWindowCurtain(x: Int, y: Int, z: Int): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG || !sim.world.inBounds(x, y, z)) return false
+        val bid = sim.world.getBlock(x, y, z)
+        val packed = GrowthNode.packCoord(x, y, z)
+        when (bid) {
+            BlockId.CRACKED_GLASS, BlockId.VOID_GLASS, BlockId.SOLAR_GLASS -> {
+                val glassCode = when (bid) {
+                    BlockId.VOID_GLASS -> 1
+                    BlockId.SOLAR_GLASS -> 2
+                    else -> 0
+                }
+                sim.blockStates[packed] = glassCode
+                sim.world.setBlock(x, y, z, BlockId.WINDOW_CURTAIN_CLOSED)
+                sim.audio.playPlace()
+                sim.zombieAndStealthSystem.emitNoise(x + 0.5f, y + 0.5f, z + 0.5f, 10f)
+                sim.showToast("Closed window curtain — sightlines & light blocked", 0xFF38BDF8)
+                sim.saveDirty = true
+                sim.pushHudSnapshot()
+                return true
+            }
+            BlockId.WINDOW_CURTAIN_CLOSED -> {
+                val state = sim.blockStates.remove(packed) ?: 0
+                val restoreBlock = when (state and 3) {
+                    1 -> BlockId.VOID_GLASS
+                    2 -> BlockId.SOLAR_GLASS
+                    else -> BlockId.CRACKED_GLASS
+                }
+                sim.world.setBlock(x, y, z, restoreBlock)
+                sim.audio.playPlace()
+                sim.zombieAndStealthSystem.emitNoise(x + 0.5f, y + 0.5f, z + 0.5f, 10f)
+                sim.showToast("Opened window curtain", 0xFF94A3B8)
+                sim.saveDirty = true
+                sim.pushHudSnapshot()
+                return true
+            }
+            else -> return false
+        }
+    }
+
+    /** Computes a safe tactical peek camera offset around a corner or down/up a stair shaft without moving collider. */
+    fun computeBestPeekVector(): Pair<Triple<Float, Float, Float>, String>? {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return null
+        val yawRad = Math.toRadians(sim.yaw.toDouble()).toFloat()
+        val fwdX = kotlin.math.sin(yawRad)
+        val fwdZ = -kotlin.math.cos(yawRad)
+        val rightX = -fwdZ
+        val rightZ = fwdX
+        val eyeBaseY = sim.playerY + if (sim.input.isSneaking) GameSimulation.CROUCH_EYE_OFFSET else GameSimulation.STAND_EYE_OFFSET
+
+        fun isAirAt(wx: Float, wy: Float, wz: Float): Boolean {
+            val bx = floor(wx).toInt()
+            val by = floor(wy).toInt()
+            val bz = floor(wz).toInt()
+            return sim.world.inBounds(bx, by, bz) && !BlockRegistry.isOpaque(sim.world.getBlock(bx, by, bz))
+        }
+
+        // 1. Check stair/manhole edge directly ahead (peek down or up a level safely)
+        val aheadX = sim.playerX + fwdX * 0.95f
+        val aheadZ = sim.playerZ + fwdZ * 0.95f
+        val aheadBx = floor(aheadX).toInt()
+        val aheadBz = floor(aheadZ).toInt()
+        val footY = floor(sim.playerY).toInt()
+        if (sim.world.inBounds(aheadBx, footY - 1, aheadBz)) {
+            val belowAhead = sim.world.getBlock(aheadBx, footY - 1, aheadBz)
+            if (!BlockRegistry.isSolid(belowAhead) && isAirAt(aheadX, eyeBaseY - 0.55f, aheadZ)) {
+                return Triple(fwdX * 0.85f, -0.55f, fwdZ * 0.85f) to "Peeking Down"
+            }
+        }
+        // 2. Check left/right corner peek (standing behind cover or beside doorway)
+        val candidates = listOf(
+            Triple(rightX * 0.88f, 0f, rightZ * 0.88f) to "Peeking Right",
+            Triple(-rightX * 0.88f, 0f, -rightZ * 0.88f) to "Peeking Left",
+            Triple(fwdX * 0.72f, 0.25f, fwdZ * 0.72f) to "Peeking Over",
+        )
+        for (cand in candidates) {
+            val (ox, oy, oz) = cand.first
+            if (isAirAt(sim.playerX + ox, eyeBaseY + oy, sim.playerZ + oz)) {
+                return cand
+            }
+        }
+        return null
+    }
+
+    fun canPeekHere(): Boolean = sim.peekDirLabel != null || computeBestPeekVector() != null
+
+    fun togglePeek(): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (sim.peekDirLabel != null) {
+            cancelPeek(silent = false)
+            return false
+        }
+        val best = computeBestPeekVector()
+        if (best == null) {
+            sim.showToast("No open sightline to peek around here", 0xFFF59E0B)
+            return false
+        }
+        val (vec, label) = best
+        sim.peekOffsetX = vec.first
+        sim.peekOffsetY = vec.second
+        sim.peekOffsetZ = vec.third
+        sim.peekDirLabel = label
+        sim.showToast("$label (body stays hidden in cover)", 0xFF38BDF8)
+        sim.pushHudSnapshot()
+        return true
+    }
+
+    fun cancelPeek(silent: Boolean = true) {
+        if (sim.peekDirLabel == null && sim.peekOffsetX == 0f && sim.peekOffsetY == 0f && sim.peekOffsetZ == 0f) return
+        sim.peekOffsetX = 0f
+        sim.peekOffsetY = 0f
+        sim.peekOffsetZ = 0f
+        sim.peekDirLabel = null
+        if (!silent) {
+            sim.showToast("Pulled back from peek", 0xFF94A3B8)
+        }
         sim.pushHudSnapshot()
     }
 
@@ -660,7 +787,22 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         }
         val hit = sim.targetHit ?: return null
         val bid = sim.world.getBlock(hit.x, hit.y, hit.z)
-        val bp = CddaFurnitureCatalog.blueprintForBlock(bid) ?: return null
+        val bp = CddaFurnitureCatalog.blueprintForBlock(bid)
+        if (bp == null) {
+            val worldMovable = worldMovableFurnitureInfo(bid) ?: return null
+            return TargetedFurnitureHudState(
+                x = hit.x,
+                y = hit.y,
+                z = hit.z,
+                name = worldMovable.first,
+                isGhost = false,
+                canDeconstruct = false,
+                canDrag = findDragDestination(hit.x, hit.y, hit.z) != null,
+                isDoor = false,
+                isDoorLatched = false,
+                toolHint = "Drag",
+            )
+        }
         val isDoor = BlockId.isDoorBlock(bid)
         val state = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)] ?: 0
         return TargetedFurnitureHudState(

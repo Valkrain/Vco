@@ -358,7 +358,9 @@ internal fun BoxScope.HudTouchControls(
         }
     }
 
-    if (hud.activeBoss != null || hud.activeDragon != null || !tapToInteract) {
+    val hasTraditionalBoss = hud.worldMode != WorldMode.TIME_FREEZE_DEBUG &&
+        (hud.activeBoss != null || hud.activeDragon != null)
+    if (hasTraditionalBoss || !tapToInteract) {
         val atkScale = touchSettings.effectiveScale(HudElementId.ATTACK)
         val atkAlpha = touchSettings.effectiveOpacity(HudElementId.ATTACK)
         Box(

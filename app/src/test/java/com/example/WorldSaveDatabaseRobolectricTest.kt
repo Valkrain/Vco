@@ -417,4 +417,67 @@ class WorldSaveDatabaseRobolectricTest {
             rawDbFile.delete()
         }
     }
+
+    @Test
+    fun importBackupAsSlotRejectsLegacyCddaAndAcceptsV2AndTraditional() = runTest {
+        val baseSnap = buildSampleSnapshot()
+
+        // Legacy pre-Tier-3A CDDA backup (no CVER=2) must throw IllegalStateException
+        val legacyCddaSnap = baseSnap.copy(
+            meta = baseSnap.meta.copy(
+                slotId = "w_legacy_cdda",
+                worldName = "Old Cataclysm",
+                worldMode = WorldMode.TIME_FREEZE_DEBUG,
+                skillsBlob = "MELEE:1:0",
+            ),
+        )
+        val legacyEncoded = com.example.game.data.WorldBackupCodec.encode(legacyCddaSnap)
+        val legacyDecoded = com.example.game.data.WorldBackupCodec.decode(legacyEncoded)
+        val failure = runCatching {
+            repository.importBackupAsSlot(legacyDecoded, activate = false)
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+        assertNull(db.worldSaveDao().getWorldSlot("w_legacy_cdda"))
+
+        // V2 CDDA backup with elapsed clock (day 3) imports cleanly and reports day 3
+        val v2Skills = com.example.game.core.CddaLockSystem.mergeSaveBlob(
+            skillsBlob = "MELEE:1:0",
+            unlocked = emptySet(),
+            clockSeconds = 2.0 * 86_400.0 + 3600.0,
+            cddaSaveVersion = com.example.game.core.CDDA_TIER3B_SAVE_VERSION,
+            activeCharacterId = "char_imp",
+            characterBuildBlob = com.example.game.core.CddaCharacterBuild.defaultSurvivor("char_imp").serialize(),
+            characterAlive = true,
+            worldUnlocksBlob = "POWER_STORAGE|ALPHA|SOLAR_STARTER",
+        )
+        val v2Snap = baseSnap.copy(
+            meta = baseSnap.meta.copy(
+                slotId = "w_v2_cdda",
+                worldName = "New Cataclysm",
+                worldMode = WorldMode.TIME_FREEZE_DEBUG,
+                skillsBlob = v2Skills,
+            ),
+        )
+        val v2Decoded = com.example.game.data.WorldBackupCodec.decode(
+            com.example.game.data.WorldBackupCodec.encode(v2Snap),
+        )
+        repository.importBackupAsSlot(v2Decoded, activate = false)
+        assertEquals(3, repository.getDayNumberForSlot("w_v2_cdda"))
+        assertEquals(3, repository.getWorldUnlocksForSlot("w_v2_cdda").totalCount())
+
+        // Traditional backup is always allowed
+        val tradSnap = baseSnap.copy(
+            meta = baseSnap.meta.copy(
+                slotId = "w_trad_ok",
+                worldName = "Trad Ok",
+                worldMode = WorldMode.TRADITIONAL,
+                skillsBlob = "",
+            ),
+        )
+        val tradDecoded = com.example.game.data.WorldBackupCodec.decode(
+            com.example.game.data.WorldBackupCodec.encode(tradSnap),
+        )
+        repository.importBackupAsSlot(tradDecoded, activate = false)
+        assertEquals("Trad Ok", db.worldSaveDao().getWorldSlot("w_trad_ok")?.worldName)
+    }
 }

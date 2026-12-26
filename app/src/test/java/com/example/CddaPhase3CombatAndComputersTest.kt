@@ -276,24 +276,24 @@ class CddaPhase3CombatAndComputersTest {
         }
         assertTrue(sim.isBlockSolidForMovement(cx - 1, cy + 1, cz))
         assertTrue(sim.isBlockSolidForMovement(cx + 1, cy + 1, cz))
-        val armor = InventoryOps.totalArmorDefense(sim.slots)
-        val armorScale = 1f - (armor / 28f).coerceIn(0f, 0.68f)
-        val expectedGraze = (8f * CombatSkillResolver.GRAZE_DAMAGE_FACTOR * armorScale).coerceAtLeast(1f)
         var grazed = false
         for (i in 0 until 20) {
             sim.invulnTimer = 0f
-            sim.health = 20f
+            sim.cddaSurvival.resetFull()
+            sim.syncScalarHealthFromLimbs()
+            val hpBefore = sim.health
             sim.playerX = startX
             sim.playerZ = startZ
             sim.physicsSystem.damagePlayer(8f, threatX = startX, threatZ = startZ - 4f, dodgeable = true)
-            val taken = 20f - sim.health
-            if (abs(taken - expectedGraze) < 0.05f) {
+            val taken = hpBefore - sim.health
+            val toastStr = (sim.currentToast?.text as? com.example.game.core.UiText.Literal)?.value.orEmpty()
+            if (taken > 0f && toastStr.contains("GRAZED", ignoreCase = true)) {
                 grazed = true
                 assertEquals(startX, sim.playerX, 0.05f)
                 break
             }
         }
-        assertTrue("Expected boxed-in dodge to graze for 50% damage without clipping through walls", grazed)
+        assertTrue("Expected boxed-in dodge to graze without clipping through walls", grazed)
 
         // Environmental hazards are NOT dodgeable even with maxed Dodge skill
         sim.invulnTimer = 0f

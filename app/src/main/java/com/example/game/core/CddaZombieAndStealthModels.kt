@@ -4,7 +4,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-/** Four distinct evolving zombie archetypes for Cataclysm survival mode. */
+/** Seven distinct evolving zombie archetypes for Cataclysm survival mode. */
 enum class ZombieVariant(
     val id: String,
     val label: String,
@@ -27,6 +27,9 @@ enum class ZombieVariant(
     val widthScale: Float,
     val accentHex: Long,
     val combatXp: Int,
+    val spitsAcid: Boolean = false,
+    val firesElectricity: Boolean = false,
+    val smashesHeavyWalls: Boolean = false,
 ) {
     SHAMBLER(
         id = "shambler",
@@ -119,6 +122,78 @@ enum class ZombieVariant(
         widthScale = 1.32f,
         accentHex = 0xFFA78BFA,
         combatXp = 44,
+    ),
+    SPITTER(
+        id = "spitter",
+        label = "Acid Spitter",
+        maxHp = 28f,
+        walkSpeed = 1.40f,
+        chaseSpeed = 2.85f,
+        attackDamage = 9f,
+        attackCooldown = 1.40f,
+        attackRange = 1.60f,
+        sightRange = 19f,
+        hearSensitivity = 1.1f,
+        scentSensitivity = 1.15f,
+        bleedChance = 0.20f,
+        heavyBleedChance = 0.05f,
+        deepBiteChance = 0.10f,
+        grabsPlayer = false,
+        knocksBack = false,
+        breaksWeakBlocks = false,
+        bodyScale = 0.98f,
+        widthScale = 0.94f,
+        accentHex = 0xFF84CC16,
+        combatXp = 38,
+        spitsAcid = true,
+    ),
+    SHOCKER(
+        id = "shocker",
+        label = "Electric Shocker",
+        maxHp = 34f,
+        walkSpeed = 1.50f,
+        chaseSpeed = 3.15f,
+        attackDamage = 12f,
+        attackCooldown = 1.30f,
+        attackRange = 1.65f,
+        sightRange = 18f,
+        hearSensitivity = 1.25f,
+        scentSensitivity = 0.95f,
+        bleedChance = 0.16f,
+        heavyBleedChance = 0.05f,
+        deepBiteChance = 0.08f,
+        grabsPlayer = false,
+        knocksBack = false,
+        breaksWeakBlocks = false,
+        bodyScale = 1.03f,
+        widthScale = 0.92f,
+        accentHex = 0xFF22D3EE,
+        combatXp = 42,
+        firesElectricity = true,
+    ),
+    HULK(
+        id = "hulk",
+        label = "Armored Hulk",
+        maxHp = 95f,
+        walkSpeed = 1.15f,
+        chaseSpeed = 3.45f,
+        attackDamage = 26f,
+        attackCooldown = 1.90f,
+        attackRange = 2.15f,
+        sightRange = 20f,
+        hearSensitivity = 1.15f,
+        scentSensitivity = 0.95f,
+        bleedChance = 0.40f,
+        heavyBleedChance = 0.30f,
+        deepBiteChance = 0.14f,
+        grabsPlayer = true,
+        knocksBack = true,
+        breaksWeakBlocks = true,
+        bodyScale = 1.48f,
+        widthScale = 1.62f,
+        accentHex = 0xFFDC2626,
+        combatXp = 75,
+        smashesHeavyWalls = true,
     );
 
     companion object {
@@ -155,6 +230,15 @@ class ScentCell(
     var strength: Float,
 )
 
+/** Caustic acid puddle spat by Acid Spitters; burns player feet/legs while active. */
+class AcidPoolNode(
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val radius: Float = 1.15f,
+    var ttl: Float = 9.0f,
+)
+
 /** Active hostile zombie entity in Cataclysm mode. */
 class ZombieEntityState(
     val id: Int,
@@ -174,11 +258,19 @@ class ZombieEntityState(
     var wanderDirX: Float = 0f,
     var wanderDirZ: Float = 0f,
     var attackCooldown: Float = 0.4f,
+    var specialCooldown: Float = 1.6f,
     var swingAnim: Float = 0f,
     var hitFlash: Float = 0f,
     var animPhase: Float = 0f,
     var senseCooldown: Float = 0f,
     var isMoving: Boolean = false,
+    val appearanceSeed: Int = ((id * 2654435761L) and 0x7FFFL).toInt(),
+    val body: CreatureBodyState = CreatureBodyState(
+        maxTotalHp = variant.maxHp,
+        anatomy = CreatureAnatomy.HUMANOID,
+        allowDestruction = true,
+        headDestructionIsFatal = true,
+    ),
 )
 
 /** Downed zombie corpse that reanimates after [reviveTimerSeconds] unless [isPulped] is true. */
@@ -191,6 +283,8 @@ class ZombieCorpseState(
     var yaw: Float = 0f,
     var isPulped: Boolean = false,
     var reviveTimerSeconds: Float = DEFAULT_REVIVE_SECONDS,
+    var destroyedLimbMask: Int = 0,
+    val appearanceSeed: Int = ((id * 2654435761L) and 0x7FFFL).toInt(),
 ) {
     companion object {
         /** ~6 in-game hours scaled to active CDDA simulation time (420 seconds). */
@@ -217,7 +311,7 @@ object ZombieEvolutionTable {
         return (floor(safe / 86400.0).toInt() + 1).coerceAtLeast(1)
     }
 
-    /** Returns evolutionary spawn weights for each of the 4 variants on [day]. */
+    /** Returns evolutionary spawn weights for all 7 variants on [day]. */
     fun weightsForDay(day: Int): Map<ZombieVariant, Int> {
         val d = day.coerceAtLeast(1)
         return when {
@@ -226,24 +320,45 @@ object ZombieEvolutionTable {
                 ZombieVariant.RUNNER to 22,
                 ZombieVariant.GRABBER to 6,
                 ZombieVariant.BRUTE to 0,
+                ZombieVariant.SPITTER to 0,
+                ZombieVariant.SHOCKER to 0,
+                ZombieVariant.HULK to 0,
             )
             d == 2 -> mapOf(
-                ZombieVariant.SHAMBLER to 50,
-                ZombieVariant.RUNNER to 28,
-                ZombieVariant.GRABBER to 18,
+                ZombieVariant.SHAMBLER to 46,
+                ZombieVariant.RUNNER to 26,
+                ZombieVariant.GRABBER to 16,
                 ZombieVariant.BRUTE to 4,
+                ZombieVariant.SPITTER to 4,
+                ZombieVariant.SHOCKER to 4,
+                ZombieVariant.HULK to 0,
             )
             d in 3..4 -> mapOf(
-                ZombieVariant.SHAMBLER to 34,
-                ZombieVariant.RUNNER to 28,
-                ZombieVariant.GRABBER to 24,
-                ZombieVariant.BRUTE to 14,
+                ZombieVariant.SHAMBLER to 26,
+                ZombieVariant.RUNNER to 24,
+                ZombieVariant.GRABBER to 20,
+                ZombieVariant.BRUTE to 12,
+                ZombieVariant.SPITTER to 9,
+                ZombieVariant.SHOCKER to 9,
+                ZombieVariant.HULK to 0,
+            )
+            d in 5..6 -> mapOf(
+                ZombieVariant.SHAMBLER to 16,
+                ZombieVariant.RUNNER to 20,
+                ZombieVariant.GRABBER to 18,
+                ZombieVariant.BRUTE to 16,
+                ZombieVariant.SPITTER to 12,
+                ZombieVariant.SHOCKER to 12,
+                ZombieVariant.HULK to 6,
             )
             else -> mapOf(
-                ZombieVariant.SHAMBLER to 22,
-                ZombieVariant.RUNNER to 26,
-                ZombieVariant.GRABBER to 28,
-                ZombieVariant.BRUTE to 24,
+                ZombieVariant.SHAMBLER to 12,
+                ZombieVariant.RUNNER to 18,
+                ZombieVariant.GRABBER to 16,
+                ZombieVariant.BRUTE to 16,
+                ZombieVariant.SPITTER to 14,
+                ZombieVariant.SHOCKER to 14,
+                ZombieVariant.HULK to 10,
             )
         }
     }
@@ -274,7 +389,9 @@ object ZombieEvolutionTable {
             sb.append((z.y * 10f).roundToInt()).append(',')
             sb.append((z.z * 10f).roundToInt()).append(',')
             sb.append(z.yaw.roundToInt()).append(',')
-            sb.append((z.hp * 10f).roundToInt())
+            sb.append((z.hp * 10f).roundToInt()).append(',')
+            sb.append(z.body.serializeCompact()).append(',')
+            sb.append(z.appearanceSeed)
         }
         for (c in corpses.take(40)) {
             sb.append("|C:")
@@ -284,7 +401,9 @@ object ZombieEvolutionTable {
             sb.append((c.z * 10f).roundToInt()).append(',')
             sb.append(c.yaw.roundToInt()).append(',')
             sb.append(if (c.isPulped) 1 else 0).append(',')
-            sb.append(c.reviveTimerSeconds.roundToInt())
+            sb.append(c.reviveTimerSeconds.roundToInt()).append(',')
+            sb.append(c.destroyedLimbMask).append(',')
+            sb.append(c.appearanceSeed)
         }
         return sb.toString()
     }
@@ -312,7 +431,14 @@ object ZombieEvolutionTable {
                 val yaw = (p[4].toIntOrNull() ?: 0).toFloat()
                 val hp = ((p[5].toIntOrNull() ?: (variant.maxHp * 10f).roundToInt()) / 10f)
                     .coerceIn(1f, variant.maxHp)
-                outZombies.add(ZombieEntityState(nextId(), variant, x, y, z, yaw, hp))
+                val newId = nextId()
+                val seed = if (p.size >= 8) (p[7].toIntOrNull() ?: ((newId * 2654435761L) and 0x7FFFL).toInt())
+                else ((newId * 2654435761L) and 0x7FFFL).toInt()
+                val entity = ZombieEntityState(newId, variant, x, y, z, yaw, hp, appearanceSeed = seed)
+                if (p.size >= 7 && p[6].isNotBlank()) {
+                    entity.body.deserializeCompact(p[6])
+                }
+                outZombies.add(entity)
             } else if (tok.startsWith("C:")) {
                 val p = tok.substring(2).split(',')
                 if (p.size < 7) continue
@@ -323,7 +449,11 @@ object ZombieEvolutionTable {
                 val yaw = (p[4].toIntOrNull() ?: 0).toFloat()
                 val pulped = p[5] == "1"
                 val revive = (p[6].toFloatOrNull() ?: ZombieCorpseState.DEFAULT_REVIVE_SECONDS).coerceAtLeast(10f)
-                outCorpses.add(ZombieCorpseState(nextId(), variant, x, y, z, yaw, pulped, revive))
+                val destroyedMask = if (p.size >= 8) (p[7].toIntOrNull() ?: 0) else 0
+                val newId = nextId()
+                val seed = if (p.size >= 9) (p[8].toIntOrNull() ?: ((newId * 2654435761L) and 0x7FFFL).toInt())
+                else ((newId * 2654435761L) and 0x7FFFL).toInt()
+                outCorpses.add(ZombieCorpseState(newId, variant, x, y, z, yaw, pulped, revive, destroyedMask, appearanceSeed = seed))
             }
         }
     }

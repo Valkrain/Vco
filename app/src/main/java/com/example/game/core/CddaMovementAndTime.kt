@@ -48,8 +48,8 @@ object CddaMovementAndTime {
     const val SPRINT_RESUME_STAMINA = 10f
     const val IDLE_STAMINA_REGEN_PER_SEC = 14.0f
 
-    /** Sync rate between real/CDDA seconds and sky-cycle [dayTime] (0f..1f). */
-    const val DAY_TIME_PER_SECOND = 0.0022f
+    /** Sync rate between real/CDDA seconds and sky-cycle [dayTime] (0f..1f): 40 active minutes per full cycle. */
+    const val DAY_TIME_PER_SECOND = 1f / 2400f
 
     /** Starting world clock (Day 1, 08:00:00). */
     const val STARTING_CLOCK_SECONDS = 8.0 * 3600.0
@@ -68,6 +68,7 @@ object CddaMovementAndTime {
     const val COST_MELEE_ATTACK = 100
     const val COST_FIRE_GUN = 80
     const val COST_THROW_GRENADE = 120
+    const val COST_PICKUP_ITEM = 50
 
     /** Returns the CDDA terrain move cost from the block beneath feet and the block occupied at feet. */
     fun terrainMoveCostFor(

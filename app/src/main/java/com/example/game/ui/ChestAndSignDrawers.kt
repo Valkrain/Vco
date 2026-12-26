@@ -45,16 +45,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.game.core.FoodSpoilageEngine
+import com.example.game.core.FreshnessTier
 import com.example.game.core.GameCommand
 import com.example.game.core.HudSnapshot
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemRegistry
+import com.example.game.core.WorldMode
+import com.example.game.sim.GrowthNode
 import com.example.game.sim.RedstoneAndUtilitySystem
 import com.example.ui.theme.CrispIvory
 import com.example.ui.theme.MutedMist
 import com.example.ui.theme.ObsidianSlateDeep
 import com.example.ui.theme.SolarGold
 import com.example.ui.theme.SteelBorder
+import com.example.ui.theme.SteelSurface
 import com.example.ui.theme.VoidEmerald
 
 @Composable
@@ -62,9 +67,12 @@ internal fun ChestDrawerContent(
     hud: HudSnapshot,
     onCommand: (GameCommand) -> Unit,
 ) {
-    val chestSlots = hud.activeChest?.slots ?: List(18) { InventorySlot() }
+    val isCdda = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG
+    val activeChest = hud.activeChest
+    val isCoolStorage = isCdda && activeChest != null && GrowthNode.unpackY(activeChest.packedCoord) < 0
+    val chestSlots = activeChest?.slots ?: List(18) { InventorySlot() }
     val chestRows = remember(chestSlots.size) { chestSlots.indices.chunked(6) }
-    val chestTitle = hud.activeChest?.title?.takeIf { it.isNotBlank() }
+    val chestTitle = activeChest?.title?.takeIf { it.isNotBlank() }
     var inspectedItem by remember { mutableStateOf<InventorySlot?>(null) }
 
     Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -73,22 +81,47 @@ internal fun ChestDrawerContent(
             modifier = Modifier.weight(1f).fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = if (chestTitle != null) {
-                    stringResource(R.string.chest_named_storage_hint, chestTitle.uppercase())
-                } else {
-                    stringResource(R.string.chest_storage_hint)
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = SolarGold,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (chestTitle != null) {
+                        stringResource(R.string.chest_named_storage_hint, chestTitle.uppercase())
+                    } else {
+                        stringResource(R.string.chest_storage_hint)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SolarGold,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (isCoolStorage) {
+                    Text(
+                        text = stringResource(R.string.chest_cool_storage_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ObsidianSlateDeep,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .background(Color(0xFF38BDF8), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .testTag("chest_cool_storage_badge"),
+                    )
+                }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
                     .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
-                    .border(1.dp, SolarGold.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                    .border(
+                        1.dp,
+                        if (isCoolStorage) Color(0xFF38BDF8).copy(alpha = 0.7f) else SolarGold.copy(alpha = 0.5f),
+                        RoundedCornerShape(8.dp),
+                    )
                     .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -99,7 +132,8 @@ internal fun ChestDrawerContent(
                             ChestSlotTile(
                                 slot = slot,
                                 tag = "chest_slot_$idx",
-                                accent = SolarGold,
+                                accent = if (isCoolStorage) Color(0xFF38BDF8) else SolarGold,
+                                isCdda = isCdda,
                                 onClick = {
                                     slot?.takeIf { !it.isEmpty }?.let { inspectedItem = it }
                                     onCommand(GameCommand.ChestTransferSlot(fromChest = true, slotIndex = idx))
@@ -140,6 +174,7 @@ internal fun ChestDrawerContent(
                 emptyHint = stringResource(R.string.inspector_empty_chest),
                 cardTag = "chest_item_inspector",
                 nameTag = "chest_item_inspector_name",
+                isCdda = isCdda,
             )
         }
 
@@ -171,6 +206,7 @@ internal fun ChestDrawerContent(
                                     slot = slot,
                                     tag = "chest_pack_slot_$idx",
                                     accent = VoidEmerald,
+                                    isCdda = isCdda,
                                     onClick = {
                                         slot?.takeIf { !it.isEmpty }?.let { inspectedItem = it }
                                         onCommand(GameCommand.ChestTransferSlot(fromChest = false, slotIndex = idx))
@@ -190,6 +226,7 @@ private fun ChestSlotTile(
     slot: InventorySlot?,
     tag: String,
     accent: Color,
+    isCdda: Boolean = false,
     onClick: () -> Unit,
 ) {
     val slotDesc = if (slot != null && !slot.isEmpty) {
@@ -197,18 +234,55 @@ private fun ChestSlotTile(
     } else {
         stringResource(R.string.craft_slot_empty)
     }
+    val perishable = isCdda && slot != null && !slot.isEmpty && FoodSpoilageEngine.isPerishable(slot.itemId)
+    val freshnessTier = if (perishable && slot != null) FoodSpoilageEngine.tierFor(slot) else FreshnessTier.STABLE
+    val borderCol = when {
+        freshnessTier == FreshnessTier.ROTTEN -> Color(0xFFEF4444)
+        slot != null && !slot.isEmpty -> accent.copy(alpha = 0.7f)
+        else -> SteelBorder
+    }
     Box(
         modifier = Modifier
             .size(48.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(ObsidianSlateDeep)
-            .border(1.dp, if (slot != null && !slot.isEmpty) accent.copy(alpha = 0.7f) else SteelBorder, RoundedCornerShape(6.dp))
+            .border(1.dp, borderCol, RoundedCornerShape(6.dp))
             .semantics { contentDescription = slotDesc }
             .testTag(tag)
             .clickable(onClick = onClick),
     ) {
         if (slot != null && !slot.isEmpty) {
             PixelItemIcon(slot.itemId, Modifier.size(30.dp).align(Alignment.Center))
+            if (perishable) {
+                val frac = FoodSpoilageEngine.freshnessFraction(slot)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(SteelSurface),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(if (freshnessTier == FreshnessTier.ROTTEN) 1f else frac.coerceIn(0.06f, 1f))
+                            .background(Color(freshnessTier.accentHex)),
+                    )
+                }
+                if (freshnessTier == FreshnessTier.ROTTEN) {
+                    Text(
+                        text = stringResource(R.string.slot_rotten_tag),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrispIvory,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 2.dp, top = 3.dp)
+                            .background(Color(0xFFDC2626), RoundedCornerShape(3.dp))
+                            .padding(horizontal = 2.dp),
+                    )
+                }
+            }
             if (slot.count > 1) {
                 Text(
                     text = "${slot.count}",

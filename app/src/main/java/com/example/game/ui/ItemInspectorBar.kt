@@ -28,8 +28,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.game.core.CddaBookCatalog
+import com.example.game.core.CddaFirearmSystem
 import com.example.game.core.CddaInventoryControls
 import com.example.game.core.CddaWeightAndEncumbrance
+import com.example.game.core.FoodSpoilageEngine
+import com.example.game.core.FreshnessTier
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemCategory
 import com.example.game.core.ItemDef
@@ -70,11 +74,27 @@ internal fun ItemInspectorBar(
     unequipTimeLabel: String? = null,
     onDrop: (() -> Unit)? = null,
     dropTimeLabel: String? = null,
+    onDiscard: (() -> Unit)? = null,
+    onReadBook: (() -> Unit)? = null,
+    onClearJam: (() -> Unit)? = null,
+    onCleanGun: (() -> Unit)? = null,
+    onRepairGarment: (() -> Unit)? = null,
+    onReinforceGarment: (() -> Unit)? = null,
 ) {
     val activeSlot = slot?.takeIf { !it.isEmpty }
     val def = activeSlot?.let { ItemRegistry.get(it.itemId) }
-    val isEnchanted = activeSlot != null && activeSlot.enchant != ToolEnchant.NONE
+    val isFirearm = isCdda && activeSlot != null && CddaFirearmSystem.isFirearm(activeSlot.itemId)
+    val isEnchanted = activeSlot != null && !isFirearm && activeSlot.enchant != ToolEnchant.NONE
+    val freshnessBadge = if (isCdda && activeSlot != null) FoodSpoilageEngine.badgeLabel(activeSlot) else null
+    val freshnessTier = if (isCdda && activeSlot != null) FoodSpoilageEngine.tierFor(activeSlot) else FreshnessTier.STABLE
+    val gunJammed = isFirearm && activeSlot != null && CddaFirearmSystem.isJammed(activeSlot)
+    val gunFouling = if (isFirearm && activeSlot != null) CddaFirearmSystem.foulingOf(activeSlot) else 0
+    val bookSpec = if (isCdda && activeSlot != null) CddaBookCatalog.specFor(activeSlot.itemId) else null
+    val showDiscard = isCdda && activeSlot != null && !isWornSlot && onDiscard != null &&
+        (freshnessTier == FreshnessTier.ROTTEN || FoodSpoilageEngine.isPerishable(activeSlot.itemId))
     val borderColor = when {
+        gunJammed || freshnessTier == FreshnessTier.ROTTEN -> Color(0xFFEF4444).copy(alpha = 0.85f)
+        bookSpec != null -> Color(0xFF38BDF8).copy(alpha = 0.78f)
         isEnchanted -> ArcaneAmethyst.copy(alpha = 0.75f)
         activeSlot != null -> VoidEmerald.copy(alpha = 0.6f)
         else -> SteelBorder
@@ -85,8 +105,10 @@ internal fun ItemInspectorBar(
     val showUnload = gearSpec != null && loadedUnits > 0 && onUnload != null
     val showReload = gearSpec != null && loadedUnits < gearSpec.maxUnits && onReload != null
     val hasCddaActions = isCdda && activeSlot != null && (
-        onWear != null || onStow != null || onMove != null || showUnload || showReload ||
-            (isWornSlot && onUnequip != null) || onDrop != null
+        onReadBook != null || onClearJam != null || onCleanGun != null ||
+            onRepairGarment != null || onReinforceGarment != null ||
+            onWear != null || onStow != null || onMove != null || showUnload || showReload ||
+            (isWornSlot && onUnequip != null) || onDrop != null || showDiscard
         )
 
     Column(
@@ -114,15 +136,36 @@ internal fun ItemInspectorBar(
                     verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
                     val baseName = def?.name ?: ItemRegistry.nameOf(activeSlot.itemId)
-                    Text(
-                        text = baseName,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isEnchanted) ArcaneAmethyst else CrispIvory,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag(nameTag),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = baseName,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isEnchanted) ArcaneAmethyst else CrispIvory,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).testTag(nameTag),
+                        )
+                        if (freshnessBadge != null) {
+                            val badgeAccent = Color(freshnessTier.accentHex)
+                            Text(
+                                text = freshnessBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (freshnessTier == FreshnessTier.ROTTEN) CrispIvory else ObsidianSlateDeep,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .background(badgeAccent, RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    .testTag("inspector_freshness_badge"),
+                            )
+                        }
+                    }
                     val metaParts = buildInspectorMeta(def, activeSlot)
                     if (metaParts.isNotEmpty()) {
                         Text(
@@ -170,6 +213,61 @@ internal fun ItemInspectorBar(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("${cardTag}_cdda_meta"),
                         )
+                        if (bookSpec != null) {
+                            Text(
+                                text = stringResource(
+                                    R.string.cdda_inspector_book_meta,
+                                    bookSpec.targetSkill.label,
+                                    bookSpec.minSkillLevel,
+                                    bookSpec.maxSkillLevel,
+                                    bookSpec.unlockedRecipeIds.size,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF38BDF8),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("inspector_book_meta"),
+                            )
+                        }
+                        if (isFirearm && (gunJammed || gunFouling > 0)) {
+                            Text(
+                                text = if (gunJammed) {
+                                    stringResource(R.string.cdda_inspector_gun_jammed, gunFouling)
+                                } else {
+                                    stringResource(R.string.cdda_inspector_gun_fouling, gunFouling)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (gunJammed) Color(0xFFEF4444) else SolarGold,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("inspector_gun_status"),
+                            )
+                        }
+                        val armorSpec = com.example.game.core.CddaClothingAndArmor.specFor(activeSlot.itemId)
+                        if (armorSpec != null) {
+                            val cond = com.example.game.core.CddaClothingAndArmor.conditionOf(activeSlot)
+                            val effCov = (armorSpec.coveragePercent * cond.coverageMult).roundToInt().coerceIn(0, 99)
+                            val curDur = com.example.game.core.CddaClothingAndArmor.currentDurabilityFor(activeSlot)
+                            val maxDur = com.example.game.core.CddaClothingAndArmor.maxDurabilityFor(activeSlot)
+                            Text(
+                                text = stringResource(
+                                    R.string.cdda_inspector_garment_status,
+                                    cond.shortTag,
+                                    cond.label,
+                                    effCov,
+                                    curDur,
+                                    maxDur,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(cond.accentHex),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("inspector_garment_status"),
+                            )
+                        }
                     }
                 }
             } else {
@@ -191,6 +289,101 @@ internal fun ItemInspectorBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onReadBook != null) {
+                    Button(
+                        onClick = onReadBook,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF0284C7),
+                            contentColor = CrispIvory,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("pack_read_book_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_read_chapter),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onClearJam != null) {
+                    Button(
+                        onClick = onClearJam,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFDC2626),
+                            contentColor = CrispIvory,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("pack_clear_jam_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_clear_jam),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onCleanGun != null) {
+                    Button(
+                        onClick = onCleanGun,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VoidEmerald.copy(alpha = 0.28f),
+                            contentColor = VoidEmerald,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("pack_clean_gun_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_clean_gun),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onRepairGarment != null) {
+                    Button(
+                        onClick = onRepairGarment,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SolarGold.copy(alpha = 0.26f),
+                            contentColor = SolarGold,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_repair_garment"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_repair_garment),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onReinforceGarment != null) {
+                    Button(
+                        onClick = onReinforceGarment,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VoidEmerald.copy(alpha = 0.28f),
+                            contentColor = VoidEmerald,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_reinforce_garment"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_reinforce_garment),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
                 if (onWear != null) {
                     Button(
                         onClick = onWear,
@@ -312,6 +505,25 @@ internal fun ItemInspectorBar(
                             } else {
                                 stringResource(R.string.cdda_inspector_unequip)
                             },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (showDiscard && onDiscard != null) {
+                    Button(
+                        onClick = onDiscard,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF991B1B),
+                            contentColor = CrispIvory,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_discard_inspected"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_discard),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                         )

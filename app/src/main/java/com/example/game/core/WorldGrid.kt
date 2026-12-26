@@ -193,6 +193,9 @@ class WorldGrid {
         private set
     var lightInitialized: Boolean = false
     var furnacesLit: Boolean = false
+    /** Coordinates of currently powered CDDA worklights emitting full block light. */
+    @Volatile
+    var litWorklightCoords: Set<ContainerCoord> = emptySet()
     var dirty: BooleanArray = BooleanArray(TOTAL_CHUNKS) { true }
         private set
     private val streamedColumns = LinkedHashMap<Long, StreamedColumn>()

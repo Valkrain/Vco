@@ -16,6 +16,7 @@ import com.example.game.core.RecipeIngredient
 import com.example.game.core.SoundKind
 import com.example.game.core.TileId
 import com.example.game.core.WorldGrid
+import com.example.game.core.WorldMode
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -30,6 +31,7 @@ import kotlin.math.sqrt
  */
 internal class CombatAndAiSystem(private val sim: GameSimulation) {
     fun handleSummonBoss(bossId: Int) {
+        if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) return
         if (sim.activeBoss != null || sim.activeDragon != null) {
             sim.showToast(R.string.toast_finish_boss_first, 0xFFF59E0B, fallback = "Finish the active boss battle first!")
             return
@@ -456,6 +458,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                     a.isBaby = false
                     a.growthTimer = 0f
                     a.hp = 8f
+                    a.body.resetFull(8f)
                     unstuckAnimalIfEmbedded(a)
                     sim.spawnBlockParticles(a.x, a.y + animalHeight(a) * 0.6f, a.z, TileId.SWATCH_GLOW_GREEN, 8, 0.8f)
                     sim.showToast(
@@ -538,7 +541,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             if (a.stuckPauseTimer > 0f) a.stuckPauseTimer = (a.stuckPauseTimer - dt).coerceAtLeast(0f)
 
             val yawDelta = shortestAngleDeltaDeg(a.yaw, a.targetYaw)
-            val maxTurn = 220f * dt
+            val maxTurn = 220f * a.body.sightMultiplier().coerceAtLeast(0.55f) * dt
             a.yaw = if (abs(yawDelta) <= maxTurn) {
                 normalizeAngleDeg(a.targetYaw)
             } else {
@@ -563,12 +566,13 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                     }
                 }
 
-                // Frogs move with periodic rhythmic hops when wandering on ground
+                // Frogs move with periodic rhythmic hops when wandering on ground (weakened if hind legs injured)
                 val wantsMove = a.walkDirX != 0f || a.walkDirZ != 0f
+                val bodySpeedMult = a.body.speedMultiplier()
                 if (a.kind.bodyType == BodyType.AMPHIBIAN && onGround && !inWater && wantsMove) {
                     a.hopCooldown -= dt
                     if (a.hopCooldown <= 0f) {
-                        a.vy = 4.2f
+                        a.vy = 4.2f * bodySpeedMult.coerceAtLeast(0.55f)
                         a.isAirborne = true
                         a.hopCooldown = 1.1f + sim.rng.nextFloat() * 0.7f
                     }
@@ -583,7 +587,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                         BodyType.AMPHIBIAN -> if (a.isAirborne) 1.75f else if (inWater) 1.25f else 0.65f
                         BodyType.LIVESTOCK -> if (a.kind == AnimalKind.PIG) 1.25f else 1.35f
                     }
-                    val spd = if (inWater && !a.kind.isAquatic) baseSpd * 0.72f else baseSpd
+                    val spd = (if (inWater && !a.kind.isAquatic) baseSpd * 0.72f else baseSpd) * bodySpeedMult
                     val stepX = a.walkDirX * spd * dt
                     val stepZ = a.walkDirZ * spd * dt
                     val movedX = stepX != 0f && tryAnimalMoveAxis(a, hw, h, stepX, moveX = true, inWater = inWater)
@@ -638,7 +642,10 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         return null
     }
 
-    fun strikeAnimal(a: PassiveAnimalEntityState) {
+    fun strikeAnimal(
+        a: PassiveAnimalEntityState,
+        hitZone: com.example.game.core.LimbZone? = null,
+    ) {
         if (sim.attackCooldown > 0f) return
         val heldId = sim.slots[sim.selectedHotbarIndex].itemId
         val profile = com.example.game.core.CombatSkillResolver.meleeProfile(heldId, sim.skills)
@@ -646,15 +653,30 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         sim.swingProgress = 1f
         sim.audio.playSword()
         val heldDef = ItemRegistry.get(heldId)
-        val baseDmg = heldDef?.attackDamage ?: 2.5f
+        val baseDmg = (heldDef?.attackDamage ?: 2.5f) *
+            if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) sim.effectiveStats.meleeDamageMultiplier else 1f
         val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
             baseDmg, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
         )
+        val resolvedZone = hitZone ?: run {
+            val (ox, oy, oz) = sim.getEyePosition()
+            val (dx, dy, dz) = sim.getLookDirection()
+            com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                ox, oy, oz, dx, dy, dz,
+                a.x, a.y, a.z, a.yaw,
+                entityHeight = animalHeight(a),
+                anatomy = a.body.anatomy,
+                entityWidth = animalHalfWidth(a) * 2f,
+            )
+        }
         awardMeleeHitXp(profile, crit, a.x, a.y + animalHeight(a) * 0.6f, a.z)
-        applyDamageToAnimal(a, dmg)
+        applyDamageToAnimal(a, dmg, hitZone = resolvedZone, isCrit = crit)
     }
 
-    fun strikeZombie(z: com.example.game.core.ZombieEntityState) {
+    fun strikeZombie(
+        z: com.example.game.core.ZombieEntityState,
+        hitZone: com.example.game.core.LimbZone? = null,
+    ) {
         if (sim.attackCooldown > 0f) return
         val heldId = sim.slots[sim.selectedHotbarIndex].itemId
         val profile = com.example.game.core.CombatSkillResolver.meleeProfile(heldId, sim.skills)
@@ -663,19 +685,36 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         sim.swingProgress = 1f
         sim.audio.playSword()
         val heldDef = ItemRegistry.get(heldId)
-        val baseDmg = (heldDef?.attackDamage ?: 2.8f) * armMult
+        val baseDmg = (heldDef?.attackDamage ?: 2.8f) * armMult *
+            if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) sim.effectiveStats.meleeDamageMultiplier else 1f
         val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
             baseDmg, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
         )
+        val resolvedZone = hitZone ?: run {
+            val (ox, oy, oz) = sim.getEyePosition()
+            val (dx, dy, dz) = sim.getLookDirection()
+            com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                ox, oy, oz, dx, dy, dz,
+                z.x, z.y, z.z, z.yaw,
+                entityHeight = (if (z.body.isCrawler()) 0.82f else 1.84f) * z.variant.bodyScale,
+                anatomy = z.body.anatomy,
+                isCrawler = z.body.isCrawler(),
+                entityWidth = 0.85f * z.variant.widthScale,
+            )
+        }
+        val reachTiles = heldDef?.reachTiles ?: 1
+        val distToZombie = sqrt((z.x - sim.playerX) * (z.x - sim.playerX) + (z.z - sim.playerZ) * (z.z - sim.playerZ))
+        val reachKnockBoost = if (reachTiles >= 2 && distToZombie > 2.8f) 1.55f else 1.0f
         sim.cddaSurvival.addExertion(1.8f)
         sim.zombieAndStealthSystem.emitNoise(sim.playerX, sim.playerY, sim.playerZ, 26f)
         awardMeleeHitXp(profile, crit, z.x, z.y + 1.15f * z.variant.bodyScale, z.z)
         sim.zombieAndStealthSystem.damageZombie(
             z = z,
             damage = dmg,
-            knockX = z.x - sim.playerX,
-            knockZ = z.z - sim.playerZ,
+            knockX = (z.x - sim.playerX) * reachKnockBoost,
+            knockZ = (z.z - sim.playerZ) * reachKnockBoost,
             isCrit = crit,
+            hitZone = resolvedZone,
         )
     }
 
@@ -708,8 +747,15 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         }
     }
 
-    fun applyDamageToAnimal(a: PassiveAnimalEntityState, dmg: Float) {
-        a.hp -= dmg
+    fun applyDamageToAnimal(
+        a: PassiveAnimalEntityState,
+        dmg: Float,
+        hitZone: com.example.game.core.LimbZone? = null,
+        isCrit: Boolean = false,
+    ) {
+        val targetZone = hitZone ?: com.example.game.core.LimbZone.TORSO
+        val segHit = a.body.applyHit(targetZone, dmg, isCrit = isCrit)
+        a.hp -= segHit.effectiveTotalDamage
         a.hitFlash = 1f
         sim.spawnBlockParticles(a.x, a.y + animalHeight(a) * 0.6f, a.z, a.kind.primaryTile, 6, 0f)
         if (a.hp <= 0f) {
@@ -721,7 +767,21 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             }
             sim.redstoneAndUtilitySystem.pulseNearbySculk(a.x, a.y, a.z)
             sim.animals.remove(a)
+            sim.recordTargetCreatureHud(null)
             sim.saveDirty = true
+        } else {
+            if (segHit.newlyInjured) {
+                sim.showToast("${a.kind.displayName} ${segHit.zoneLabel} injured", 0xFFF59E0B)
+            }
+            sim.recordTargetCreatureHud(
+                a.body.toHudState(
+                    name = a.kind.displayName,
+                    hp = a.hp,
+                    maxHp = a.maxHp,
+                    accentHex = 0xFF34D399,
+                    lastHitLabel = if (segHit.newlyInjured) "${segHit.zoneLabel} injured" else "Hit ${segHit.zoneLabel}",
+                ),
+            )
         }
     }
 
@@ -772,7 +832,10 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         sim.showToast(R.string.toast_crystal_shattered, 0xFFC084FC, fallback = "Void Crystal shattered! (-40 Dragon HP)")
     }
 
-    fun strikeDragon(d: ActiveDragonState) {
+    fun strikeDragon(
+        d: ActiveDragonState,
+        hitZone: com.example.game.core.LimbZone? = null,
+    ) {
         if (sim.attackCooldown > 0f) return
         val heldId = sim.slots[sim.selectedHotbarIndex].itemId
         val profile = com.example.game.core.CombatSkillResolver.meleeProfile(heldId, sim.skills)
@@ -784,17 +847,58 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
             baseDmg, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
         )
+        val resolvedZone = hitZone ?: run {
+            val (ox, oy, oz) = sim.getEyePosition()
+            val (dx, dy, dz) = sim.getLookDirection()
+            com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                ox, oy, oz, dx, dy, dz,
+                d.x, d.y - 0.8f, d.z, d.yaw,
+                entityHeight = 2.2f,
+                anatomy = d.body.anatomy,
+                entityWidth = 5.4f,
+            )
+        }
         awardMeleeHitXp(profile, crit, d.x, d.y, d.z)
-        applyDamageToDragon(d, dmg)
+        applyDamageToDragon(d, dmg, hitZone = resolvedZone, isCrit = crit)
     }
 
-    fun applyDamageToDragon(d: ActiveDragonState, dmg: Float) {
-        d.hp -= dmg
+    fun applyDamageToDragon(
+        d: ActiveDragonState,
+        dmg: Float,
+        hitZone: com.example.game.core.LimbZone? = null,
+        isCrit: Boolean = false,
+    ) {
+        val targetZone = hitZone ?: com.example.game.core.LimbZone.TORSO
+        val segHit = d.body.applyHit(targetZone, dmg, isCrit = isCrit)
+        d.hp -= segHit.effectiveTotalDamage
+        if (segHit.fatalSegmentDestroyed) d.hp = 0f
         d.hitFlash = 1f
         sim.screenShake = 0.25f
-        sim.spawnBlockParticles(d.x, d.y, d.z, TileId.DRAGON_SCALE, 10, 1f)
+        val burstTile = if (segHit.newlyDestroyed) TileId.MAT_CRIMSON_LACQUER else TileId.DRAGON_SCALE
+        sim.spawnBlockParticles(d.x, d.y, d.z, burstTile, if (segHit.newlyDestroyed) 18 else 10, 1f)
         if (d.hp <= 0f) {
+            sim.recordTargetCreatureHud(null)
             onDragonDefeated(d)
+        } else {
+            val hitLabel = when {
+                segHit.newlyDestroyed -> "${segHit.zoneLabel} DESTROYED"
+                segHit.newlyInjured -> "${segHit.zoneLabel} injured"
+                else -> "Hit ${segHit.zoneLabel}"
+            }
+            if (segHit.newlyDestroyed) {
+                sim.showToast("Dragon ${segHit.zoneLabel} DESTROYED!", 0xFFEF4444)
+            } else if (segHit.newlyInjured) {
+                sim.showToast("Dragon ${segHit.zoneLabel} injured", 0xFFF59E0B)
+            }
+            sim.recordTargetCreatureHud(
+                d.body.toHudState(
+                    name = "Ender Void Dragon",
+                    hp = d.hp,
+                    maxHp = d.maxHp,
+                    accentHex = 0xFFA78BFA,
+                    lastHitLabel = hitLabel,
+                ),
+            )
         }
     }
 
@@ -819,8 +923,14 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
     }
 
     fun updateDragon(dt: Float) {
+        if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            sim.activeDragon = null
+            return
+        }
         val d = sim.activeDragon ?: return
-        d.wingPhase += dt * 4.8f
+        val wingEff = d.body.wingEfficiency()
+        val atkMult = d.body.attackDamageMultiplier()
+        d.wingPhase += dt * (4.8f * wingEff.coerceAtLeast(0.45f))
         if (d.hitFlash > 0f) d.hitFlash = (d.hitFlash - dt * 3.5f).coerceAtLeast(0f)
 
         val livingCrystals = d.crystals.count { it.alive }
@@ -832,43 +942,49 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             d.diveTimer -= dt
             val tx = sim.playerX - d.x; val ty = (sim.playerY + 2.2f) - d.y; val tz = sim.playerZ - d.z
             val dist = sqrt(tx * tx + ty * ty + tz * tz).coerceAtLeast(0.01f)
-            d.x += (tx / dist) * 9.5f * dt
-            d.y += (ty / dist) * 9.5f * dt
-            d.z += (tz / dist) * 9.5f * dt
+            val diveSpd = 9.5f * wingEff
+            d.x += (tx / dist) * diveSpd * dt
+            d.y += (ty / dist) * diveSpd * dt
+            d.z += (tz / dist) * diveSpd * dt
             d.yaw = Math.toDegrees(atan2(tx.toDouble(), (-tz).toDouble())).toFloat()
             if (dist < 2.2f) {
-                sim.physicsSystem.damagePlayer(8.5f, threatX = d.x, threatZ = d.z, dodgeable = true)
+                sim.physicsSystem.damagePlayer(8.5f * atkMult, threatX = d.x, threatZ = d.z, dodgeable = true)
                 d.diving = false
             } else if (d.diveTimer <= 0f) {
                 d.diving = false
             }
         } else {
-            d.orbitAngle += dt * 0.65f
+            d.orbitAngle += dt * (0.65f * wingEff)
             val rad = 9.5f
             val tx = 0.5f + cos(d.orbitAngle) * rad
             val tz = sin(d.orbitAngle) * rad
-            val ty = 5.4f + sin(d.orbitAngle * 2f) * 1.4f
+            // Crippled wings force a lower orbit altitude so melee & ranged hits connect easier
+            val baseAlt = 3.2f + 2.2f * wingEff
+            val ty = baseAlt + sin(d.orbitAngle * 2f) * (1.4f * wingEff)
             d.yaw = Math.toDegrees(atan2((tx - d.x).toDouble(), (-(tz - d.z)).toDouble())).toFloat()
-            d.x += (tx - d.x) * (dt * 2.5f).coerceAtMost(1f)
+            d.x += (tx - d.x) * (dt * 2.5f * wingEff.coerceAtLeast(0.45f)).coerceAtMost(1f)
             d.y += (ty - d.y) * (dt * 2.5f).coerceAtMost(1f)
-            d.z += (tz - d.z) * (dt * 2.5f).coerceAtMost(1f)
+            d.z += (tz - d.z) * (dt * 2.5f * wingEff.coerceAtLeast(0.45f)).coerceAtMost(1f)
         }
 
         d.attackTimer -= dt
         if (d.attackTimer <= 0f) {
             d.attackTimer = 3.2f
-            if (sim.rng.nextFloat() < 0.42f) {
+            if (sim.rng.nextFloat() < 0.42f * wingEff) {
                 d.diving = true
                 d.diveTimer = 2.4f
             } else {
                 val tx = sim.playerX - d.x; val ty = (sim.playerY + 1.0f) - d.y; val tz = sim.playerZ - d.z
                 val dist = sqrt(tx * tx + ty * ty + tz * tz).coerceAtLeast(0.01f)
-                sim.projectiles.add(Projectile(d.x, d.y, d.z, (tx / dist) * 8.4f, (ty / dist) * 8.4f, (tz / dist) * 8.4f, 6.5f, 3.8f, TileId.SWATCH_VOID))
+                sim.projectiles.add(Projectile(d.x, d.y, d.z, (tx / dist) * 8.4f, (ty / dist) * 8.4f, (tz / dist) * 8.4f, 6.5f * atkMult, 3.8f, TileId.SWATCH_VOID))
             }
         }
     }
 
-    fun strikeBoss(boss: ActiveBossState) {
+    fun strikeBoss(
+        boss: ActiveBossState,
+        hitZone: com.example.game.core.LimbZone? = null,
+    ) {
         if (sim.attackCooldown > 0f) return
         val heldId = sim.slots[sim.selectedHotbarIndex].itemId
         val profile = com.example.game.core.CombatSkillResolver.meleeProfile(heldId, sim.skills)
@@ -880,22 +996,64 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
             baseDmg, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
         )
+        val resolvedZone = hitZone ?: run {
+            val (ox, oy, oz) = sim.getEyePosition()
+            val (dx, dy, dz) = sim.getLookDirection()
+            com.example.game.core.CreatureBodyPartMath.pickZoneFromRay(
+                ox, oy, oz, dx, dy, dz,
+                boss.x, boss.y, boss.z, boss.yaw,
+                entityHeight = (if (boss.body.isCrawler()) 1.15f else 2.25f) * boss.def.scale,
+                anatomy = boss.body.anatomy,
+                isCrawler = boss.body.isCrawler(),
+                entityWidth = 1.35f * boss.def.scale,
+            )
+        }
         val kx = boss.x - sim.playerX
         val kz = boss.z - sim.playerZ
         val kl = sqrt(kx * kx + kz * kz).coerceAtLeast(0.01f)
         boss.x += (kx / kl) * 0.45f
         boss.z += (kz / kl) * 0.45f
         awardMeleeHitXp(profile, crit, boss.x, boss.y + 1.2f * boss.def.scale, boss.z)
-        applyDamageToBoss(boss, dmg)
+        applyDamageToBoss(boss, dmg, hitZone = resolvedZone, isCrit = crit)
     }
 
-    fun applyDamageToBoss(boss: ActiveBossState, dmg: Float) {
-        boss.hp -= dmg
+    fun applyDamageToBoss(
+        boss: ActiveBossState,
+        dmg: Float,
+        hitZone: com.example.game.core.LimbZone? = null,
+        isCrit: Boolean = false,
+    ) {
+        val targetZone = hitZone ?: com.example.game.core.LimbZone.TORSO
+        val segHit = boss.body.applyHit(targetZone, dmg, isCrit = isCrit)
+        boss.hp -= segHit.effectiveTotalDamage
+        if (segHit.fatalSegmentDestroyed) boss.hp = 0f
         boss.hitFlash = 1f
         sim.screenShake = 0.22f
-        sim.spawnBlockParticles(boss.x, boss.y + 1.2f * boss.def.scale, boss.z, boss.def.accentTile, 10, 1f)
+        val burstTile = if (segHit.newlyDestroyed) TileId.MAT_CRIMSON_LACQUER else boss.def.accentTile
+        sim.spawnBlockParticles(boss.x, boss.y + 1.2f * boss.def.scale, boss.z, burstTile, if (segHit.newlyDestroyed) 18 else 10, 1f)
         if (boss.hp <= 0f) {
+            sim.recordTargetCreatureHud(null)
             onBossDefeated(boss)
+        } else {
+            val hitLabel = when {
+                segHit.newlyDestroyed -> "${segHit.zoneLabel} DESTROYED"
+                segHit.newlyInjured -> "${segHit.zoneLabel} injured"
+                else -> "Hit ${segHit.zoneLabel}"
+            }
+            when {
+                segHit.becameCrawler -> sim.showToast("${boss.def.name} legs DESTROYED — crawling!", 0xFFEF4444)
+                segHit.newlyDestroyed -> sim.showToast("${boss.def.name} ${segHit.zoneLabel} DESTROYED!", 0xFFEF4444)
+                segHit.newlyInjured -> sim.showToast("${boss.def.name} ${segHit.zoneLabel} injured", 0xFFF59E0B)
+            }
+            sim.recordTargetCreatureHud(
+                boss.body.toHudState(
+                    name = boss.def.name,
+                    hp = boss.hp,
+                    maxHp = boss.def.maxHp,
+                    accentHex = boss.def.accentColor.toLong() and 0xFFFFFFFFL,
+                    lastHitLabel = hitLabel,
+                ),
+            )
         }
     }
 
@@ -923,6 +1081,10 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
     }
 
     fun updateBoss(dt: Float) {
+        if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            sim.activeBoss = null
+            return
+        }
         val boss = sim.activeBoss ?: return
         if (boss.hitFlash > 0f) boss.hitFlash = (boss.hitFlash - dt * 4f).coerceAtLeast(0f)
         if (boss.swingAnim > 0f) boss.swingAnim = (boss.swingAnim - dt * 3f).coerceAtLeast(0f)
@@ -932,11 +1094,13 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         val dist = sqrt(dx * dx + dz * dz).coerceAtLeast(0.01f)
         boss.yaw = Math.toDegrees(atan2(dx.toDouble(), (-dz).toDouble())).toFloat()
 
+        val speedMult = boss.body.speedMultiplier()
+        val atkMult = boss.body.attackDamageMultiplier()
         if (dist > 2.2f) {
-            val spd = boss.def.moveSpeed
+            val spd = boss.def.moveSpeed * speedMult
             boss.x = (boss.x + (dx / dist) * spd * dt).coerceIn(-12f, 12f)
             boss.z = (boss.z + (dz / dist) * spd * dt).coerceIn(-17f, 10f)
-            boss.walkAnim += dt * 5.2f
+            boss.walkAnim += dt * (5.2f * speedMult.coerceAtLeast(0.4f))
         }
         val targetY = maxOf(sim.playerY, 0.9f) + if (boss.def.attackKind == BossAttackKind.VOLLEY) 0.8f else 0.0f
         boss.y += (targetY - boss.y) * (dt * 2.4f).coerceAtMost(1f)
@@ -944,16 +1108,18 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         boss.attackTimer -= dt
         if (boss.attackTimer <= 0f) {
             boss.swingAnim = 1f
+            val effDmg = boss.def.damage * atkMult
             when (boss.def.attackKind) {
                 BossAttackKind.SLAM -> {
                     boss.attackTimer = 2.9f
-                    sim.shockwaves.add(ShockwaveRing(boss.x, 1.05f, boss.z, 0.8f, 6.2f, boss.def.damage, false, 0.35f, 0.9f, 0.55f))
+                    sim.shockwaves.add(ShockwaveRing(boss.x, 1.05f, boss.z, 0.8f, 6.2f, effDmg, false, 0.35f, 0.9f, 0.55f))
                 }
                 BossAttackKind.CHARGE -> {
                     boss.attackTimer = 2.4f
-                    boss.x = (boss.x + (dx / dist) * 2.5f).coerceIn(-12f, 12f)
-                    boss.z = (boss.z + (dz / dist) * 2.5f).coerceIn(-17f, 10f)
-                    if (dist < 4.2f) sim.physicsSystem.damagePlayer(boss.def.damage, threatX = boss.x, threatZ = boss.z, dodgeable = true)
+                    val chargeDist = 2.5f * speedMult
+                    boss.x = (boss.x + (dx / dist) * chargeDist).coerceIn(-12f, 12f)
+                    boss.z = (boss.z + (dz / dist) * chargeDist).coerceIn(-17f, 10f)
+                    if (dist < 4.2f) sim.physicsSystem.damagePlayer(effDmg, threatX = boss.x, threatZ = boss.z, dodgeable = true)
                 }
                 BossAttackKind.VOLLEY -> {
                     boss.attackTimer = 2.5f
@@ -962,12 +1128,12 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                         val ca = cos(angle); val sa = sin(angle)
                         val vx = (dirX * ca - dirZ * sa) * 6.8f
                         val vz = (dirX * sa + dirZ * ca) * 6.8f
-                        sim.projectiles.add(Projectile(boss.x, boss.y + 1.4f, boss.z, vx, -0.3f, vz, boss.def.damage * 0.75f, 3.0f, boss.def.accentTile))
+                        sim.projectiles.add(Projectile(boss.x, boss.y + 1.4f, boss.z, vx, -0.3f, vz, effDmg * 0.75f, 3.0f, boss.def.accentTile))
                     }
                 }
                 BossAttackKind.FLAME_RING -> {
                     boss.attackTimer = 2.3f
-                    sim.shockwaves.add(ShockwaveRing(boss.x, 1.05f, boss.z, 0.8f, 7.2f, boss.def.damage, false, 1.0f, 0.45f, 0.12f))
+                    sim.shockwaves.add(ShockwaveRing(boss.x, 1.05f, boss.z, 0.8f, 7.2f, effDmg, false, 1.0f, 0.45f, 0.12f))
                 }
                 BossAttackKind.TELEPORT_BARRAGE -> {
                     boss.attackTimer = 2.2f
@@ -976,8 +1142,8 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                     boss.z = (sim.playerZ + sin(ang) * 4.5f).coerceIn(-15f, 9f)
                     val ndx = sim.playerX - boss.x; val ndz = sim.playerZ - boss.z
                     val nd = sqrt(ndx * ndx + ndz * ndz).coerceAtLeast(0.01f)
-                    sim.projectiles.add(Projectile(boss.x, boss.y + 1.6f, boss.z, (ndx / nd) * 8.2f, -0.4f, (ndz / nd) * 8.2f, boss.def.damage * 0.8f, 3.0f, boss.def.accentTile))
-                    sim.shockwaves.add(ShockwaveRing(boss.x, 1.05f, boss.z, 0.6f, 5.2f, boss.def.damage * 0.75f, false, 0.75f, 0.35f, 1.0f))
+                    sim.projectiles.add(Projectile(boss.x, boss.y + 1.6f, boss.z, (ndx / nd) * 8.2f, -0.4f, (ndz / nd) * 8.2f, effDmg * 0.8f, 3.0f, boss.def.accentTile))
+                    sim.shockwaves.add(ShockwaveRing(boss.x, 1.05f, boss.z, 0.6f, 5.2f, effDmg * 0.75f, false, 0.75f, 0.35f, 1.0f))
                 }
             }
         }
@@ -1079,7 +1245,14 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                             if (boss.def.id == 3) 6.0f else 1.5f
                         } else p.damage
                         if (!p.isSnowball) awardRangedHitXp(p)
-                        applyDamageToBoss(boss, dmg)
+                        val bossZone = com.example.game.core.CreatureBodyPartMath.pickZoneFromHit(
+                            p.x, p.y, p.z, boss.x, boss.y, boss.z, boss.yaw,
+                            entityHeight = (if (boss.body.isCrawler()) 1.15f else 2.25f) * boss.def.scale,
+                            anatomy = boss.body.anatomy,
+                            isCrawler = boss.body.isCrawler(),
+                            entityWidth = 1.35f * boss.def.scale,
+                        )
+                        applyDamageToBoss(boss, dmg, hitZone = bossZone, isCrit = p.isCrit)
                         pit.remove()
                         continue
                     }
@@ -1103,26 +1276,41 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                             4.5f
                         } else p.damage
                         if (!p.isSnowball) awardRangedHitXp(p)
-                        applyDamageToDragon(dragon, dmg)
+                        val dragonZone = com.example.game.core.CreatureBodyPartMath.pickZoneFromHit(
+                            p.x, p.y, p.z, dragon.x, dragon.y - 0.8f, dragon.z, dragon.yaw,
+                            entityHeight = 2.2f,
+                            anatomy = dragon.body.anatomy,
+                            entityWidth = 5.4f,
+                        )
+                        applyDamageToDragon(dragon, dmg, hitZone = dragonZone, isCrit = p.isCrit)
                         pit.remove()
                         continue
                     }
                 }
                 val hitZombie = sim.zombieAndStealthSystem.zombies.firstOrNull { z ->
+                    val isCrawler = z.body.isCrawler()
                     val zdx = p.x - z.x
-                    val zdy = p.y - (z.y + 0.95f * z.variant.bodyScale)
+                    val zdy = p.y - (z.y + (if (isCrawler) 0.42f else 0.95f) * z.variant.bodyScale)
                     val zdz = p.z - z.z
-                    val hr = 0.62f * z.variant.widthScale
-                    zdx * zdx + zdz * zdz < hr * hr && abs(zdy) < 1.05f * z.variant.bodyScale
+                    val hr = (if (isCrawler) 0.76f else 0.62f) * z.variant.widthScale
+                    zdx * zdx + zdz * zdz < hr * hr && abs(zdy) < (if (isCrawler) 0.58f else 1.05f) * z.variant.bodyScale
                 }
                 if (hitZombie != null) {
                     if (!p.isSnowball) awardRangedHitXp(p)
+                    val zZone = com.example.game.core.CreatureBodyPartMath.pickZoneFromHit(
+                        p.x, p.y, p.z, hitZombie.x, hitZombie.y, hitZombie.z, hitZombie.yaw,
+                        entityHeight = (if (hitZombie.body.isCrawler()) 0.82f else 1.84f) * hitZombie.variant.bodyScale,
+                        anatomy = hitZombie.body.anatomy,
+                        isCrawler = hitZombie.body.isCrawler(),
+                        entityWidth = 0.85f * hitZombie.variant.widthScale,
+                    )
                     sim.zombieAndStealthSystem.damageZombie(
                         z = hitZombie,
                         damage = if (p.isSnowball) 1.0f else p.damage,
                         knockX = p.vx,
                         knockZ = p.vz,
                         isCrit = p.isCrit,
+                        hitZone = zZone,
                     )
                     pit.remove()
                     continue
@@ -1132,12 +1320,18 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                     adx * adx + ady * ady + adz * adz < 0.72f
                 }
                 if (hitAnimal != null) {
+                    val aZone = com.example.game.core.CreatureBodyPartMath.pickZoneFromHit(
+                        p.x, p.y, p.z, hitAnimal.x, hitAnimal.y, hitAnimal.z, hitAnimal.yaw,
+                        entityHeight = animalHeight(hitAnimal),
+                        anatomy = hitAnimal.body.anatomy,
+                        entityWidth = animalHalfWidth(hitAnimal) * 2f,
+                    )
                     if (p.isSnowball) {
                         sim.spawnBlockParticles(p.x, p.y, p.z, TileId.SNOW, 6, 0f)
-                        applyDamageToAnimal(hitAnimal, 1.0f)
+                        applyDamageToAnimal(hitAnimal, 1.0f, hitZone = aZone)
                     } else {
                         awardRangedHitXp(p)
-                        applyDamageToAnimal(hitAnimal, p.damage)
+                        applyDamageToAnimal(hitAnimal, p.damage, hitZone = aZone, isCrit = p.isCrit)
                     }
                     pit.remove()
                     continue
@@ -1148,14 +1342,86 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 continue
             }
 
+            // Enemy projectile block collision for Spitter acid globs & Shocker bolts
+            if (p.kind == ProjectileKind.ACID_SPIT || p.kind == ProjectileKind.ELECTRIC_BOLT) {
+                val ebx = floor(p.x).toInt()
+                val eby = floor(p.y).toInt()
+                val ebz = floor(p.z).toInt()
+                if (sim.world.inBounds(ebx, eby, ebz) && BlockRegistry.isSolid(sim.world.getBlock(ebx, eby, ebz))) {
+                    if (p.kind == ProjectileKind.ACID_SPIT) {
+                        sim.zombieAndStealthSystem.spawnAcidPool(p.x, eby + 1.02f, p.z)
+                        sim.spawnBlockParticles(p.x, eby + 1.08f, p.z, com.example.game.core.CddaTileId.CHEMICAL_SPILL, 8, 0.85f)
+                        sim.audio.playHit(com.example.game.core.SoundKind.GRASS)
+                    } else {
+                        sim.spawnBlockParticles(p.x, p.y, p.z, TileId.SWATCH_DIAMOND, 10, 1.0f)
+                        sim.audio.playHit(com.example.game.core.SoundKind.STONE)
+                    }
+                    pit.remove()
+                    continue
+                }
+            }
+
             val d = sqrt((p.x - sim.playerX) * (p.x - sim.playerX) + (p.z - sim.playerZ) * (p.z - sim.playerZ))
             if (d < 0.78f && abs(p.y - (sim.playerY + 1.0f)) < 1.2f) {
-                if (p.tileId == TileId.SWATCH_FIRE) {
-                    sim.burnTimer = maxOf(sim.burnTimer, 4.5f)
-                } else {
-                    sim.poisonTimer = maxOf(sim.poisonTimer, 5.0f)
+                when (p.kind) {
+                    ProjectileKind.ACID_SPIT -> {
+                        if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                            sim.cddaSurvival.pain = (sim.cddaSurvival.pain + 11f).coerceAtMost(100f)
+                            sim.zombieAndStealthSystem.spawnAcidPool(sim.playerX, floor(sim.playerY) + 0.02f, sim.playerZ)
+                            sim.showToast("Acid Spitter glob burns your skin!", 0xFF84CC16)
+                        } else {
+                            sim.poisonTimer = maxOf(sim.poisonTimer, 4.0f)
+                        }
+                        sim.spawnBlockParticles(sim.playerX, sim.playerY + 1.0f, sim.playerZ, com.example.game.core.CddaTileId.CHEMICAL_SPILL, 10, 0.9f)
+                    }
+                    ProjectileKind.ELECTRIC_BOLT -> {
+                        sim.slowTimer = maxOf(sim.slowTimer, 1.9f)
+                        sim.screenShake = maxOf(sim.screenShake, 0.34f)
+                        if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                            sim.cddaSurvival.pain = (sim.cddaSurvival.pain + 14f).coerceAtMost(100f)
+                            sim.showToast("Electric Shocker zaps you — stunned!", 0xFF22D3EE)
+                        }
+                        sim.spawnBlockParticles(sim.playerX, sim.playerY + 1.1f, sim.playerZ, TileId.SWATCH_DIAMOND, 12, 1.0f)
+                    }
+                    else -> {
+                        if (p.tileId == TileId.SWATCH_FIRE) {
+                            sim.burnTimer = maxOf(sim.burnTimer, 4.5f)
+                        } else {
+                            sim.poisonTimer = maxOf(sim.poisonTimer, 5.0f)
+                        }
+                    }
                 }
-                sim.physicsSystem.damagePlayer(p.damage, threatX = p.x, threatZ = p.z, dodgeable = true)
+                if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                    val dodged = sim.physicsSystem.tryAutoDodgeIncomingAttack(
+                        attackerX = p.x,
+                        attackerZ = p.z,
+                        attackerLabel = when (p.kind) {
+                            ProjectileKind.ACID_SPIT -> "Acid Spit"
+                            ProjectileKind.ELECTRIC_BOLT -> "Electric Bolt"
+                            else -> "Projectile"
+                        },
+                    )
+                    if (!dodged) {
+                        val hitKind = when (p.kind) {
+                            ProjectileKind.ACID_SPIT -> com.example.game.core.DamageKind.ACID
+                            ProjectileKind.ELECTRIC_BOLT -> com.example.game.core.DamageKind.BALLISTIC
+                            else -> com.example.game.core.DamageKind.BASH
+                        }
+                        val hit = sim.applyCddaArmorMitigatedHit(
+                            rawDamage = p.damage * 3.0f,
+                            damageKind = hitKind,
+                            bleedChance = if (p.kind == ProjectileKind.ACID_SPIT) 0.14f else 0.10f,
+                        )
+                        sim.syncScalarHealthFromLimbs()
+                        sim.hitFlashAlpha = maxOf(sim.hitFlashAlpha, 0.55f)
+                        sim.audio.playHurt()
+                        if (hit.fatalVitalLoss || sim.health <= 0f) {
+                            sim.physicsSystem.handleCddaPlayerDeath()
+                        }
+                    }
+                } else {
+                    sim.physicsSystem.damagePlayer(p.damage, threatX = p.x, threatZ = p.z, dodgeable = true)
+                }
                 pit.remove()
             } else if (p.life <= 0f) {
                 pit.remove()

@@ -4,12 +4,15 @@ enum class ItemCategory {
     BLOCK, MATERIAL, TOOL, WEAPON, ARMOR, FOOD, ORB
 }
 
-enum class ArmorSlot(val slotIndex: Int, val label: String) {
+enum class ArmorSlot(val slotIndex: Int, val label: String, val cddaOnly: Boolean = false) {
     HELMET(36, "Helmet"),
     CHEST(37, "Chest"),
     LEGS(38, "Legs"),
     BOOTS(39, "Boots"),
     BACK(40, "Back"),
+    BASE_TORSO(41, "Undershirt", cddaOnly = true),
+    OUTER_TORSO(42, "Outer Coat", cddaOnly = true),
+    HANDS(43, "Hands", cddaOnly = true),
 }
 
 enum class IconStyle {
@@ -30,6 +33,12 @@ enum class IconStyle {
     COMBAT_KNIFE, SPEAR, SMG, GRENADE_LAUNCHER, GRENADE_40MM, COMPUTER_TERMINAL,
     SPLINT, MAKESHIFT_SPLINT, PAINKILLERS, ANTIBIOTICS,
     GLOWSTICK, ROAD_MAP, METRO_MAP, LAB_BLUEPRINT,
+    SKILL_BOOK, FILE_FOLDER, MAGAZINE_CLIP, CLEANING_KIT, GAS_MASK, PIKE,
+    THERMAL_SHIRT, LEATHER_JACKET, KEVLAR_VEST, TACTICAL_GLOVES, STEEL_HELMET, HIKING_PACK,
+    LEATHER_PATCH, KEVLAR_PLATE,
+    TRAP_DEVICE, BARRICADE_BLOCK, SOLAR_PANEL_ICON, BATTERY_BANK_ICON, GENERATOR_ICON,
+    WORKLIGHT_ICON, MINIFRIDGE_ICON, CHARGER_ICON, AUTODOC_ICON,
+    FUEL_CAN, ANESTHETIC_KIT, MUTAGEN_VIAL, SERUM_VIAL, PURIFIER_VIAL, CBM_CANISTER,
 }
 
 object ItemId {
@@ -309,6 +318,82 @@ object ItemId {
     const val ROAD_MAP = 502
     const val METRO_MAP = 503
     const val LAB_BLUEPRINT = 504
+
+    // Phase 1 Preserved Food Extensions (505..506)
+    const val SMOKED_RATION = 505
+    const val PRESERVED_MEAL = 506
+
+    // Tier 2 Skill Books, Technical Manuals & Classified File Folders (507..516)
+    const val BOOK_SURVIVAL_GUIDE = 507
+    const val BOOK_WORKSHOP_MANUAL = 508
+    const val BOOK_TAILORING_MAGAZINE = 509
+    const val BOOK_FIRST_AID_MANUAL = 510
+    const val BOOK_ELECTRONICS_TEXTBOOK = 511
+    const val BOOK_MECHANICS_MANUAL = 512
+    const val BOOK_GUNSMITH_DIGEST = 513
+    const val FOLDER_PHARMA_DOSSIER = 514
+    const val FOLDER_MILITARY_ORDNANCE = 515
+    const val FOLDER_LAB_SYNTHESIS = 516
+
+    // Tier 2 Detachable Magazines, Firearm Maintenance, Smoke Protection & Polearm (517..522)
+    const val MAG_9MM = 517
+    const val MAG_SMG = 518
+    const val MAG_RIFLE = 519
+    const val GUN_CLEANING_KIT = 520
+    const val GAS_MASK = 521
+    const val PIKE = 522
+
+    // Tier 3A Layered Clothing, Tactical Armor, Backpacks & Tailoring Patches (523..530)
+    const val THERMAL_UNDERSHIRT = 523
+    const val LEATHER_JACKET = 524
+    const val KEVLAR_VEST = 525
+    const val TACTICAL_GLOVES = 526
+    const val STEEL_HELMET = 527
+    const val HIKING_PACK = 528
+    const val LEATHER_PATCH = 529
+    const val KEVLAR_PLATE = 530
+
+    // Tier 3B Traps & Reinforced Barricade (531..535)
+    const val ITEM_BEAR_TRAP = 531
+    const val ITEM_NAILBOARD_TRAP = 532
+    const val ITEM_CALTROPS = 533
+    const val ITEM_TRIPWIRE_ALARM = 534
+    const val ITEM_REINFORCED_BARRICADE = 535
+
+    // Tier 3B Base Power Grid & Autodoc Rig (536..542)
+    const val ITEM_SOLAR_PANEL = 536
+    const val ITEM_BATTERY_BANK = 537
+    const val ITEM_FUEL_GENERATOR = 538
+    const val ITEM_POWERED_WORKLIGHT = 539
+    const val ITEM_POWERED_MINIFRIDGE = 540
+    const val ITEM_CHARGING_STATION = 541
+    const val ITEM_AUTODOC_RIG = 542
+
+    // Tier 3B Fuel & Surgery Supplies (543..544)
+    const val FUEL_CAN = 543
+    const val ANESTHETIC_KIT = 544
+
+    // Tier 3B Mutagens, Targeted Serums & Purifier (545..550)
+    const val MUTAGEN_VIAL = 545
+    const val SERUM_ALPHA = 546
+    const val SERUM_BEAST = 547
+    const val SERUM_MEDICAL = 548
+    const val SERUM_CHITIN = 549
+    const val PURIFIER_VIAL = 550
+
+    // Tier 3B Bionic CBM Canisters (551..562)
+    const val CBM_POWER_STORAGE = 551
+    const val CBM_BATTERY_CHARGER = 552
+    const val CBM_TARGETING = 553
+    const val CBM_SUBDERMAL_ARMOR = 554
+    const val CBM_CLIMATE_CONTROL = 555
+    const val CBM_PAINKILLER = 556
+    const val CBM_METABOLIC = 557
+    const val CBM_MULTITOOL = 558
+    const val CBM_FLASHLIGHT = 559
+    const val CBM_ADRENALINE = 560
+    const val CBM_SHOCK_ABSORB = 561
+    const val CBM_BLOOD_FILTER = 562
 }
 
 data class ItemDef(
@@ -322,6 +407,11 @@ data class ItemDef(
     val attackDamage: Float = 2f,
     val armorSlot: ArmorSlot? = null,
     val armorDefense: Float = 0f,
+    val warmthC: Float = 0f,
+    val waterResistance: Float = 0f,
+    val breathability: Float = 1f,
+    val filterDefense: Float = 0f,
+    val reachTiles: Int = 1,
     val healAmount: Float = 0f,
     val hungerAmount: Float = 0f,
     val primaryColor: Int = 0xFF94A3B8.toInt(),
@@ -388,6 +478,11 @@ object ItemRegistry {
             BlockId.CONCRETE_BRICK, BlockId.SUBWAY_RAIL, BlockId.THIRD_RAIL, BlockId.MANHOLE_HATCH,
             BlockId.EMERGENCY_LIGHT_RED, BlockId.LAB_FLUORESCENT, BlockId.CHEMICAL_SPILL,
             BlockId.MURKY_SLUDGE, BlockId.METAL_GRATE, BlockId.BUNKER_DOOR, BlockId.GLOWSTICK_TORCH,
+            // Tier 3B blocks sit at 222..233 where GUNPOWDER..BIOME_SEED_* live
+            BlockId.BEAR_TRAP, BlockId.NAILBOARD_TRAP, BlockId.CALTROPS, BlockId.TRIPWIRE_ALARM,
+            BlockId.REINFORCED_BARRICADE, BlockId.SOLAR_PANEL, BlockId.BATTERY_BANK,
+            BlockId.FUEL_GENERATOR, BlockId.POWERED_WORKLIGHT, BlockId.POWERED_MINIFRIDGE,
+            BlockId.CHARGING_STATION, BlockId.AUTODOC_RIG,
         )
         for (id in 1..BlockId.MAX_ID) {
             val b = BlockRegistry.get(id.toByte())
@@ -593,10 +688,14 @@ object ItemRegistry {
     }
 
     private fun registerArmorSet(baseId: Int, prefix: String, defEach: Float, primary: Int, secondary: Int) {
-        reg(ItemDef(baseId, "$prefix Helm", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.HELMET, armorDefense = defEach * 0.85f, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.ARMOR))
-        reg(ItemDef(baseId + 1, "$prefix Chest", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.CHEST, armorDefense = defEach * 1.4f, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.ARMOR))
-        reg(ItemDef(baseId + 2, "$prefix Legs", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.LEGS, armorDefense = defEach * 1.15f, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.ARMOR))
-        reg(ItemDef(baseId + 3, "$prefix Boots", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.BOOTS, armorDefense = defEach * 0.7f, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.ARMOR))
+        val isLeather = prefix.equals("Leather", ignoreCase = true)
+        val warmBase = if (isLeather) 3.8f else 2.2f
+        val waterRes = if (isLeather) 0.45f else 0.65f
+        val breath = if (isLeather) 0.72f else 0.40f
+        reg(ItemDef(baseId, "$prefix Helm", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.HELMET, armorDefense = defEach * 0.85f, warmthC = warmBase * 0.75f, waterResistance = waterRes, breathability = breath, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.ARMOR))
+        reg(ItemDef(baseId + 1, "$prefix Chest", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.CHEST, armorDefense = defEach * 1.4f, warmthC = warmBase * 1.55f, waterResistance = waterRes, breathability = breath, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.ARMOR))
+        reg(ItemDef(baseId + 2, "$prefix Legs", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.LEGS, armorDefense = defEach * 1.15f, warmthC = warmBase * 1.15f, waterResistance = waterRes, breathability = breath, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.ARMOR))
+        reg(ItemDef(baseId + 3, "$prefix Boots", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.BOOTS, armorDefense = defEach * 0.7f, warmthC = warmBase * 0.85f, waterResistance = (waterRes + 0.15f).coerceAtMost(0.95f), breathability = breath, primaryColor = primary, secondaryColor = secondary, iconStyle = IconStyle.ARMOR))
     }
 
     private fun reg(def: ItemDef) {
