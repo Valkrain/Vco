@@ -63,23 +63,30 @@ internal fun ChestDrawerContent(
     onCommand: (GameCommand) -> Unit,
 ) {
     val chestSlots = hud.activeChest?.slots ?: List(18) { InventorySlot() }
-    val chestRows = remember { (0 until 18).chunked(6) }
+    val chestRows = remember(chestSlots.size) { chestSlots.indices.chunked(6) }
+    val chestTitle = hud.activeChest?.title?.takeIf { it.isNotBlank() }
     var inspectedItem by remember { mutableStateOf<InventorySlot?>(null) }
 
     Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Left: 18-slot Chest Storage + bulk transfer buttons
+        // Left: Dynamic-capacity Chest / Crate / Locker Storage + bulk transfer buttons
         Column(
             modifier = Modifier.weight(1f).fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = stringResource(R.string.chest_storage_hint),
+                text = if (chestTitle != null) {
+                    stringResource(R.string.chest_named_storage_hint, chestTitle.uppercase())
+                } else {
+                    stringResource(R.string.chest_storage_hint)
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = SolarGold,
             )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
                     .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
                     .border(1.dp, SolarGold.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                     .padding(10.dp),

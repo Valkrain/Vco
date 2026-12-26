@@ -246,6 +246,19 @@ object CddaRecipeCatalog {
                 failProfXp = 7,
             ),
         ),
+        cdda(
+            "cdda_glowstick", CddaCraftTab.GEAR, ItemId.GLOWSTICK, 2,
+            listOf(RecipeIngredient(ItemId.PLASTIC_SCRAP, 1), RecipeIngredient(ItemId.CHEMICAL_REAGENT, 1), RecipeIngredient(ItemId.GLASS_SHARD, 1)),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.APPLIED_SCIENCE,
+                difficulty = 1,
+                requiredProficiencies = listOf(ProficiencyId.PRINCIPLES_OF_CHEMISTRY),
+                successSkillXp = 22,
+                failSkillXp = 6,
+                successProfXp = 18,
+                failProfXp = 7,
+            ),
+        ),
         // Phase 2B: Tailoring base materials
         cdda(
             "cdda_cordage", CddaCraftTab.SALVAGE, ItemId.CORDAGE, 2,

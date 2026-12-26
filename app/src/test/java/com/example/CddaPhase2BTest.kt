@@ -93,10 +93,10 @@ class CddaPhase2BTest {
         sim.slots[1] = InventorySlot(ItemId.PADDED_VEST, 1)
         sim.slots[2] = InventorySlot(ItemId.CARGO_PANTS, 1)
         sim.slots[3] = InventorySlot(ItemId.CANVAS_BOOTS, 1)
-        sim.progressionAndLootSystem.handleEquipOrUseSlot(0)
-        sim.progressionAndLootSystem.handleEquipOrUseSlot(1)
-        sim.progressionAndLootSystem.handleEquipOrUseSlot(2)
-        sim.progressionAndLootSystem.handleEquipOrUseSlot(3)
+        for (slotIdx in 0..3) {
+            sim.progressionAndLootSystem.handleEquipOrUseSlot(slotIdx)
+            repeat(100) { if (sim.activeCraft != null) sim.step(0.05f) }
+        }
 
         val totalDefense = InventoryOps.totalArmorDefense(sim.slots)
         assertEquals(4.5f, totalDefense, 1e-4f)

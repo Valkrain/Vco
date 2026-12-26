@@ -56,12 +56,14 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     private var footstepNoiseAccum: Float = 0f
     private var spawnAccum: Float = 0f
     private var stealthXpAccum: Float = 0f
+    private val zombieTrapCooldowns = HashMap<Int, Float>()
 
     fun clearAll() {
         zombies.clear()
         corpses.clear()
         noiseEvents.clear()
         scentCells.clear()
+        zombieTrapCooldowns.clear()
         nextEntityId = 1
         lastNoiseDb = 0f
         scentDepositAccum = 0f
@@ -99,16 +101,35 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         }
     }
 
-    /** Computes current visual detection radius (meters) accounting for daylight, flashlight, crouching, and cover. */
+    /** Computes current visual detection radius (meters) accounting for daylight, underground darkness, flashlight/glowstick, crouching, and cover. */
     fun computePlayerVisibilityRadius(): Float {
         val isNight = sim.dayTime > 0.60f || sim.dayTime < 0.08f
         val isDuskOrDawn = !isNight && (sim.dayTime > 0.48f || sim.dayTime < 0.14f)
-        var base = when {
-            isNight && sim.flashlightOn -> 18.5f
-            isNight -> 6.5f
-            isDuskOrDawn && sim.flashlightOn -> 17.0f
-            isDuskOrDawn -> 11.5f
-            else -> 16.0f
+        val px = floor(sim.playerX).toInt()
+        val py = floor(sim.playerY + 1.0f).toInt()
+        val pz = floor(sim.playerZ).toInt()
+        val localSky = com.example.game.core.VoxelLightEngine.sampleSkyLight(sim.world, px, py, pz)
+        val localBlk = com.example.game.core.VoxelLightEngine.sampleBlockLight(sim.world, px, py, pz)
+        val holdingGlowstick = sim.slots.getOrNull(sim.selectedHotbarIndex)?.itemId == ItemId.GLOWSTICK
+        val inDarkSubsurface = sim.playerY < -0.5f && localSky < 0.20f
+
+        var base = if (inDarkSubsurface) {
+            when {
+                sim.flashlightOn -> 18.0f
+                holdingGlowstick -> 11.5f
+                localBlk >= 0.45f -> 14.0f
+                localBlk >= 0.18f -> 9.0f
+                else -> 4.5f
+            }
+        } else {
+            when {
+                isNight && sim.flashlightOn -> 18.5f
+                isNight && holdingGlowstick -> 11.0f
+                isNight -> 6.5f
+                isDuskOrDawn && sim.flashlightOn -> 17.0f
+                isDuskOrDawn -> 11.5f
+                else -> 16.0f
+            }
         }
         if (sim.input.isSneaking) base *= 0.60f
         if (sim.input.isSprinting) base *= 1.18f
@@ -173,7 +194,11 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         val wz = floor(sim.playerZ + sin(angle) * dist).toInt()
         if (!sim.world.inBounds(wx, 2, wz)) return null
         val groundY = findSurfaceSpawnY(wx, wz) ?: return null
-        val variant = forcedVariant ?: ZombieEvolutionTable.pickVariantForDay(day, sim.rng)
+        val variant = forcedVariant ?: if (groundY < -1) {
+            pickSubsurfaceVariant(wx, wz, groundY, day)
+        } else {
+            ZombieEvolutionTable.pickVariantForDay(day, sim.rng)
+        }
         val zEntity = ZombieEntityState(
             id = nextEntityId++,
             variant = variant,
@@ -185,6 +210,29 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         )
         zombies.add(zEntity)
         return zEntity
+    }
+
+    private fun pickSubsurfaceVariant(wx: Int, wz: Int, groundY: Int, day: Int): ZombieVariant {
+        val om = com.example.game.core.OvermapBlueprint.tileAtWorld(sim.world.worldSeed, wx, wz)
+        val r = sim.rng.nextInt(100)
+        return when {
+            om.special == com.example.game.core.OvermapSpecialKind.MILITARY_BUNKER -> when {
+                r < 45 -> ZombieVariant.BRUTE
+                r < 75 -> ZombieVariant.RUNNER
+                else -> ZombieVariant.GRABBER
+            }
+            om.special == com.example.game.core.OvermapSpecialKind.SCIENCE_LAB || groundY <= -20 -> when {
+                r < 35 -> ZombieVariant.BRUTE
+                r < 72 -> ZombieVariant.GRABBER
+                else -> ZombieVariant.RUNNER
+            }
+            groundY in -18..-2 -> when {
+                r < 35 -> ZombieVariant.GRABBER
+                r < 70 -> ZombieVariant.RUNNER
+                else -> ZombieVariant.SHAMBLER
+            }
+            else -> ZombieEvolutionTable.pickVariantForDay(day, sim.rng)
+        }
     }
 
     private fun findSurfaceSpawnY(wx: Int, wz: Int): Int? {
@@ -277,13 +325,18 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         val playerEyeY = sim.playerY + if (sim.input.isSneaking) GameSimulation.CROUCH_EYE_OFFSET else GameSimulation.STAND_EYE_OFFSET
 
         // Update active zombies
-        val zIt = zombies.iterator()
+        val activeSnapshot = zombies.toList()
         var nearbyUnspottedForStealthXp = false
-        while (zIt.hasNext()) {
-            val z = zIt.next()
+        for (z in activeSnapshot) {
+            if (z !in zombies) continue
             if (z.hitFlash > 0f) z.hitFlash = (z.hitFlash - dt * 3.5f).coerceAtLeast(0f)
             if (z.swingAnim > 0f) z.swingAnim = (z.swingAnim - dt * 3.2f).coerceAtLeast(0f)
             if (z.attackCooldown > 0f) z.attackCooldown = (z.attackCooldown - dt).coerceAtLeast(0f)
+            val prevTrapCd = zombieTrapCooldowns[z.id] ?: 0f
+            if (prevTrapCd > 0f) {
+                val nextTrapCd = prevTrapCd - dt
+                if (nextTrapCd <= 0f) zombieTrapCooldowns.remove(z.id) else zombieTrapCooldowns[z.id] = nextTrapCd
+            }
 
             val dxP = sim.playerX - z.x
             val dyP = sim.playerY - z.y
@@ -292,7 +345,8 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
 
             // Despawn very far idle zombies to keep simulation centered on active neighborhood
             if (distHoriz > 62f && z.aiState == ZombieAiState.IDLE) {
-                zIt.remove()
+                zombies.remove(z)
+                zombieTrapCooldowns.remove(z.id)
                 continue
             }
 
@@ -470,20 +524,51 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             }
         }
 
-        // Apply horizontal movement with 1-block step-up and Brute barrier smashing
+        // Check floor traps & slow-obstacle furniture at zombie's feet
+        val fx = floor(z.x).toInt()
+        val fy = floor(z.y + 0.12f).toInt()
+        val fz = floor(z.z).toInt()
+        if (sim.world.inBounds(fx, fy, fz)) {
+            when (sim.world.getBlock(fx, fy, fz)) {
+                BlockId.SPIKE_TRAP -> {
+                    speed *= 0.55f
+                    if ((zombieTrapCooldowns[z.id] ?: 0f) <= 0f) {
+                        zombieTrapCooldowns[z.id] = 0.95f
+                        sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+                        emitNoise(z.x, z.y, z.z, 26f)
+                        if (damageZombie(z, 8f)) return
+                    }
+                }
+                BlockId.SNARE_TRAP -> {
+                    speed *= 0.40f
+                    if ((zombieTrapCooldowns[z.id] ?: 0f) <= 0f) {
+                        zombieTrapCooldowns[z.id] = 1.25f
+                        sim.audio.playHit(com.example.game.core.SoundKind.GRASS)
+                        if (damageZombie(z, 3.5f)) return
+                    }
+                }
+                BlockId.WOODEN_TABLE -> {
+                    speed *= 0.68f
+                }
+            }
+        }
+
+        // Apply horizontal movement with 1-block step-up and barrier/furniture bashing
         z.isMoving = speed > 0.05f
         if (z.isMoving) {
             val stepX = moveDirX * speed * dt
             val stepZ = moveDirZ * speed * dt
             val nextX = z.x + stepX
             val nextZ = z.z + stepZ
+            val probeEdgeX = nextX + if (stepX >= 0f) ZOMBIE_HALF_WIDTH else -ZOMBIE_HALF_WIDTH
+            val probeEdgeZ = nextZ + if (stepZ >= 0f) ZOMBIE_HALF_WIDTH else -ZOMBIE_HALF_WIDTH
             if (!collidesZombie(nextX, z.y, z.z)) {
                 z.x = nextX
             } else if (!collidesZombie(nextX, z.y + 1.05f, z.z)) {
                 z.x = nextX
                 z.y += 1.02f
-            } else if (z.variant.breaksWeakBlocks && z.aiState == ZombieAiState.CHASING) {
-                tryBruteSmashAhead(z, nextX, z.z, dt)
+            } else if (z.aiState == ZombieAiState.CHASING) {
+                tryBruteSmashAhead(z, probeEdgeX, z.z, dt)
             }
 
             if (!collidesZombie(z.x, z.y, nextZ)) {
@@ -491,8 +576,8 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             } else if (!collidesZombie(z.x, z.y + 1.05f, nextZ)) {
                 z.z = nextZ
                 z.y += 1.02f
-            } else if (z.variant.breaksWeakBlocks && z.aiState == ZombieAiState.CHASING) {
-                tryBruteSmashAhead(z, z.x, nextZ, dt)
+            } else if (z.aiState == ZombieAiState.CHASING) {
+                tryBruteSmashAhead(z, z.x, probeEdgeZ, dt)
             }
             z.animPhase += dt * (4.2f + speed * 1.4f)
         }
@@ -519,14 +604,24 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         val bz = floor(probeZ).toInt()
         if (!sim.world.inBounds(bx, by, bz)) return
         val bid = sim.world.getBlock(bx, by, bz)
-        if (BlockRegistry.isGlassBlock(bid) || bid == BlockId.PLYWOOD_BARRICADE || bid == BlockId.WOOD_DOOR) {
-            val res = sim.blockDamageSystem.applyDamage(bx, by, bz, amount = 18f * dt)
-            if (res.destroyed) {
-                sim.world.setBlock(bx, by, bz, BlockId.AIR)
-                sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, BlockRegistry.get(bid).sideTile, 10, 0f)
-                emitNoise(bx + 0.5f, by + 0.5f, bz + 0.5f, 52f)
-                sim.saveDirty = true
+        val isBashable = BlockRegistry.isGlassBlock(bid) ||
+            bid == BlockId.PLYWOOD_BARRICADE ||
+            bid == BlockId.WOOD_DOOR ||
+            bid == BlockId.REINFORCED_DOOR ||
+            BlockId.isCddaFurniture(bid)
+        if (!isBashable) return
+        if (!z.variant.breaksWeakBlocks && !BlockId.isCddaFurniture(bid) && bid != BlockId.WOOD_DOOR) return
+        val bashDps = if (z.variant.breaksWeakBlocks) 18f else 5.5f
+        val res = sim.blockDamageSystem.applyDamage(bx, by, bz, amount = bashDps * dt)
+        if (res.destroyed) {
+            if (com.example.game.core.CddaFurnitureCatalog.blueprintForBlock(bid) != null) {
+                sim.furnitureSystem.spawnSmashedFurnitureDrops(bx, by, bz, bid)
             }
+            sim.blockStates.remove(GrowthNode.packCoord(bx, by, bz))
+            sim.world.setBlock(bx, by, bz, BlockId.AIR)
+            sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, BlockRegistry.get(bid).sideTile, 10, 0f)
+            emitNoise(bx + 0.5f, by + 0.5f, bz + 0.5f, 52f)
+            sim.saveDirty = true
         }
     }
 
@@ -646,7 +741,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     }
 
     /** Pulps an unpulped downed corpse permanently so it cannot reanimate. */
-    fun pulpCorpse(corpse: ZombieCorpseState): Boolean {
+    fun pulpCorpse(corpse: ZombieCorpseState, advanceClock: Boolean = true): Boolean {
         if (corpse.isPulped) return false
         corpse.isPulped = true
         corpse.reviveTimerSeconds = Float.POSITIVE_INFINITY
@@ -658,12 +753,17 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         sim.adjustSkillXp(SkillId.MELEE, 10, announce = false)
         sim.adjustSkillXp(SkillId.SURVIVAL, 8, announce = false)
         sim.adjustProficiencyXp(ProficiencyId.CRITICAL_STRIKES, 6, announce = false)
-        sim.advanceCddaTime(CddaMovementAndTime.actionSeconds(140, sim.cddaSpeed))
+        if (advanceClock) {
+            sim.advanceCddaTime(CddaMovementAndTime.actionSeconds(140, sim.cddaSpeed))
+        }
         sim.showToast("${corpse.variant.label} corpse pulped — won't revive", 0xFF34D399)
         sim.saveDirty = true
         sim.pushHudSnapshot()
         return true
     }
+
+    /** Looks up a corpse by its unique runtime id. */
+    fun findCorpseById(corpseId: Int): ZombieCorpseState? = corpses.firstOrNull { it.id == corpseId }
 
     /** Finds an unpulped corpse in front of the player or directly underfoot for pulping. */
     fun findNearbyUnpulpedCorpse(maxDist: Float = 2.75f): ZombieCorpseState? {

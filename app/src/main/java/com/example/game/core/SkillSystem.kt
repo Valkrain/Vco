@@ -491,7 +491,7 @@ data class MedicalUseOutcome(
  */
 object SkillActionResolver {
 
-    fun preview(spec: SkillActionSpec, skills: PlayerSkills): SkillActionPreview {
+    fun preview(spec: SkillActionSpec, skills: PlayerSkills, successBonus: Float = 0f): SkillActionPreview {
         val level = skills.getLevel(spec.skill)
         val totalProfs = spec.requiredProficiencies.size
         val missing = spec.requiredProficiencies.filter { !skills.isMastered(it) }
@@ -502,7 +502,7 @@ object SkillActionResolver {
 
         val baseChance = (0.76f + (level - spec.difficulty) * 0.055f).coerceIn(0.45f, 0.99f)
         val missingPenalty = missing.size * 0.14f
-        val successChance = (baseChance - missingPenalty).coerceIn(0.25f, 0.99f)
+        val successChance = (baseChance - missingPenalty + successBonus).coerceIn(0.25f, 0.99f)
 
         val delaySeconds = if (missing.isEmpty()) 0f else (1.2f + missing.size * 0.8f).coerceAtMost(3.2f)
         val retentionRate = (0.25f + level * 0.055f + masteredRatio * 0.25f).coerceIn(0.20f, 0.90f)
@@ -526,8 +526,9 @@ object SkillActionResolver {
         skills: PlayerSkills,
         ingredients: List<RecipeIngredient>,
         rng: Random,
+        successBonus: Float = 0f,
     ): SkillActionOutcome {
-        val preview = preview(spec, skills)
+        val preview = preview(spec, skills, successBonus = successBonus)
         val succeeded = rng.nextFloat() < preview.successChance
         val skillGain = if (succeeded) spec.successSkillXp.coerceAtLeast(1) else spec.failSkillXp.coerceAtLeast(1)
         val profGainEach = if (succeeded) spec.successProfXp.coerceAtLeast(1) else spec.failProfXp.coerceAtLeast(1)

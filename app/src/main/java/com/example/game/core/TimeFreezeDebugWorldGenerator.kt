@@ -28,8 +28,9 @@ object TimeFreezeDebugWorldGenerator {
         initialRadiusChunks: Int = 4,
     ): List<PassiveAnimalEntityState> {
         world.enableStreaming(
-            newChunksY = WorldGrid.CHUNKS_Y,
+            newChunksY = WorldGrid.CDDA_CHUNKS_Y,
             newSeaLevel = WorldGrid.NO_SEA_LEVEL,
+            newMinY = WorldGrid.CDDA_MIN_Y,
         )
         world.worldSeed = worldSeed
         world.altarX = WorldGrid.ALTAR_X

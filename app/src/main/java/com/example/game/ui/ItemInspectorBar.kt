@@ -59,11 +59,17 @@ internal fun ItemInspectorBar(
     modifier: Modifier = Modifier,
     isCdda: Boolean = false,
     isWornSlot: Boolean = false,
+    onWear: (() -> Unit)? = null,
+    wearTimeLabel: String? = null,
+    onStow: (() -> Unit)? = null,
+    stowTimeLabel: String? = null,
     onMove: (() -> Unit)? = null,
     onUnload: (() -> Unit)? = null,
     onReload: (() -> Unit)? = null,
     onUnequip: (() -> Unit)? = null,
+    unequipTimeLabel: String? = null,
     onDrop: (() -> Unit)? = null,
+    dropTimeLabel: String? = null,
 ) {
     val activeSlot = slot?.takeIf { !it.isEmpty }
     val def = activeSlot?.let { ItemRegistry.get(it.itemId) }
@@ -78,7 +84,10 @@ internal fun ItemInspectorBar(
     val loadedUnits = if (gearSpec != null && activeSlot != null) CddaInventoryControls.loadedUnits(activeSlot, gearSpec) else 0
     val showUnload = gearSpec != null && loadedUnits > 0 && onUnload != null
     val showReload = gearSpec != null && loadedUnits < gearSpec.maxUnits && onReload != null
-    val hasCddaActions = isCdda && activeSlot != null && (onMove != null || showUnload || showReload || (isWornSlot && onUnequip != null) || onDrop != null)
+    val hasCddaActions = isCdda && activeSlot != null && (
+        onWear != null || onStow != null || onMove != null || showUnload || showReload ||
+            (isWornSlot && onUnequip != null) || onDrop != null
+        )
 
     Column(
         modifier = modifier
@@ -182,6 +191,52 @@ internal fun ItemInspectorBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onWear != null) {
+                    Button(
+                        onClick = onWear,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ArcaneAmethyst.copy(alpha = 0.28f),
+                            contentColor = CrispIvory,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_wear_inspected"),
+                    ) {
+                        Text(
+                            text = if (wearTimeLabel != null) {
+                                stringResource(R.string.cdda_inspector_wear, wearTimeLabel)
+                            } else {
+                                stringResource(R.string.cdda_inspector_wear, "")
+                            }.trim(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onStow != null) {
+                    Button(
+                        onClick = onStow,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF0C4A6E),
+                            contentColor = CrispIvory,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_stow_inspected"),
+                    ) {
+                        Text(
+                            text = if (stowTimeLabel != null) {
+                                stringResource(R.string.cdda_inspector_stow_timed, stowTimeLabel)
+                            } else {
+                                stringResource(R.string.cdda_inspector_stow_timed, "")
+                            }.trim(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
                 if (onMove != null) {
                     Button(
                         onClick = onMove,
@@ -252,7 +307,11 @@ internal fun ItemInspectorBar(
                             .testTag("btn_unequip_inspected"),
                     ) {
                         Text(
-                            text = stringResource(R.string.cdda_inspector_unequip),
+                            text = if (unequipTimeLabel != null) {
+                                stringResource(R.string.cdda_inspector_unequip_timed, unequipTimeLabel)
+                            } else {
+                                stringResource(R.string.cdda_inspector_unequip)
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                         )
@@ -271,7 +330,11 @@ internal fun ItemInspectorBar(
                             .testTag("btn_drop_inspected"),
                     ) {
                         Text(
-                            text = stringResource(R.string.cdda_inspector_drop),
+                            text = if (dropTimeLabel != null) {
+                                stringResource(R.string.cdda_inspector_drop_timed, dropTimeLabel)
+                            } else {
+                                stringResource(R.string.cdda_inspector_drop)
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                         )

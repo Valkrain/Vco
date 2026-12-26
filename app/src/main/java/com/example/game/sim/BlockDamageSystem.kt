@@ -205,7 +205,7 @@ internal class BlockDamageSystem(private val sim: GameSimulation) {
             if (res.destroyed) {
                 blocksDestroyed++
                 val packed = GrowthNode.packCoord(x, y, z)
-                if (bid == BlockId.CHEST) {
+                if (BlockId.isPlayerStorageBlock(bid)) {
                     sim.redstoneAndUtilitySystem.dropChestContentsOnBreak(packed, x, y, z)
                 }
                 sim.growthNodes.remove(packed)
@@ -233,9 +233,15 @@ internal class BlockDamageSystem(private val sim: GameSimulation) {
                             .coerceIn(0.35f, 0.85f)
                         if (sim.rng.nextFloat() < surviveChance) {
                             if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
-                                val matDrops = CddaLootTables.dismantleDropsFor(bid, sim.rng)
-                                for (d in matDrops) {
-                                    sim.spawnLootDrop(x + 0.5f, y + 0.5f, z + 0.5f, d.itemId, d.count)
+                                val furnBp = com.example.game.core.CddaFurnitureCatalog.blueprintForBlock(bid)
+                                if (furnBp != null) {
+                                    for (d in furnBp.smashedDrops) {
+                                        sim.spawnLootDrop(x + 0.5f, y + 0.5f, z + 0.5f, d.itemId, d.count)
+                                    }
+                                } else {
+                                    for (d in CddaLootTables.dismantleDropsFor(bid, sim.rng)) {
+                                        sim.spawnLootDrop(x + 0.5f, y + 0.5f, z + 0.5f, d.itemId, d.count)
+                                    }
                                 }
                             } else {
                                 val out = BlockMechanics.resolveBlockHarvest(bid, ToolType.PICKAXE, ToolTier.STONE, 0, sim.rng)

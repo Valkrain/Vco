@@ -29,6 +29,7 @@ enum class IconStyle {
     MURKY_WATER, HERBAL_TEA, COOKED_RATION, BERRY_JAM, PICKLED_HERBS, CANNED_STEW, CAMPFIRE,
     COMBAT_KNIFE, SPEAR, SMG, GRENADE_LAUNCHER, GRENADE_40MM, COMPUTER_TERMINAL,
     SPLINT, MAKESHIFT_SPLINT, PAINKILLERS, ANTIBIOTICS,
+    GLOWSTICK, ROAD_MAP, METRO_MAP, LAB_BLUEPRINT,
 }
 
 object ItemId {
@@ -302,6 +303,12 @@ object ItemId {
     const val MAKESHIFT_SPLINT = 498
     const val PAINKILLERS = 499
     const val ANTIBIOTICS = 500
+
+    // Subsurface Lighting & Overmap Scouting (501..504)
+    const val GLOWSTICK = 501
+    const val ROAD_MAP = 502
+    const val METRO_MAP = 503
+    const val LAB_BLUEPRINT = 504
 }
 
 data class ItemDef(
@@ -373,6 +380,14 @@ object ItemRegistry {
             BlockId.COMPUTER_TERMINAL,
             // Sprite rubble pile sits at 199 where SAPLING_SPRUCE lives
             BlockId.RUBBLE_PILE,
+            // CDDA constructed furniture & fortifications sit at 200..209 where SAPLING_JUNGLE..ENDER_EYE live
+            BlockId.CANVAS_COT, BlockId.STORAGE_CRATE, BlockId.WOODEN_TABLE, BlockId.WOOD_STOVE,
+            BlockId.BUILT_LOCKER, BlockId.CDDA_BOOKSHELF, BlockId.IMPROVISED_WORKBENCH,
+            BlockId.REINFORCED_DOOR, BlockId.SPIKE_TRAP, BlockId.SANDBAG_WALL,
+            // Subsurface blocks sit at 210..220 where DRAGON_SCALE..FLINT_AND_STEEL live
+            BlockId.CONCRETE_BRICK, BlockId.SUBWAY_RAIL, BlockId.THIRD_RAIL, BlockId.MANHOLE_HATCH,
+            BlockId.EMERGENCY_LIGHT_RED, BlockId.LAB_FLUORESCENT, BlockId.CHEMICAL_SPILL,
+            BlockId.MURKY_SLUDGE, BlockId.METAL_GRATE, BlockId.BUNKER_DOOR, BlockId.GLOWSTICK_TORCH,
         )
         for (id in 1..BlockId.MAX_ID) {
             val b = BlockRegistry.get(id.toByte())

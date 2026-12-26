@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -125,22 +126,35 @@ internal fun BoxScope.HudTopChrome(
                 color = SolarGold,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            val (modeRes, modeColor) = when (hud.worldMode) {
-                WorldMode.CLASSIC -> R.string.hud_mode_classic to SolarGold
-                WorldMode.TRADITIONAL -> R.string.hud_mode_traditional to Color(0xFF2DD4BF)
-                WorldMode.TIME_FREEZE_DEBUG -> R.string.hud_mode_time_freeze to Color(0xFF38BDF8)
-                WorldMode.FORGIVING -> R.string.hud_mode_sky to VoidEmerald
+        val isCdda = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("hud_status_bar"),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!isCdda) {
+                val (modeRes, modeColor) = when (hud.worldMode) {
+                    WorldMode.CLASSIC -> R.string.hud_mode_classic to SolarGold
+                    WorldMode.TRADITIONAL -> R.string.hud_mode_traditional to Color(0xFF2DD4BF)
+                    WorldMode.TIME_FREEZE_DEBUG -> R.string.hud_mode_time_freeze to Color(0xFF38BDF8)
+                    WorldMode.FORGIVING -> R.string.hud_mode_sky to VoidEmerald
+                }
+                Text(
+                    text = stringResource(modeRes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ObsidianSlateDeep,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .testTag("hud_mode_pill")
+                        .background(modeColor, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
             }
-            Text(
-                text = stringResource(modeRes),
-                style = MaterialTheme.typography.labelSmall,
-                color = ObsidianSlateDeep,
-                modifier = Modifier
-                    .background(modeColor, RoundedCornerShape(4.dp))
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-            )
-            if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            if (isCdda) {
                 val (pillRes, pillBg, pillFg) = when (hud.timeFreezeState) {
                     TimeFreezeState.FROZEN -> Triple(R.string.hud_time_frozen, Color(0xFF0C4A6E), Color(0xFFBAE6FD))
                     TimeFreezeState.WAIT -> Triple(R.string.hud_time_wait, SolarGold, ObsidianSlateDeep)
@@ -167,6 +181,8 @@ internal fun BoxScope.HudTopChrome(
                         text = stringResource(pillRes, hud.timeScale),
                         style = MaterialTheme.typography.labelSmall,
                         color = pillFg,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
                 val districtAccent = Color(hud.currentDistrict.accentHex)
@@ -174,6 +190,8 @@ internal fun BoxScope.HudTopChrome(
                     text = hud.currentDistrict.label,
                     style = MaterialTheme.typography.labelSmall,
                     color = districtAccent,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .testTag("hud_district_pill")
                         .background(ObsidianSlateDeep.copy(alpha = 0.78f), RoundedCornerShape(4.dp))
@@ -190,6 +208,8 @@ internal fun BoxScope.HudTopChrome(
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = CrispIvory,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .testTag("hud_cdda_speed_pill")
                         .background(ObsidianSlateDeep.copy(alpha = 0.82f), RoundedCornerShape(4.dp))
@@ -208,6 +228,8 @@ internal fun BoxScope.HudTopChrome(
                         style = MaterialTheme.typography.labelSmall,
                         color = CrispIvory,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .testTag("hud_enc_warning_pill")
                             .background(Color(0xFFB91C1C), RoundedCornerShape(4.dp))
@@ -234,6 +256,8 @@ internal fun BoxScope.HudTopChrome(
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = stealthAccent,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .testTag("hud_stealth_pill")
                         .background(ObsidianSlateDeep.copy(alpha = 0.84f), RoundedCornerShape(4.dp))
@@ -248,6 +272,8 @@ internal fun BoxScope.HudTopChrome(
                         style = MaterialTheme.typography.labelSmall,
                         color = CrispIvory,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .testTag("hud_medical_alert_pill")
                             .background(alertAccent.copy(alpha = 0.88f), RoundedCornerShape(4.dp))
@@ -261,6 +287,8 @@ internal fun BoxScope.HudTopChrome(
                     text = stringResource(R.string.hud_btn_sprint),
                     style = MaterialTheme.typography.labelSmall,
                     color = ObsidianSlateDeep,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .background(SolarGold, RoundedCornerShape(4.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
@@ -270,16 +298,19 @@ internal fun BoxScope.HudTopChrome(
                     text = stringResource(R.string.hud_btn_run),
                     style = MaterialTheme.typography.labelSmall,
                     color = ObsidianSlateDeep,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .background(Color(0xFF38BDF8), RoundedCornerShape(4.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
             }
-            if (hud.inWater) {
+            if (!isCdda && hud.inWater) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier
+                        .testTag("hud_swim_pill")
                         .background(ArcaneAmethyst.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 ) {
@@ -289,14 +320,21 @@ internal fun BoxScope.HudTopChrome(
                         tint = CrispIvory,
                         modifier = Modifier.size(11.dp),
                     )
-                    Text(stringResource(R.string.hud_btn_swim), style = MaterialTheme.typography.labelSmall, color = CrispIvory)
+                    Text(
+                        stringResource(R.string.hud_btn_swim),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrispIvory,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
-            if (hud.animalCount > 0) {
+            if (!isCdda && hud.animalCount > 0) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     modifier = Modifier
+                        .testTag("hud_animal_count_pill")
                         .background(ObsidianSlateDeep.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
                         .border(1.dp, SteelBorder, RoundedCornerShape(4.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
@@ -307,14 +345,21 @@ internal fun BoxScope.HudTopChrome(
                         tint = VoidEmerald,
                         modifier = Modifier.size(12.dp),
                     )
-                    Text(stringResource(R.string.common_number, hud.animalCount), style = MaterialTheme.typography.labelSmall, color = CrispIvory)
+                    Text(
+                        stringResource(R.string.common_number, hud.animalCount),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrispIvory,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
-            if (hud.gamepadConnected) {
+            if (!isCdda && hud.gamepadConnected) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     modifier = Modifier
+                        .testTag("hud_gamepad_pill")
                         .background(ObsidianSlateDeep.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
                         .border(1.dp, ArcaneAmethyst, RoundedCornerShape(4.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
@@ -325,7 +370,13 @@ internal fun BoxScope.HudTopChrome(
                         tint = ArcaneAmethyst,
                         modifier = Modifier.size(12.dp),
                     )
-                    Text(stringResource(R.string.hud_pad_short), style = MaterialTheme.typography.labelSmall, color = ArcaneAmethyst)
+                    Text(
+                        stringResource(R.string.hud_pad_short),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ArcaneAmethyst,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
             if (hud.showFps) {
@@ -333,7 +384,10 @@ internal fun BoxScope.HudTopChrome(
                     text = stringResource(R.string.hud_fps_coords, hud.fps, hud.dayTimeLabel, hud.coordsText),
                     style = MaterialTheme.typography.labelSmall,
                     color = MutedMist,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
+                        .testTag("hud_fps_pill")
                         .background(ObsidianSlateDeep.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
@@ -599,9 +653,11 @@ internal fun BoxScope.HudTopChrome(
         )
         HudIconButton(
             icon = Icons.Rounded.Public,
-            contentDesc = stringResource(R.string.hud_cd_biome_atlas),
+            contentDesc = stringResource(
+                if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) R.string.hud_cd_tactical_overmap else R.string.hud_cd_biome_atlas,
+            ),
             tag = "btn_open_biomes",
-            tint = VoidEmerald,
+            tint = if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) Color(0xFF38BDF8) else VoidEmerald,
             onClick = { onToggleDrawer(HudDrawer.BIOMES) },
         )
         HudIconButton(
@@ -627,30 +683,53 @@ internal fun BoxScope.HudTopChrome(
         )
     }
 
-    // Context-sensitive pop-up pill above hotbar (Feed / Milk / Portal / Altar)
-    AnimatedVisibility(
-        visible = hud.contextPrompt != null,
-        enter = fadeIn(),
-        exit = fadeOut(),
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .padding(bottom = 96.dp),
-    ) {
-        hud.contextPrompt?.let { prompt ->
-            Row(
-                modifier = Modifier
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(ObsidianSlatePanel.copy(alpha = 0.94f))
-                    .border(1.5.dp, VoidEmerald, RoundedCornerShape(24.dp))
-                    .testTag("btn_context_action")
-                    .clickable { onCommand(GameCommand.TriggerContextAction) }
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+    // Context-sensitive pop-up pill + Targeted Furniture Action Strip OR Blueprint Placement Banner above hotbar
+    val activePlacement = hud.activeBlueprintPlacement
+    val targetedFurniture = hud.targetedFurnitureActions
+    if (activePlacement != null) {
+        CddaBlueprintPlacementBanner(
+            placement = activePlacement,
+            onCommand = onCommand,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 96.dp),
+        )
+    } else if (hud.contextPrompt != null || targetedFurniture != null) {
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 96.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AnimatedVisibility(
+                visible = hud.contextPrompt != null,
+                enter = fadeIn(),
+                exit = fadeOut(),
             ) {
-                Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = VoidEmerald, modifier = Modifier.size(18.dp))
-                Text(prompt.text.asString(), style = MaterialTheme.typography.labelLarge, color = CrispIvory)
+                hud.contextPrompt?.let { prompt ->
+                    Row(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(ObsidianSlatePanel.copy(alpha = 0.94f))
+                            .border(1.5.dp, VoidEmerald, RoundedCornerShape(24.dp))
+                            .testTag("btn_context_action")
+                            .clickable { onCommand(GameCommand.TriggerContextAction) }
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = VoidEmerald, modifier = Modifier.size(18.dp))
+                        Text(prompt.text.asString(), style = MaterialTheme.typography.labelLarge, color = CrispIvory)
+                    }
+                }
+            }
+            if (targetedFurniture != null) {
+                CddaTargetedFurnitureStrip(
+                    target = targetedFurniture,
+                    onCommand = onCommand,
+                )
             }
         }
     }

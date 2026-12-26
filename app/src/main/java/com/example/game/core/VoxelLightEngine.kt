@@ -21,25 +21,35 @@ object VoxelLightProps {
         BlockId.VOID_CRYSTAL,
         BlockId.PORTAL_VORTEX,
         BlockId.SOLAR_GLASS,
+        BlockId.LAB_FLUORESCENT,
         -> 15
         BlockId.TORCH,
         BlockId.DRAGON_EGG,
         -> 14
-        BlockId.ALTAR_PEDESTAL -> 13
+        BlockId.ALTAR_PEDESTAL,
+        BlockId.CAMPFIRE,
+        -> 13
+        BlockId.EMERGENCY_LIGHT_RED,
+        BlockId.GLOWSTICK_TORCH,
+        -> 12
         BlockId.FURNACE -> if (furnaceLit) 13 else 0
         BlockId.RUNESTONE,
         BlockId.AMETHYST_CLUSTER,
+        BlockId.WOOD_STOVE,
         -> 11
         BlockId.PORTAL_FRAME -> 9
         BlockId.REDSTONE_TORCH,
         BlockId.BONUS_CHEST,
         -> 7
+        BlockId.CHEMICAL_SPILL,
+        -> 5
         BlockId.SCULK,
         BlockId.SLIME_BLOCK,
         BlockId.DIAMOND_BLOCK,
         BlockId.DEEPSLATE_DIAMOND_ORE,
         BlockId.DEEPSLATE_EMERALD_ORE,
         BlockId.DEEPSLATE_REDSTONE_ORE,
+        BlockId.THIRD_RAIL,
         -> 4
         else -> 0
     }

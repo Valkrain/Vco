@@ -123,6 +123,7 @@ class CddaInventoryControlsTest {
     @Test
     fun dropQuantitySpawnsUniqueNearbyGroundDropAndReducesEncumbrance() {
         val sim = newCddaSim()
+        sim.step(0.05f)
         clearAllSlots(sim)
         sim.slots[ArmorSlot.BACK.slotIndex] = InventorySlot(ItemId.SCAVENGER_BACKPACK, 1)
         sim.slots[0] = InventorySlot(ItemId.WATER_BOTTLE, 5)
@@ -132,20 +133,24 @@ class CddaInventoryControlsTest {
         val volBefore = sim.cddaEncumbrance.carriedVolumeMl
 
         sim.progressionAndLootSystem.handleDropSlot(0, 2)
+        repeat(60) { if (sim.activeCraft != null) sim.step(0.05f) }
         assertEquals(3, sim.slots[0].count)
         assertTrue(sim.cddaEncumbrance.carriedWeightGrams < weightBefore)
         assertTrue(sim.cddaEncumbrance.carriedVolumeMl < volBefore)
-        assertEquals(1, sim.drops.size)
-        val firstDrop = sim.drops[0]
+        val firstDrops = sim.drops.filter { it.itemId == ItemId.WATER_BOTTLE }
+        assertEquals(1, firstDrops.size)
+        val firstDrop = firstDrops[0]
         assertTrue("Dropped item must start with negative age grace delay", firstDrop.age < 0f)
         assertEquals(2, firstDrop.count)
 
         sim.progressionAndLootSystem.handleDropSlot(0, 1)
+        repeat(60) { if (sim.activeCraft != null) sim.step(0.05f) }
         assertEquals(2, sim.slots[0].count)
-        assertEquals(2, sim.drops.size)
-        assertNotEquals("Each ground drop must have a unique id", sim.drops[0].id, sim.drops[1].id)
+        val allWaterDrops = sim.drops.filter { it.itemId == ItemId.WATER_BOTTLE }
+        assertEquals(2, allWaterDrops.size)
+        assertNotEquals("Each ground drop must have a unique id", allWaterDrops[0].id, allWaterDrops[1].id)
 
-        val nearby = sim.progressionAndLootSystem.nearbyGroundDropsHud()
+        val nearby = sim.progressionAndLootSystem.nearbyGroundDropsHud().filter { it.itemId == ItemId.WATER_BOTTLE }
         assertEquals(2, nearby.size)
         assertTrue(nearby.all { it.itemId == ItemId.WATER_BOTTLE })
     }

@@ -251,6 +251,7 @@ class GameSimulation(
     var attackCooldown = 0f
     var bowCooldown = 0f
     var flashlightOn = false
+    internal var flashlightDrainAccum = 0f
     var invulnTimer = 0f
     var screenShake = 0f
 
@@ -295,6 +296,11 @@ class GameSimulation(
     val unlockedContainers = HashSet<com.example.game.core.ContainerCoord>()
     val terminalLockouts = HashMap<com.example.game.core.ContainerCoord, Float>()
     val blockDamage = HashMap<com.example.game.core.ContainerCoord, BlockDamageEntry>()
+    val ghostBlueprints = LinkedHashMap<com.example.game.core.ContainerCoord, com.example.game.core.PlacedGhostBlueprint>()
+    var activeBlueprintId: String? = null
+    var blueprintFacing: Int = com.example.game.core.BlockOrientation.FACING_SOUTH
+    var blueprintPlacementPreview: com.example.game.core.BlueprintPlacementPreview? = null
+    internal val furnitureSystem = CddaFurnitureSystem(this)
 
     // CDDA movement, stamina & exact turn-clock state (active in TIME_FREEZE_DEBUG)
     var stamina: Float = com.example.game.core.CddaMovementAndTime.MAX_STAMINA
@@ -310,6 +316,11 @@ class GameSimulation(
     var swimXpAccum: Float = 0f
     var jumpXpAccum: Float = 0f
     val cddaSurvival = com.example.game.core.CddaSurvivalState()
+    val overmapState = com.example.game.core.OvermapState()
+    private var lastOvermapOmX: Int = Int.MIN_VALUE
+    private var lastOvermapOmZ: Int = Int.MIN_VALUE
+    private var lastOvermapZTier: com.example.game.core.OvermapZTier? = null
+    private var lastOvermapElevRadius: Int = 0
 
     fun syncScalarHealthFromLimbs() {
         if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
@@ -475,7 +486,8 @@ class GameSimulation(
         }
         val nearFire = isNearCampfire()
         val sheltered = zombieAndStealthSystem.isPlayerSheltered()
-        val outcome = cddaSurvival.applyRest(hours, nearCampfire = nearFire, sheltered = sheltered)
+        val onCot = furnitureSystem.isNearCanvasCot()
+        val outcome = cddaSurvival.applyRest(hours, nearCampfire = nearFire, sheltered = sheltered, onCot = onCot)
         val safeHours = hours.coerceIn(0.5f, 12f)
         // Advance clock by real in-game hours (3600s/h) and scaled corpse revival timers
         worldElapsedSeconds += (safeHours * 3600.0)
@@ -532,7 +544,7 @@ class GameSimulation(
         }
     }
 
-    /** True when a placed [BlockId.CAMPFIRE] is within [radius] blocks of the player in CDDA mode. */
+    /** True when a placed [BlockId.CAMPFIRE] or [BlockId.WOOD_STOVE] is within [radius] blocks of the player in CDDA mode. */
     fun isNearCampfire(radius: Int = 5): Boolean {
         if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
         val cx = kotlin.math.floor(playerX).toInt()
@@ -546,8 +558,9 @@ class GameSimulation(
                     if (dx * dx + dz * dz > r * r) continue
                     val x = cx + dx
                     val z = cz + dz
-                    if (world.inBounds(x, y, z) && world.getBlock(x, y, z) == BlockId.CAMPFIRE) {
-                        return true
+                    if (world.inBounds(x, y, z)) {
+                        val b = world.getBlock(x, y, z)
+                        if (b == BlockId.CAMPFIRE || b == BlockId.WOOD_STOVE) return true
                     }
                 }
             }
@@ -669,7 +682,15 @@ class GameSimulation(
         delta: Int,
         announce: Boolean = true,
     ): com.example.game.core.SkillChangeResult {
-        val safeDelta = delta.coerceAtLeast(0)
+        val rawDelta = delta.coerceAtLeast(0)
+        val safeDelta = if (
+            worldMode == WorldMode.TIME_FREEZE_DEBUG &&
+            rawDelta > 0 &&
+            skill != com.example.game.core.SkillId.ATHLETICS &&
+            furnitureSystem.isNearBookshelf()
+        ) {
+            kotlin.math.ceil(rawDelta * 1.15f).toInt().coerceAtLeast(rawDelta)
+        } else rawDelta
         val result = skills.adjustXp(skill, safeDelta)
         if (result.delta != 0) saveDirty = true
         if (announce && result.delta > 0) {
@@ -811,6 +832,9 @@ class GameSimulation(
             trackedAltars.clear()
             trackedFurnaces.clear()
             poweredCoords.clear()
+            ghostBlueprints.clear()
+            activeBlueprintId = null
+            blueprintPlacementPreview = null
             chunkStreamScheduler.reset()
         }
         initNewWorld(mode = WorldMode.FORGIVING, saveNow = false)
@@ -843,7 +867,12 @@ class GameSimulation(
             if (toastTimer <= 0f) currentToast = null
         }
 
-        if (input.simPaused || input.inTitleDiorama) {
+        val liveTimedActionInCdda = worldMode == WorldMode.TIME_FREEZE_DEBUG &&
+            activeCraft != null &&
+            !input.inTitleDiorama &&
+            !input.inPauseMenu
+
+        if ((input.simPaused && !liveTimedActionInCdda) || input.inTitleDiorama) {
             simTime += realDt
             val prevDayTime = dayTime
             dayTime = (dayTime + realDt * 0.0022f) % 1f
@@ -855,7 +884,7 @@ class GameSimulation(
             if (!input.inTitleDiorama && input.inFurnaceDrawer) {
                 progressionAndLootSystem.updateFurnace(realDt)
             }
-            if (!input.inTitleDiorama) {
+            if (!input.inTitleDiorama && !input.inPauseMenu) {
                 progressionAndLootSystem.updateActiveCraft(realDt)
             }
             progressionAndLootSystem.updateParticles(realDt)
@@ -867,11 +896,13 @@ class GameSimulation(
             return
         }
 
-        // Camera look is always free and instantaneous regardless of world time scale
-        val (dx, dy) = input.consumeLookDelta()
-        val ySign = if (input.invertYAxis) -1f else 1f
-        yaw = (yaw + dx * lookSensitivity + input.stickLookX * 160f * realDt) % 360f
-        pitch = (pitch - dy * lookSensitivity * ySign - input.stickLookY * 120f * realDt * ySign).coerceIn(-MAX_PITCH_DEG, MAX_PITCH_DEG)
+        // Camera look is free while playing unpaused; suppress look consumption while a drawer is open.
+        if (!input.simPaused) {
+            val (dx, dy) = input.consumeLookDelta()
+            val ySign = if (input.invertYAxis) -1f else 1f
+            yaw = (yaw + dx * lookSensitivity + input.stickLookX * 160f * realDt) % 360f
+            pitch = (pitch - dy * lookSensitivity * ySign - input.stickLookY * 120f * realDt * ySign).coerceIn(-MAX_PITCH_DEG, MAX_PITCH_DEG)
+        }
 
         var actionsAlreadyUpdated = false
         var clampActionEndDt = false
@@ -976,7 +1007,7 @@ class GameSimulation(
             physicsSystem.updatePlayerPhysics(simDt)
             physicsSystem.updateStatusEffects(simDt)
         }
-        if (!actionsAlreadyUpdated) {
+        if (!actionsAlreadyUpdated && !input.simPaused) {
             worldInteractionSystem.updateRaycastAndActions(simDt)
         }
         if (simDt > 0f) {
@@ -1013,8 +1044,10 @@ class GameSimulation(
                 if (cddaSurvival.isVitalDead) {
                     physicsSystem.handleCddaPlayerDeath()
                 }
+                updateCddaFlashlightBattery(simDt)
                 zombieAndStealthSystem.update(simDt)
             } else {
+                flashlightDrainAccum = 0f
                 physicsSystem.updateHungerRegen(simDt)
             }
         }
@@ -1093,9 +1126,7 @@ class GameSimulation(
                     }
                 }
                 is GameCommand.SelectHotbar -> {
-                    selectedHotbarIndex = cmd.index.coerceIn(0, 8)
-                    saveDirty = true
-                    pushHudSnapshot()
+                    progressionAndLootSystem.handleSelectHotbar(cmd.index)
                 }
                 GameCommand.ToggleCamera -> {
                     cameraMode = if (cameraMode == CameraMode.FIRST_PERSON) CameraMode.THIRD_PERSON else CameraMode.FIRST_PERSON
@@ -1208,20 +1239,7 @@ class GameSimulation(
                 is GameCommand.UnloadSlot -> progressionAndLootSystem.handleUnloadSlot(cmd.slotIndex)
                 is GameCommand.ReloadSlot -> progressionAndLootSystem.handleReloadSlot(cmd.slotIndex)
                 is GameCommand.SwapSlots -> {
-                    when (val res = com.example.game.core.CddaInventoryControls.safeSwapOrStack(slots, cmd.from, cmd.to)) {
-                        is com.example.game.core.SlotSwapOutcome.Rejected -> {
-                            showToast(res.reason, 0xFFF59E0B)
-                        }
-                        com.example.game.core.SlotSwapOutcome.Swapped,
-                        is com.example.game.core.SlotSwapOutcome.Stacked,
-                        -> {
-                            refreshCddaMovementStats()
-                            audio.playPlace()
-                            saveDirty = true
-                            pushHudSnapshot()
-                        }
-                        com.example.game.core.SlotSwapOutcome.NoOp -> Unit
-                    }
+                    progressionAndLootSystem.handleSwapSlots(cmd.from, cmd.to)
                 }
                 is GameCommand.UpdateSettings -> {
                     lookSensitivity = cmd.lookSensitivity.coerceIn(0.08f, 0.7f)
@@ -1257,9 +1275,50 @@ class GameSimulation(
                 GameCommand.PulpNearbyCorpse -> {
                     val corpse = zombieAndStealthSystem.findNearbyUnpulpedCorpse()
                     if (corpse != null) {
-                        zombieAndStealthSystem.pulpCorpse(corpse)
+                        progressionAndLootSystem.startPulpCorpse(corpse)
                     } else {
                         showToast("No unpulped corpse nearby", 0xFFF59E0B)
+                    }
+                }
+                GameCommand.StowHeldItem -> {
+                    progressionAndLootSystem.handleStowHeldItem()
+                }
+                is GameCommand.EnterBlueprintPlacement -> furnitureSystem.enterPlacement(cmd.blueprintId)
+                GameCommand.RotateBlueprintPlacement -> furnitureSystem.rotatePlacement()
+                GameCommand.ExitBlueprintPlacement -> furnitureSystem.exitPlacement()
+                GameCommand.PlaceGhostBlueprint -> furnitureSystem.placeGhostBlueprint()
+                is GameCommand.ClearGhostBlueprint -> furnitureSystem.clearGhostBlueprint(cmd.x, cmd.y, cmd.z)
+                is GameCommand.BuildGhostBlueprint -> furnitureSystem.startBuildGhost(cmd.x, cmd.y, cmd.z)
+                is GameCommand.DeconstructFurniture -> furnitureSystem.startDeconstructFurniture(cmd.x, cmd.y, cmd.z)
+                is GameCommand.DragFurniture -> furnitureSystem.startDragFurniture(cmd.x, cmd.y, cmd.z)
+                is GameCommand.ToggleDoorLatch -> furnitureSystem.toggleDoorLatch(cmd.x, cmd.y, cmd.z)
+                is GameCommand.SetOvermapWaypoint -> {
+                    overmapState.setWaypoint(cmd.omX, cmd.omZ, cmd.zTier, cmd.label)
+                    saveDirty = true
+                    audio.playLeverClick()
+                    showToast("Waypoint set: ${overmapState.activeWaypoint?.label}", 0xFF38BDF8)
+                    pushHudSnapshot()
+                }
+                GameCommand.ClearOvermapWaypoint -> {
+                    overmapState.clearWaypoint()
+                    saveDirty = true
+                    audio.playLeverClick()
+                    showToast("Waypoint cleared", 0xFF94A3B8)
+                    pushHudSnapshot()
+                }
+                is GameCommand.AddOvermapNote -> {
+                    overmapState.addNote(cmd.omX, cmd.omZ, cmd.zTier, cmd.label, cmd.accentHex)
+                    saveDirty = true
+                    audio.playPickup()
+                    showToast("Note saved at (${cmd.omX}, ${cmd.omZ})", cmd.accentHex)
+                    pushHudSnapshot()
+                }
+                is GameCommand.RemoveOvermapNote -> {
+                    if (overmapState.removeNote(cmd.omX, cmd.omZ, cmd.zTier)) {
+                        saveDirty = true
+                        audio.playLeverClick()
+                        showToast("Sector note removed", 0xFF94A3B8)
+                        pushHudSnapshot()
                     }
                 }
             }
@@ -1301,10 +1360,50 @@ class GameSimulation(
     fun canStandUp(px: Float, py: Float, pz: Float): Boolean = physicsSystem.canStandUp(px, py, pz)
     fun getEyePosition(): Triple<Float, Float, Float> = physicsSystem.getEyePosition()
     fun getLookDirection(): Triple<Float, Float, Float> = physicsSystem.getLookDirection()
+    internal fun updateCddaFlashlightBattery(simDt: Float) {
+        if (!flashlightOn || simDt <= 0f) {
+            if (!flashlightOn) flashlightDrainAccum = 0f
+            return
+        }
+        val activeSlotIdx = when {
+            slots[selectedHotbarIndex].itemId == com.example.game.core.ItemId.FLASHLIGHT &&
+                slots[selectedHotbarIndex].durability > 0 -> selectedHotbarIndex
+            else -> slots.indexOfFirst {
+                it.itemId == com.example.game.core.ItemId.FLASHLIGHT && it.durability > 0
+            }
+        }
+        if (activeSlotIdx !in slots.indices) {
+            flashlightOn = false
+            flashlightDrainAccum = 0f
+            showToast("Flashlight battery depleted — reload in Pack!", 0xFFF59E0B)
+            pushHudSnapshot()
+            return
+        }
+        flashlightDrainAccum += simDt
+        val secPerPercent = 1.8f
+        if (flashlightDrainAccum < secPerPercent) return
+        val drainUnits = (flashlightDrainAccum / secPerPercent).toInt()
+        flashlightDrainAccum -= drainUnits * secPerPercent
+        val slot = slots[activeSlotIdx]
+        val nextCharge = (slot.durability - drainUnits).coerceAtLeast(0)
+        slots[activeSlotIdx] = slot.copy(durability = nextCharge)
+        saveDirty = true
+        if (nextCharge <= 0) {
+            flashlightOn = false
+            flashlightDrainAccum = 0f
+            audio.playLeverClick()
+            showToast("Flashlight battery depleted — reload in Pack!", 0xFFF59E0B)
+            pushHudSnapshot()
+        }
+    }
+
     internal fun isBlockSolidForMovement(x: Int, y: Int, z: Int): Boolean {
         val b = world.getBlock(x, y, z)
         if (!BlockRegistry.isSolid(b)) return false
-        if ((b == BlockId.WOOD_DOOR || b == BlockId.IRON_DOOR) && redstoneAndUtilitySystem.isDoorOpen(x, y, z)) {
+        if (BlockId.isDoorBlock(b) && redstoneAndUtilitySystem.isDoorOpen(x, y, z)) {
+            return false
+        }
+        if (b == BlockId.MANHOLE_HATCH && redstoneAndUtilitySystem.isManholeOpen(x, y, z)) {
             return false
         }
         return true
@@ -1477,6 +1576,46 @@ class GameSimulation(
                 nextDistrict.label,
                 fallback = "Entered ${nextDistrict.label} district",
             )
+            pushHudSnapshot()
+        }
+        updateOvermapScouting(announceElevation = true)
+    }
+
+    internal fun resetOvermapTracking() {
+        lastOvermapOmX = Int.MIN_VALUE
+        lastOvermapOmZ = Int.MIN_VALUE
+        lastOvermapZTier = null
+        lastOvermapElevRadius = 0
+    }
+
+    internal fun updateOvermapScouting(announceElevation: Boolean = true) {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        val omX = com.example.game.core.OvermapBlueprint.worldToOvermapX(kotlin.math.floor(playerX).toInt())
+        val omZ = com.example.game.core.OvermapBlueprint.worldToOvermapZ(kotlin.math.floor(playerZ).toInt())
+        val tier = com.example.game.core.OvermapZTier.forPlayerY(playerY)
+        val elevRadius = when {
+            tier == com.example.game.core.OvermapZTier.SURFACE && playerY >= 16f -> 6
+            tier == com.example.game.core.OvermapZTier.SURFACE && playerY >= 6f -> 3
+            else -> 1
+        }
+        val movedSector = omX != lastOvermapOmX || omZ != lastOvermapOmZ || tier != lastOvermapZTier
+        val climbedHigher = elevRadius > lastOvermapElevRadius
+        if (!movedSector && !climbedHigher) return
+
+        val newlyVisited = overmapState.markVisited(omX, omZ, tier)
+        val newlyRevealed = overmapState.scoutCircle(omX, omZ, tier, elevRadius)
+        lastOvermapOmX = omX
+        lastOvermapOmZ = omZ
+        lastOvermapZTier = tier
+        lastOvermapElevRadius = elevRadius
+
+        if (newlyVisited || newlyRevealed > 0) {
+            saveDirty = true
+            if (announceElevation && elevRadius >= 3 && newlyRevealed > 0) {
+                showToast("High vantage! Scouted $newlyRevealed overmap sectors", 0xFF38BDF8)
+            }
+            pushHudSnapshot()
+        } else if (movedSector) {
             pushHudSnapshot()
         }
     }

@@ -119,7 +119,7 @@ internal fun BoxScope.HudTouchControls(
         modifier = Modifier
             .align(sneakAlign)
             .padding(
-                top = 76.dp,
+                top = 94.dp,
                 start = if (touchSettings.leftyMode) 0.dp else 14.dp,
                 end = if (touchSettings.leftyMode) 14.dp else 0.dp,
             )

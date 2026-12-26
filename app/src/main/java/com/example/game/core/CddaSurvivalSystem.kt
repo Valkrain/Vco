@@ -691,19 +691,27 @@ class CddaSurvivalState {
      * Advances recovery for resting/sleeping [hours].
      * Bandaged limbs heal 2.2x faster; splinted broken limbs gradually mend.
      */
-    fun applyRest(hours: Float, nearCampfire: Boolean, sheltered: Boolean): MedicalActionOutcome {
+    fun applyRest(
+        hours: Float,
+        nearCampfire: Boolean,
+        sheltered: Boolean,
+        onCot: Boolean = false,
+    ): MedicalActionOutcome {
         val safeHours = hours.coerceIn(0.5f, 12f)
         val envBonus = 1f + (if (nearCampfire) 0.25f else 0f) + (if (sheltered) 0.20f else 0f)
-        val fatigueRecover = safeHours * 13.5f * envBonus
-        val wearinessRecover = safeHours * 18.0f * envBonus
-        val painRecover = safeHours * 6.5f * envBonus
+        val cotFatigueMult = if (onCot) 1.35f else 1.0f
+        val cotHealMult = if (onCot) 1.30f else 1.0f
+        val floorSorenessPain = if (onCot || sheltered || safeHours < 3f) 0f else 1.5f
+        val fatigueRecover = safeHours * 13.5f * envBonus * cotFatigueMult
+        val wearinessRecover = safeHours * 18.0f * envBonus * (if (onCot) 1.25f else 1.0f)
+        val painRecover = safeHours * 6.5f * envBonus * (if (onCot) 1.25f else 1.0f)
 
         fatigue = (fatigue - fatigueRecover).coerceAtLeast(0f)
         weariness = (weariness - wearinessRecover).coerceAtLeast(0f)
-        pain = (pain - painRecover).coerceAtLeast(0f)
+        pain = (pain - painRecover + floorSorenessPain).coerceIn(0f, MAX_PAIN)
         thirst = (thirst - safeHours * 4.5f).coerceAtLeast(6f)
 
-        val baseLimbHeal = safeHours * 2.6f * envBonus
+        val baseLimbHeal = safeHours * 2.6f * envBonus * cotHealMult
         for (zone in LimbZone.entries) {
             val s = limb(zone)
             if (s.bleeding != BleedingLevel.NONE) continue
@@ -724,12 +732,11 @@ class CddaSurvivalState {
         }
 
         val label = if (safeHours >= 4f) "Slept ${safeHours.roundToInt()}h" else "Rested ${safeHours.roundToInt()}h"
-        val bonusText = when {
-            nearCampfire && sheltered -> " (warm shelter)"
-            nearCampfire -> " (campfire warmth)"
-            sheltered -> " (sheltered)"
-            else -> ""
-        }
+        val tags = ArrayList<String>(3)
+        if (onCot) tags += "cot +35% rest"
+        if (nearCampfire) tags += "warmth"
+        if (sheltered) tags += "sheltered"
+        val bonusText = if (tags.isNotEmpty()) " (${tags.joinToString(", ")})" else ""
         return MedicalActionOutcome(
             applied = true,
             message = "$label$bonusText — Fatigue & wounds recovered",

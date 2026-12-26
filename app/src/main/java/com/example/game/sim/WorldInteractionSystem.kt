@@ -167,37 +167,42 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             )
         } else null
         sim.biomePreview = computeBiomePreviewNow()
+        sim.furnitureSystem.updatePlacementPreview()
 
         val tapNdc = sim.input.pointerTapRay
         if (tapNdc != null) {
             sim.input.pointerTapRay = null
-            val (ro, rd) = TouchInputMath.unprojectNdcRay(sim.renderInvVp, tapNdc.first, tapNdc.second)
-            val tapCrystal = sim.combatAndAiSystem.findDragonCrystalInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
-            val tapBoss = sim.combatAndAiSystem.findBossInMeleeCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
-            val tapDragon = sim.combatAndAiSystem.findDragonInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
-            val tapZombie = sim.zombieAndStealthSystem.pickZombieInAim(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], reach = 3.8f)
-            val tapAnimal = sim.combatAndAiSystem.findAnimalInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
-            val held = sim.slots[sim.selectedHotbarIndex]
-            val animalInteract = tapAnimal != null && held.itemId in listOf(
-                ItemId.BUCKET_EMPTY, ItemId.WHEAT, ItemId.WHEAT_SEEDS, ItemId.APPLE,
-            )
-            when {
-                tapCrystal != null -> sim.combatAndAiSystem.smashDragonCrystal(tapCrystal)
-                tapBoss != null -> sim.combatAndAiSystem.strikeBoss(tapBoss)
-                tapDragon != null -> sim.combatAndAiSystem.strikeDragon(tapDragon)
-                tapZombie != null -> sim.combatAndAiSystem.strikeZombie(tapZombie)
-                animalInteract -> handlePlaceOrUse(
-                    ro[0], ro[1], ro[2], rd[0], rd[1], rd[2],
-                    sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f, includeNonSolid = true),
+            if (sim.activeBlueprintId != null) {
+                sim.furnitureSystem.placeGhostBlueprint()
+            } else {
+                val (ro, rd) = TouchInputMath.unprojectNdcRay(sim.renderInvVp, tapNdc.first, tapNdc.second)
+                val tapCrystal = sim.combatAndAiSystem.findDragonCrystalInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
+                val tapBoss = sim.combatAndAiSystem.findBossInMeleeCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
+                val tapDragon = sim.combatAndAiSystem.findDragonInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
+                val tapZombie = sim.zombieAndStealthSystem.pickZombieInAim(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], reach = 3.8f)
+                val tapAnimal = sim.combatAndAiSystem.findAnimalInCone(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2])
+                val held = sim.slots[sim.selectedHotbarIndex]
+                val animalInteract = tapAnimal != null && held.itemId in listOf(
+                    ItemId.BUCKET_EMPTY, ItemId.WHEAT, ItemId.WHEAT_SEEDS, ItemId.APPLE,
                 )
-                tapAnimal != null -> sim.combatAndAiSystem.strikeAnimal(tapAnimal)
-                else -> {
-                    val tapHit = sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f, includeNonSolid = true)
-                    if (tapHit != null) {
-                        sim.targetHit = tapHit
-                        handlePlaceOrUse(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], tapHit)
-                    } else {
-                        handlePlaceOrUse(ox, oy, oz, dx, dy, dz, null)
+                when {
+                    tapCrystal != null -> sim.combatAndAiSystem.smashDragonCrystal(tapCrystal)
+                    tapBoss != null -> sim.combatAndAiSystem.strikeBoss(tapBoss)
+                    tapDragon != null -> sim.combatAndAiSystem.strikeDragon(tapDragon)
+                    tapZombie != null -> sim.combatAndAiSystem.strikeZombie(tapZombie)
+                    animalInteract -> handlePlaceOrUse(
+                        ro[0], ro[1], ro[2], rd[0], rd[1], rd[2],
+                        sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f, includeNonSolid = true),
+                    )
+                    tapAnimal != null -> sim.combatAndAiSystem.strikeAnimal(tapAnimal)
+                    else -> {
+                        val tapHit = sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f, includeNonSolid = true)
+                        if (tapHit != null) {
+                            sim.targetHit = tapHit
+                            handlePlaceOrUse(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], tapHit)
+                        } else {
+                            handlePlaceOrUse(ox, oy, oz, dx, dy, dz, null)
+                        }
                     }
                 }
             }
@@ -206,8 +211,12 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         if (sim.input.placeQueued) {
             sim.input.placeQueued = false
             placeHoldTimer = GameSimulation.PLACE_REPEAT_INTERVAL
-            handlePlaceOrUse(ox, oy, oz, dx, dy, dz, sim.targetHit)
-        } else if (sim.input.isPlacing) {
+            if (sim.activeBlueprintId != null) {
+                sim.furnitureSystem.placeGhostBlueprint()
+            } else {
+                handlePlaceOrUse(ox, oy, oz, dx, dy, dz, sim.targetHit)
+            }
+        } else if (sim.input.isPlacing && sim.activeBlueprintId == null) {
             placeHoldTimer -= dt
             if (placeHoldTimer <= 0f) {
                 placeHoldTimer = GameSimulation.PLACE_REPEAT_INTERVAL
@@ -260,7 +269,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                         sim.zombieAndStealthSystem.findNearbyUnpulpedCorpse(maxDist = 2.4f)
                     } else null
                     if (nearbyCorpse != null) {
-                        sim.zombieAndStealthSystem.pulpCorpse(nearbyCorpse)
+                        sim.progressionAndLootSystem.startPulpCorpse(nearbyCorpse)
                     } else {
                         val profile = com.example.game.core.CombatSkillResolver.meleeProfile(heldId, sim.skills)
                         sim.swingProgress = 1f
@@ -401,7 +410,16 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             ContextActionKind.REEL_FISHING -> sim.redstoneAndUtilitySystem.castOrReelFishingRod(ox, oy, oz, dx, dy, dz)
             ContextActionKind.OPEN_CHEST -> hit?.let { sim.redstoneAndUtilitySystem.openChest(it.x, it.y, it.z) }
             ContextActionKind.EDIT_SIGN -> hit?.let { sim.redstoneAndUtilitySystem.openSign(it.x, it.y, it.z) }
-            ContextActionKind.TOGGLE_DOOR -> hit?.let { sim.redstoneAndUtilitySystem.toggleWoodDoor(it.x, it.y, it.z) }
+            ContextActionKind.TOGGLE_DOOR -> hit?.let {
+                if (sim.world.getBlock(it.x, it.y, it.z) == BlockId.REINFORCED_DOOR) {
+                    sim.furnitureSystem.toggleReinforcedDoor(it.x, it.y, it.z)
+                } else {
+                    sim.redstoneAndUtilitySystem.toggleWoodDoor(it.x, it.y, it.z)
+                }
+            }
+            ContextActionKind.TOGGLE_MANHOLE -> hit?.let {
+                sim.redstoneAndUtilitySystem.toggleManhole(it.x, it.y, it.z)
+            }
             ContextActionKind.TOGGLE_LEVER -> hit?.let { sim.redstoneAndUtilitySystem.toggleLever(it.x, it.y, it.z) }
             ContextActionKind.CYCLE_JUKEBOX -> hit?.let { sim.redstoneAndUtilitySystem.cycleJukeboxTrack(it.x, it.y, it.z) }
             ContextActionKind.USE_COMPOSTER -> hit?.let { sim.composterSystem.interact(it.x, it.y, it.z) }
@@ -413,7 +431,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 sim.progressionAndLootSystem.startLockAction(it.x, it.y, it.z, BlockId.SECURITY_SAFE)
             }
             ContextActionKind.DISARM_TRAP -> hit?.let {
-                sim.progressionAndLootSystem.startLockAction(it.x, it.y, it.z, BlockId.SNARE_TRAP)
+                sim.progressionAndLootSystem.startLockAction(it.x, it.y, it.z, sim.world.getBlock(it.x, it.y, it.z))
             }
             ContextActionKind.HACK_TERMINAL -> hit?.let {
                 sim.progressionAndLootSystem.startHackTerminal(it.x, it.y, it.z)
@@ -447,8 +465,15 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             }
             ContextActionKind.PULP_CORPSE -> {
                 val corpse = sim.zombieAndStealthSystem.findNearbyUnpulpedCorpse()
-                if (corpse != null) sim.zombieAndStealthSystem.pulpCorpse(corpse)
+                if (corpse != null) sim.progressionAndLootSystem.startPulpCorpse(corpse)
             }
+            ContextActionKind.BUILD_GHOST -> {
+                sim.furnitureSystem.findTargetedGhost()?.let { g ->
+                    sim.furnitureSystem.startBuildGhost(g.x, g.y, g.z)
+                }
+            }
+            ContextActionKind.SLEEP_COT -> sim.handleRestOrSleep(4.0f)
+            ContextActionKind.USE_WORKBENCH, ContextActionKind.USE_STOVE -> sim.onRequestOpenCraft()
             ContextActionKind.NONE -> Unit
         }
     }
@@ -516,6 +541,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
     }
 
     fun computeContextPrompt(): ContextActionPrompt? {
+        if (sim.activeBlueprintId != null) return null
         val (ox, oy, oz) = sim.getEyePosition()
         val (dx, dy, dz) = sim.getLookDirection()
         val heldId = sim.slots[sim.selectedHotbarIndex].itemId
@@ -524,6 +550,14 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             return ContextActionPrompt(
                 ContextActionKind.REEL_FISHING,
                 if (biting) "REEL IN!" else "REEL LINE",
+            )
+        }
+        val ghostHit = sim.furnitureSystem.findTargetedGhost()
+        if (ghostHit != null) {
+            val bp = com.example.game.core.CddaFurnitureCatalog.findById(ghostHit.blueprintId)
+            return ContextActionPrompt(
+                ContextActionKind.BUILD_GHOST,
+                "BUILD ${bp?.name?.uppercase() ?: "BLUEPRINT"}",
             )
         }
         val heldPlaceBlockId = ItemRegistry.get(heldId)?.placeBlockId ?: BlockId.AIR
@@ -541,6 +575,26 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     ContextActionKind.OPEN_CHEST,
                     UiText.Resource(R.string.prompt_open_chest, fallback = "OPEN CHEST"),
                 )
+                BlockId.STORAGE_CRATE -> return ContextActionPrompt(
+                    ContextActionKind.OPEN_CHEST,
+                    "OPEN CRATE",
+                )
+                BlockId.BUILT_LOCKER -> return ContextActionPrompt(
+                    ContextActionKind.OPEN_CHEST,
+                    "OPEN LOCKER",
+                )
+                BlockId.CANVAS_COT -> return ContextActionPrompt(
+                    ContextActionKind.SLEEP_COT,
+                    "SLEEP IN COT",
+                )
+                BlockId.IMPROVISED_WORKBENCH -> return ContextActionPrompt(
+                    ContextActionKind.USE_WORKBENCH,
+                    "WORKBENCH CRAFT",
+                )
+                BlockId.WOOD_STOVE -> return ContextActionPrompt(
+                    ContextActionKind.USE_STOVE,
+                    "COOK / CRAFT",
+                )
                 BlockId.SIGN -> return ContextActionPrompt(
                     ContextActionKind.EDIT_SIGN,
                     UiText.Resource(R.string.prompt_edit_sign, fallback = "EDIT SIGN"),
@@ -554,6 +608,34 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                         } else {
                             UiText.Resource(R.string.prompt_open_door, fallback = "OPEN DOOR")
                         },
+                    )
+                }
+                BlockId.REINFORCED_DOOR -> {
+                    val packed = GrowthNode.packCoord(hit.x, hit.y, hit.z)
+                    val state = sim.blockStates[packed] ?: 0
+                    val isOpen = BlockOrientation.isDoorOpenBit(state)
+                    val isLatched = BlockOrientation.isDoorLatchedBit(state)
+                    return ContextActionPrompt(
+                        ContextActionKind.TOGGLE_DOOR,
+                        when {
+                            isOpen -> "CLOSE DOOR"
+                            isLatched -> "UNLATCH & OPEN"
+                            else -> "OPEN DOOR"
+                        },
+                    )
+                }
+                BlockId.BUNKER_DOOR -> {
+                    val isOpen = sim.redstoneAndUtilitySystem.isDoorOpen(hit.x, hit.y, hit.z)
+                    return ContextActionPrompt(
+                        ContextActionKind.TOGGLE_DOOR,
+                        if (isOpen) "CLOSE VAULT DOOR" else "OPEN VAULT DOOR",
+                    )
+                }
+                BlockId.MANHOLE_HATCH -> {
+                    val isOpen = sim.redstoneAndUtilitySystem.isManholeOpen(hit.x, hit.y, hit.z)
+                    return ContextActionPrompt(
+                        ContextActionKind.TOGGLE_MANHOLE,
+                        if (isOpen) "CLOSE MANHOLE" else "OPEN MANHOLE",
                     )
                 }
                 BlockId.LEVER -> {
@@ -592,7 +674,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                         )
                     }
                 }
-                BlockId.SNARE_TRAP -> return ContextActionPrompt(
+                BlockId.SNARE_TRAP, BlockId.SPIKE_TRAP -> return ContextActionPrompt(
                     ContextActionKind.DISARM_TRAP,
                     UiText.Resource(R.string.prompt_disarm_trap, fallback = "DISARM TRAP"),
                 )
@@ -801,12 +883,18 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             val variant = BlockOrientation.paintingVariant(sim.blockStates.remove(packed) ?: 0)
             sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, ItemRegistry.paintingItemIdForVariant(variant), 1)
         } else if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
-            val matDrops = com.example.game.core.CddaLootTables.dismantleDropsFor(blockId, sim.rng)
-            for (d in matDrops) {
-                sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, d.itemId, d.count)
+            if (com.example.game.core.CddaFurnitureCatalog.blueprintForBlock(blockId) != null) {
+                sim.furnitureSystem.spawnSmashedFurnitureDrops(bx, by, bz, blockId)
+                if (def.xpDrop > 0) sim.addXp(def.xpDrop)
+                awardDismantleXp(blockId, def, succeeded = true, announce = true)
+            } else {
+                val matDrops = com.example.game.core.CddaLootTables.dismantleDropsFor(blockId, sim.rng)
+                for (d in matDrops) {
+                    sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, d.itemId, d.count)
+                }
+                if (def.xpDrop > 0) sim.addXp(def.xpDrop)
+                awardDismantleXp(blockId, def, succeeded = true, announce = true)
             }
-            if (def.xpDrop > 0) sim.addXp(def.xpDrop)
-            awardDismantleXp(blockId, def, succeeded = true, announce = true)
             replaceBlock = BlockId.AIR
         } else {
             if (blockId == BlockId.COMPOSTER) {

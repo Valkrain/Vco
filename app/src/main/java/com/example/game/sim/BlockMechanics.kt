@@ -120,6 +120,9 @@ object BlockMechanics {
             blockId == BlockId.SIGN ||
             blockId == BlockId.WOOD_DOOR ||
             blockId == BlockId.IRON_DOOR ||
+            blockId == BlockId.REINFORCED_DOOR ||
+            blockId == BlockId.BUNKER_DOOR ||
+            blockId == BlockId.MANHOLE_HATCH ||
             blockId == BlockId.LEVER ||
             blockId == BlockId.JUKEBOX ||
             blockId == BlockId.COMPOSTER ||

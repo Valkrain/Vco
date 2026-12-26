@@ -274,6 +274,31 @@ object BlockRegistry {
 
         // Phase 3 Computers interactive terminal console (198)
         register(BlockDef(BlockId.COMPUTER_TERMINAL, "Terminal", CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, 1.8f, ToolType.PICKAXE, emissive = 0.42f, dropItemId = ItemId.CIRCUIT_BOARD, dropMin = 1, dropMax = 2, xpDrop = 6, colorRgb = 0xFF10B981.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.IRON, frontTile = CddaTileId.COMPUTER_TERMINAL, scope = ContentScope.CDDA))
+
+        // CDDA player-constructed furniture & fortifications (200..209)
+        register(BlockDef(BlockId.CANVAS_COT, "Canvas Cot", CddaTileId.CANVAS_COT_TOP, CddaTileId.CANVAS_COT_SIDE, CddaTileId.BENCH_WOOD, 0.75f, ToolType.AXE, dropItemId = ItemId.KINDLING, dropMin = 1, dropMax = 2, xpDrop = 1, colorRgb = 0xFF6B7F5E.toInt(), sound = SoundKind.WOOD, frontTile = CddaTileId.CANVAS_COT_SIDE, renderStyle = RenderStyle.COT, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.STORAGE_CRATE, "Storage Crate", CddaTileId.BENCH_WOOD, CddaTileId.STORAGE_CRATE, CddaTileId.BENCH_WOOD, 0.9f, ToolType.AXE, dropItemId = ItemId.KINDLING, dropMin = 2, dropMax = 3, xpDrop = 1, colorRgb = 0xFFA47844.toInt(), sound = SoundKind.CHEST, frontTile = CddaTileId.STORAGE_CRATE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.WOODEN_TABLE, "Wooden Table", CddaTileId.WOODEN_TABLE, CddaTileId.WOODEN_TABLE, CddaTileId.BENCH_WOOD, 0.8f, ToolType.AXE, dropItemId = ItemId.KINDLING, dropMin = 2, dropMax = 2, xpDrop = 1, colorRgb = 0xFF9C6E3B.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.TABLE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.WOOD_STOVE, "Wood Stove", CddaTileId.WOOD_STOVE_SIDE, CddaTileId.WOOD_STOVE_SIDE, CddaTileId.WOOD_STOVE_SIDE, 1.5f, ToolType.PICKAXE, emissive = 0.72f, dropItemId = ItemId.SCRAP_METAL, dropMin = 2, dropMax = 3, xpDrop = 2, colorRgb = 0xFF3E444D.toInt(), sound = SoundKind.ORE, frontTile = CddaTileId.WOOD_STOVE_FRONT, renderStyle = RenderStyle.STOVE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.BUILT_LOCKER, "Metal Locker", CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, 1.8f, ToolType.PICKAXE, dropItemId = ItemId.SCRAP_METAL, dropMin = 2, dropMax = 3, xpDrop = 2, colorRgb = 0xFF5D6B78.toInt(), sound = SoundKind.CHEST, frontTile = CddaTileId.BUILT_LOCKER_FRONT, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.CDDA_BOOKSHELF, "Bookshelf", CddaTileId.BENCH_WOOD, CddaTileId.BENCH_WOOD, CddaTileId.BENCH_WOOD, 0.85f, ToolType.AXE, dropItemId = ItemId.KINDLING, dropMin = 2, dropMax = 3, xpDrop = 1, colorRgb = 0xFF7D5233.toInt(), sound = SoundKind.WOOD, frontTile = CddaTileId.CDDA_BOOKSHELF_FRONT, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.IMPROVISED_WORKBENCH, "Workbench", CddaTileId.WORKBENCH_TOP, CddaTileId.WORKBENCH_SIDE, CddaTileId.BENCH_WOOD, 1.15f, ToolType.AXE, dropItemId = ItemId.KINDLING, dropMin = 2, dropMax = 3, xpDrop = 2, colorRgb = 0xFF8C6239.toInt(), sound = SoundKind.WOOD, frontTile = CddaTileId.WORKBENCH_SIDE, renderStyle = RenderStyle.WORKBENCH, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.REINFORCED_DOOR, "Reinforced Door", CddaTileId.BENCH_WOOD, CddaTileId.REINFORCED_DOOR, CddaTileId.BENCH_WOOD, 1.95f, ToolType.AXE, dropItemId = ItemId.KINDLING, dropMin = 2, dropMax = 3, xpDrop = 2, colorRgb = 0xFF6B533E.toInt(), sound = SoundKind.WOOD, frontTile = CddaTileId.REINFORCED_DOOR, renderStyle = RenderStyle.DOOR, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.SPIKE_TRAP, "Spike Pit Trap", CddaTileId.SPIKE_TRAP, CddaTileId.SPIKE_TRAP, CddaTileId.SPIKE_TRAP, 0.45f, ToolType.NONE, translucent = true, solid = false, dropItemId = ItemId.KINDLING, dropMin = 1, dropMax = 2, xpDrop = 1, colorRgb = 0xFF7A563C.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.SPIKE_TRAP, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.SANDBAG_WALL, "Sandbag Wall", CddaTileId.SANDBAG_WALL, CddaTileId.SANDBAG_WALL, CddaTileId.SANDBAG_WALL, 2.6f, ToolType.SHOVEL, dropItemId = ItemId.CLOTH_RAG, dropMin = 1, dropMax = 2, xpDrop = 2, colorRgb = 0xFF9C8F68.toInt(), sound = SoundKind.SAND, scope = ContentScope.CDDA))
+
+        // Subsurface Metro, Sewers, Bunkers, Labs & Utility Lights (210..220)
+        register(BlockDef(BlockId.CONCRETE_BRICK, "Concrete Lining", CddaTileId.CONCRETE_BRICK, CddaTileId.CONCRETE_BRICK, CddaTileId.CONCRETE_BRICK, 1.9f, ToolType.PICKAXE, dropItemId = BlockId.RUBBLE.toInt() and 0xFF, dropMin = 1, dropMax = 2, xpDrop = 1, colorRgb = 0xFF545B64.toInt(), sound = SoundKind.STONE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.IRON, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.SUBWAY_RAIL, "Subway Rail", CddaTileId.SUBWAY_RAIL_TOP, CddaTileId.SUBWAY_RAIL_TOP, CddaTileId.SUBWAY_RAIL_TOP, 1.1f, ToolType.PICKAXE, translucent = true, solid = false, dropItemId = ItemId.SCRAP_METAL, dropMin = 1, dropMax = 2, xpDrop = 1, colorRgb = 0xFF7D8A97.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.STONE, renderStyle = RenderStyle.CARPET, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.THIRD_RAIL, "Third Rail", CddaTileId.THIRD_RAIL_TOP, CddaTileId.THIRD_RAIL_TOP, CddaTileId.THIRD_RAIL_TOP, 1.2f, ToolType.PICKAXE, emissive = 0.55f, translucent = true, solid = false, dropItemId = ItemId.COPPER_WIRE, dropMin = 2, dropMax = 4, xpDrop = 2, colorRgb = 0xFFF59E0B.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.IRON, renderStyle = RenderStyle.CARPET, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.MANHOLE_HATCH, "Manhole Hatch", CddaTileId.MANHOLE_HATCH, CddaTileId.CINDER_BLOCK, CddaTileId.CINDER_BLOCK, 1.8f, ToolType.PICKAXE, dropItemId = ItemId.SCRAP_METAL, dropMin = 2, dropMax = 3, xpDrop = 2, colorRgb = 0xFF434A54.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.IRON, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.EMERGENCY_LIGHT_RED, "Emergency Strobe", CddaTileId.EMERGENCY_LIGHT_RED, CddaTileId.EMERGENCY_LIGHT_RED, CddaTileId.EMERGENCY_LIGHT_RED, 0.9f, ToolType.PICKAXE, emissive = 0.92f, dropItemId = ItemId.BROKEN_ELECTRONICS, dropMin = 1, dropMax = 2, xpDrop = 2, colorRgb = 0xFFEF4444.toInt(), sound = SoundKind.GLASS, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.LAB_FLUORESCENT, "Lab Fluorescent", CddaTileId.LAB_FLUORESCENT, CddaTileId.LAB_FLUORESCENT, CddaTileId.LAB_FLUORESCENT, 0.8f, ToolType.PICKAXE, emissive = 1.0f, dropItemId = ItemId.CIRCUIT_BOARD, dropMin = 1, dropMax = 1, xpDrop = 2, colorRgb = 0xFFA5F3FC.toInt(), sound = SoundKind.GLASS, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.CHEMICAL_SPILL, "Chemical Spill", CddaTileId.CHEMICAL_SPILL, CddaTileId.CHEMICAL_SPILL, CddaTileId.CHEMICAL_SPILL, 0.25f, ToolType.NONE, emissive = 0.45f, translucent = true, solid = false, dropItemId = ItemId.CHEMICAL_REAGENT, dropMin = 0, dropMax = 1, xpDrop = 1, colorRgb = 0xFF34D399.toInt(), sound = SoundKind.SAND, renderStyle = RenderStyle.CARPET, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.MURKY_SLUDGE, "Murky Sludge", CddaTileId.MURKY_SLUDGE, CddaTileId.MURKY_SLUDGE, CddaTileId.MURKY_SLUDGE, 0.30f, ToolType.NONE, translucent = true, solid = false, dropItemId = ItemId.MURKY_WATER, dropMin = 0, dropMax = 1, xpDrop = 0, colorRgb = 0xFF3D4E30.toInt(), sound = SoundKind.SAND, renderStyle = RenderStyle.CARPET, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.METAL_GRATE, "Steel Catwalk", CddaTileId.METAL_GRATE, CddaTileId.METAL_GRATE, CddaTileId.METAL_GRATE, 1.3f, ToolType.PICKAXE, translucent = true, dropItemId = ItemId.SCRAP_METAL, dropMin = 1, dropMax = 3, xpDrop = 1, colorRgb = 0xFF64748B.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.STONE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.BUNKER_DOOR, "Vault Door", CddaTileId.REINFORCED_FRAME, CddaTileId.BUNKER_DOOR, CddaTileId.REINFORCED_FRAME, 3.2f, ToolType.PICKAXE, dropItemId = ItemId.REFINED_ALLOY, dropMin = 2, dropMax = 3, xpDrop = 4, colorRgb = 0xFF334155.toInt(), sound = SoundKind.ORE, requiredTool = ToolType.PICKAXE, minToolTier = ToolTier.IRON, frontTile = CddaTileId.BUNKER_DOOR, renderStyle = RenderStyle.DOOR, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.GLOWSTICK_TORCH, "Glowstick", CddaTileId.GLOWSTICK_TORCH, CddaTileId.GLOWSTICK_TORCH, CddaTileId.GLOWSTICK_TORCH, 0.1f, ToolType.NONE, emissive = 0.90f, translucent = true, solid = false, dropItemId = ItemId.GLOWSTICK, dropMin = 1, dropMax = 1, xpDrop = 0, colorRgb = 0xFF4ADE80.toInt(), sound = SoundKind.GLASS, renderStyle = RenderStyle.TORCH, scope = ContentScope.CDDA))
     }
 
     private fun register(def: BlockDef) {
@@ -290,7 +315,7 @@ object BlockRegistry {
 
     /** Only full non-translucent cubes occlude adjacent faces during chunk meshing. */
     fun isOpaque(id: Byte): Boolean {
-        if (id == BlockId.AIR) return false
+        if (id == BlockId.AIR || id == BlockId.MANHOLE_HATCH) return false
         val d = get(id)
         return !d.translucent && d.renderStyle == RenderStyle.CUBE
     }
@@ -511,6 +536,8 @@ object BlockRegistry {
         BlockId.BARN_PLANK,
         BlockId.BRIDGE_DECK,
         BlockId.REINFORCED_FRAME,
+        BlockId.REINFORCED_DOOR,
+        BlockId.SANDBAG_WALL,
         BlockId.CHAINLINK_FENCE,
         BlockId.BRICK_BLOCK,
         BlockId.COBBLESTONE,

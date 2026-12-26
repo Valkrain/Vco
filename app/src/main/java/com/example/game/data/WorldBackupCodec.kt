@@ -318,8 +318,16 @@ object WorldBackupCodec {
             val rawPz = d.readFloat()
             val boundMinX = if (isTraditional) WorldGrid.TRADITIONAL_MIN_X else WorldGrid.WORLD_MIN_X
             val boundMaxX = if (isTraditional) WorldGrid.TRADITIONAL_MAX_X else WorldGrid.WORLD_MAX_X
-            val boundMinY = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Y else 1
-            val boundMaxY = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Y else WorldGrid.WORLD_MAX_Y
+            val boundMinY = when {
+                isTraditional -> WorldGrid.TRADITIONAL_MIN_Y
+                isStreaming -> WorldGrid.CDDA_MIN_Y
+                else -> 1
+            }
+            val boundMaxY = when {
+                isTraditional -> WorldGrid.TRADITIONAL_MAX_Y
+                isStreaming -> WorldGrid.CDDA_MIN_Y + 8 * WorldGrid.CHUNK_SIZE - 1
+                else -> WorldGrid.WORLD_MAX_Y
+            }
             val boundMinZ = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Z else WorldGrid.WORLD_MIN_Z
             val boundMaxZ = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Z else WorldGrid.WORLD_MAX_Z
             val playerX = if (isStreaming) {
@@ -604,6 +612,23 @@ object WorldBackupCodec {
                 else -> ""
             }
 
+            val parsedStreamMinY = if (isStreaming) {
+                com.example.game.core.CddaLockSystem.extractMetaSection(skillsBlob, "WBND")
+                    ?.split(',')?.firstOrNull()?.toIntOrNull()
+            } else null
+            val resolvedStreamMinY = parsedStreamMinY ?: if (chunksY >= WorldGrid.CDDA_CHUNKS_Y) WorldGrid.CDDA_MIN_Y else -12
+            val resolvedStreamMaxY = resolvedStreamMinY + chunksY * WorldGrid.CHUNK_SIZE - 1
+            val resolvedPlayerY = if (isStreaming) {
+                safeFloat(rawPy, 1.05f, resolvedStreamMinY.toFloat(), resolvedStreamMaxY - 1f)
+            } else {
+                meta.playerY
+            }
+            val resolvedSpawnY = if (isStreaming) {
+                safeFloat(spawnY, 1.05f, resolvedStreamMinY.toFloat(), resolvedStreamMaxY.toFloat())
+            } else {
+                spawnY
+            }
+
             val resolvedMeta = meta.copy(
                 slotId = slotId,
                 worldName = worldName,
@@ -621,8 +646,9 @@ object WorldBackupCodec {
                 portalY = portalY,
                 portalZ = portalZ,
                 spawnX = spawnX,
-                spawnY = spawnY,
+                spawnY = resolvedSpawnY,
                 spawnZ = spawnZ,
+                playerY = resolvedPlayerY,
                 viewDistanceChunks = viewDistanceChunks,
                 skillsBlob = skillsBlob,
             )

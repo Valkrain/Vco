@@ -99,6 +99,25 @@ object VoxelMesher {
         val originZ = world.originZ(cz)
         val chunk = world.getChunkBytes(cx, cy, cz) ?: return ChunkMeshResult(null, 0, null, 0)
 
+        var anyNonAir = false
+        var allOpaque = true
+        for (i in 0 until WorldGrid.VOXELS_PER_CHUNK) {
+            val b = chunk[i]
+            if (b != 0.toByte()) {
+                anyNonAir = true
+                if (!BlockRegistry.isOpaque(b)) {
+                    allOpaque = false
+                    break
+                }
+            } else {
+                allOpaque = false
+            }
+        }
+        if (!anyNonAir) return ChunkMeshResult(null, 0, null, 0)
+        if (allOpaque && isSurroundedByOpaqueNeighbors(world, cx, cy, cz)) {
+            return ChunkMeshResult(null, 0, null, 0)
+        }
+
         val scratch = threadScratch.get()!!
         var opLen = 0
         var trLen = 0
@@ -163,6 +182,14 @@ object VoxelMesher {
                         val sSky = VoxelLightEngine.sampleSkyLight(world, wx, wy, wz)
                         val sBlk = maxOf(VoxelLightEngine.sampleBlockLight(world, wx, wy, wz), selfBlockEm)
                         trLen = emitCarpet(scratch, world, wx, wy, wz, bid, def.emissive, sSky, sBlk, trLen)
+                        continue
+                    }
+                    if (bid == com.example.game.core.BlockId.MANHOLE_HATCH &&
+                        (world.getBlockState(wx, wy, wz) and 1) != 0
+                    ) {
+                        shapeSky = VoxelLightEngine.sampleSkyLight(world, wx, wy, wz)
+                        shapeBlk = maxOf(VoxelLightEngine.sampleBlockLight(world, wx, wy, wz), selfBlockEm)
+                        VoxelShapeMeshers.emitOpenManholeHatch(wx, wy, wz, def, opaqueSink)
                         continue
                     }
                     if (def.renderStyle != RenderStyle.CUBE) {
@@ -288,6 +315,28 @@ object VoxelMesher {
             transBuffer = trBuf,
             transVertexCount = trLen / FLOATS_PER_VERTEX,
         )
+    }
+
+    private fun isSurroundedByOpaqueNeighbors(world: WorldGrid, cx: Int, cy: Int, cz: Int): Boolean {
+        val c = WorldGrid.CHUNK_SIZE
+        val nbNx = world.getChunkBytes(cx - 1, cy, cz) ?: return false
+        val nbPx = world.getChunkBytes(cx + 1, cy, cz) ?: return false
+        val nbNy = world.getChunkBytes(cx, cy - 1, cz) ?: return false
+        val nbPy = world.getChunkBytes(cx, cy + 1, cz) ?: return false
+        val nbNz = world.getChunkBytes(cx, cy, cz - 1) ?: return false
+        val nbPz = world.getChunkBytes(cx, cy, cz + 1) ?: return false
+
+        for (a in 0 until c) {
+            for (b in 0 until c) {
+                if (!BlockRegistry.isOpaque(nbNx[WorldGrid.voxelIndex(c - 1, a, b)])) return false
+                if (!BlockRegistry.isOpaque(nbPx[WorldGrid.voxelIndex(0, a, b)])) return false
+                if (!BlockRegistry.isOpaque(nbNy[WorldGrid.voxelIndex(b, c - 1, a)])) return false
+                if (!BlockRegistry.isOpaque(nbPy[WorldGrid.voxelIndex(b, 0, a)])) return false
+                if (!BlockRegistry.isOpaque(nbNz[WorldGrid.voxelIndex(b, a, c - 1)])) return false
+                if (!BlockRegistry.isOpaque(nbPz[WorldGrid.voxelIndex(b, a, 0)])) return false
+            }
+        }
+        return true
     }
 
     private const val CARPET_HEIGHT = 0.0625f

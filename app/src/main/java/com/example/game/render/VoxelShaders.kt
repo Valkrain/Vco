@@ -153,9 +153,18 @@ void main() {
     float flicker = 0.94 + 0.06 * sin(uTime * 6.5 + vWorldPos.x * 1.7 + vWorldPos.z * 2.3 + vWorldPos.y * 1.1);
     vec3 blockLightCol = vec3(1.06, 0.76, 0.44) * blkCurve * flicker * 1.05;
 
-    // Dynamic player flashlight dual-cone LED spotlight (cuts cleanly through night & dark interiors)
+    // Dynamic player flashlight dual-cone LED spotlight (1.0) or handheld glowstick/flare radial glow (2.0)
     vec3 flashCol = vec3(0.0);
-    if (uFlashlightOn > 0.5) {
+    if (uFlashlightOn > 1.5) {
+        highp vec3 toFrag = vWorldPos - uFlashlightPos;
+        highp float gDist = length(toFrag);
+        highp vec3 gDir = toFrag / max(gDist, 0.001);
+        float gT = clamp(1.0 - gDist / 10.5, 0.0, 1.0);
+        float gNdl = clamp(dot(n, -gDir) * 0.65 + 0.42, 0.0, 1.0);
+        float gStrength = gT * gT * gNdl * 0.92;
+        vec3 glowHue = (uFlashlightOn > 2.5) ? vec3(1.0, 0.68, 0.34) : vec3(0.42, 1.0, 0.62);
+        flashCol = glowHue * gStrength;
+    } else if (uFlashlightOn > 0.5) {
         highp vec3 toFrag = vWorldPos - uFlashlightPos;
         highp float fDist = length(toFrag);
         highp vec3 fDir = toFrag / max(fDist, 0.001);

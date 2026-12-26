@@ -60,6 +60,11 @@ internal object VoxelShapeMeshers {
             RenderStyle.WIRE -> emitWire(world, wx, wy, wz, def, sink)
             RenderStyle.LEVER -> emitLever(world, wx, wy, wz, def, sink)
             RenderStyle.COMPOSTER -> emitComposter(world, wx, wy, wz, def, sink)
+            RenderStyle.COT -> emitCot(world, wx, wy, wz, def, sink)
+            RenderStyle.TABLE -> emitTable(wx, wy, wz, def, sink)
+            RenderStyle.STOVE -> emitStove(world, wx, wy, wz, def, sink)
+            RenderStyle.WORKBENCH -> emitWorkbench(world, wx, wy, wz, def, sink)
+            RenderStyle.SPIKE_TRAP -> emitSpikeTrap(wx, wy, wz, def, sink)
             else -> Unit
         }
     }
@@ -236,13 +241,18 @@ internal object VoxelShapeMeshers {
     }
 
     private fun emitTorch(wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
-        val topSwatch = if (def.id == BlockId.REDSTONE_TORCH) TileId.CORAL else TileId.SWATCH_GOLD
+        val topSwatch = when (def.id) {
+            BlockId.REDSTONE_TORCH -> TileId.CORAL
+            BlockId.GLOWSTICK_TORCH -> TileId.SWATCH_GLOW_GREEN
+            else -> TileId.SWATCH_GOLD
+        }
+        val baseTile = if (def.id == BlockId.GLOWSTICK_TORCH) TileId.SWATCH_GLOW_GREEN else TileId.OAK_PLANKS
         emitBox(
             sink = sink,
             wx = wx, wy = wy, wz = wz,
             x0 = 0.4375f, y0 = 0f, z0 = 0.4375f,
             x1 = 0.5625f, y1 = 0.625f, z1 = 0.5625f,
-            topTile = topSwatch, sideTile = def.sideTile, bottomTile = TileId.OAK_PLANKS, frontTile = def.sideTile,
+            topTile = topSwatch, sideTile = def.sideTile, bottomTile = baseTile, frontTile = def.sideTile,
             emissive = def.emissive,
             fullFaceUv = true,
         )
@@ -278,7 +288,42 @@ internal object VoxelShapeMeshers {
                 facing = facing,
                 backTile = def.frontTile,
             )
+            // Interior sliding steel latch bar when a Reinforced Door is bolted shut
+            if (def.id == BlockId.REINFORCED_DOOR && BlockOrientation.isDoorLatchedBit(state)) {
+                emitRotatedBox(
+                    sink = sink,
+                    wx = wx, wy = wy, wz = wz,
+                    x0 = 0.12f, y0 = 0.44f, z0 = 0.1875f,
+                    x1 = 0.88f, y1 = 0.54f, z1 = 0.27f,
+                    topTile = TileId.MAT_BRASS, sideTile = TileId.MAT_WORN_STEEL, bottomTile = TileId.MAT_WORN_STEEL, frontTile = TileId.MAT_BRASS,
+                    emissive = 0.15f,
+                    fullFaceUv = false,
+                    facing = facing,
+                )
+            }
         }
+    }
+
+    /** Renders a hinged cast-iron manhole cover flipped upright on the +X rim when opened. */
+    fun emitOpenManholeHatch(
+        wx: Int,
+        wy: Int,
+        wz: Int,
+        def: BlockDef,
+        sink: VoxelMesher.QuadSink,
+    ) {
+        emitBox(
+            sink = sink,
+            wx = wx, wy = wy, wz = wz,
+            x0 = 0.84f, y0 = 0.02f, z0 = 0.08f,
+            x1 = 0.98f, y1 = 0.92f, z1 = 0.92f,
+            topTile = def.sideTile,
+            sideTile = def.topTile,
+            bottomTile = def.sideTile,
+            frontTile = def.topTile,
+            emissive = def.emissive,
+            fullFaceUv = true,
+        )
     }
 
     private fun emitSign(world: WorldGrid, wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
@@ -452,6 +497,145 @@ internal object VoxelShapeMeshers {
                 emissive = fillEmissive,
                 fullFaceUv = false,
             )
+        }
+    }
+
+    /** Folding wooden-frame Canvas Cot with raised pillow bolster and 4 corner legs. */
+    private fun emitCot(world: WorldGrid, wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
+        val facing = BlockOrientation.facingFromState(world.getBlockState(wx, wy, wz))
+        val wood = def.bottomTile
+        // 4 corner legs
+        val legs = arrayOf(
+            0.06f to 0.06f, 0.82f to 0.06f,
+            0.06f to 0.82f, 0.82f to 0.82f,
+        )
+        for ((lx, lz) in legs) {
+            emitRotatedBox(sink, wx, wy, wz, lx, 0f, lz, lx + 0.12f, 0.28f, lz + 0.12f, wood, wood, wood, wood, 0f, false, facing)
+        }
+        // Main stretched canvas frame & mattress pad
+        emitRotatedBox(
+            sink = sink, wx = wx, wy = wy, wz = wz,
+            x0 = 0.04f, y0 = 0.28f, z0 = 0.04f,
+            x1 = 0.96f, y1 = 0.50f, z1 = 0.96f,
+            topTile = def.topTile, sideTile = def.sideTile, bottomTile = wood, frontTile = def.sideTile,
+            emissive = def.emissive, fullFaceUv = true, facing = facing,
+        )
+        // Raised head pillow cushion
+        emitRotatedBox(
+            sink = sink, wx = wx, wy = wy, wz = wz,
+            x0 = 0.14f, y0 = 0.50f, z0 = 0.08f,
+            x1 = 0.86f, y1 = 0.62f, z1 = 0.34f,
+            topTile = TileId.WOOL_WHITE, sideTile = TileId.WOOL_WHITE, bottomTile = def.topTile, frontTile = TileId.WOOL_WHITE,
+            emissive = 0f, fullFaceUv = false, facing = facing,
+        )
+    }
+
+    /** Sturdy 4-legged Wooden Table with apron rail and full plank tabletop. */
+    private fun emitTable(wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
+        val legTile = def.bottomTile
+        val legs = arrayOf(
+            0.06f to 0.06f, 0.80f to 0.06f,
+            0.06f to 0.80f, 0.80f to 0.80f,
+        )
+        for ((lx, lz) in legs) {
+            emitBox(sink, wx, wy, wz, lx, 0f, lz, lx + 0.14f, 0.82f, lz + 0.14f, legTile, legTile, legTile, legTile, 0f, false)
+        }
+        // Tabletop slab
+        emitBox(
+            sink = sink, wx = wx, wy = wy, wz = wz,
+            x0 = 0.0f, y0 = 0.82f, z0 = 0.0f,
+            x1 = 1.0f, y1 = 0.98f, z1 = 1.0f,
+            topTile = def.topTile, sideTile = def.sideTile, bottomTile = legTile, frontTile = def.sideTile,
+            emissive = def.emissive, fullFaceUv = true,
+        )
+    }
+
+    /** Cast-iron Wood Stove with glowing firebox front, stub legs, and chimney flue pipe. */
+    private fun emitStove(world: WorldGrid, wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
+        val facing = BlockOrientation.facingFromState(world.getBlockState(wx, wy, wz))
+        val iron = def.sideTile
+        // 4 cast-iron stub feet
+        for ((lx, lz) in arrayOf(0.10f to 0.10f, 0.78f to 0.10f, 0.10f to 0.78f, 0.78f to 0.78f)) {
+            emitRotatedBox(sink, wx, wy, wz, lx, 0f, lz, lx + 0.12f, 0.14f, lz + 0.12f, iron, iron, iron, iron, 0f, false, facing)
+        }
+        // Main cast-iron firebox body
+        emitRotatedBox(
+            sink = sink, wx = wx, wy = wy, wz = wz,
+            x0 = 0.08f, y0 = 0.14f, z0 = 0.10f,
+            x1 = 0.92f, y1 = 0.78f, z1 = 0.92f,
+            topTile = iron, sideTile = iron, bottomTile = iron, frontTile = def.frontTile,
+            emissive = def.emissive, fullFaceUv = true, facing = facing,
+        )
+        // Top cooking plate rim
+        emitRotatedBox(
+            sink = sink, wx = wx, wy = wy, wz = wz,
+            x0 = 0.04f, y0 = 0.78f, z0 = 0.06f,
+            x1 = 0.96f, y1 = 0.85f, z1 = 0.96f,
+            topTile = iron, sideTile = iron, bottomTile = iron, frontTile = iron,
+            emissive = 0.12f, fullFaceUv = false, facing = facing,
+        )
+        // Rear vertical stovepipe flue
+        emitRotatedBox(
+            sink = sink, wx = wx, wy = wy, wz = wz,
+            x0 = 0.36f, y0 = 0.85f, z0 = 0.18f,
+            x1 = 0.64f, y1 = 1.0f, z1 = 0.46f,
+            topTile = iron, sideTile = iron, bottomTile = iron, frontTile = iron,
+            emissive = 0f, fullFaceUv = false, facing = facing,
+        )
+    }
+
+    /** Heavy Improvised Workbench with lower storage shelf, thick worktop, and corner vise. */
+    private fun emitWorkbench(world: WorldGrid, wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
+        val facing = BlockOrientation.facingFromState(world.getBlockState(wx, wy, wz))
+        val wood = def.bottomTile
+        // 4 sturdy timber legs
+        for ((lx, lz) in arrayOf(0.04f to 0.04f, 0.82f to 0.04f, 0.04f to 0.82f, 0.82f to 0.82f)) {
+            emitRotatedBox(sink, wx, wy, wz, lx, 0f, lz, lx + 0.14f, 0.82f, lz + 0.14f, wood, wood, wood, wood, 0f, false, facing)
+        }
+        // Lower tool shelf
+        emitRotatedBox(sink, wx, wy, wz, 0.08f, 0.22f, 0.08f, 0.92f, 0.32f, 0.92f, wood, wood, wood, wood, 0f, false, facing)
+        // Thick worktop & drawer apron
+        emitRotatedBox(
+            sink = sink, wx = wx, wy = wy, wz = wz,
+            x0 = 0.0f, y0 = 0.72f, z0 = 0.0f,
+            x1 = 1.0f, y1 = 0.96f, z1 = 1.0f,
+            topTile = def.topTile, sideTile = def.sideTile, bottomTile = wood, frontTile = def.frontTile,
+            emissive = def.emissive, fullFaceUv = true, facing = facing,
+        )
+        // Mounted corner steel vise block
+        emitRotatedBox(
+            sink = sink, wx = wx, wy = wy, wz = wz,
+            x0 = 0.70f, y0 = 0.96f, z0 = 0.72f,
+            x1 = 0.94f, y1 = 1.06f, z1 = 0.96f,
+            topTile = TileId.MAT_WORN_STEEL, sideTile = TileId.MAT_WORN_STEEL, bottomTile = TileId.MAT_WORN_STEEL, frontTile = TileId.MAT_FORGED_IRON,
+            emissive = 0f, fullFaceUv = false, facing = facing,
+        )
+    }
+
+    /** Low timber frame studded with sharpened vertical metal-tipped defensive stakes. */
+    private fun emitSpikeTrap(wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
+        val frame = def.topTile
+        // Low timber bed
+        emitBox(sink, wx, wy, wz, 0.04f, 0f, 0.04f, 0.96f, 0.10f, 0.96f, frame, frame, frame, frame, 0f, true)
+        // 9 sharpened vertical spikes rising from the pit bed
+        val coords = floatArrayOf(0.20f, 0.50f, 0.80f)
+        for (sx in coords) {
+            for (sz in coords) {
+                emitBox(
+                    sink = sink, wx = wx, wy = wy, wz = wz,
+                    x0 = sx - 0.055f, y0 = 0.10f, z0 = sz - 0.055f,
+                    x1 = sx + 0.055f, y1 = 0.36f, z1 = sz + 0.055f,
+                    topTile = TileId.MAT_FORGED_IRON, sideTile = TileId.MAT_TURNED_WOOD, bottomTile = frame, frontTile = TileId.MAT_TURNED_WOOD,
+                    emissive = 0f, fullFaceUv = false,
+                )
+                emitBox(
+                    sink = sink, wx = wx, wy = wy, wz = wz,
+                    x0 = sx - 0.03f, y0 = 0.36f, z0 = sz - 0.03f,
+                    x1 = sx + 0.03f, y1 = 0.50f, z1 = sz + 0.03f,
+                    topTile = TileId.MAT_FORGED_IRON, sideTile = TileId.MAT_FORGED_IRON, bottomTile = TileId.MAT_WORN_STEEL, frontTile = TileId.MAT_FORGED_IRON,
+                    emissive = 0.08f, fullFaceUv = false,
+                )
+            }
         }
     }
 

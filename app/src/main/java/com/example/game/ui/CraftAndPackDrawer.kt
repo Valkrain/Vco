@@ -46,9 +46,11 @@ import com.example.game.core.BlockId
 import com.example.game.core.CddaCraftTab
 import com.example.game.core.CddaEncumbranceHudState
 import com.example.game.core.CddaRecipeCatalog
+import com.example.game.core.CddaTimedInventoryActions
 import com.example.game.core.CddaWeightAndEncumbrance
 import com.example.game.core.CraftStation
 import com.example.game.core.CraftTab
+import com.example.game.core.FurnitureCategory
 import com.example.game.core.GameCommand
 import com.example.game.core.HudSnapshot
 import com.example.game.core.InventoryOps
@@ -76,12 +78,14 @@ internal fun CraftAndPackContent(
     slotArray: Array<InventorySlot>,
     station: CraftStation,
     onCommand: (GameCommand) -> Unit,
+    onCloseDrawer: () -> Unit = {},
 ) {
     val isCdda = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG
     var selectedTab by remember(station) {
         mutableStateOf(if (station == CraftStation.INVENTORY) CraftTab.BLOCKS else CraftTab.TOOLS)
     }
     var selectedCddaTab by remember { mutableStateOf(CddaCraftTab.SALVAGE) }
+    var selectedFurnitureCategory by remember { mutableStateOf<FurnitureCategory?>(null) }
     var activeSortMode by remember { mutableStateOf<PackSortMode?>(null) }
     var moveModeActive by remember { mutableStateOf(false) }
     var heldSlotIndex by remember { mutableStateOf<Int?>(null) }
@@ -136,97 +140,109 @@ internal fun CraftAndPackContent(
     }
 
     Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Left: Armor + Back + Capacity Card + Toolbar + Drop Zone + Inspector + Backpack + Hotbar
+        // Left: Inspector + (CDDA Paper Doll / Capacity / Toolbar inside scrollable list) + Backpack + Hotbar
         Column(modifier = Modifier.weight(0.95f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.craft_armor_pack_hint), style = MaterialTheme.typography.labelSmall, color = MutedMist)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ArmorSlot.entries.forEach { armor ->
-                    val s = hud.slots.getOrNull(armor.slotIndex)
-                    val desc = if (s != null && !s.isEmpty) {
-                        stringResource(R.string.craft_slot_item_cd, ItemRegistry.nameOf(s.itemId), s.count)
-                    } else {
-                        armor.label
-                    }
-                    val isHeld = heldSlotIndex == armor.slotIndex
-                    val selectedWorn = inspectedSlotIndex == armor.slotIndex
-                    val acceptsHeld = heldSlot != null && ItemRegistry.get(heldSlot.itemId)?.armorSlot == armor
-                    val borderCol = when {
-                        isHeld -> SolarGold
-                        acceptsHeld -> VoidEmerald
-                        selectedWorn -> SolarGold
-                        armor == ArmorSlot.BACK -> Color(0xFF38BDF8).copy(alpha = 0.7f)
-                        else -> ArcaneAmethyst.copy(alpha = 0.6f)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (isHeld) SolarGold.copy(alpha = 0.22f) else ObsidianSlateDeep)
-                            .border(if (isHeld || acceptsHeld || selectedWorn) 2.dp else 1.dp, borderCol, RoundedCornerShape(6.dp))
-                            .semantics { contentDescription = desc }
-                            .testTag("armor_slot_${armor.name.lowercase()}")
-                            .clickable {
-                                onSlotTap(armor.slotIndex) {}
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (s != null && !s.isEmpty) {
-                            PixelItemIcon(s.itemId, Modifier.size(30.dp))
+            if (!isCdda) {
+                Text(stringResource(R.string.craft_armor_pack_hint), style = MaterialTheme.typography.labelSmall, color = MutedMist)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ArmorSlot.entries.forEach { armor ->
+                        val s = hud.slots.getOrNull(armor.slotIndex)
+                        val desc = if (s != null && !s.isEmpty) {
+                            stringResource(R.string.craft_slot_item_cd, ItemRegistry.nameOf(s.itemId), s.count)
                         } else {
-                            Text(
-                                text = if (armor == ArmorSlot.BACK) "BK" else armor.label.take(1),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (armor == ArmorSlot.BACK) Color(0xFF38BDF8) else MutedMist,
-                                fontWeight = if (armor == ArmorSlot.BACK) FontWeight.Bold else FontWeight.Normal,
-                            )
+                            armor.label
+                        }
+                        val selectedWorn = inspectedSlotIndex == armor.slotIndex
+                        val borderCol = when {
+                            selectedWorn -> SolarGold
+                            armor == ArmorSlot.BACK -> Color(0xFF38BDF8).copy(alpha = 0.7f)
+                            else -> ArcaneAmethyst.copy(alpha = 0.6f)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(ObsidianSlateDeep)
+                                .border(if (selectedWorn) 2.dp else 1.dp, borderCol, RoundedCornerShape(6.dp))
+                                .semantics { contentDescription = desc }
+                                .testTag("armor_slot_${armor.name.lowercase()}")
+                                .clickable {
+                                    onSlotTap(armor.slotIndex) {}
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (s != null && !s.isEmpty) {
+                                PixelItemIcon(s.itemId, Modifier.size(30.dp))
+                            } else {
+                                Text(
+                                    text = if (armor == ArmorSlot.BACK) "BK" else armor.label.take(1),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (armor == ArmorSlot.BACK) Color(0xFF38BDF8) else MutedMist,
+                                    fontWeight = if (armor == ArmorSlot.BACK) FontWeight.Bold else FontWeight.Normal,
+                                )
+                            }
                         }
                     }
                 }
             }
-            if (isCdda) {
-                CddaCapacityCard(enc = hud.encumbrance)
-                CddaPackToolbar(
-                    moveModeActive = moveModeActive,
-                    heldSlot = heldSlot,
-                    activeSortMode = activeSortMode,
-                    onToggleMoveMode = {
-                        if (moveModeActive || heldSlotIndex != null) {
-                            moveModeActive = false
-                            heldSlotIndex = null
-                        } else {
-                            moveModeActive = true
-                        }
+            if (isCdda && (moveModeActive || heldSlot != null)) {
+                Text(
+                    text = if (heldSlot != null) {
+                        stringResource(R.string.cdda_holding_banner, ItemRegistry.nameOf(heldSlot.itemId), heldSlot.count)
+                    } else {
+                        stringResource(R.string.cdda_move_pick_hint)
                     },
-                    onSort = { mode ->
-                        activeSortMode = mode
-                        heldSlotIndex = null
-                        onCommand(GameCommand.SortPack(mode))
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SolarGold,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("cdda_move_hint"),
+                )
+                CddaGroundDropZone(
+                    heldSlot = heldSlot,
+                    onDropTap = {
+                        heldSlotIndex?.let { idx -> pendingDropSlotIndex = idx }
                     },
                 )
-                if (moveModeActive || heldSlot != null) {
-                    Text(
-                        text = if (heldSlot != null) {
-                            stringResource(R.string.cdda_holding_banner, ItemRegistry.nameOf(heldSlot.itemId), heldSlot.count)
-                        } else {
-                            stringResource(R.string.cdda_move_pick_hint)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SolarGold,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.testTag("cdda_move_hint"),
-                    )
-                    CddaGroundDropZone(
-                        heldSlot = heldSlot,
-                        onDropTap = {
-                            heldSlotIndex?.let { idx -> pendingDropSlotIndex = idx }
-                        },
+            }
+
+            val inspectedIdx = inspectedSlotIndex
+            val inspectedArmorDef = inspectedSlot?.let { ItemRegistry.get(it.itemId)?.armorSlot }
+            val inspectedIsHeldHand = inspectedIdx != null && inspectedIdx == hud.selectedHotbarIndex && inspectedSlot != null
+            val wearTimeStr = if (isCdda && inspectedSlot != null && !inspectingWorn && inspectedArmorDef != null) {
+                val replacing = hud.slots.getOrNull(inspectedArmorDef.slotIndex) ?: InventorySlot()
+                CddaTimedInventoryActions.formatSecondsShort(
+                    CddaTimedInventoryActions.equipWearDuration(inspectedSlot.itemId, inspectedArmorDef, replacing, hud.cddaSpeed),
+                )
+            } else null
+            val unequipTimeStr = if (isCdda && inspectingWorn && inspectedSlot != null && inspectedIdx != null) {
+                val wornArmor = ArmorSlot.entries.find { it.slotIndex == inspectedIdx }
+                wornArmor?.let {
+                    CddaTimedInventoryActions.formatSecondsShort(
+                        CddaTimedInventoryActions.unequipRemoveDuration(inspectedSlot.itemId, it, hud.cddaSpeed),
                     )
                 }
-            }
+            } else null
+            val stowTimeStr = if (isCdda && inspectedIsHeldHand && inspectedSlot != null) {
+                CddaTimedInventoryActions.formatSecondsShort(
+                    CddaTimedInventoryActions.stowToPackDuration(inspectedSlot.itemId, inspectedSlot.count, hud.cddaSpeed),
+                )
+            } else null
+            val dropTimeStr = if (isCdda && inspectedSlot != null && inspectedIdx != null) {
+                CddaTimedInventoryActions.formatSecondsShort(
+                    CddaTimedInventoryActions.dropItemDuration(
+                        slotIndex = inspectedIdx,
+                        selectedHotbarIndex = hud.selectedHotbarIndex,
+                        itemId = inspectedSlot.itemId,
+                        count = inspectedSlot.count,
+                        cddaSpeed = hud.cddaSpeed,
+                    ),
+                )
+            } else null
+
             ItemInspectorBar(
                 slot = inspectedSlot,
                 emptyHint = stringResource(R.string.inspector_empty_pack),
@@ -234,6 +250,14 @@ internal fun CraftAndPackContent(
                 nameTag = "pack_item_inspector_name",
                 isCdda = isCdda,
                 isWornSlot = inspectingWorn,
+                onWear = if (isCdda && inspectedSlot != null && !inspectingWorn && inspectedArmorDef != null && inspectedIdx != null) {
+                    { onCommand(GameCommand.EquipOrUseSlot(inspectedIdx)) }
+                } else null,
+                wearTimeLabel = wearTimeStr,
+                onStow = if (isCdda && inspectedIsHeldHand) {
+                    { onCommand(GameCommand.StowHeldItem) }
+                } else null,
+                stowTimeLabel = stowTimeStr,
                 onMove = if (isCdda && inspectedSlot != null) {
                     {
                         moveModeActive = true
@@ -256,11 +280,13 @@ internal fun CraftAndPackContent(
                         inspectedSlotIndex = null
                     }
                 } else null,
+                unequipTimeLabel = unequipTimeStr,
                 onDrop = if (isCdda && inspectedSlot != null) {
                     {
                         inspectedSlotIndex?.let { idx -> pendingDropSlotIndex = idx }
                     }
                 } else null,
+                dropTimeLabel = dropTimeStr,
             )
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val slotSize = 48.dp
@@ -273,6 +299,48 @@ internal fun CraftAndPackContent(
                     modifier = Modifier.fillMaxSize().testTag("pack_inventory_list"),
                     verticalArrangement = Arrangement.spacedBy(slotGap),
                 ) {
+                    if (isCdda) {
+                        item(key = "cdda_paper_doll") {
+                            CddaPaperDollPanel(
+                                hud = hud,
+                                inspectedSlotIndex = inspectedSlotIndex,
+                                heldMoveSlotIndex = heldSlotIndex,
+                                heldMoveSlot = heldSlot,
+                                onArmorSlotTap = { armor ->
+                                    onSlotTap(armor.slotIndex) {}
+                                },
+                                onHeldHandTap = {
+                                    onSlotTap(hud.selectedHotbarIndex) {}
+                                },
+                                onStowHeld = {
+                                    onCommand(GameCommand.StowHeldItem)
+                                },
+                            )
+                        }
+                        item(key = "cdda_capacity_card") {
+                            CddaCapacityCard(enc = hud.encumbrance)
+                        }
+                        item(key = "cdda_pack_toolbar") {
+                            CddaPackToolbar(
+                                moveModeActive = moveModeActive,
+                                heldSlot = heldSlot,
+                                activeSortMode = activeSortMode,
+                                onToggleMoveMode = {
+                                    if (moveModeActive || heldSlotIndex != null) {
+                                        moveModeActive = false
+                                        heldSlotIndex = null
+                                    } else {
+                                        moveModeActive = true
+                                    }
+                                },
+                                onSort = { mode ->
+                                    activeSortMode = mode
+                                    heldSlotIndex = null
+                                    onCommand(GameCommand.SortPack(mode))
+                                },
+                            )
+                        }
+                    }
                     // Backpack slots (9..35) wrapped cleanly at full 48dp size
                     items(backpackRows, key = { it.first() }) { rowIndices ->
                         Row(horizontalArrangement = Arrangement.spacedBy(slotGap)) {
@@ -339,6 +407,11 @@ internal fun CraftAndPackContent(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = SolarGold,
                                 fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = stringResource(R.string.cdda_live_world_action_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFFCA5A5),
                             )
                             Box(
                                 modifier = Modifier
@@ -496,6 +569,18 @@ internal fun CraftAndPackContent(
                 modifier = Modifier.weight(1f).testTag("craft_recipe_list"),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (isCdda && selectedCddaTab == CddaCraftTab.BUILD) {
+                    cddaFurnitureBuildSection(
+                        hud = hud,
+                        slotArray = slotArray,
+                        selectedCategory = selectedFurnitureCategory,
+                        onSelectCategory = { selectedFurnitureCategory = it },
+                        onSelectBlueprint = { bp ->
+                            onCommand(GameCommand.EnterBlueprintPlacement(bp.id))
+                            onCloseDrawer()
+                        },
+                    )
+                }
                 if (!isCdda && station == CraftStation.WORKBENCH && selectedTab == CraftTab.TOOLS) {
                     item(key = "enchant_bar") {
                         val heldSlot = hud.slots.getOrNull(hud.selectedHotbarIndex)

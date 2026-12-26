@@ -228,6 +228,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.yaw = 0f
             sim.pitch = -8f
             sim.input.isSneaking = false
+            sim.overmapState.clear()
+            sim.resetOvermapTracking()
+            sim.updateOvermapScouting(announceElevation = false)
             sim.zombieAndStealthSystem.seedInitialZombiesAroundPlayer(count = 5)
             sim.refreshCddaMovementStats()
         } else {
@@ -280,6 +283,13 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.unlockedContainers.clear()
         sim.terminalLockouts.clear()
         sim.blockDamage.clear()
+        sim.ghostBlueprints.clear()
+        sim.activeBlueprintId = null
+        sim.blueprintPlacementPreview = null
+        if (mode != WorldMode.TIME_FREEZE_DEBUG) {
+            sim.overmapState.clear()
+            sim.resetOvermapTracking()
+        }
         sim.selectedHotbarIndex = if (mode == WorldMode.TIME_FREEZE_DEBUG) 1 else 0
         sim.breakProgress = 0f
         sim.hitFlashAlpha = 0f
@@ -361,7 +371,11 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         val targetCz = if (m.chunksZ > 0) m.chunksZ else if (isTrad) WorldGrid.TRADITIONAL_CHUNKS_Z else WorldGrid.CHUNKS_Z
         sim.viewDistanceChunks = m.viewDistanceChunks.coerceIn(2, 10)
         if (isStreaming) {
-            sim.world.enableStreaming(newChunksY = targetCy, newSeaLevel = WorldGrid.NO_SEA_LEVEL)
+            val wbParts = com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "WBND")?.split(',')
+            val savedMinY = wbParts?.getOrNull(0)?.toIntOrNull()
+            val savedCy = wbParts?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 16) ?: targetCy
+            val resolvedMinY = savedMinY ?: if (savedCy >= WorldGrid.CDDA_CHUNKS_Y) WorldGrid.CDDA_MIN_Y else -12
+            sim.world.enableStreaming(newChunksY = savedCy, newSeaLevel = WorldGrid.NO_SEA_LEVEL, newMinY = resolvedMinY)
         } else {
             sim.world.resize(
                 newChunksX = targetCx,
@@ -387,7 +401,12 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         } else {
             finiteFloat(m.playerX, m.spawnX, sim.world.minX + 1f, sim.world.maxX.toFloat())
         }
-        sim.playerY = finiteFloat(m.playerY, m.spawnY, if (isTrad) sim.world.minY + 2f else 1.0f, sim.world.maxY - 1f)
+        sim.playerY = finiteFloat(
+            m.playerY,
+            m.spawnY,
+            if (isTrad || isStreaming) sim.world.minY + 1f else 1.0f,
+            sim.world.maxY - 1f,
+        )
         sim.playerZ = if (isStreaming) {
             if (m.playerZ.isFinite()) m.playerZ else m.spawnZ
         } else {
@@ -417,6 +436,22 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         }
         sim.terminalLockouts.clear()
         sim.blockDamage.clear()
+        sim.ghostBlueprints.clear()
+        sim.activeBlueprintId = null
+        sim.blueprintPlacementPreview = null
+        if (isStreaming) {
+            val loadedGhosts = com.example.game.core.CddaFurnitureCatalog.decodeGhosts(
+                com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "BLUE"),
+            )
+            for (g in loadedGhosts) {
+                sim.ghostBlueprints[com.example.game.core.ContainerCoord(g.x, g.y, g.z)] = g
+            }
+            sim.overmapState.decode(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "OMAP"))
+            sim.resetOvermapTracking()
+        } else {
+            sim.overmapState.clear()
+            sim.resetOvermapTracking()
+        }
         sim.selectedHotbarIndex = m.selectedHotbarIndex.coerceIn(0, 8)
         sim.cameraMode = m.cameraMode
         sim.autoJump = m.autoJump
@@ -554,9 +589,18 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.slowTimer = finiteFloat(m.slowTimer, 0f, 0f, 30f)
         sim.chestInventories.clear()
         for (cs in payload.chestSlots) {
-            if (cs.slotIndex in 0 until RedstoneAndUtilitySystem.CHEST_SLOTS && cs.itemId != 0 && cs.count > 0) {
-                val arr = sim.chestInventories.getOrPut(cs.packedCoord) { Array(RedstoneAndUtilitySystem.CHEST_SLOTS) { InventorySlot() } }
-                arr[cs.slotIndex] = InventorySlot(cs.itemId, cs.count, cs.durability, cs.enchant)
+            if (cs.slotIndex in 0 until 27 && cs.itemId != 0 && cs.count > 0) {
+                val arr = sim.chestInventories.getOrPut(cs.packedCoord) {
+                    val cx = GrowthNode.unpackX(cs.packedCoord)
+                    val cy = GrowthNode.unpackY(cs.packedCoord)
+                    val cz = GrowthNode.unpackZ(cs.packedCoord)
+                    val blockAt = if (sim.world.inBounds(cx, cy, cz)) sim.world.getBlock(cx, cy, cz) else BlockId.CHEST
+                    val cap = maxOf(BlockId.storageCapacity(blockAt), cs.slotIndex + 1, RedstoneAndUtilitySystem.CHEST_SLOTS)
+                    Array(cap) { InventorySlot() }
+                }
+                if (cs.slotIndex < arr.size) {
+                    arr[cs.slotIndex] = InventorySlot(cs.itemId, cs.count, cs.durability, cs.enchant)
+                }
             }
         }
         sim.signTexts.clear()
@@ -791,6 +835,15 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                     )
                 } else "",
                 clockSeconds = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.worldElapsedSeconds else null,
+                ghostsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    com.example.game.core.CddaFurnitureCatalog.encodeGhosts(sim.ghostBlueprints.values)
+                } else "",
+                worldBoundsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    "${sim.world.minY},${sim.world.chunksY}"
+                } else "",
+                overmapBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.overmapState.encode()
+                } else "",
             ),
         )
         sim.onRequestSave(
@@ -950,7 +1003,18 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 },
                 activeChest = sim.activeChestCoord?.let { cp ->
                     val arr = sim.chestInventories[cp]
-                    if (arr != null) ChestSessionHud(cp, arr.toList()) else null
+                    if (arr != null) {
+                        val cx = GrowthNode.unpackX(cp)
+                        val cy = GrowthNode.unpackY(cp)
+                        val cz = GrowthNode.unpackZ(cp)
+                        val blockAt = if (sim.world.inBounds(cx, cy, cz)) sim.world.getBlock(cx, cy, cz) else BlockId.CHEST
+                        val title = when (blockAt) {
+                            BlockId.STORAGE_CRATE -> "Storage Crate"
+                            BlockId.BUILT_LOCKER -> "Metal Locker"
+                            else -> "Chest"
+                        }
+                        ChestSessionHud(cp, arr.toList(), title = title)
+                    } else null
                 },
                 activeSign = sim.activeSignCoord?.let { sp ->
                     SignEditorHud(sp, sim.signTexts[sp] ?: "")
@@ -976,6 +1040,15 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                     sim.zombieAndStealthSystem.computeStealthHudState()
                 } else {
                     com.example.game.core.StealthHudState()
+                },
+                activeBlueprintPlacement = sim.furnitureSystem.placementHudState(),
+                targetedFurnitureActions = sim.furnitureSystem.computeTargetedFurnitureHud(),
+                stationBonuses = sim.furnitureSystem.computeStationBonuses(),
+                placedGhostCount = sim.ghostBlueprints.size,
+                overmap = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.overmapState.toHudSnapshot(sim.playerX, sim.playerY, sim.playerZ, sim.yaw)
+                } else {
+                    com.example.game.core.OvermapHudSnapshot()
                 },
             ),
         )

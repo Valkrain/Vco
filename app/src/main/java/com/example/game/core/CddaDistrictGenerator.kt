@@ -657,22 +657,50 @@ object CddaDistrictGenerator {
                 val hillyLot = district.isWild && district != UrbanDistrict.SWAMP && samplePts.any { (sx, sz) -> surfaceYAt(worldSeed, sx, sz) > 0 }
                 if (blockedByWater || hillyLot) continue
 
-                CddaBuildingVariants.stampLot(
-                    worldSeed = worldSeed,
-                    district = district,
-                    cellX = cellX,
-                    cellZ = cellZ,
-                    lotMinX = lotMinX,
-                    lotMaxX = lotMaxX,
-                    lotMinZ = lotMinZ,
-                    lotMaxZ = lotMaxZ,
-                ) { wx, wy, wz, id ->
+                val omTile = OvermapBlueprint.tileAt(worldSeed, cellX, cellZ)
+                val lotPut: (Int, Int, Int, Byte) -> Unit = { wx, wy, wz, id ->
                     if (wx in ox..xEnd && wz in oz..zEnd && wy in minY..maxY) {
                         put(wx, wy, wz, id)
                     }
                 }
+                if (omTile.special != OvermapSpecialKind.NONE && omTile.special != OvermapSpecialKind.BRIDGE) {
+                    CddaBuildingVariants.stampSpecialStructure(
+                        worldSeed = worldSeed,
+                        tile = omTile,
+                        lotMinX = lotMinX,
+                        lotMaxX = lotMaxX,
+                        lotMinZ = lotMinZ,
+                        lotMaxZ = lotMaxZ,
+                        clipPut = lotPut,
+                    )
+                } else {
+                    CddaBuildingVariants.stampLot(
+                        worldSeed = worldSeed,
+                        district = district,
+                        cellX = cellX,
+                        cellZ = cellZ,
+                        lotMinX = lotMinX,
+                        lotMaxX = lotMaxX,
+                        lotMinZ = lotMinZ,
+                        lotMaxZ = lotMaxZ,
+                        clipPut = lotPut,
+                    )
+                }
             }
         }
+
+        // 2.5. Multi-tier subsurface carving: basements, storm sewers + manholes, subway stations, bunkers & labs
+        CddaSubsurfaceGenerator.carveColumn(
+            ox = ox,
+            oz = oz,
+            xEnd = xEnd,
+            zEnd = zEnd,
+            minY = minY,
+            maxY = maxY,
+            worldSeed = worldSeed,
+            getBlock = { wx, wy, wz -> getBlock(wx, wy, wz) },
+            put = { wx, wy, wz, id -> put(wx, wy, wz, id) },
+        )
 
         // 3. Natural trees, swamp reeds, wild grass tufts, and foraging bushes across the column
         CddaRuralWildBiomeBuilder.populateNaturalFlora(
@@ -717,18 +745,18 @@ object CddaDistrictGenerator {
         }
     }
 
-    private fun cellCoord(v: Int): Int = floor((v + ROAD_HALF).toDouble() / GRID_PERIOD).toInt()
+    internal fun cellCoord(v: Int): Int = floor((v + ROAD_HALF).toDouble() / GRID_PERIOD).toInt()
 
-    private fun floorDiv(a: Int, b: Int): Int = Math.floorDiv(a, b)
+    internal fun floorDiv(a: Int, b: Int): Int = Math.floorDiv(a, b)
 
-    private fun floorMod(a: Int, b: Int): Int = Math.floorMod(a, b)
+    internal fun floorMod(a: Int, b: Int): Int = Math.floorMod(a, b)
 
-    private fun streetMod(v: Int): Int {
+    internal fun streetMod(v: Int): Int {
         val m = ((v % GRID_PERIOD) + GRID_PERIOD) % GRID_PERIOD
         return if (m > GRID_PERIOD / 2) m - GRID_PERIOD else m
     }
 
-    private fun hash01(seed: Long, x: Int, z: Int, salt: Int): Float {
+    internal fun hash01(seed: Long, x: Int, z: Int, salt: Int): Float {
         var h = seed xor (x.toLong() * 374761393L) xor (z.toLong() * 668265263L) xor (salt.toLong() * 2147483647L)
         h = (h xor (h ushr 13)) * 1274126177L
         h = h xor (h ushr 16)

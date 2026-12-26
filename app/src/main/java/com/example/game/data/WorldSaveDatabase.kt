@@ -786,8 +786,20 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
         val expectedChunks = cxCount * cyCount * czCount
         val minX = if (isTraditional) WorldGrid.TRADITIONAL_MIN_X else WorldGrid.WORLD_MIN_X
         val maxX = if (isTraditional) WorldGrid.TRADITIONAL_MAX_X else WorldGrid.WORLD_MAX_X
-        val minY = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Y else 1
-        val maxY = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Y else WorldGrid.WORLD_MAX_Y
+        val parsedStreamMinY = if (isStreaming) {
+            com.example.game.core.CddaLockSystem.extractMetaSection(metaEntity.skillsBlob, "WBND")
+                ?.split(',')?.firstOrNull()?.toIntOrNull()
+        } else null
+        val minY = when {
+            isTraditional -> WorldGrid.TRADITIONAL_MIN_Y
+            isStreaming -> parsedStreamMinY ?: if (cyCount >= WorldGrid.CDDA_CHUNKS_Y) WorldGrid.CDDA_MIN_Y else -12
+            else -> 1
+        }
+        val maxY = when {
+            isTraditional -> WorldGrid.TRADITIONAL_MAX_Y
+            isStreaming -> minY + cyCount * WorldGrid.CHUNK_SIZE - 1
+            else -> WorldGrid.WORLD_MAX_Y
+        }
         val minZ = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Z else WorldGrid.WORLD_MIN_Z
         val maxZ = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Z else WorldGrid.WORLD_MAX_Z
         val resolvedPlayerX = if (isStreaming) {
@@ -971,8 +983,21 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
         val isStreaming = (normalizedMeta.worldMode == WorldMode.TIME_FREEZE_DEBUG)
         val minX = if (isTraditional) WorldGrid.TRADITIONAL_MIN_X else WorldGrid.WORLD_MIN_X
         val maxX = if (isTraditional) WorldGrid.TRADITIONAL_MAX_X else WorldGrid.WORLD_MAX_X
-        val minY = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Y else 1
-        val maxY = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Y else WorldGrid.WORLD_MAX_Y
+        val parsedStreamMinY = if (isStreaming) {
+            com.example.game.core.CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "WBND")
+                ?.split(',')?.firstOrNull()?.toIntOrNull()
+        } else null
+        val streamCy = if (normalizedMeta.chunksY > 0) normalizedMeta.chunksY else WorldGrid.CDDA_CHUNKS_Y
+        val minY = when {
+            isTraditional -> WorldGrid.TRADITIONAL_MIN_Y
+            isStreaming -> parsedStreamMinY ?: if (streamCy >= WorldGrid.CDDA_CHUNKS_Y) WorldGrid.CDDA_MIN_Y else -12
+            else -> 1
+        }
+        val maxY = when {
+            isTraditional -> WorldGrid.TRADITIONAL_MAX_Y
+            isStreaming -> minY + streamCy * WorldGrid.CHUNK_SIZE - 1
+            else -> WorldGrid.WORLD_MAX_Y
+        }
         val minZ = if (isTraditional) WorldGrid.TRADITIONAL_MIN_Z else WorldGrid.WORLD_MIN_Z
         val maxZ = if (isTraditional) WorldGrid.TRADITIONAL_MAX_Z else WorldGrid.WORLD_MAX_Z
         val safePlayerX = if (isStreaming) {

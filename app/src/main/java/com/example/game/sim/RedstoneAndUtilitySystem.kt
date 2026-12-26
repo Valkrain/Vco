@@ -64,7 +64,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
 
     fun isDoorOpen(x: Int, y: Int, z: Int): Boolean {
         val b = sim.world.getBlock(x, y, z)
-        if (b != BlockId.WOOD_DOOR && b != BlockId.IRON_DOOR) return false
+        if (!BlockId.isDoorBlock(b)) return false
         return ((sim.blockStates[GrowthNode.packCoord(x, y, z)] ?: 0) and 1) != 0
     }
 
@@ -75,6 +75,31 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
         sim.blockStates[packed] = next
         sim.world.markCoordDirty(x, y, z)
         sim.audio.playDoorToggle()
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun isManholeOpen(x: Int, y: Int, z: Int): Boolean {
+        if (sim.world.getBlock(x, y, z) != BlockId.MANHOLE_HATCH) return false
+        return ((sim.blockStates[GrowthNode.packCoord(x, y, z)] ?: 0) and 1) != 0
+    }
+
+    fun toggleManhole(x: Int, y: Int, z: Int) {
+        if (sim.world.getBlock(x, y, z) != BlockId.MANHOLE_HATCH) return
+        val packed = GrowthNode.packCoord(x, y, z)
+        val cur = sim.blockStates[packed] ?: 0
+        val next = cur xor 1
+        sim.blockStates[packed] = next
+        sim.world.markCoordDirty(x, y, z)
+        sim.audio.playDoorToggle()
+        val opened = (next and 1) != 0
+        if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+            sim.zombieAndStealthSystem.emitNoise(x + 0.5f, y + 0.5f, z + 0.5f, 18f)
+        }
+        sim.showToast(
+            if (opened) "Manhole opened — climb down ladder" else "Manhole cover closed",
+            if (opened) 0xFF38BDF8 else 0xFF94A3B8,
+        )
         sim.saveDirty = true
         sim.pushHudSnapshot()
     }
@@ -112,9 +137,23 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
         sim.pushHudSnapshot()
     }
 
+    private fun chestCapacityForCoord(packed: Int): Int {
+        val wx = GrowthNode.unpackX(packed)
+        val wy = GrowthNode.unpackY(packed)
+        val wz = GrowthNode.unpackZ(packed)
+        val bid = if (sim.world.inBounds(wx, wy, wz)) sim.world.getBlock(wx, wy, wz) else BlockId.CHEST
+        return BlockId.storageCapacity(bid).coerceAtLeast(CHEST_SLOTS)
+    }
+
     fun openChest(x: Int, y: Int, z: Int) {
         val packed = GrowthNode.packCoord(x, y, z)
-        sim.chestInventories.getOrPut(packed) { Array(CHEST_SLOTS) { InventorySlot() } }
+        val cap = chestCapacityForCoord(packed)
+        val existing = sim.chestInventories[packed]
+        if (existing == null || existing.size < cap) {
+            val next = Array(cap) { InventorySlot() }
+            existing?.forEachIndexed { idx, slot -> if (idx < next.size) next[idx] = slot }
+            sim.chestInventories[packed] = next
+        }
         sim.activeChestCoord = packed
         sim.audio.playChest()
         sim.onRequestOpenChest()
@@ -123,7 +162,8 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
 
     fun handleChestTransferSlot(fromChest: Boolean, slotIndex: Int) {
         val packed = sim.activeChestCoord ?: return
-        val chest = sim.chestInventories.getOrPut(packed) { Array(CHEST_SLOTS) { InventorySlot() } }
+        val cap = chestCapacityForCoord(packed)
+        val chest = sim.chestInventories.getOrPut(packed) { Array(cap) { InventorySlot() } }
         if (fromChest) {
             if (slotIndex !in chest.indices) return
             val src = chest[slotIndex]
@@ -133,7 +173,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             if (slotIndex !in 0 until 36) return
             val src = sim.slots[slotIndex]
             if (src.isEmpty) return
-            sim.slots[slotIndex] = insertSlotPreserving(chest, CHEST_SLOTS, src)
+            sim.slots[slotIndex] = insertSlotPreserving(chest, chest.size, src)
         }
         sim.audio.playPickup()
         sim.saveDirty = true
@@ -142,14 +182,15 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
 
     fun handleChestDepositMatching() {
         val packed = sim.activeChestCoord ?: return
-        val chest = sim.chestInventories.getOrPut(packed) { Array(CHEST_SLOTS) { InventorySlot() } }
+        val cap = chestCapacityForCoord(packed)
+        val chest = sim.chestInventories.getOrPut(packed) { Array(cap) { InventorySlot() } }
         val existingIds = chest.mapNotNull { if (it.isEmpty) null else it.itemId }.toSet()
         if (existingIds.isEmpty()) return
         var moved = false
         for (i in 0 until 36) {
             val s = sim.slots[i]
             if (!s.isEmpty && s.itemId in existingIds) {
-                val rem = insertSlotPreserving(chest, CHEST_SLOTS, s)
+                val rem = insertSlotPreserving(chest, chest.size, s)
                 if (rem != s) {
                     sim.slots[i] = rem
                     moved = true
@@ -364,7 +405,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             if (sim.rng.nextFloat() < 0.35f) {
                 sim.spawnBlockParticles(tnt.x, tnt.y + 0.95f, tnt.z, TileId.FIRE, 1, 0.7f)
             }
-            if (tnt.y < -14f) {
+            if (tnt.y < sim.world.minY - 4f) {
                 it.remove()
             } else if (tnt.fuseTimer <= 0f) {
                 it.remove()
@@ -509,7 +550,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             return
         }
         val dist = sqrt((b.x - sim.playerX) * (b.x - sim.playerX) + (b.z - sim.playerZ) * (b.z - sim.playerZ))
-        if (dist > 24f || b.y < -14f) {
+        if (dist > 24f || b.y < sim.world.minY - 4f) {
             sim.fishingBobber = null
             return
         }
@@ -584,6 +625,29 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
 
     fun compassHudState(): CompassHudState {
         val hasCompass = (0 until 9).any { sim.slots[it].itemId == ItemId.COMPASS }
+        val isCdda = sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG
+        val wp = if (isCdda) sim.overmapState.activeWaypoint else null
+        if (isCdda && wp != null) {
+            val tx = com.example.game.core.OvermapBlueprint.tileCenterWorldX(wp.omX) + 0.5f
+            val tz = com.example.game.core.OvermapBlueprint.tileCenterWorldZ(wp.omZ) + 0.5f
+            val dx = tx - sim.playerX
+            val dz = tz - sim.playerZ
+            val dist = sqrt(dx * dx + dz * dz).toInt()
+            val targetWorldYaw = Math.toDegrees(atan2(dx.toDouble(), (-dz).toDouble())).toFloat()
+            var rel = (targetWorldYaw - sim.yaw) % 360f
+            if (rel > 180f) rel -= 360f
+            if (rel < -180f) rel += 360f
+            var normYaw = sim.yaw % 360f
+            if (normYaw < 0f) normYaw += 360f
+            return CompassHudState(
+                visible = true,
+                playerYawDeg = normYaw,
+                targetLabel = wp.label,
+                targetAccentHex = 0xFF38BDF8L,
+                relativeAngleDeg = rel,
+                distanceBlocks = dist,
+            )
+        }
         if (!hasCompass) return CompassHudState(visible = false)
         val nearestAltar = sim.findNearestAltarCoord()
         val (tx, tz) = when (sim.compassTarget) {

@@ -150,22 +150,25 @@ class CddaWeightEncumbranceTest {
         assertEquals(2, addedWater)
         assertEquals(0, sim.addCddaItem(ItemId.WATER_BOTTLE, 1))
 
-        // Equipping a backpack immediately unlocks room for more
+        // Equipping a backpack takes time in CDDA and then unlocks room for more
         sim.slots[5] = InventorySlot(ItemId.SCAVENGER_BACKPACK, 1)
         sim.progressionAndLootSystem.handleEquipOrUseSlot(5)
+        repeat(40) { if (sim.activeCraft != null) sim.step(0.1f) }
         assertEquals(ItemId.SCAVENGER_BACKPACK, sim.slots[ArmorSlot.BACK.slotIndex].itemId)
         assertTrue("Equipping backpack should allow adding more water bottles", sim.addCddaItem(ItemId.WATER_BOTTLE, 4) == 4)
 
-        // Dropping sheds weight & volume and creates a ground loot drop with grace delay
+        // Dropping takes brief time, sheds weight & volume, and creates a ground loot drop with grace delay
         val volBeforeDrop = sim.cddaEncumbrance.carriedVolumeMl
         val dropsBefore = sim.drops.size
         sim.progressionAndLootSystem.handleDropSlot(0, 1)
+        repeat(25) { if (sim.activeCraft != null) sim.step(0.1f) }
         assertTrue("Dropping item should reduce carried volume", sim.cddaEncumbrance.carriedVolumeMl < volBeforeDrop)
         assertEquals(dropsBefore + 1, sim.drops.size)
         assertTrue("Dropped item should start with pickup grace delay", sim.drops.last().age < 0f)
 
-        // Unequipping backpack succeeds even if remaining items exceed bare-body volume
+        // Unequipping backpack takes time and succeeds even if remaining items exceed bare-body volume
         sim.progressionAndLootSystem.handleUnequipSlot(ArmorSlot.BACK.slotIndex)
+        repeat(40) { if (sim.activeCraft != null) sim.step(0.1f) }
         assertTrue("Backpack slot should be empty after unequip", sim.slots[ArmorSlot.BACK.slotIndex].isEmpty)
         assertTrue("Player should now be flagged overVolume", sim.cddaEncumbrance.overVolume)
     }

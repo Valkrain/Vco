@@ -142,6 +142,97 @@ internal class WorldOverlayAndViewmodelRenderer(
             GLES30.glDrawArrays(GLES30.GL_LINES, 0, 24)
         }
 
+        // Furniture Blueprint Placement wireframe & placed persistent ghost markers (CDDA mode)
+        if (!sim.input.inTitleDiorama && sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            val bpPreview = sim.blueprintPlacementPreview
+            if (bpPreview != null) {
+                Matrix.setIdentityM(host.modelMatrix, 0)
+                Matrix.translateM(host.modelMatrix, 0, bpPreview.x.toFloat(), bpPreview.y.toFloat(), bpPreview.z.toFloat())
+                Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+                GLES30.glUniformMatrix4fv(host.uColMvp, 1, false, host.mvpMatrix, 0)
+                if (bpPreview.valid) {
+                    GLES30.glUniform4f(host.uColColor, 0.18f, 0.88f, 0.65f, 0.92f)
+                } else {
+                    GLES30.glUniform4f(host.uColColor, 0.95f, 0.25f, 0.28f, 0.92f)
+                }
+                GLES30.glLineWidth(3.5f)
+                GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, wireCubeBuf)
+                GLES30.glDrawArrays(GLES30.GL_LINES, 0, 24)
+
+                // Facing indicator tick from box center toward placed front
+                val cx = bpPreview.x + 0.5f
+                val cy = bpPreview.y + 0.5f
+                val cz = bpPreview.z + 0.5f
+                val (fx, fz) = when (bpPreview.facing and 0x3) {
+                    com.example.game.core.BlockOrientation.FACING_WEST -> -0.58f to 0f
+                    com.example.game.core.BlockOrientation.FACING_NORTH -> 0f to -0.58f
+                    com.example.game.core.BlockOrientation.FACING_EAST -> 0.58f to 0f
+                    else -> 0f to 0.58f
+                }
+                projectileTrailBuf.clear()
+                projectileTrailBuf.put(cx).put(cy).put(cz)
+                projectileTrailBuf.put(cx + fx).put(cy).put(cz + fz)
+                projectileTrailBuf.flip()
+                GLES30.glUniformMatrix4fv(host.uColMvp, 1, false, host.vpMatrix, 0)
+                GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, projectileTrailBuf)
+                GLES30.glDrawArrays(GLES30.GL_LINES, 0, 2)
+            }
+
+            if (sim.ghostBlueprints.isNotEmpty()) {
+                val px = sim.playerX
+                val py = sim.playerY
+                val pz = sim.playerZ
+                val maxGhostDistSq = 36f * 36f
+                val activeCraft = sim.activeCraft
+                val pulse = 0.62f + 0.28f * sin(sim.worldTime * 3.8f)
+                for (ghost in sim.ghostBlueprints.values) {
+                    val dx = (ghost.x + 0.5f) - px
+                    val dy = (ghost.y + 0.5f) - py
+                    val dz = (ghost.z + 0.5f) - pz
+                    if (dx * dx + dy * dy + dz * dz > maxGhostDistSq) continue
+                    val isBuildingThis = activeCraft != null &&
+                        activeCraft.actionKind == com.example.game.sim.TimedActionKind.BUILD_FURNITURE &&
+                        activeCraft.targetX == ghost.x &&
+                        activeCraft.targetY == ghost.y &&
+                        activeCraft.targetZ == ghost.z
+                    val heightScale = if (isBuildingThis) {
+                        val frac = (activeCraft!!.elapsed / activeCraft.duration.coerceAtLeast(0.1f)).coerceIn(0.12f, 1.0f)
+                        frac
+                    } else {
+                        1.0f
+                    }
+                    Matrix.setIdentityM(host.modelMatrix, 0)
+                    Matrix.translateM(host.modelMatrix, 0, ghost.x.toFloat(), ghost.y.toFloat(), ghost.z.toFloat())
+                    if (heightScale < 0.999f) {
+                        Matrix.scaleM(host.modelMatrix, 0, 1f, heightScale, 1f)
+                    }
+                    Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+                    GLES30.glUniformMatrix4fv(host.uColMvp, 1, false, host.mvpMatrix, 0)
+                    if (isBuildingThis) {
+                        GLES30.glUniform4f(host.uColColor, 0.98f, 0.75f, 0.14f, 0.95f)
+                        GLES30.glLineWidth(3.8f)
+                    } else {
+                        GLES30.glUniform4f(host.uColColor, 0.22f, 0.74f, 0.97f, pulse)
+                        GLES30.glLineWidth(2.8f)
+                    }
+                    GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, wireCubeBuf)
+                    GLES30.glDrawArrays(GLES30.GL_LINES, 0, 24)
+                }
+            }
+
+            val dragActive = sim.activeCraft
+            if (dragActive != null && dragActive.actionKind == com.example.game.sim.TimedActionKind.DRAG_FURNITURE) {
+                Matrix.setIdentityM(host.modelMatrix, 0)
+                Matrix.translateM(host.modelMatrix, 0, dragActive.destX.toFloat(), dragActive.destY.toFloat(), dragActive.destZ.toFloat())
+                Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+                GLES30.glUniformMatrix4fv(host.uColMvp, 1, false, host.mvpMatrix, 0)
+                GLES30.glUniform4f(host.uColColor, 0.20f, 0.92f, 0.55f, 0.90f)
+                GLES30.glLineWidth(3.2f)
+                GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, wireCubeBuf)
+                GLES30.glDrawArrays(GLES30.GL_LINES, 0, 24)
+            }
+        }
+
         // Boss Shockwave Rings
         for (sw in sim.shockwaves) {
             val alpha = (1f - sw.radius / sw.maxRadius).coerceIn(0f, 1f)

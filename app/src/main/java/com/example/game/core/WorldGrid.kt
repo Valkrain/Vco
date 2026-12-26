@@ -66,6 +66,11 @@ class WorldGrid {
         const val TRADITIONAL_SEA_LEVEL = 0
         const val NO_SEA_LEVEL = Int.MIN_VALUE
 
+        // CDDA Survival vertical bounds: 6 vertical chunks (96 blocks): Y = [-40..+55]
+        const val CDDA_CHUNKS_Y = 6
+        const val CDDA_MIN_Y = -40
+        const val CDDA_MAX_Y = CDDA_MIN_Y + CDDA_CHUNKS_Y * CHUNK_SIZE - 1 // 55
+
         const val CORE_X = 0
         const val CORE_Y = 0
         const val CORE_Z = 0
@@ -302,7 +307,11 @@ class WorldGrid {
         }
     }
 
-    fun enableStreaming(newChunksY: Int = CHUNKS_Y, newSeaLevel: Int = NO_SEA_LEVEL) {
+    fun enableStreaming(
+        newChunksY: Int = CHUNKS_Y,
+        newSeaLevel: Int = NO_SEA_LEVEL,
+        newMinY: Int? = null,
+    ) {
         val sy = newChunksY.coerceAtLeast(1)
         isStreaming = true
         isTraditional = false
@@ -312,7 +321,7 @@ class WorldGrid {
         totalChunks = sy
         minX = Int.MIN_VALUE / 2
         maxX = Int.MAX_VALUE / 2
-        minY = -12
+        minY = newMinY ?: if (sy >= CDDA_CHUNKS_Y) CDDA_MIN_Y else -12
         maxY = minY + sy * CHUNK_SIZE - 1
         minZ = Int.MIN_VALUE / 2
         maxZ = Int.MAX_VALUE / 2

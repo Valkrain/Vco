@@ -460,8 +460,112 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             ItemId.REPAIR_KIT,
             ItemId.SEWING_KIT,
             -> CddaFieldUtilities.tryUse(sim, itemId, sim.selectedHotbarIndex)
+            ItemId.ROAD_MAP,
+            ItemId.METRO_MAP,
+            ItemId.LAB_BLUEPRINT,
+            -> tryUseMapItem(itemId, sim.selectedHotbarIndex)
             else -> false
         }
+    }
+
+    fun tryUseMapItem(itemId: Int, slotIndex: Int): Boolean {
+        if (slotIndex !in sim.slots.indices) return false
+        val slot = sim.slots[slotIndex]
+        if (slot.itemId != itemId || slot.count <= 0) return false
+        if (sim.worldMode != com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) return false
+        val omX = com.example.game.core.OvermapBlueprint.worldToOvermapX(kotlin.math.floor(sim.playerX).toInt())
+        val omZ = com.example.game.core.OvermapBlueprint.worldToOvermapZ(kotlin.math.floor(sim.playerZ).toInt())
+        when (itemId) {
+            ItemId.ROAD_MAP -> {
+                val revealed = sim.overmapState.scoutCircle(
+                    omX, omZ, com.example.game.core.OvermapZTier.SURFACE, radius = 8,
+                )
+                sim.adjustSkillXp(com.example.game.core.SkillId.SURVIVAL, 10, announce = false)
+                sim.showToast(
+                    "Road Map studied: revealed $revealed surface sectors!",
+                    0xFF38BDF8,
+                )
+            }
+            ItemId.METRO_MAP -> {
+                val revealed = sim.overmapState.scoutCircle(
+                    omX, omZ, com.example.game.core.OvermapZTier.SHALLOW_SUB, radius = 12,
+                )
+                val stations = sim.overmapState.scoutMatchingPois(
+                    worldSeed = sim.world.worldSeed,
+                    centerOmX = omX,
+                    centerOmZ = omZ,
+                    targetTier = com.example.game.core.OvermapZTier.SHALLOW_SUB,
+                    searchRadius = 18,
+                ) { it.isSubwayStation }
+                for (st in stations) {
+                    if (sim.overmapState.noteAt(st.omX, st.omZ, com.example.game.core.OvermapZTier.SHALLOW_SUB) == null) {
+                        sim.overmapState.addNote(
+                            st.omX,
+                            st.omZ,
+                            com.example.game.core.OvermapZTier.SHALLOW_SUB,
+                            "Subway Station",
+                            0xFFF59E0B,
+                        )
+                    }
+                }
+                sim.adjustSkillXp(com.example.game.core.SkillId.SURVIVAL, 12, announce = false)
+                sim.showToast(
+                    "Metro Map studied: ${stations.size} stations & $revealed subsurface sectors!",
+                    0xFFF59E0B,
+                )
+            }
+            ItemId.LAB_BLUEPRINT -> {
+                val revealed = sim.overmapState.scoutCircle(
+                    omX, omZ, com.example.game.core.OvermapZTier.DEEP_SUB, radius = 14,
+                )
+                val pois = sim.overmapState.scoutMatchingPois(
+                    worldSeed = sim.world.worldSeed,
+                    centerOmX = omX,
+                    centerOmZ = omZ,
+                    targetTier = com.example.game.core.OvermapZTier.DEEP_SUB,
+                    searchRadius = 24,
+                ) {
+                    it.special == com.example.game.core.OvermapSpecialKind.SCIENCE_LAB ||
+                        it.special == com.example.game.core.OvermapSpecialKind.MILITARY_BUNKER
+                }
+                for (poi in pois) {
+                    if (sim.overmapState.noteAt(poi.omX, poi.omZ, com.example.game.core.OvermapZTier.DEEP_SUB) == null) {
+                        val accent = if (poi.special == com.example.game.core.OvermapSpecialKind.SCIENCE_LAB) {
+                            0xFF22D3EE
+                        } else {
+                            0xFFEF4444
+                        }
+                        sim.overmapState.addNote(
+                            poi.omX,
+                            poi.omZ,
+                            com.example.game.core.OvermapZTier.DEEP_SUB,
+                            poi.special.displayName,
+                            accent,
+                        )
+                    }
+                }
+                sim.adjustSkillXp(com.example.game.core.SkillId.ELECTRONICS, 14, announce = false)
+                sim.adjustSkillXp(com.example.game.core.SkillId.SURVIVAL, 8, announce = false)
+                sim.showToast(
+                    "Lab Blueprint decoded: ${pois.size} bunker/lab site(s) & $revealed deep sectors!",
+                    0xFF34D399,
+                )
+            }
+            else -> return false
+        }
+        val nc = slot.count - 1
+        sim.slots[slotIndex] = if (nc <= 0) InventorySlot() else slot.copy(count = nc)
+        sim.advanceCddaTime(
+            com.example.game.core.CddaMovementAndTime.actionSeconds(
+                com.example.game.core.CddaMovementAndTime.COST_USE_MEDICAL,
+                sim.cddaSpeed,
+            ),
+        )
+        sim.swingProgress = 1f
+        sim.audio.playPickup()
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+        return true
     }
 
     private fun consumeOne(held: InventorySlot) {

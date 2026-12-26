@@ -17,7 +17,7 @@ import org.junit.Test
 
 class TimeFreezeModeTest {
 
-    private fun newPlayingTimeFreezeSim(): GameSimulation {
+    private fun newPlayingTimeFreezeSim(worldSeed: Long? = null): GameSimulation {
         val audio = ProceduralAudioEngine().also { it.enabled = false }
         val sim = GameSimulation(
             input = InputState(),
@@ -27,7 +27,11 @@ class TimeFreezeModeTest {
             onRequestSave = {},
             onRequestClearSave = {},
         )
-        sim.worldPersistenceSystem.initNewWorld(WorldMode.TIME_FREEZE_DEBUG, saveNow = false)
+        if (worldSeed != null) {
+            sim.worldPersistenceSystem.initNewWorld(WorldMode.TIME_FREEZE_DEBUG, worldSeed = worldSeed, saveNow = false)
+        } else {
+            sim.worldPersistenceSystem.initNewWorld(WorldMode.TIME_FREEZE_DEBUG, saveNow = false)
+        }
         sim.input.inTitleDiorama = false
         sim.input.simPaused = false
         return sim
@@ -285,7 +289,7 @@ class TimeFreezeModeTest {
 
     @Test
     fun flashlightTogglesWhileFrozenGrenadeDetonatesAndSuppliesRespectFullStats() {
-        val sim = newPlayingTimeFreezeSim()
+        val sim = newPlayingTimeFreezeSim(worldSeed = TimeFreezeDebugWorldGenerator.DEFAULT_SEED)
 
         // 1. Flashlight toggles ON/OFF instantaneously without advancing simTime
         sim.selectedHotbarIndex = 5

@@ -372,7 +372,8 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 }
                 BlockId.CHEST -> { sim.redstoneAndUtilitySystem.openChest(hit.x, hit.y, hit.z); return }
                 BlockId.SIGN -> { sim.redstoneAndUtilitySystem.openSign(hit.x, hit.y, hit.z); return }
-                BlockId.WOOD_DOOR -> { sim.redstoneAndUtilitySystem.toggleWoodDoor(hit.x, hit.y, hit.z); return }
+                BlockId.WOOD_DOOR, BlockId.BUNKER_DOOR -> { sim.redstoneAndUtilitySystem.toggleWoodDoor(hit.x, hit.y, hit.z); return }
+                BlockId.MANHOLE_HATCH -> { sim.redstoneAndUtilitySystem.toggleManhole(hit.x, hit.y, hit.z); return }
                 BlockId.IRON_DOOR -> {
                     sim.showToast(
                         R.string.toast_iron_door_redstone,

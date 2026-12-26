@@ -21,6 +21,7 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
     private var burnTickAccum = 0f
     private var poisonTickAccum = 0f
     private var hungerTimer = 0f
+    private var sludgeExposureAccum = 0f
     private var fallStartY: Float? = null
 
     fun clearStatusEffects() {
@@ -29,12 +30,14 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         sim.slowTimer = 0f
         burnTickAccum = 0f
         poisonTickAccum = 0f
+        sludgeExposureAccum = 0f
     }
 
     fun resetTimers() {
         burnTickAccum = 0f
         poisonTickAccum = 0f
         hungerTimer = 0f
+        sludgeExposureAccum = 0f
         fallStartY = null
     }
 
@@ -94,6 +97,42 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         }
         if (belowFeetBlock == BlockId.SOUL_SAND && sim.onGround) {
             sim.slowTimer = maxOf(sim.slowTimer, 1.2f)
+        }
+        if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            val onThirdRail = feetBlock == BlockId.THIRD_RAIL || belowFeetBlock == BlockId.THIRD_RAIL
+            val onChemSpill = feetBlock == BlockId.CHEMICAL_SPILL || belowFeetBlock == BlockId.CHEMICAL_SPILL
+            val onSludge = feetBlock == BlockId.MURKY_SLUDGE || belowFeetBlock == BlockId.MURKY_SLUDGE
+            when {
+                onThirdRail -> {
+                    sim.slowTimer = maxOf(sim.slowTimer, 1.5f)
+                    if (sim.invulnTimer <= 0f) {
+                        sim.velY = maxOf(sim.velY, 3.2f)
+                        damagePlayer(3.5f, canKill = true)
+                        sim.invulnTimer = 0.75f
+                        sim.showToast("Shocked by electrified Third Rail!", 0xFFF59E0B)
+                    }
+                }
+                onChemSpill -> {
+                    sim.poisonTimer = maxOf(sim.poisonTimer, 6.0f)
+                    if (sim.invulnTimer <= 0f) {
+                        damagePlayer(1.5f, canKill = true)
+                        sim.invulnTimer = 0.90f
+                        sim.showToast("Chemical burn from toxic spill!", 0xFF34D399)
+                    }
+                }
+                onSludge -> {
+                    sim.slowTimer = maxOf(sim.slowTimer, 1.6f)
+                    sludgeExposureAccum += dt
+                    if (sludgeExposureAccum >= 2.6f) {
+                        sludgeExposureAccum = 0f
+                        sim.poisonTimer = maxOf(sim.poisonTimer, 3.0f)
+                        sim.showToast("Toxic sewer sludge is slowing & poisoning you!", 0xFF84CC16)
+                    }
+                }
+                else -> sludgeExposureAccum = 0f
+            }
+        } else {
+            sludgeExposureAccum = 0f
         }
 
         val iceBoost = when (belowFeetBlock) {
@@ -363,8 +402,8 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             }
         }
 
-        // Classic vs Forgiving Void Hazard (disabled in deep Traditional worlds with bedrock floor)
-        if (sim.world.isTraditional) {
+        // Classic vs Forgiving Void Hazard (disabled in deep Traditional & streaming CDDA worlds with bedrock floor)
+        if (sim.world.isTraditional || sim.world.isStreaming) {
             if (sim.playerY < sim.world.minY - 4f) {
                 sim.playerX = sim.world.spawnX
                 sim.playerY = sim.world.spawnY

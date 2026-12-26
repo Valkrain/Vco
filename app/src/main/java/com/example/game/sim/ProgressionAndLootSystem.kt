@@ -34,6 +34,16 @@ enum class TimedActionKind {
     CRACK_SAFE,
     DISARM_TRAP,
     HACK_TERMINAL,
+    SWITCH_HOTBAR,
+    EQUIP_WEAR,
+    UNEQUIP_REMOVE,
+    SWAP_CHANGE,
+    STOW_TO_PACK,
+    DROP_ITEM,
+    PULP_CORPSE,
+    BUILD_FURNITURE,
+    DECONSTRUCT_FURNITURE,
+    DRAG_FURNITURE,
 }
 
 data class ActiveCraftState(
@@ -50,6 +60,16 @@ data class ActiveCraftState(
     val targetBlockId: Byte = BlockId.AIR,
     val lockPreview: com.example.game.core.LockActionPreview? = null,
     val terminalPreview: com.example.game.core.TerminalHackPreview? = null,
+    val slotFrom: Int = -1,
+    val slotTo: Int = -1,
+    val actionCount: Int = -1,
+    val corpseId: Int = -1,
+    var nextImpactElapsed: Float = 0.60f,
+    val blueprintId: String = "",
+    val destX: Int = 0,
+    val destY: Int = 0,
+    val destZ: Int = 0,
+    val facing: Int = 0,
 )
 
 internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
@@ -172,7 +192,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         val preview = com.example.game.core.CddaLockSystem.previewAction(blockId, sim.skills, hasKit, hasPick)
         val kind = when (blockId) {
             BlockId.SECURITY_SAFE -> TimedActionKind.CRACK_SAFE
-            BlockId.SNARE_TRAP -> TimedActionKind.DISARM_TRAP
+            BlockId.SNARE_TRAP, BlockId.SPIKE_TRAP -> TimedActionKind.DISARM_TRAP
             else -> TimedActionKind.PICK_LOCK
         }
         val label = when (kind) {
@@ -249,49 +269,404 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         return true
     }
 
+    /** Starts a timed CDDA corpse-pulping action; world and nearby zombies keep moving while pulping. */
+    fun startPulpCorpse(corpse: com.example.game.core.ZombieCorpseState): Boolean {
+        if (corpse.isPulped) return false
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            return sim.zombieAndStealthSystem.pulpCorpse(corpse)
+        }
+        if (sim.activeCraft != null) {
+            if (sim.activeCraft?.actionKind == TimedActionKind.PULP_CORPSE && sim.activeCraft?.corpseId == corpse.id) {
+                return true
+            }
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return false
+        }
+        sim.refreshCddaMovementStats()
+        val heldId = sim.slots[sim.selectedHotbarIndex].itemId
+        val meleeLevel = sim.skills.getLevel(com.example.game.core.SkillId.MELEE)
+        val duration = com.example.game.core.CddaTimedInventoryActions.pulpCorpseDuration(
+            heldItemId = heldId,
+            meleeLevel = meleeLevel,
+            cddaSpeed = sim.cddaSpeed,
+        )
+        val label = "Pulping ${corpse.variant.label}"
+        sim.activeCraft = ActiveCraftState(
+            recipeId = "pulp_corpse_${corpse.id}",
+            station = CraftStation.INVENTORY,
+            ingredients = emptyList(),
+            elapsed = 0f,
+            duration = duration,
+            actionKind = TimedActionKind.PULP_CORPSE,
+            labelOverride = label,
+            targetX = floor(corpse.x).toInt(),
+            targetY = floor(corpse.y).toInt(),
+            targetZ = floor(corpse.z).toInt(),
+            corpseId = corpse.id,
+            nextImpactElapsed = 0.58f,
+        )
+        sim.swingProgress = 0.85f
+        sim.audio.playHit(com.example.game.core.SoundKind.GRASS)
+        sim.spawnBlockParticles(corpse.x, corpse.y + 0.22f, corpse.z, com.example.game.core.CddaTileId.RUBBLE, 4, 0f)
+        sim.zombieAndStealthSystem.emitNoise(corpse.x, corpse.y, corpse.z, 26f)
+        sim.showToast("$label (${com.example.game.core.CddaTimedInventoryActions.formatSecondsShort(duration)})", 0xFFF59E0B)
+        sim.pushHudSnapshot()
+        return true
+    }
+
+    /** Switches active hotbar slot; takes timed world-moving action in CDDA mode for any item not already held. */
+    fun handleSelectHotbar(targetIndex: Int, immediate: Boolean = false) {
+        val clamped = targetIndex.coerceIn(0, 8)
+        if (immediate || sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            sim.selectedHotbarIndex = clamped
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+            return
+        }
+        val currentIdx = sim.selectedHotbarIndex
+        val currentSlot = sim.slots[currentIdx]
+        val targetSlot = sim.slots[clamped]
+        sim.refreshCddaMovementStats()
+        val duration = com.example.game.core.CddaTimedInventoryActions.switchHotbarDuration(
+            currentHotbarIndex = currentIdx,
+            targetHotbarIndex = clamped,
+            currentHeldSlot = currentSlot,
+            targetSlot = targetSlot,
+            cddaSpeed = sim.cddaSpeed,
+        )
+        if (duration <= 0f) {
+            // Already held in hand (or empty-to-empty): instant, and cancel any pending switch if tapping current slot
+            if (sim.activeCraft?.actionKind == TimedActionKind.SWITCH_HOTBAR) {
+                sim.activeCraft = null
+            }
+            sim.selectedHotbarIndex = clamped
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+            return
+        }
+        val existing = sim.activeCraft
+        if (existing != null && existing.actionKind != TimedActionKind.SWITCH_HOTBAR) {
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return
+        }
+        if (existing != null && existing.actionKind == TimedActionKind.SWITCH_HOTBAR && existing.slotTo == clamped) {
+            return
+        }
+        val label = com.example.game.core.CddaTimedInventoryActions.switchHotbarLabel(currentSlot, targetSlot)
+        sim.activeCraft = ActiveCraftState(
+            recipeId = "switch_hotbar_$clamped",
+            station = CraftStation.INVENTORY,
+            ingredients = emptyList(),
+            elapsed = 0f,
+            duration = duration,
+            actionKind = TimedActionKind.SWITCH_HOTBAR,
+            labelOverride = label,
+            slotFrom = currentIdx,
+            slotTo = clamped,
+        )
+        sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+        sim.pushHudSnapshot()
+    }
+
+    /** Puts the currently held hotbar item back into the backpack grid (9..35), taking stow time in CDDA mode. */
+    fun handleStowHeldItem(immediate: Boolean = false) {
+        val heldIdx = sim.selectedHotbarIndex
+        val heldSlot = sim.slots[heldIdx]
+        if (heldSlot.isEmpty) {
+            sim.showToast("Nothing held in hand to stow", 0xFF94A3B8)
+            return
+        }
+        val targetPackIdx = findPackDestinationFor(heldSlot)
+        if (targetPackIdx < 0) {
+            sim.showToast("Pack is full — drop an item first", 0xFFF59E0B)
+            return
+        }
+        if (immediate || sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            performStowHeldImmediate(heldIdx, targetPackIdx)
+            return
+        }
+        if (sim.activeCraft != null) {
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return
+        }
+        sim.refreshCddaMovementStats()
+        val duration = com.example.game.core.CddaTimedInventoryActions.stowToPackDuration(
+            itemId = heldSlot.itemId,
+            count = heldSlot.count,
+            cddaSpeed = sim.cddaSpeed,
+        )
+        val itemName = ItemRegistry.nameOf(heldSlot.itemId)
+        sim.activeCraft = ActiveCraftState(
+            recipeId = "stow_held_$heldIdx",
+            station = CraftStation.INVENTORY,
+            ingredients = emptyList(),
+            elapsed = 0f,
+            duration = duration,
+            actionKind = TimedActionKind.STOW_TO_PACK,
+            labelOverride = "Stowing $itemName",
+            slotFrom = heldIdx,
+            slotTo = targetPackIdx,
+        )
+        sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+        sim.pushHudSnapshot()
+    }
+
+    private fun findPackDestinationFor(heldSlot: InventorySlot): Int {
+        val maxStack = ItemRegistry.get(heldSlot.itemId)?.maxStack ?: 64
+        if (heldSlot.enchant == ToolEnchant.NONE && heldSlot.durability == 0 && maxStack > 1) {
+            for (i in 9..35) {
+                val s = sim.slots[i]
+                if (!s.isEmpty && s.itemId == heldSlot.itemId && s.enchant == ToolEnchant.NONE && s.durability == 0 && s.count < maxStack) {
+                    return i
+                }
+            }
+        }
+        for (i in 9..35) {
+            if (sim.slots[i].isEmpty) return i
+        }
+        return -1
+    }
+
+    private fun performStowHeldImmediate(heldIdx: Int, targetPackIdx: Int) {
+        if (heldIdx !in 0..8 || targetPackIdx !in 9..35) {
+            sim.pushHudSnapshot()
+            return
+        }
+        val heldSlot = sim.slots[heldIdx]
+        if (heldSlot.isEmpty) {
+            sim.pushHudSnapshot()
+            return
+        }
+        val actualTarget = if (sim.slots[targetPackIdx].isEmpty || sim.slots[targetPackIdx].itemId == heldSlot.itemId) {
+            targetPackIdx
+        } else {
+            findPackDestinationFor(heldSlot)
+        }
+        if (actualTarget < 0) {
+            sim.showToast("Pack is full — drop an item first", 0xFFF59E0B)
+            sim.pushHudSnapshot()
+            return
+        }
+        val itemName = ItemRegistry.nameOf(heldSlot.itemId)
+        com.example.game.core.CddaInventoryControls.safeSwapOrStack(sim.slots, heldIdx, actualTarget)
+        sim.refreshCddaMovementStats()
+        sim.audio.playPlace()
+        sim.showToast("Stowed $itemName into pack", 0xFF38BDF8)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    /** Swaps or stacks two inventory/equipment slots, taking specific gear-change time in CDDA mode. */
+    fun handleSwapSlots(from: Int, to: Int, immediate: Boolean = false) {
+        if (from !in sim.slots.indices || to !in sim.slots.indices || from == to) return
+        val src = sim.slots[from]
+        val dst = sim.slots[to]
+        if (src.isEmpty && dst.isEmpty) return
+
+        // Pre-validate armor compatibility so invalid moves are rejected immediately without a timer
+        val srcArmor = com.example.game.core.ArmorSlot.entries.find { it.slotIndex == from }
+        val dstArmor = com.example.game.core.ArmorSlot.entries.find { it.slotIndex == to }
+        if (dstArmor != null && !src.isEmpty && ItemRegistry.get(src.itemId)?.armorSlot != dstArmor) {
+            sim.showToast("${ItemRegistry.nameOf(src.itemId)} doesn't fit on ${dstArmor.label}", 0xFFF59E0B)
+            return
+        }
+        if (srcArmor != null && !dst.isEmpty && ItemRegistry.get(dst.itemId)?.armorSlot != srcArmor) {
+            sim.showToast("${ItemRegistry.nameOf(dst.itemId)} doesn't fit on ${srcArmor.label}", 0xFFF59E0B)
+            return
+        }
+
+        if (immediate || sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            performSwapSlotsImmediate(from, to)
+            return
+        }
+        if (sim.activeCraft != null) {
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return
+        }
+        sim.refreshCddaMovementStats()
+        val (duration, label) = com.example.game.core.CddaTimedInventoryActions.swapChangePlan(
+            fromIndex = from,
+            toIndex = to,
+            fromSlot = src,
+            toSlot = dst,
+            selectedHotbarIndex = sim.selectedHotbarIndex,
+            cddaSpeed = sim.cddaSpeed,
+        )
+        sim.activeCraft = ActiveCraftState(
+            recipeId = "swap_${from}_$to",
+            station = CraftStation.INVENTORY,
+            ingredients = emptyList(),
+            elapsed = 0f,
+            duration = duration,
+            actionKind = TimedActionKind.SWAP_CHANGE,
+            labelOverride = label,
+            slotFrom = from,
+            slotTo = to,
+        )
+        sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+        sim.pushHudSnapshot()
+    }
+
+    private fun performSwapSlotsImmediate(from: Int, to: Int) {
+        when (val res = com.example.game.core.CddaInventoryControls.safeSwapOrStack(sim.slots, from, to)) {
+            is com.example.game.core.SlotSwapOutcome.Rejected -> {
+                sim.showToast(res.reason, 0xFFF59E0B)
+            }
+            com.example.game.core.SlotSwapOutcome.Swapped,
+            is com.example.game.core.SlotSwapOutcome.Stacked,
+            -> {
+                sim.refreshCddaMovementStats()
+                sim.audio.playPlace()
+                sim.saveDirty = true
+                sim.pushHudSnapshot()
+            }
+            com.example.game.core.SlotSwapOutcome.NoOp -> sim.pushHudSnapshot()
+        }
+    }
+
     fun updateActiveCraft(dt: Float) {
         val active = sim.activeCraft ?: return
-        if (active.actionKind != TimedActionKind.CRAFT) {
+        val isWorldTargetAction = active.actionKind == TimedActionKind.PICK_LOCK ||
+            active.actionKind == TimedActionKind.CRACK_SAFE ||
+            active.actionKind == TimedActionKind.DISARM_TRAP ||
+            active.actionKind == TimedActionKind.HACK_TERMINAL ||
+            active.actionKind == TimedActionKind.BUILD_FURNITURE ||
+            active.actionKind == TimedActionKind.DECONSTRUCT_FURNITURE ||
+            active.actionKind == TimedActionKind.DRAG_FURNITURE
+        if (isWorldTargetAction) {
             val dx = sim.playerX - (active.targetX + 0.5f)
             val dy = sim.playerY - active.targetY
             val dz = sim.playerZ - (active.targetZ + 0.5f)
             if (dx * dx + dy * dy + dz * dz > 56f) {
                 sim.activeCraft = null
-                sim.showToast("Action cancelled — moved too far away", 0xFF94A3B8)
+                if (active.actionKind == TimedActionKind.BUILD_FURNITURE) {
+                    refundIngredients(active.ingredients)
+                    sim.showToast("Build cancelled — moved away (materials returned)", 0xFF94A3B8)
+                } else {
+                    sim.showToast("Action cancelled — moved too far away", 0xFF94A3B8)
+                }
                 sim.pushHudSnapshot()
                 return
             }
         }
+        val isFurnitureTimedAction = active.actionKind == TimedActionKind.BUILD_FURNITURE ||
+            active.actionKind == TimedActionKind.DECONSTRUCT_FURNITURE ||
+            active.actionKind == TimedActionKind.DRAG_FURNITURE
+        if (isFurnitureTimedAction && active.elapsed + dt.coerceAtLeast(0f) >= active.nextImpactElapsed && active.elapsed < active.duration) {
+            active.nextImpactElapsed += 0.65f
+            sim.swingProgress = 0.85f
+            val soundKind = if (active.targetBlockId != BlockId.AIR) BlockRegistry.get(active.targetBlockId).sound else com.example.game.core.SoundKind.WOOD
+            val tileId = if (active.targetBlockId != BlockId.AIR) BlockRegistry.get(active.targetBlockId).sideTile else com.example.game.core.TileId.OAK_PLANKS
+            sim.audio.playHit(soundKind)
+            sim.spawnBlockParticles(active.targetX + 0.5f, active.targetY + 0.55f, active.targetZ + 0.5f, tileId, 3, 0f)
+            sim.zombieAndStealthSystem.emitNoise(active.targetX + 0.5f, active.targetY + 0.5f, active.targetZ + 0.5f, 22f)
+        }
+        if (active.actionKind == TimedActionKind.PULP_CORPSE) {
+            val corpse = sim.zombieAndStealthSystem.findCorpseById(active.corpseId)
+            if (corpse == null || corpse.isPulped) {
+                sim.activeCraft = null
+                sim.pushHudSnapshot()
+                return
+            }
+            val dx = sim.playerX - corpse.x
+            val dy = sim.playerY - corpse.y
+            val dz = sim.playerZ - corpse.z
+            if (dx * dx + dy * dy + dz * dz > 12.25f) {
+                sim.activeCraft = null
+                sim.showToast("Pulping cancelled — moved away from corpse", 0xFF94A3B8)
+                sim.pushHudSnapshot()
+                return
+            }
+            val stepDt = dt.coerceAtLeast(0f)
+            active.elapsed += stepDt
+            if (active.elapsed >= active.nextImpactElapsed && active.elapsed < active.duration) {
+                active.nextImpactElapsed += 0.62f
+                sim.swingProgress = 0.85f
+                sim.audio.playHit(com.example.game.core.SoundKind.GRASS)
+                sim.spawnBlockParticles(corpse.x, corpse.y + 0.22f, corpse.z, com.example.game.core.CddaTileId.RUBBLE, 4, 0f)
+                sim.zombieAndStealthSystem.emitNoise(corpse.x, corpse.y, corpse.z, 26f)
+            }
+            if (active.elapsed >= active.duration) {
+                sim.activeCraft = null
+                sim.zombieAndStealthSystem.pulpCorpse(corpse, advanceClock = false)
+            }
+            return
+        }
+
         val stepDt = dt.coerceAtLeast(0f)
         active.elapsed += stepDt
-        // When the game world is unpaused, GameSimulation.step() already advances simDt at 1.0x ACTION.
-        // When crafting inside a paused drawer, explicitly forward CDDA clock, dayTime, and regrowth.
-        if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG && sim.input.simPaused && stepDt > 0f) {
-            sim.advanceCddaTime(stepDt)
-        }
         if (active.elapsed >= active.duration) {
             sim.activeCraft = null
-            if (active.actionKind == TimedActionKind.HACK_TERMINAL) {
-                completeHackTerminal(active)
-                return
+            when (active.actionKind) {
+                TimedActionKind.SWITCH_HOTBAR -> {
+                    if (active.slotTo in 0..8) {
+                        sim.selectedHotbarIndex = active.slotTo
+                        sim.audio.playPlace()
+                        sim.saveDirty = true
+                    }
+                    sim.pushHudSnapshot()
+                    return
+                }
+                TimedActionKind.EQUIP_WEAR -> {
+                    performEquipArmorImmediate(active.slotFrom)
+                    return
+                }
+                TimedActionKind.UNEQUIP_REMOVE -> {
+                    performUnequipSlotImmediate(active.slotFrom)
+                    return
+                }
+                TimedActionKind.SWAP_CHANGE -> {
+                    performSwapSlotsImmediate(active.slotFrom, active.slotTo)
+                    return
+                }
+                TimedActionKind.STOW_TO_PACK -> {
+                    performStowHeldImmediate(active.slotFrom, active.slotTo)
+                    return
+                }
+                TimedActionKind.DROP_ITEM -> {
+                    performDropSlotImmediate(active.slotFrom, active.actionCount)
+                    return
+                }
+                TimedActionKind.HACK_TERMINAL -> {
+                    completeHackTerminal(active)
+                    return
+                }
+                TimedActionKind.PICK_LOCK,
+                TimedActionKind.CRACK_SAFE,
+                TimedActionKind.DISARM_TRAP,
+                -> {
+                    completeLockAction(active)
+                    return
+                }
+                TimedActionKind.BUILD_FURNITURE -> {
+                    sim.furnitureSystem.finishBuildGhost(active)
+                    return
+                }
+                TimedActionKind.DECONSTRUCT_FURNITURE -> {
+                    sim.furnitureSystem.finishDeconstructFurniture(active)
+                    return
+                }
+                TimedActionKind.DRAG_FURNITURE -> {
+                    sim.furnitureSystem.finishDragFurniture(active)
+                    return
+                }
+                TimedActionKind.PULP_CORPSE -> return
+                TimedActionKind.CRAFT -> {
+                    val recipe = com.example.game.core.CddaRecipeCatalog.findById(active.recipeId)
+                    val spec = com.example.game.core.CddaRecipeCatalog.skillSpecForRecipe(active.recipeId)
+                    if (recipe == null) {
+                        refundIngredients(active.ingredients)
+                        sim.pushHudSnapshot()
+                        return
+                    }
+                    completeCraft(
+                        recipe = recipe,
+                        isCdda = true,
+                        recipeSpec = spec,
+                        consumedIngredients = active.ingredients,
+                    )
+                }
             }
-            if (active.actionKind != TimedActionKind.CRAFT) {
-                completeLockAction(active)
-                return
-            }
-            val recipe = com.example.game.core.CddaRecipeCatalog.findById(active.recipeId)
-            val spec = com.example.game.core.CddaRecipeCatalog.skillSpecForRecipe(active.recipeId)
-            if (recipe == null) {
-                refundIngredients(active.ingredients)
-                sim.pushHudSnapshot()
-                return
-            }
-            completeCraft(
-                recipe = recipe,
-                isCdda = true,
-                recipeSpec = spec,
-                consumedIngredients = active.ingredients,
-            )
         }
     }
 
@@ -334,19 +709,33 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         }
 
         if (active.actionKind == TimedActionKind.DISARM_TRAP) {
-            if (sim.world.inBounds(bx, by, bz) && sim.world.getBlock(bx, by, bz) == BlockId.SNARE_TRAP) {
+            val trapId = if (blockId == BlockId.SPIKE_TRAP) BlockId.SPIKE_TRAP else BlockId.SNARE_TRAP
+            if (sim.world.inBounds(bx, by, bz) && sim.world.getBlock(bx, by, bz) == trapId) {
                 sim.world.setBlock(bx, by, bz, BlockId.AIR)
-                val drops = com.example.game.core.CddaLootTables.dismantleDropsFor(BlockId.SNARE_TRAP, sim.rng)
-                for (d in drops) {
-                    val added = sim.addCddaItem(d.itemId, d.count)
-                    if (added < d.count) {
-                        spawnLootDrop(bx + 0.5f, by + 0.7f, bz + 0.5f, d.itemId, d.count - added)
+                sim.blockStates.remove(GrowthNode.packCoord(bx, by, bz))
+                sim.blockDamageSystem.clearDamage(bx, by, bz)
+                if (trapId == BlockId.SPIKE_TRAP) {
+                    val furnDrops = com.example.game.core.CddaFurnitureCatalog.blueprintForBlock(BlockId.SPIKE_TRAP)?.deconstructDrops
+                        ?: emptyList()
+                    for (d in furnDrops) {
+                        val added = sim.addCddaItem(d.itemId, d.count)
+                        if (added < d.count) {
+                            spawnLootDrop(bx + 0.5f, by + 0.7f, bz + 0.5f, d.itemId, d.count - added)
+                        }
+                    }
+                } else {
+                    for (d in com.example.game.core.CddaLootTables.dismantleDropsFor(BlockId.SNARE_TRAP, sim.rng)) {
+                        val added = sim.addCddaItem(d.itemId, d.count)
+                        if (added < d.count) {
+                            spawnLootDrop(bx + 0.5f, by + 0.7f, bz + 0.5f, d.itemId, d.count - added)
+                        }
                     }
                 }
-                sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, BlockRegistry.get(BlockId.SNARE_TRAP).sideTile, 8, 0f)
+                sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, BlockRegistry.get(trapId).sideTile, 8, 0f)
             }
             if (skillRes.leveledUp || masteredLabels.isNotEmpty()) sim.audio.playLevelUp() else sim.audio.playPickup()
-            sim.showToast("Disarmed Snare Trap (+${skillRes.delta} Devices XP)$milestone", com.example.game.core.SkillId.DEVICES.accentHex)
+            val trapName = if (trapId == BlockId.SPIKE_TRAP) "Spike Pit Trap" else "Snare Trap"
+            sim.showToast("Disarmed $trapName (+${skillRes.delta} Devices XP)$milestone", com.example.game.core.SkillId.DEVICES.accentHex)
             sim.saveDirty = true
             sim.pushHudSnapshot()
             return
@@ -427,6 +816,9 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         if (active.actionKind == TimedActionKind.CRAFT) {
             refundIngredients(active.ingredients)
             sim.showToast("Craft cancelled — ingredients returned", 0xFF94A3B8)
+        } else if (active.actionKind == TimedActionKind.BUILD_FURNITURE) {
+            refundIngredients(active.ingredients)
+            sim.showToast("Build cancelled — materials returned (blueprint kept)", 0xFF94A3B8)
         } else {
             sim.showToast("Action cancelled", 0xFF94A3B8)
         }
@@ -459,9 +851,11 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             return
         }
         if (isCdda && sim.activeCraft != null) {
-            val curName = com.example.game.core.CddaRecipeCatalog.findById(sim.activeCraft!!.recipeId)
-                ?.let { ItemRegistry.nameOf(it.outputItemId) } ?: "item"
-            sim.showToast("Already crafting $curName — wait or cancel", 0xFFF59E0B)
+            val curLabel = sim.activeCraft!!.labelOverride
+                ?: com.example.game.core.CddaRecipeCatalog.findById(sim.activeCraft!!.recipeId)
+                    ?.let { "Crafting ${ItemRegistry.nameOf(it.outputItemId)}" }
+                ?: "action"
+            sim.showToast("Busy: $curLabel — wait or cancel", 0xFFF59E0B)
             return
         }
         val nearCampfire = isCdda && cddaEntry?.requiresHeat == true && sim.isNearCampfire()
@@ -482,11 +876,14 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             return
         }
         val recipeSpec = cddaEntry?.skillSpec
-        if (recipeSpec != null) {
-            val preview = SkillActionResolver.preview(recipeSpec, sim.skills)
+        val stationBonuses = if (isCdda) sim.furnitureSystem.computeStationBonuses() else com.example.game.core.FurnitureStationBonuses()
+        if (recipeSpec != null && cddaEntry != null) {
+            val successBonus = stationBonuses.craftSuccessBonus(cddaEntry.tab, recipeSpec.skill)
+            val preview = SkillActionResolver.preview(recipeSpec, sim.skills, successBonus = successBonus)
             if (preview.delaySeconds > 0f) {
                 sim.refreshCddaMovementStats()
-                val rawDelay = if (nearCampfire) preview.delaySeconds * 0.75f else preview.delaySeconds
+                val speedMult = stationBonuses.craftDurationMultiplier(cddaEntry.tab, recipeSpec.skill)
+                val rawDelay = (if (nearCampfire) preview.delaySeconds * 0.75f else preview.delaySeconds) * speedMult
                 val scaledDelay = com.example.game.core.CddaMovementAndTime.scaleDurationForSpeed(rawDelay, sim.cddaSpeed)
                 sim.activeCraft = ActiveCraftState(
                     recipeId = recipe.id,
@@ -497,8 +894,11 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 )
                 sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
                 val missLabel = preview.missingProficiencies.joinToString(", ") { it.label }
-                val fireTag = if (nearCampfire) " · Campfire speed bonus" else ""
-                sim.showToast("Crafting $baseOutName (${"%.1f".format(scaledDelay)}s$fireTag · missing $missLabel)", 0xFFF59E0B)
+                val fireTag = if (nearCampfire) " · Stove/Campfire bonus" else ""
+                val stationTag = if (speedMult < 0.99f) {
+                    if (stationBonuses.nearWorkbench) " · Workbench" else if (stationBonuses.nearWoodenTable) " · Table" else ""
+                } else ""
+                sim.showToast("Crafting $baseOutName (${"%.1f".format(scaledDelay)}s$fireTag$stationTag · missing $missLabel)", 0xFFF59E0B)
                 sim.pushHudSnapshot()
                 return
             }
@@ -508,6 +908,9 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             isCdda = isCdda,
             recipeSpec = recipeSpec,
             consumedIngredients = requiredIngredients,
+            successBonus = if (cddaEntry != null && recipeSpec != null) {
+                stationBonuses.craftSuccessBonus(cddaEntry.tab, recipeSpec.skill)
+            } else 0f,
         )
     }
 
@@ -516,9 +919,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         isCdda: Boolean,
         recipeSpec: SkillActionSpec?,
         consumedIngredients: List<RecipeIngredient>,
+        successBonus: Float = 0f,
     ) {
         if (recipeSpec != null) {
-            val outcome = SkillActionResolver.resolveCraft(recipeSpec, sim.skills, consumedIngredients, sim.rng)
+            val outcome = SkillActionResolver.resolveCraft(recipeSpec, sim.skills, consumedIngredients, sim.rng, successBonus = successBonus)
             val skillRes = sim.adjustSkillXp(recipeSpec.skill, outcome.skillXpGain, announce = false)
             val masteredLabels = ArrayList<String>()
             for ((prof, xpGain) in outcome.profXpGains) {
@@ -630,23 +1034,45 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         return true
     }
 
-    fun handleEquipOrUseSlot(slotIndex: Int) {
+    fun handleEquipOrUseSlot(slotIndex: Int, immediate: Boolean = false) {
         if (slotIndex !in 0 until 36) return
         val s = sim.slots[slotIndex]
         if (s.isEmpty) return
         val def = ItemRegistry.get(s.itemId) ?: return
+        val isCdda = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
         if (def.armorSlot != null) {
+            if (!isCdda || immediate) {
+                performEquipArmorImmediate(slotIndex)
+                return
+            }
+            if (sim.activeCraft != null) {
+                sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+                return
+            }
             val targetIdx = def.armorSlot.slotIndex
             val old = sim.slots[targetIdx]
-            sim.slots[targetIdx] = s
-            sim.slots[slotIndex] = old
-            sim.audio.playPlace()
-            sim.showToast(R.string.toast_equipped_armor, 0xFF38BDF8, def.name, fallback = "Equipped ${def.name}")
             sim.refreshCddaMovementStats()
-            sim.saveDirty = true
+            val duration = com.example.game.core.CddaTimedInventoryActions.equipWearDuration(
+                itemId = s.itemId,
+                armorSlot = def.armorSlot,
+                replacingSlot = old,
+                cddaSpeed = sim.cddaSpeed,
+            )
+            val verb = if (old.isEmpty) "Wearing" else "Changing to"
+            sim.activeCraft = ActiveCraftState(
+                recipeId = "equip_wear_$slotIndex",
+                station = CraftStation.INVENTORY,
+                ingredients = emptyList(),
+                elapsed = 0f,
+                duration = duration,
+                actionKind = TimedActionKind.EQUIP_WEAR,
+                labelOverride = "$verb ${def.name}",
+                slotFrom = slotIndex,
+                slotTo = targetIdx,
+            )
+            sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
             sim.pushHudSnapshot()
         } else if (def.category == ItemCategory.FOOD) {
-            val isCdda = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
             if (isCdda && com.example.game.core.CddaSurvivalState.isMedicalItem(def.id)) {
                 sim.applyCddaMedicalItem(def.id, targetLimb = null, consumeFromSlotIndex = slotIndex)
                 return
@@ -676,6 +1102,8 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.pushHudSnapshot()
         } else if (CddaFieldUtilities.isFieldUtility(def.id)) {
             CddaFieldUtilities.tryUse(sim, def.id, slotIndex)
+        } else if (def.id == ItemId.ROAD_MAP || def.id == ItemId.METRO_MAP || def.id == ItemId.LAB_BLUEPRINT) {
+            sim.scavengerItemsHandler.tryUseMapItem(def.id, slotIndex)
         } else if (def.id == ItemId.RANDOM_SEED_BAG) {
             handleUseRandomSeedBag(slotIndex)
         } else if (def.id == ItemId.ENDER_EYE) {
@@ -683,12 +1111,31 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         } else if (def.category == ItemCategory.ORB) {
             sim.combatAndAiSystem.handleSummonBoss(def.bossTier)
         } else if (slotIndex in 9..35) {
-            val old = sim.slots[sim.selectedHotbarIndex]
-            sim.slots[sim.selectedHotbarIndex] = s
-            sim.slots[slotIndex] = old
-            sim.saveDirty = true
-            sim.pushHudSnapshot()
+            handleSwapSlots(slotIndex, sim.selectedHotbarIndex, immediate = immediate || !isCdda)
         }
+    }
+
+    private fun performEquipArmorImmediate(slotIndex: Int) {
+        if (slotIndex !in 0 until 36) {
+            sim.pushHudSnapshot()
+            return
+        }
+        val s = sim.slots[slotIndex]
+        if (s.isEmpty) {
+            sim.pushHudSnapshot()
+            return
+        }
+        val def = ItemRegistry.get(s.itemId) ?: return
+        val armorSlot = def.armorSlot ?: return
+        val targetIdx = armorSlot.slotIndex
+        val old = sim.slots[targetIdx]
+        sim.slots[targetIdx] = s
+        sim.slots[slotIndex] = old
+        sim.audio.playPlace()
+        sim.showToast(R.string.toast_equipped_armor, 0xFF38BDF8, def.name, fallback = "Equipped ${def.name}")
+        sim.refreshCddaMovementStats()
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
     }
 
     fun updateLootDrops(dt: Float) {
@@ -773,10 +1220,53 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         }
     }
 
-    fun handleDropSlot(slotIndex: Int, count: Int = -1) {
+    fun handleDropSlot(slotIndex: Int, count: Int = -1, immediate: Boolean = false) {
         if (slotIndex !in sim.slots.indices) return
         val s = sim.slots[slotIndex]
         if (s.isEmpty) return
+        if (immediate || sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            performDropSlotImmediate(slotIndex, count)
+            return
+        }
+        if (sim.activeCraft != null) {
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return
+        }
+        val dropCount = if (count <= 0) s.count else count.coerceAtMost(s.count)
+        sim.refreshCddaMovementStats()
+        val duration = com.example.game.core.CddaTimedInventoryActions.dropItemDuration(
+            slotIndex = slotIndex,
+            selectedHotbarIndex = sim.selectedHotbarIndex,
+            itemId = s.itemId,
+            count = dropCount,
+            cddaSpeed = sim.cddaSpeed,
+        )
+        val itemName = ItemRegistry.nameOf(s.itemId)
+        sim.activeCraft = ActiveCraftState(
+            recipeId = "drop_slot_$slotIndex",
+            station = CraftStation.INVENTORY,
+            ingredients = emptyList(),
+            elapsed = 0f,
+            duration = duration,
+            actionKind = TimedActionKind.DROP_ITEM,
+            labelOverride = "Dropping $itemName",
+            slotFrom = slotIndex,
+            actionCount = dropCount,
+        )
+        sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+        sim.pushHudSnapshot()
+    }
+
+    private fun performDropSlotImmediate(slotIndex: Int, count: Int = -1) {
+        if (slotIndex !in sim.slots.indices) {
+            sim.pushHudSnapshot()
+            return
+        }
+        val s = sim.slots[slotIndex]
+        if (s.isEmpty) {
+            sim.pushHudSnapshot()
+            return
+        }
         val dropCount = if (count <= 0) s.count else count.coerceAtMost(s.count)
         val remaining = s.count - dropCount
         sim.slots[slotIndex] = if (remaining <= 0) InventorySlot() else s.copy(count = remaining)
@@ -805,10 +1295,46 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         sim.pushHudSnapshot()
     }
 
-    fun handleUnequipSlot(armorSlotIndex: Int) {
+    fun handleUnequipSlot(armorSlotIndex: Int, immediate: Boolean = false) {
         val armorSlot = com.example.game.core.ArmorSlot.entries.find { it.slotIndex == armorSlotIndex } ?: return
         val worn = sim.slots[armorSlot.slotIndex]
         if (worn.isEmpty) return
+        if (immediate || sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            performUnequipSlotImmediate(armorSlotIndex)
+            return
+        }
+        if (sim.activeCraft != null) {
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return
+        }
+        sim.refreshCddaMovementStats()
+        val duration = com.example.game.core.CddaTimedInventoryActions.unequipRemoveDuration(
+            itemId = worn.itemId,
+            armorSlot = armorSlot,
+            cddaSpeed = sim.cddaSpeed,
+        )
+        val itemName = ItemRegistry.nameOf(worn.itemId)
+        sim.activeCraft = ActiveCraftState(
+            recipeId = "unequip_${armorSlot.name.lowercase()}",
+            station = CraftStation.INVENTORY,
+            ingredients = emptyList(),
+            elapsed = 0f,
+            duration = duration,
+            actionKind = TimedActionKind.UNEQUIP_REMOVE,
+            labelOverride = "Removing $itemName",
+            slotFrom = armorSlotIndex,
+        )
+        sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+        sim.pushHudSnapshot()
+    }
+
+    private fun performUnequipSlotImmediate(armorSlotIndex: Int) {
+        val armorSlot = com.example.game.core.ArmorSlot.entries.find { it.slotIndex == armorSlotIndex } ?: return
+        val worn = sim.slots[armorSlot.slotIndex]
+        if (worn.isEmpty) {
+            sim.pushHudSnapshot()
+            return
+        }
         val itemName = ItemRegistry.nameOf(worn.itemId)
         var placed = false
         for (i in 0 until 36) {
@@ -820,7 +1346,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             }
         }
         if (!placed) {
-            handleDropSlot(armorSlot.slotIndex, worn.count)
+            performDropSlotImmediate(armorSlot.slotIndex, worn.count)
             return
         }
         sim.refreshCddaMovementStats()

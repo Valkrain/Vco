@@ -21,7 +21,8 @@ enum class SoundKind {
 }
 
 enum class RenderStyle {
-    CUBE, CROSS_QUAD, CARPET, SLAB, STAIRS, FENCE, TORCH, DOOR, SIGN, WALL_PANEL, WIRE, LEVER, COMPOSTER
+    CUBE, CROSS_QUAD, CARPET, SLAB, STAIRS, FENCE, TORCH, DOOR, SIGN, WALL_PANEL, WIRE, LEVER, COMPOSTER,
+    COT, TABLE, STOVE, WORKBENCH, SPIKE_TRAP
 }
 
 /** Fixed 16x16 grid indices inside the 1024x1024 procedural RGBA texture atlas (64x64 per tile, 0..255). */
@@ -567,16 +568,72 @@ object BlockId {
     // Sprite rubble pile spawned when building blocks are destroyed by explosions (199)
     const val RUBBLE_PILE: Byte = (199).toByte()
 
-    const val MAX_ID: Int = 199
+    // CDDA player-constructed furniture & fortifications (200..209)
+    const val CANVAS_COT: Byte = (200).toByte()
+    const val STORAGE_CRATE: Byte = (201).toByte()
+    const val WOODEN_TABLE: Byte = (202).toByte()
+    const val WOOD_STOVE: Byte = (203).toByte()
+    const val BUILT_LOCKER: Byte = (204).toByte()
+    const val CDDA_BOOKSHELF: Byte = (205).toByte()
+    const val IMPROVISED_WORKBENCH: Byte = (206).toByte()
+    const val REINFORCED_DOOR: Byte = (207).toByte()
+    const val SPIKE_TRAP: Byte = (208).toByte()
+    const val SANDBAG_WALL: Byte = (209).toByte()
+
+    // Subsurface Metro, Sewers, Bunkers, Labs & Utility Lights (210..220)
+    const val CONCRETE_BRICK: Byte = (210).toByte()
+    const val SUBWAY_RAIL: Byte = (211).toByte()
+    const val THIRD_RAIL: Byte = (212).toByte()
+    const val MANHOLE_HATCH: Byte = (213).toByte()
+    const val EMERGENCY_LIGHT_RED: Byte = (214).toByte()
+    const val LAB_FLUORESCENT: Byte = (215).toByte()
+    const val CHEMICAL_SPILL: Byte = (216).toByte()
+    const val MURKY_SLUDGE: Byte = (217).toByte()
+    const val METAL_GRATE: Byte = (218).toByte()
+    const val BUNKER_DOOR: Byte = (219).toByte()
+    const val GLOWSTICK_TORCH: Byte = (220).toByte()
+
+    const val MAX_ID: Int = 220
 
     fun isCddaContainer(id: Byte): Boolean =
         id == SUPPLY_CRATE || id == METAL_LOCKER || id == STORE_SHELF || id == TOOL_BIN || id == SECURITY_SAFE
+
+    fun isPlayerStorageBlock(id: Byte): Boolean =
+        id == CHEST || id == STORAGE_CRATE || id == BUILT_LOCKER
+
+    fun storageCapacity(id: Byte): Int = when (id) {
+        BUILT_LOCKER -> 27
+        STORAGE_CRATE, CHEST -> 18
+        else -> 0
+    }
 
     fun isLockableContainer(id: Byte): Boolean =
         id == METAL_LOCKER || id == TOOL_BIN || id == SECURITY_SAFE
 
     fun isCddaTrap(id: Byte): Boolean =
-        id == SNARE_TRAP
+        id == SNARE_TRAP || id == SPIKE_TRAP
+
+    fun isSubsurfaceHazard(id: Byte): Boolean =
+        id == THIRD_RAIL || id == CHEMICAL_SPILL || id == MURKY_SLUDGE
+
+    fun isCddaFurniture(id: Byte): Boolean = when (id) {
+        CANVAS_COT,
+        STORAGE_CRATE,
+        WOODEN_TABLE,
+        WOOD_STOVE,
+        BUILT_LOCKER,
+        CDDA_BOOKSHELF,
+        IMPROVISED_WORKBENCH,
+        REINFORCED_DOOR,
+        SPIKE_TRAP,
+        SANDBAG_WALL,
+        PLYWOOD_BARRICADE,
+        SNARE_TRAP -> true
+        else -> false
+    }
+
+    fun isDoorBlock(id: Byte): Boolean =
+        id == WOOD_DOOR || id == IRON_DOOR || id == REINFORCED_DOOR || id == BUNKER_DOOR
 
     fun isForageBush(id: Byte): Boolean =
         id == FORAGE_BUSH_FULL || id == FORAGE_BUSH_BARE

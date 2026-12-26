@@ -626,7 +626,11 @@ fun DrawerHost(
                         HudDrawer.CRAFT -> Triple(Icons.Rounded.Construction, R.string.drawer_title_craft, SolarGold)
                         HudDrawer.WORKBENCH -> Triple(Icons.Rounded.Handyman, R.string.drawer_title_workbench, VoidEmerald)
                         HudDrawer.FURNACE -> Triple(Icons.Rounded.LocalFireDepartment, R.string.drawer_title_furnace, SolarGold)
-                        HudDrawer.BIOMES -> Triple(Icons.Rounded.Public, R.string.drawer_title_biomes, VoidEmerald)
+                        HudDrawer.BIOMES -> Triple(
+                            Icons.Rounded.Public,
+                            if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) R.string.drawer_title_tactical_overmap else R.string.drawer_title_biomes,
+                            if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) Color(0xFF38BDF8) else VoidEmerald,
+                        )
                         HudDrawer.ALTAR -> Triple(Icons.Rounded.AutoAwesome, R.string.drawer_title_altar, ArcaneAmethyst)
                         HudDrawer.SETTINGS -> Triple(Icons.Rounded.Settings, R.string.drawer_title_settings, CrispIvory)
                         HudDrawer.CHEST -> Triple(Icons.Rounded.Inventory2, R.string.drawer_title_chest, SolarGold)
@@ -639,7 +643,12 @@ fun DrawerHost(
                         )
                     }
                     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-                    Text(stringResource(titleRes), style = MaterialTheme.typography.titleLarge, color = CrispIvory)
+                    val headerText = if (drawer == HudDrawer.CHEST && !hud.activeChest?.title.isNullOrBlank()) {
+                        hud.activeChest!!.title.uppercase()
+                    } else {
+                        stringResource(titleRes)
+                    }
+                    Text(headerText, style = MaterialTheme.typography.titleLarge, color = CrispIvory)
                     if (drawer == HudDrawer.CRAFT || drawer == HudDrawer.WORKBENCH) {
                         val badgeRes = if (drawer == HudDrawer.WORKBENCH) {
                             R.string.drawer_badge_workbench
@@ -668,10 +677,14 @@ fun DrawerHost(
             Spacer(Modifier.height(8.dp))
 
             when (drawer) {
-                HudDrawer.CRAFT -> CraftAndPackContent(hud, slotArray, CraftStation.INVENTORY, onCommand)
-                HudDrawer.WORKBENCH -> CraftAndPackContent(hud, slotArray, CraftStation.WORKBENCH, onCommand)
+                HudDrawer.CRAFT -> CraftAndPackContent(hud, slotArray, CraftStation.INVENTORY, onCommand, onCloseDrawer = onClose)
+                HudDrawer.WORKBENCH -> CraftAndPackContent(hud, slotArray, CraftStation.WORKBENCH, onCommand, onCloseDrawer = onClose)
                 HudDrawer.FURNACE -> FurnaceContent(hud, slotArray, onCommand)
-                HudDrawer.BIOMES -> BiomeAtlasContent(hud)
+                HudDrawer.BIOMES -> if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    TacticalOvermapDrawer(hud = hud, onCommand = onCommand)
+                } else {
+                    BiomeAtlasContent(hud)
+                }
                 HudDrawer.ALTAR -> BossAltarContent(hud, slotArray, onCommand)
                 HudDrawer.SETTINGS -> SettingsContent(
                     hud = hud,

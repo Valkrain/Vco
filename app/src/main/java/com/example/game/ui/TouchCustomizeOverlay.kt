@@ -155,7 +155,7 @@ fun TouchCustomizeOverlay(
                 settings = settings,
                 modifier = Modifier
                     .align(sneakAlign)
-                    .padding(top = 76.dp, start = if (settings.leftyMode) 0.dp else 14.dp, end = if (settings.leftyMode) 14.dp else 0.dp),
+                    .padding(top = 94.dp, start = if (settings.leftyMode) 0.dp else 14.dp, end = if (settings.leftyMode) 14.dp else 0.dp),
                 onSelect = { selected = HudElementId.SNEAK },
                 onDragDp = { dx, dy -> updatePlacement(HudElementId.SNEAK) { it.copy(offsetX = it.offsetX + dx, offsetY = it.offsetY + dy) } },
             ) { scale, alpha ->

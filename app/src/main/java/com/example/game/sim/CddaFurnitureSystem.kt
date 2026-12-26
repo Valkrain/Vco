@@ -1,0 +1,696 @@
+package com.example.game.sim
+
+import com.example.game.core.BlockId
+import com.example.game.core.BlockOrientation
+import com.example.game.core.BlockRegistry
+import com.example.game.core.BlueprintPlacementHudState
+import com.example.game.core.BlueprintPlacementPreview
+import com.example.game.core.CddaCraftTab
+import com.example.game.core.CddaFurnitureCatalog
+import com.example.game.core.CddaMovementAndTime
+import com.example.game.core.ContainerCoord
+import com.example.game.core.CraftStation
+import com.example.game.core.FurnitureBlueprint
+import com.example.game.core.FurnitureStationBonuses
+import com.example.game.core.FurnitureSupportRule
+import com.example.game.core.InventorySlot
+import com.example.game.core.ItemRegistry
+import com.example.game.core.PlacedGhostBlueprint
+import com.example.game.core.SkillActionResolver
+import com.example.game.core.SoundKind
+import com.example.game.core.TargetedFurnitureHudState
+import com.example.game.core.WorldMode
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.sqrt
+
+/**
+ * Owns CDDA player-built furniture placement previews, persistent ghost blueprints,
+ * live timed building / deconstruction / dragging, Pack+Ground resource pooling,
+ * reinforced door latching, smash salvage, and nearby station bonuses.
+ */
+internal class CddaFurnitureSystem(private val sim: GameSimulation) {
+
+    fun facingLabel(facing: Int): String = when (facing and 0x3) {
+        BlockOrientation.FACING_WEST -> "W"
+        BlockOrientation.FACING_NORTH -> "N"
+        BlockOrientation.FACING_EAST -> "E"
+        else -> "S"
+    }
+
+    fun enterPlacement(blueprintId: String) {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        val bp = CddaFurnitureCatalog.findById(blueprintId) ?: return
+        val (_, _, _) = sim.getEyePosition()
+        val (dx, _, dz) = sim.getLookDirection()
+        sim.activeBlueprintId = bp.id
+        sim.blueprintFacing = BlockOrientation.facingTowardPlayer(dx, dz, sim.yaw)
+        updatePlacementPreview()
+        sim.showToast("Blueprint Mode: ${bp.name} — aim & tap PLACE", bp.accentHex)
+        sim.pushHudSnapshot()
+    }
+
+    fun rotatePlacement() {
+        if (sim.activeBlueprintId == null) return
+        sim.blueprintFacing = (sim.blueprintFacing + 1) and 0x3
+        updatePlacementPreview()
+        sim.audio.playPlace()
+        sim.pushHudSnapshot()
+    }
+
+    fun exitPlacement() {
+        if (sim.activeBlueprintId == null && sim.blueprintPlacementPreview == null) return
+        sim.activeBlueprintId = null
+        sim.blueprintPlacementPreview = null
+        sim.pushHudSnapshot()
+    }
+
+    fun placementHudState(): BlueprintPlacementHudState? {
+        val bpId = sim.activeBlueprintId ?: return null
+        val bp = CddaFurnitureCatalog.findById(bpId) ?: return null
+        val prev = sim.blueprintPlacementPreview
+        return BlueprintPlacementHudState(
+            blueprintId = bp.id,
+            name = bp.name,
+            valid = prev?.valid ?: false,
+            invalidReason = prev?.invalidReason ?: "Aim at open floor",
+            facingLabel = facingLabel(sim.blueprintFacing),
+        )
+    }
+
+    fun updatePlacementPreview() {
+        val bpId = sim.activeBlueprintId
+        if (bpId == null || sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            sim.blueprintPlacementPreview = null
+            return
+        }
+        val bp = CddaFurnitureCatalog.findById(bpId)
+        if (bp == null) {
+            sim.activeBlueprintId = null
+            sim.blueprintPlacementPreview = null
+            return
+        }
+
+        val hit = sim.targetHit
+        var tx: Int
+        var ty: Int
+        var tz: Int
+        if (hit != null) {
+            val hitBlock = sim.world.getBlock(hit.x, hit.y, hit.z)
+            val replaceFlora = hitBlock == BlockId.SHORT_GRASS ||
+                hitBlock == BlockId.FERN ||
+                hitBlock == BlockId.WILD_GRASS_TUFT
+            tx = if (replaceFlora) hit.x else hit.x + hit.nx
+            ty = if (replaceFlora) hit.y else hit.y + hit.ny
+            tz = if (replaceFlora) hit.z else hit.z + hit.nz
+        } else {
+            val (dx, _, dz) = sim.getLookDirection()
+            val horizLen = sqrt(dx * dx + dz * dz).coerceAtLeast(0.001f)
+            tx = floor(sim.playerX + (dx / horizLen) * 2.8f).toInt()
+            tz = floor(sim.playerZ + (dz / horizLen) * 2.8f).toInt()
+            ty = floor(sim.playerY).toInt()
+            // Snap gently to standing floor within +/-1 block
+            if (!BlockRegistry.isSolid(sim.world.getBlock(tx, ty - 1, tz)) &&
+                BlockRegistry.isSolid(sim.world.getBlock(tx, ty - 2, tz))
+            ) {
+                ty -= 1
+            }
+        }
+
+        val (valid, reason) = validateBlueprintCell(bp, tx, ty, tz)
+        sim.blueprintPlacementPreview = BlueprintPlacementPreview(
+            blueprintId = bp.id,
+            x = tx,
+            y = ty,
+            z = tz,
+            facing = sim.blueprintFacing,
+            valid = valid,
+            invalidReason = reason,
+        )
+    }
+
+    private fun isReplaceableAir(blockId: Byte): Boolean =
+        blockId == BlockId.AIR ||
+            blockId == BlockId.SHORT_GRASS ||
+            blockId == BlockId.FERN ||
+            blockId == BlockId.WILD_GRASS_TUFT
+
+    private fun overlapsPlayer(x: Int, y: Int, z: Int): Boolean {
+        val hw = 0.28f
+        val pH = if (sim.input.isSneaking) GameSimulation.CROUCH_HEIGHT else GameSimulation.STAND_HEIGHT - 0.06f
+        return sim.playerX + hw > x && sim.playerX - hw < x + 1f &&
+            sim.playerY + pH > y && sim.playerY + 0.04f < y + 1f &&
+            sim.playerZ + hw > z && sim.playerZ - hw < z + 1f
+    }
+
+    fun validateBlueprintCell(bp: FurnitureBlueprint, x: Int, y: Int, z: Int): Pair<Boolean, String> {
+        if (!sim.world.inBounds(x, y, z)) return false to "Out of world bounds"
+        val cur = sim.world.getBlock(x, y, z)
+        if (!isReplaceableAir(cur)) return false to "Space occupied"
+        if (ContainerCoord(x, y, z) in sim.ghostBlueprints) return false to "Blueprint already here"
+        if (overlapsPlayer(x, y, z)) return false to "Step back from target tile"
+        val hasFloor = sim.world.inBounds(x, y - 1, z) && BlockRegistry.isSolid(sim.world.getBlock(x, y - 1, z))
+        if (bp.supportRule == FurnitureSupportRule.FLOOR) {
+            if (!hasFloor) return false to "Needs solid floor below"
+        } else {
+            val hasFrame = hasFloor ||
+                (sim.world.inBounds(x + 1, y, z) && BlockRegistry.isSolid(sim.world.getBlock(x + 1, y, z))) ||
+                (sim.world.inBounds(x - 1, y, z) && BlockRegistry.isSolid(sim.world.getBlock(x - 1, y, z))) ||
+                (sim.world.inBounds(x, y, z + 1) && BlockRegistry.isSolid(sim.world.getBlock(x, y, z + 1))) ||
+                (sim.world.inBounds(x, y, z - 1) && BlockRegistry.isSolid(sim.world.getBlock(x, y, z - 1))) ||
+                (sim.world.inBounds(x, y + 1, z) && BlockRegistry.isSolid(sim.world.getBlock(x, y + 1, z)))
+            if (!hasFrame) return false to "Needs wall frame or floor"
+        }
+        return true to ""
+    }
+
+    fun placeGhostBlueprint(): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        updatePlacementPreview()
+        val prev = sim.blueprintPlacementPreview ?: return false
+        val bp = CddaFurnitureCatalog.findById(prev.blueprintId) ?: return false
+        if (!prev.valid) {
+            sim.showToast(prev.invalidReason.ifBlank { "Cannot place blueprint here" }, 0xFFEF4444)
+            return false
+        }
+        if (sim.ghostBlueprints.size >= CddaFurnitureCatalog.MAX_PLACED_GHOSTS) {
+            val firstKey = sim.ghostBlueprints.keys.firstOrNull()
+            if (firstKey != null) sim.ghostBlueprints.remove(firstKey)
+        }
+        val coord = ContainerCoord(prev.x, prev.y, prev.z)
+        sim.ghostBlueprints[coord] = PlacedGhostBlueprint(
+            x = prev.x,
+            y = prev.y,
+            z = prev.z,
+            blueprintId = bp.id,
+            facing = prev.facing,
+        )
+        sim.activeBlueprintId = null
+        sim.blueprintPlacementPreview = null
+        sim.audio.playPlace()
+        sim.swingProgress = 0.7f
+        sim.showToast("Placed ${bp.name} blueprint — aim & tap BUILD", bp.accentHex)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+        return true
+    }
+
+    fun clearGhostBlueprint(x: Int, y: Int, z: Int): Boolean {
+        val removed = sim.ghostBlueprints.remove(ContainerCoord(x, y, z)) ?: return false
+        val bp = CddaFurnitureCatalog.findById(removed.blueprintId)
+        sim.audio.playHit(SoundKind.WOOD)
+        sim.showToast("Cleared ${bp?.name ?: "blueprint"}", 0xFF94A3B8)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+        return true
+    }
+
+    fun findTargetedGhost(maxReach: Float = 5.6f): PlacedGhostBlueprint? {
+        if (sim.ghostBlueprints.isEmpty() || sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return null
+        val (ox, oy, oz) = sim.getEyePosition()
+        val (dx, dy, dz) = sim.getLookDirection()
+        val maxDist = (sim.targetHit?.distance ?: maxReach).coerceAtMost(maxReach)
+        var t = 0.35f
+        while (t <= maxDist) {
+            val wx = floor(ox + dx * t).toInt()
+            val wy = floor(oy + dy * t).toInt()
+            val wz = floor(oz + dz * t).toInt()
+            val ghost = sim.ghostBlueprints[ContainerCoord(wx, wy, wz)]
+            if (ghost != null) return ghost
+            t += 0.14f
+        }
+        return null
+    }
+
+    fun startBuildGhost(x: Int, y: Int, z: Int): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (sim.activeCraft != null) {
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return false
+        }
+        val ghost = sim.ghostBlueprints[ContainerCoord(x, y, z)] ?: return false
+        val bp = CddaFurnitureCatalog.findById(ghost.blueprintId) ?: return false
+
+        val distSq = distSqToBlock(x, y, z)
+        if (distSq > 32f) {
+            sim.showToast("Move closer to build ${bp.name}", 0xFFF59E0B)
+            return false
+        }
+        if (!isReplaceableAir(sim.world.getBlock(x, y, z))) {
+            sim.showToast("Clear obstacles before building ${bp.name}", 0xFFEF4444)
+            return false
+        }
+        if (overlapsPlayer(x, y, z)) {
+            sim.showToast("Step out of the blueprint space first", 0xFFF59E0B)
+            return false
+        }
+        if (!CddaFurnitureCatalog.hasToolQuality(sim.slots, sim.drops, sim.playerX, sim.playerY, sim.playerZ, bp.toolQuality)) {
+            sim.showToast("Need ${bp.toolQuality.label} tool in pack or within 4.5m", 0xFFEF4444)
+            return false
+        }
+        if (!CddaFurnitureCatalog.canAffordWithGround(sim.slots, sim.drops, sim.playerX, sim.playerY, sim.playerZ, bp.ingredients)) {
+            val missing = bp.ingredients.firstOrNull {
+                CddaFurnitureCatalog.countItemWithGround(sim.slots, sim.drops, sim.playerX, sim.playerY, sim.playerZ, it.itemId) < it.count
+            }
+            val missMsg = if (missing != null) {
+                val have = CddaFurnitureCatalog.countItemWithGround(sim.slots, sim.drops, sim.playerX, sim.playerY, sim.playerZ, missing.itemId)
+                "Need ${missing.count}× ${ItemRegistry.nameOf(missing.itemId)} (have $have)"
+            } else {
+                "Missing materials for ${bp.name}"
+            }
+            sim.showToast(missMsg, 0xFFEF4444)
+            return false
+        }
+
+        val consumed = CddaFurnitureCatalog.deductWithGround(
+            sim.slots, sim.drops, sim.playerX, sim.playerY, sim.playerZ, bp.ingredients,
+        )
+        val bonuses = computeStationBonuses()
+        val preview = SkillActionResolver.preview(bp.skillSpec, sim.skills)
+        val profPenalty = if (preview.missingProficiencies.isNotEmpty()) 1.15f else 1.0f
+        sim.refreshCddaMovementStats()
+        val rawSec = bp.buildSeconds * profPenalty * bonuses.craftDurationMultiplier(CddaCraftTab.BUILD, bp.skillSpec.skill)
+        val duration = CddaMovementAndTime.scaleDurationForSpeed(rawSec, sim.cddaSpeed).coerceAtLeast(0.8f)
+
+        sim.activeCraft = ActiveCraftState(
+            recipeId = "build_${bp.id}",
+            station = CraftStation.WORKBENCH,
+            ingredients = consumed,
+            elapsed = 0f,
+            duration = duration,
+            actionKind = TimedActionKind.BUILD_FURNITURE,
+            labelOverride = "Building ${bp.name}",
+            targetX = x,
+            targetY = y,
+            targetZ = z,
+            targetBlockId = bp.blockId,
+            blueprintId = bp.id,
+            facing = ghost.facing,
+            nextImpactElapsed = 0.55f,
+        )
+        sim.audio.playHit(SoundKind.WOOD)
+        sim.zombieAndStealthSystem.emitNoise(x + 0.5f, y + 0.5f, z + 0.5f, bp.noiseDb)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+        return true
+    }
+
+    fun finishBuildGhost(active: ActiveCraftState) {
+        val bp = CddaFurnitureCatalog.findById(active.blueprintId) ?: run {
+            sim.pushHudSnapshot()
+            return
+        }
+        val bx = active.targetX
+        val by = active.targetY
+        val bz = active.targetZ
+        sim.ghostBlueprints.remove(ContainerCoord(bx, by, bz))
+        if (!sim.world.inBounds(bx, by, bz) || !isReplaceableAir(sim.world.getBlock(bx, by, bz))) {
+            // Unexpectedly blocked while building — refund consumed materials
+            refundRecipeDrops(active.ingredients, bx, by, bz)
+            sim.showToast("${bp.name} build blocked — materials returned", 0xFFF59E0B)
+            sim.pushHudSnapshot()
+            return
+        }
+
+        val packed = GrowthNode.packCoord(bx, by, bz)
+        val state = BlockOrientation.withFacing(0, active.facing)
+        if (state != 0) sim.blockStates[packed] = state else sim.blockStates.remove(packed)
+        sim.world.setBlock(bx, by, bz, bp.blockId)
+        sim.blockDamageSystem.clearDamage(bx, by, bz)
+        if (bp.containerSlots > 0) {
+            sim.chestInventories[packed] = Array(bp.containerSlots) { InventorySlot() }
+        }
+
+        val def = BlockRegistry.get(bp.blockId)
+        sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, def.sideTile, 12, def.emissive)
+        sim.audio.playPlace()
+        sim.zombieAndStealthSystem.emitNoise(bx + 0.5f, by + 0.5f, bz + 0.5f, bp.noiseDb)
+        sim.cddaSurvival.addExertion(1.5f)
+
+        val skillRes = sim.adjustSkillXp(bp.skillSpec.skill, bp.skillSpec.successSkillXp, announce = false)
+        val mastered = ArrayList<String>()
+        for (prof in bp.skillSpec.requiredProficiencies) {
+            val pRes = sim.adjustProficiencyXp(prof, bp.skillSpec.successProfXp, announce = false)
+            if (pRes.newlyMastered) mastered += prof.label
+        }
+        val extra = buildString {
+            if (skillRes.leveledUp) append(" · ${bp.skillSpec.skill.label} Lv.${skillRes.newLevel}!")
+            if (mastered.isNotEmpty()) append(" · Mastered ${mastered.joinToString(", ")}!")
+        }
+        if (skillRes.leveledUp || mastered.isNotEmpty()) sim.audio.playLevelUp()
+        sim.showToast("Built ${bp.name} (+${skillRes.delta} ${bp.skillSpec.skill.label} XP)$extra", bp.accentHex)
+        sim.refreshCddaMovementStats()
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun startDeconstructFurniture(x: Int, y: Int, z: Int): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (sim.activeCraft != null) {
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return false
+        }
+        if (!sim.world.inBounds(x, y, z)) return false
+        val bid = sim.world.getBlock(x, y, z)
+        val bp = CddaFurnitureCatalog.blueprintForBlock(bid) ?: return false
+        if (distSqToBlock(x, y, z) > 32f) {
+            sim.showToast("Move closer to deconstruct ${bp.name}", 0xFFF59E0B)
+            return false
+        }
+        if (!CddaFurnitureCatalog.hasToolQuality(sim.slots, sim.drops, sim.playerX, sim.playerY, sim.playerZ, bp.toolQuality)) {
+            sim.showToast("Need ${bp.toolQuality.label} tool to deconstruct ${bp.name}", 0xFFEF4444)
+            return false
+        }
+
+        sim.refreshCddaMovementStats()
+        val duration = CddaMovementAndTime.scaleDurationForSpeed(bp.deconstructSeconds, sim.cddaSpeed).coerceAtLeast(0.7f)
+        sim.activeCraft = ActiveCraftState(
+            recipeId = "decon_${bp.id}",
+            station = CraftStation.WORKBENCH,
+            ingredients = emptyList(),
+            elapsed = 0f,
+            duration = duration,
+            actionKind = TimedActionKind.DECONSTRUCT_FURNITURE,
+            labelOverride = "Dismantling ${bp.name}",
+            targetX = x,
+            targetY = y,
+            targetZ = z,
+            targetBlockId = bid,
+            blueprintId = bp.id,
+            nextImpactElapsed = 0.55f,
+        )
+        sim.audio.playHit(BlockRegistry.get(bid).sound)
+        sim.zombieAndStealthSystem.emitNoise(x + 0.5f, y + 0.5f, z + 0.5f, bp.noiseDb * 0.75f)
+        sim.pushHudSnapshot()
+        return true
+    }
+
+    fun finishDeconstructFurniture(active: ActiveCraftState) {
+        val bx = active.targetX
+        val by = active.targetY
+        val bz = active.targetZ
+        val bid = active.targetBlockId
+        val bp = CddaFurnitureCatalog.blueprintForBlock(bid) ?: CddaFurnitureCatalog.findById(active.blueprintId)
+        if (!sim.world.inBounds(bx, by, bz) || sim.world.getBlock(bx, by, bz) != bid || bp == null) {
+            sim.pushHudSnapshot()
+            return
+        }
+        val packed = GrowthNode.packCoord(bx, by, bz)
+        if (BlockId.isPlayerStorageBlock(bid)) {
+            sim.redstoneAndUtilitySystem.dropChestContentsOnBreak(packed, bx, by, bz)
+        }
+        sim.world.setBlock(bx, by, bz, BlockId.AIR)
+        sim.blockStates.remove(packed)
+        sim.blockDamageSystem.clearDamage(bx, by, bz)
+        val def = BlockRegistry.get(bid)
+        sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, def.sideTile, 10, def.emissive)
+        sim.audio.playBreak(def.sound)
+        sim.cddaSurvival.addExertion(1.2f)
+
+        for (drop in bp.deconstructDrops) {
+            val added = sim.addCddaItem(drop.itemId, drop.count)
+            if (added < drop.count) {
+                sim.spawnLootDrop(bx + 0.5f, by + 0.65f, bz + 0.5f, drop.itemId, drop.count - added)
+            }
+        }
+        val xp = sim.adjustSkillXp(bp.skillSpec.skill, (bp.skillSpec.successSkillXp * 0.55f).toInt().coerceAtLeast(8), announce = false)
+        sim.showToast("Dismantled ${bp.name} — recovered materials (+${xp.delta} ${bp.skillSpec.skill.label} XP)", bp.accentHex)
+        sim.refreshCddaMovementStats()
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun findDragDestination(bx: Int, by: Int, bz: Int): Pair<Int, Int>? {
+        val offsets = arrayOf(
+            intArrayOf(1, 0),
+            intArrayOf(-1, 0),
+            intArrayOf(0, 1),
+            intArrayOf(0, -1),
+        )
+        // Prefer pulling toward player if player stands >=1.3 blocks away along that direction, else pushing away
+        val vxToPlayer = sim.playerX - (bx + 0.5f)
+        val vzToPlayer = sim.playerZ - (bz + 0.5f)
+        val sorted = offsets.sortedByDescending { off ->
+            val nx = bx + off[0]
+            val nz = bz + off[1]
+            val distFromPlayerSq = (nx + 0.5f - sim.playerX) * (nx + 0.5f - sim.playerX) +
+                (nz + 0.5f - sim.playerZ) * (nz + 0.5f - sim.playerZ)
+            val pullDot = off[0] * vxToPlayer + off[1] * vzToPlayer
+            if (overlapsPlayer(nx, by, nz)) -100f
+            else pullDot + (distFromPlayerSq * 0.1f)
+        }
+        for (off in sorted) {
+            val nx = bx + off[0]
+            val nz = bz + off[1]
+            if (!sim.world.inBounds(nx, by, nz)) continue
+            if (!isReplaceableAir(sim.world.getBlock(nx, by, nz))) continue
+            if (sim.world.inBounds(nx, by + 1, nz) && BlockRegistry.isSolid(sim.world.getBlock(nx, by + 1, nz))) continue
+            if (!sim.world.inBounds(nx, by - 1, nz) || !BlockRegistry.isSolid(sim.world.getBlock(nx, by - 1, nz))) continue
+            if (ContainerCoord(nx, by, nz) in sim.ghostBlueprints) continue
+            if (overlapsPlayer(nx, by, nz)) continue
+            return nx to nz
+        }
+        return null
+    }
+
+    fun startDragFurniture(x: Int, y: Int, z: Int): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (sim.activeCraft != null) {
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return false
+        }
+        if (!sim.world.inBounds(x, y, z)) return false
+        val bid = sim.world.getBlock(x, y, z)
+        val bp = CddaFurnitureCatalog.blueprintForBlock(bid) ?: return false
+        val baseDrag = bp.dragSeconds ?: run {
+            sim.showToast("${bp.name} is anchored in place", 0xFFF59E0B)
+            return false
+        }
+        if (distSqToBlock(x, y, z) > 28f) {
+            sim.showToast("Move closer to drag ${bp.name}", 0xFFF59E0B)
+            return false
+        }
+        val dest = findDragDestination(x, y, z) ?: run {
+            sim.showToast("No open adjacent floor tile to drag ${bp.name}", 0xFFF59E0B)
+            return false
+        }
+
+        sim.refreshCddaMovementStats()
+        val duration = CddaMovementAndTime.scaleDurationForSpeed(baseDrag, sim.cddaSpeed).coerceAtLeast(0.6f)
+        sim.activeCraft = ActiveCraftState(
+            recipeId = "drag_${bp.id}",
+            station = CraftStation.INVENTORY,
+            ingredients = emptyList(),
+            elapsed = 0f,
+            duration = duration,
+            actionKind = TimedActionKind.DRAG_FURNITURE,
+            labelOverride = "Dragging ${bp.name}",
+            targetX = x,
+            targetY = y,
+            targetZ = z,
+            targetBlockId = bid,
+            blueprintId = bp.id,
+            destX = dest.first,
+            destY = y,
+            destZ = dest.second,
+            nextImpactElapsed = 0.55f,
+        )
+        sim.audio.playHit(SoundKind.WOOD)
+        sim.zombieAndStealthSystem.emitNoise(x + 0.5f, y + 0.5f, z + 0.5f, 24f)
+        sim.pushHudSnapshot()
+        return true
+    }
+
+    fun finishDragFurniture(active: ActiveCraftState) {
+        val sx = active.targetX
+        val sy = active.targetY
+        val sz = active.targetZ
+        val dx = active.destX
+        val dy = active.destY
+        val dz = active.destZ
+        val bid = active.targetBlockId
+        val bp = CddaFurnitureCatalog.blueprintForBlock(bid) ?: CddaFurnitureCatalog.findById(active.blueprintId)
+        if (!sim.world.inBounds(sx, sy, sz) || !sim.world.inBounds(dx, dy, dz) ||
+            sim.world.getBlock(sx, sy, sz) != bid || !isReplaceableAir(sim.world.getBlock(dx, dy, dz))
+        ) {
+            sim.showToast("Could not move ${bp?.name ?: "furniture"} — path blocked", 0xFFF59E0B)
+            sim.pushHudSnapshot()
+            return
+        }
+
+        val oldPacked = GrowthNode.packCoord(sx, sy, sz)
+        val newPacked = GrowthNode.packCoord(dx, dy, dz)
+        val oldState = sim.blockStates.remove(oldPacked)
+        if (oldState != null && oldState != 0) sim.blockStates[newPacked] = oldState else sim.blockStates.remove(newPacked)
+        val inv = sim.chestInventories.remove(oldPacked)
+        if (inv != null) sim.chestInventories[newPacked] = inv
+        if (sim.activeChestCoord == oldPacked) sim.activeChestCoord = newPacked
+
+        sim.blockDamageSystem.clearDamage(sx, sy, sz)
+        sim.blockDamageSystem.clearDamage(dx, dy, dz)
+        sim.world.setBlock(sx, sy, sz, BlockId.AIR)
+        sim.world.setBlock(dx, dy, dz, bid)
+
+        sim.audio.playPlace()
+        sim.cddaSurvival.addExertion(2.0f)
+        sim.zombieAndStealthSystem.emitNoise(dx + 0.5f, dy + 0.5f, dz + 0.5f, 22f)
+        sim.showToast("Moved ${bp?.name ?: "furniture"}", bp?.accentHex ?: 0xFF34D399L)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun toggleReinforcedDoor(x: Int, y: Int, z: Int) {
+        if (!sim.world.inBounds(x, y, z) || sim.world.getBlock(x, y, z) != BlockId.REINFORCED_DOOR) return
+        val packed = GrowthNode.packCoord(x, y, z)
+        val cur = sim.blockStates[packed] ?: 0
+        val wasLatched = BlockOrientation.isDoorLatchedBit(cur)
+        val next = if (wasLatched) {
+            // Unlatch and swing open
+            (cur and BlockOrientation.DOOR_LATCH_BIT.inv()) or BlockOrientation.DOOR_OPEN_BIT
+        } else {
+            cur xor BlockOrientation.DOOR_OPEN_BIT
+        }
+        sim.blockStates[packed] = next
+        sim.world.markCoordDirty(x, y, z)
+        sim.audio.playDoorToggle()
+        if (wasLatched) sim.showToast("Unlatched & opened Reinforced Door", 0xFFEA8C55)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun toggleDoorLatch(x: Int, y: Int, z: Int) {
+        if (!sim.world.inBounds(x, y, z)) return
+        val bid = sim.world.getBlock(x, y, z)
+        if (!BlockId.isDoorBlock(bid)) return
+        val packed = GrowthNode.packCoord(x, y, z)
+        val cur = sim.blockStates[packed] ?: 0
+        val nextLatched = !BlockOrientation.isDoorLatchedBit(cur)
+        sim.blockStates[packed] = BlockOrientation.withDoorLatched(cur, nextLatched)
+        sim.world.markCoordDirty(x, y, z)
+        sim.audio.playLeverClick()
+        sim.showToast(
+            if (nextLatched) "Door closed & latched!" else "Door unlatched",
+            if (nextLatched) 0xFF34D399 else 0xFF94A3B8,
+        )
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun spawnSmashedFurnitureDrops(x: Int, y: Int, z: Int, blockId: Byte) {
+        val packed = GrowthNode.packCoord(x, y, z)
+        if (BlockId.isPlayerStorageBlock(blockId)) {
+            sim.redstoneAndUtilitySystem.dropChestContentsOnBreak(packed, x, y, z)
+        }
+        val bp = CddaFurnitureCatalog.blueprintForBlock(blockId) ?: return
+        for (drop in bp.smashedDrops) {
+            if (drop.count > 0) {
+                sim.spawnLootDrop(x + 0.5f, y + 0.7f, z + 0.5f, drop.itemId, drop.count)
+            }
+        }
+        sim.zombieAndStealthSystem.emitNoise(x + 0.5f, y + 0.5f, z + 0.5f, 48f)
+    }
+
+    fun computeStationBonuses(): FurnitureStationBonuses {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return FurnitureStationBonuses()
+        val px = sim.playerX
+        val py = sim.playerY
+        val pz = sim.playerZ
+        val cx = floor(px).toInt()
+        val cy = floor(py).toInt()
+        val cz = floor(pz).toInt()
+        var nearWorkbench = false
+        var nearTable = false
+        var nearBookshelf = false
+        var nearStove = false
+        var nearCot = false
+        for (dy in -2..2) {
+            val y = cy + dy
+            for (dz in -5..5) {
+                for (dx in -5..5) {
+                    val x = cx + dx
+                    val z = cz + dz
+                    if (!sim.world.inBounds(x, y, z)) continue
+                    val bid = sim.world.getBlock(x, y, z)
+                    if (bid == BlockId.AIR) continue
+                    val dSq = (x + 0.5f - px) * (x + 0.5f - px) +
+                        (y + 0.5f - py) * (y + 0.5f - py) +
+                        (z + 0.5f - pz) * (z + 0.5f - pz)
+                    when (bid) {
+                        BlockId.IMPROVISED_WORKBENCH -> if (dSq <= 16f) nearWorkbench = true
+                        BlockId.WOODEN_TABLE -> if (dSq <= 9.5f) nearTable = true
+                        BlockId.CDDA_BOOKSHELF -> if (dSq <= 25f) nearBookshelf = true
+                        BlockId.WOOD_STOVE -> if (dSq <= 25f) nearStove = true
+                        BlockId.CANVAS_COT -> if (dSq <= 12.25f) nearCot = true
+                    }
+                }
+            }
+        }
+        return FurnitureStationBonuses(
+            nearWorkbench = nearWorkbench,
+            nearWoodenTable = nearTable,
+            nearBookshelf = nearBookshelf,
+            nearWoodStove = nearStove,
+            nearCanvasCot = nearCot,
+        )
+    }
+
+    fun isNearBookshelf(): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        return computeStationBonuses().nearBookshelf
+    }
+
+    fun isNearCanvasCot(): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        return computeStationBonuses().nearCanvasCot
+    }
+
+    fun computeTargetedFurnitureHud(): TargetedFurnitureHudState? {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG || sim.activeBlueprintId != null) return null
+        val ghost = findTargetedGhost()
+        if (ghost != null) {
+            val bp = CddaFurnitureCatalog.findById(ghost.blueprintId)
+            return TargetedFurnitureHudState(
+                x = ghost.x,
+                y = ghost.y,
+                z = ghost.z,
+                name = "${bp?.name ?: "Blueprint"} (Ghost)",
+                isGhost = true,
+                toolHint = bp?.toolQuality?.label ?: "",
+            )
+        }
+        val hit = sim.targetHit ?: return null
+        val bid = sim.world.getBlock(hit.x, hit.y, hit.z)
+        val bp = CddaFurnitureCatalog.blueprintForBlock(bid) ?: return null
+        val isDoor = BlockId.isDoorBlock(bid)
+        val state = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)] ?: 0
+        return TargetedFurnitureHudState(
+            x = hit.x,
+            y = hit.y,
+            z = hit.z,
+            name = bp.name,
+            isGhost = false,
+            canDeconstruct = true,
+            canDrag = bp.isMovable && findDragDestination(hit.x, hit.y, hit.z) != null,
+            isDoor = isDoor,
+            isDoorLatched = isDoor && BlockOrientation.isDoorLatchedBit(state),
+            toolHint = bp.toolQuality.label,
+        )
+    }
+
+    private fun distSqToBlock(x: Int, y: Int, z: Int): Float {
+        val dx = (x + 0.5f) - sim.playerX
+        val dy = (y + 0.5f) - sim.playerY
+        val dz = (z + 0.5f) - sim.playerZ
+        return dx * dx + dy * dy + dz * dz
+    }
+
+    private fun refundRecipeDrops(ingredients: List<com.example.game.core.RecipeIngredient>, x: Int, y: Int, z: Int) {
+        for (ing in ingredients) {
+            if (ing.count <= 0 || ing.itemId == 0) continue
+            val added = sim.addCddaItem(ing.itemId, ing.count)
+            if (added < ing.count) {
+                sim.spawnLootDrop(x + 0.5f, y + 0.7f, z + 0.5f, ing.itemId, ing.count - added)
+            }
+        }
+    }
+}

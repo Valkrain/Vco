@@ -85,7 +85,13 @@ class CddaModeTest {
                 tid == CddaTileId.RUBBLE_PILE_3 ||
                 tid == CddaTileId.WILD_GRASS_TUFT ||
                 tid == CddaTileId.SNARE_TRAP ||
-                tid == CddaTileId.CAMPFIRE
+                tid == CddaTileId.CAMPFIRE ||
+                tid == CddaTileId.SUBWAY_RAIL_TOP ||
+                tid == CddaTileId.THIRD_RAIL_TOP ||
+                tid == CddaTileId.CHEMICAL_SPILL ||
+                tid == CddaTileId.MURKY_SLUDGE ||
+                tid == CddaTileId.METAL_GRATE ||
+                tid == CddaTileId.GLOWSTICK_TORCH
             if (!isCutout) {
                 assertEquals("Urban tile $tid should be opaque", 4096, opaque)
             } else {

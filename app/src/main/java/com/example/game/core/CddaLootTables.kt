@@ -82,6 +82,15 @@ object CddaLootTables {
             BlockId.SNARE_TRAP -> { add(ItemId.SCRAP_METAL, 1, 2); add(ItemId.COPPER_WIRE, 1, 2); add(ItemId.STEEL_HARDWARE, 0, 1) }
             BlockId.CAMPFIRE -> { add(ItemId.KINDLING, 1, 2); add(ItemId.TINDER_BUNDLE, 0, 1) }
             BlockId.COMPUTER_TERMINAL -> { add(ItemId.CIRCUIT_BOARD, 1, 2); add(ItemId.BROKEN_ELECTRONICS, 1, 2); add(ItemId.COPPER_WIRE, 1, 3) }
+            BlockId.CONCRETE_BRICK -> { add(BlockId.RUBBLE.toInt() and 0xFF, 1, 2); add(ItemId.SCRAP_METAL, 0, 1) }
+            BlockId.SUBWAY_RAIL -> { add(ItemId.SCRAP_METAL, 1, 3); add(ItemId.STEEL_HARDWARE, 1, 2) }
+            BlockId.THIRD_RAIL -> { add(ItemId.COPPER_WIRE, 2, 4); add(ItemId.SCRAP_METAL, 1, 2) }
+            BlockId.MANHOLE_HATCH -> { add(ItemId.SCRAP_METAL, 2, 4); add(ItemId.STEEL_HARDWARE, 1, 2) }
+            BlockId.EMERGENCY_LIGHT_RED -> { add(ItemId.BROKEN_ELECTRONICS, 1, 2); add(ItemId.GLASS_SHARD, 1, 1); add(ItemId.BATTERY, 0, 1) }
+            BlockId.LAB_FLUORESCENT -> { add(ItemId.CIRCUIT_BOARD, 1, 1); add(ItemId.GLASS_SHARD, 1, 2); add(ItemId.COPPER_WIRE, 1, 2) }
+            BlockId.METAL_GRATE -> { add(ItemId.SCRAP_METAL, 1, 3); add(ItemId.NAILS, 1, 2) }
+            BlockId.BUNKER_DOOR -> { add(ItemId.REFINED_ALLOY, 2, 3); add(ItemId.STEEL_HARDWARE, 2, 4) }
+            BlockId.GLOWSTICK_TORCH -> add(ItemId.GLOWSTICK, 1, 1)
             else -> {
                 val def = BlockRegistry.get(blockId)
                 if (def.sound == SoundKind.WOOD) {
@@ -113,6 +122,9 @@ object CddaLootTables {
             PoolEntry(ItemId.PAINKILLERS, 2, 4, 12),
             PoolEntry(ItemId.ANTIBIOTICS, 1, 3, 12),
             PoolEntry(ItemId.SPLINT, 1, 2, 8),
+            PoolEntry(ItemId.LAB_BLUEPRINT, 1, 1, 10),
+            PoolEntry(ItemId.METRO_MAP, 1, 1, 8),
+            PoolEntry(ItemId.GLOWSTICK, 2, 4, 10),
         )
         BlockId.COMPUTER_TERMINAL -> listOf(
             PoolEntry(ItemId.CIRCUIT_BOARD, 2, 4, 20),
@@ -126,6 +138,8 @@ object CddaLootTables {
             PoolEntry(ItemId.SMG, 1, 1, 6),
             PoolEntry(ItemId.GRENADE_LAUNCHER, 1, 1, 4),
             PoolEntry(ItemId.LOCKPICK_KIT, 1, 1, 8),
+            PoolEntry(ItemId.LAB_BLUEPRINT, 1, 1, 12),
+            PoolEntry(ItemId.METRO_MAP, 1, 1, 10),
         )
         BlockId.TOOL_BIN -> listOf(
             PoolEntry(ItemId.SCRAP_METAL, 2, 5, 20),
@@ -138,9 +152,11 @@ object CddaLootTables {
             PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 2, 12),
             PoolEntry(ItemId.CIRCUIT_BOARD, 1, 1, 6),
             PoolEntry(ItemId.DUCT_TAPE, 1, 2, 12),
-            PoolEntry(ItemId.BATTERY, 1, 2, 10),
+            PoolEntry(ItemId.BATTERY, 1, 2, 12),
             PoolEntry(ItemId.RUBBER, 1, 3, 10),
             PoolEntry(ItemId.CROWBAR, 1, 1, 4),
+            PoolEntry(ItemId.GLOWSTICK, 1, 3, 8),
+            PoolEntry(ItemId.METRO_MAP, 1, 1, 5),
         )
         BlockId.STORE_SHELF -> listOf(
             PoolEntry(ItemId.CANNED_FOOD, 1, 3, 22),
@@ -151,7 +167,7 @@ object CddaLootTables {
             PoolEntry(ItemId.PLASTIC_SCRAP, 2, 4, 12),
             PoolEntry(ItemId.EMPTY_CAN, 1, 3, 10),
             PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 1, 8),
-            PoolEntry(ItemId.BATTERY, 1, 2, 8),
+            PoolEntry(ItemId.BATTERY, 1, 2, 10),
             PoolEntry(ItemId.MEDKIT, 1, 1, 6),
             PoolEntry(ItemId.WILD_HERBS, 1, 2, 6),
             PoolEntry(ItemId.CANNED_STEW, 1, 2, 10),
@@ -160,6 +176,8 @@ object CddaLootTables {
             PoolEntry(ItemId.PAINKILLERS, 1, 3, 10),
             PoolEntry(ItemId.ANTIBIOTICS, 1, 2, 8),
             PoolEntry(ItemId.SPLINT, 1, 1, 6),
+            PoolEntry(ItemId.ROAD_MAP, 1, 1, 9),
+            PoolEntry(ItemId.GLOWSTICK, 1, 2, 7),
         )
         BlockId.METAL_LOCKER -> listOf(
             PoolEntry(ItemId.AMMO_9MM, 6, 14, 16),
@@ -171,12 +189,16 @@ object CddaLootTables {
             PoolEntry(ItemId.IMPROVISED_LOCKPICK, 1, 2, 8),
             PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 2, 10),
             PoolEntry(ItemId.CASING_POWDER, 2, 4, 10),
-            PoolEntry(ItemId.FLASHLIGHT, 1, 1, 6),
+            PoolEntry(ItemId.FLASHLIGHT, 1, 1, 8),
+            PoolEntry(ItemId.BATTERY, 1, 2, 10),
+            PoolEntry(ItemId.GLOWSTICK, 1, 3, 10),
             PoolEntry(ItemId.FRAG_GRENADE, 1, 2, 8),
             PoolEntry(ItemId.COMBAT_KNIFE, 1, 1, 6),
             PoolEntry(ItemId.SPEAR, 1, 1, 5),
             PoolEntry(ItemId.PAINKILLERS, 1, 2, 8),
             PoolEntry(ItemId.SPLINT, 1, 1, 6),
+            PoolEntry(ItemId.ROAD_MAP, 1, 1, 6),
+            PoolEntry(ItemId.METRO_MAP, 1, 1, 6),
         )
         else -> when (district) {
             UrbanDistrict.INDUSTRIAL -> listOf(

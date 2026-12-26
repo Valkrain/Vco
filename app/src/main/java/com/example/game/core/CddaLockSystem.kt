@@ -63,7 +63,7 @@ object CddaLockSystem {
             successProfXp = 28,
             failProfXp = 9,
         )
-        BlockId.SNARE_TRAP -> SkillActionSpec(
+        BlockId.SNARE_TRAP, BlockId.SPIKE_TRAP -> SkillActionSpec(
             skill = SkillId.DEVICES,
             difficulty = 1,
             requiredProficiencies = listOf(ProficiencyId.TRAP_DISARMING),
@@ -92,7 +92,7 @@ object CddaLockSystem {
         val spec = specForBlock(blockId)
         val base = SkillActionResolver.preview(spec, skills)
         val toolBonus = when {
-            blockId == BlockId.SNARE_TRAP -> if (hasLockpickKit) 0.14f else 0.04f
+            BlockId.isCddaTrap(blockId) -> if (hasLockpickKit) 0.14f else 0.04f
             hasLockpickKit -> 0.18f
             hasImprovisedPick -> 0.05f
             else -> 0f
@@ -100,7 +100,7 @@ object CddaLockSystem {
         val chance = (base.successChance + toolBonus).coerceIn(0.20f, 0.98f)
         val baseDuration = when (blockId) {
             BlockId.SECURITY_SAFE -> 3.6f
-            BlockId.SNARE_TRAP -> 1.8f
+            BlockId.SNARE_TRAP, BlockId.SPIKE_TRAP -> 1.8f
             else -> 2.4f
         }
         val speedFactor = when {
@@ -129,7 +129,7 @@ object CddaLockSystem {
         for (p in preview.spec.requiredProficiencies) {
             profGains[p] = profGainEach
         }
-        val brokePick = !succeeded && preview.usedImprovisedPick && preview.blockId != BlockId.SNARE_TRAP && rng.nextFloat() < 0.60f
+        val brokePick = !succeeded && preview.usedImprovisedPick && !BlockId.isCddaTrap(preview.blockId) && rng.nextFloat() < 0.60f
         return LockActionOutcome(
             succeeded = succeeded,
             preview = preview,
@@ -187,6 +187,9 @@ object CddaLockSystem {
         survivalBlob: String = "",
         zombieBlob: String = "",
         clockSeconds: Double? = null,
+        ghostsBlob: String = "",
+        worldBoundsBlob: String = "",
+        overmapBlob: String = "",
     ): String {
         val unlockedPart = encodeUnlocked(unlocked)
         val base = when {
@@ -201,6 +204,9 @@ object CddaLockSystem {
             val centis = kotlin.math.round(clockSeconds * 100.0).toLong().coerceAtLeast(0L)
             sb.append(";CLK=").append(centis / 100L).append('.').append((centis % 100L).toString().padStart(2, '0'))
         }
+        if (ghostsBlob.isNotBlank()) sb.append(";BLUE=").append(ghostsBlob)
+        if (worldBoundsBlob.isNotBlank()) sb.append(";WBND=").append(worldBoundsBlob)
+        if (overmapBlob.isNotBlank()) sb.append(";OMAP=").append(overmapBlob)
         return sb.toString()
     }
 

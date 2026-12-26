@@ -5,13 +5,13 @@ import com.example.game.core.BlockId
 import com.example.game.core.BossDef
 
 class LootDrop(
-    var x: Float, var y: Float, var z: Float,
+    override var x: Float, override var y: Float, override var z: Float,
     var vx: Float, var vy: Float, var vz: Float,
-    val itemId: Int, var count: Int,
+    override val itemId: Int, override var count: Int,
     var age: Float = 0f,
     var active: Boolean = true,
     val id: Long = 0L,
-)
+) : com.example.game.core.PooledGroundDrop
 
 class Particle(
     var x: Float, var y: Float, var z: Float,

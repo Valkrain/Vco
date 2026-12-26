@@ -532,9 +532,17 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         GLES30.glUniform1f(uWorldAlphaCut, 0.5f)
         GLES30.glUniform1f(uWorldDayBright, curDayBrightness)
         GLES30.glUniform1f(uWorldTime, sim.worldTime)
+        val heldItemId = sim.slots.getOrNull(sim.selectedHotbarIndex)?.itemId ?: 0
         val flashActive = sim.flashlightOn && !sim.input.inTitleDiorama
-        GLES30.glUniform1f(uWorldFlashOn, if (flashActive) 1f else 0f)
-        if (flashActive) {
+        val heldLightMode = when {
+            flashActive -> 1f
+            sim.input.inTitleDiorama -> 0f
+            heldItemId == ItemId.GLOWSTICK -> 2f
+            heldItemId == ItemId.CAMP_FLARE || heldItemId == BlockId.TORCH.toInt() -> 3f
+            else -> 0f
+        }
+        GLES30.glUniform1f(uWorldFlashOn, heldLightMode)
+        if (heldLightMode > 0.5f) {
             val (ex, ey, ez) = sim.getEyePosition()
             val (ldx, ldy, ldz) = sim.getLookDirection()
             val fLen = kotlin.math.sqrt(ldx * ldx + ldy * ldy + ldz * ldz).coerceAtLeast(1e-4f)
@@ -699,7 +707,31 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             horizon[2] = lerp3(horizon[2], 0.28f, e * 0.92f)
         }
 
-        return maxOf(nightW, e)
+        // Subterranean dark-zone attenuation: suppress daytime blue horizon fog when deep underground without skylight
+        var underNightBonus = 0f
+        if (!sim.input.inTitleDiorama && sim.playerY < 0f) {
+            val px = kotlin.math.floor(sim.playerX).toInt()
+            val py = kotlin.math.floor(sim.playerY + 1.4f).toInt()
+            val pz = kotlin.math.floor(sim.playerZ).toInt()
+            val skyHere = com.example.game.core.VoxelLightEngine.sampleSkyLight(sim.world, px, py, pz)
+            val depthBlend = ((-sim.playerY) / 3.5f).coerceIn(0f, 1f)
+            val darkBlend = ((1f - skyHere / 0.16f).coerceIn(0f, 1f)) * depthBlend
+            if (darkBlend > 0.01f) {
+                zenith[0] = lerp3(zenith[0], 0.02f, darkBlend)
+                zenith[1] = lerp3(zenith[1], 0.025f, darkBlend)
+                zenith[2] = lerp3(zenith[2], 0.04f, darkBlend)
+                horizon[0] = lerp3(horizon[0], 0.025f, darkBlend)
+                horizon[1] = lerp3(horizon[1], 0.03f, darkBlend)
+                horizon[2] = lerp3(horizon[2], 0.045f, darkBlend)
+                skyAmbient[0] = lerp3(skyAmbient[0], 0.05f, darkBlend)
+                skyAmbient[1] = lerp3(skyAmbient[1], 0.055f, darkBlend)
+                skyAmbient[2] = lerp3(skyAmbient[2], 0.075f, darkBlend)
+                curDayBrightness = lerp3(curDayBrightness, 0.08f, darkBlend)
+                underNightBonus = darkBlend
+            }
+        }
+
+        return maxOf(nightW, e, underNightBonus)
     }
 
     private fun updateCameraMatrices(): FloatArray {
@@ -798,9 +830,10 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             floatArrayOf(18f, 17.0f, 4f, 7f, 6f),
             floatArrayOf(-24f, 16.2f, 2f, 11f, 4f),
         )
+        val cloudYOffset = if (sim.world.maxY > 24) (sim.world.maxY - 22f).coerceAtLeast(24f) else 0f
         for (c in baseColors) {
             val x = ((c[0] + drift + 32f) % 64f) - 32f
-            cloudBatch.addBox(x, c[1], c[2], c[3], 0.9f, c[4], TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, emissive = 0f)
+            cloudBatch.addBox(x, c[1] + cloudYOffset, c[2], c[3], 0.9f, c[4], TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, emissive = 0f)
         }
         drawBatch(cloudBatch)
     }

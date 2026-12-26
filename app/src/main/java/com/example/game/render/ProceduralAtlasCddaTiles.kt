@@ -68,6 +68,18 @@ internal object ProceduralAtlasCddaTiles {
         paintRubblePileSprite(c, CddaTileId.RUBBLE_PILE_1, variant = 1)
         paintRubblePileSprite(c, CddaTileId.RUBBLE_PILE_2, variant = 2)
         paintRubblePileSprite(c, CddaTileId.RUBBLE_PILE_3, variant = 3)
+        ProceduralAtlasCddaFurnitureTiles.paint(c)
+        paintConcreteBrick(c, CddaTileId.CONCRETE_BRICK)
+        paintSubwayRail(c, CddaTileId.SUBWAY_RAIL_TOP, electrified = false)
+        paintSubwayRail(c, CddaTileId.THIRD_RAIL_TOP, electrified = true)
+        paintManholeHatch(c, CddaTileId.MANHOLE_HATCH)
+        paintEmergencyLightRed(c, CddaTileId.EMERGENCY_LIGHT_RED)
+        paintLabFluorescent(c, CddaTileId.LAB_FLUORESCENT)
+        paintChemicalSpill(c, CddaTileId.CHEMICAL_SPILL)
+        paintMurkySludge(c, CddaTileId.MURKY_SLUDGE)
+        paintMetalGrate(c, CddaTileId.METAL_GRATE)
+        paintBunkerDoor(c, CddaTileId.BUNKER_DOOR)
+        paintGlowstickTorch(c, CddaTileId.GLOWSTICK_TORCH)
     }
 
     private fun paintAsphalt(c: AtlasCanvas, tid: Int, withStripe: Boolean) {
@@ -1053,5 +1065,164 @@ internal object ProceduralAtlasCddaTiles {
                 }
             }
         }
+    }
+
+    private fun paintConcreteBrick(c: AtlasCanvas, tid: Int) {
+        val mortar = 0xFF2D333B.toInt()
+        val dark = 0xFF424952.toInt()
+        val mid = 0xFF565E68.toInt()
+        val hi = 0xFF707985.toInt()
+        c.clearTile(tid, mortar)
+        c.clearHeightTile(tid, 0.25f)
+        for (row in 0 until 4) {
+            val y0 = row * 16f + 1.5f
+            val y1 = y0 + 13f
+            val shift = if (row % 2 == 1) 16f else 0f
+            for (col in -1 until 2) {
+                val x0 = (col * 32f + shift).coerceAtLeast(1f)
+                val x1 = (col * 32f + shift + 29f).coerceAtMost(62f)
+                if (x1 - x0 < 6f) continue
+                c.paintRect64(tid, x0, y0, x1, y1, 1.0f, dark)
+                c.paintRect64(tid, x0 + 1f, y0 + 1f, x1 - 1f, y1 - 1.5f, 0.8f, mid)
+                c.paintLine64(tid, x0 + 2f, y0 + 2f, x1 - 2f, y0 + 2f, 1.4f, hi)
+                c.paintHeightRect64(tid, x0, y0, x1, y1, 1.0f, 0.72f)
+            }
+        }
+        c.paintBevel64(tid, hi, mortar, 2)
+    }
+
+    private fun paintSubwayRail(c: AtlasCanvas, tid: Int, electrified: Boolean) {
+        c.clearTile(tid, 0x00000000)
+        c.clearHeightTile(tid, 0.2f)
+        val ink = 0xFF1F242B.toInt()
+        val woodTie = 0xFF4D3824.toInt()
+        val railSteel = if (electrified) 0xFFD97706.toInt() else 0xFF94A3B8.toInt()
+        val railHi = if (electrified) 0xFFFDE047.toInt() else 0xFFE2E8F0.toInt()
+        for (ty in listOf(6f, 20f, 34f, 48f)) {
+            c.paintRect64(tid, 6f, ty, 58f, ty + 8f, 1f, ink)
+            c.paintRect64(tid, 8f, ty + 1.5f, 56f, ty + 6.5f, 0.8f, woodTie)
+            c.paintHeightRect64(tid, 8f, ty + 1.5f, 56f, ty + 6.5f, 0.8f, 0.48f)
+        }
+        for (rx in if (electrified) listOf(28f) else listOf(14f, 44f)) {
+            c.paintRect64(tid, rx - 1.5f, 0f, rx + 7.5f, 64f, 0.5f, ink)
+            c.paintRect64(tid, rx, 0f, rx + 6f, 64f, 0.5f, railSteel)
+            c.paintLine64(tid, rx + 2f, 0f, rx + 2f, 64f, 1.5f, railHi)
+            c.paintHeightRect64(tid, rx, 0f, rx + 6f, 64f, 0.5f, 0.88f)
+        }
+        if (electrified) {
+            for (sy in listOf(10f, 30f, 50f)) {
+                c.paintCircle64(tid, 32f, sy, 4.2f, 0xFFFACC15.toInt())
+                c.paintCircle64(tid, 32f, sy, 2.0f, 0xFFFFFBEB.toInt())
+            }
+        }
+    }
+
+    private fun paintManholeHatch(c: AtlasCanvas, tid: Int) {
+        val rim = 0xFF545B64.toInt()
+        val dark = 0xFF282F38.toInt()
+        val iron = 0xFF3E4652.toInt()
+        val hi = 0xFF7D8A97.toInt()
+        c.fillCelBands(tid, dark, rim, hi, 1170, period = 5)
+        c.paintCircle64(tid, 32f, 32f, 27f, dark)
+        c.paintCircle64(tid, 32f, 32f, 24f, iron)
+        c.paintCircle64(tid, 32f, 32f, 18f, dark)
+        c.paintCircle64(tid, 32f, 32f, 16f, iron)
+        for (a in 0 until 4) {
+            val y = 20f + a * 7.5f
+            c.paintLine64(tid, 19f, y, 45f, y, 2.0f, dark)
+            c.paintLine64(tid, 19f, y - 1f, 45f, y - 1f, 1.0f, hi)
+        }
+        c.paintRect64(tid, 28f, 12f, 36f, 17f, 1f, hi)
+        c.paintHeightDome64(tid, 32f, 32f, 24f, 0.45f, 0.80f)
+    }
+
+    private fun paintEmergencyLightRed(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF2D1618.toInt(), 0xFF451C20.toInt(), 0xFF5E252A.toInt(), 1171, period = 4)
+        c.paintBevel64(tid, 0xFF64748B.toInt(), 0xFF1E293B.toInt(), 5)
+        c.paintCircle64(tid, 32f, 32f, 18f, 0xFF991B1B.toInt())
+        c.paintCircle64(tid, 32f, 32f, 14f, 0xFFEF4444.toInt())
+        c.paintCircle64(tid, 32f, 32f, 8f, 0xFFFCA5A5.toInt())
+        c.paintCircle64(tid, 29f, 29f, 3.5f, 0xFFFFF1F2.toInt())
+        c.paintLine64(tid, 6f, 32f, 58f, 32f, 2.5f, 0xFF1F2937.toInt())
+        c.paintHeightDome64(tid, 32f, 32f, 16f, 0.4f, 0.9f)
+    }
+
+    private fun paintLabFluorescent(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF1E293B.toInt(), 0xFF334155.toInt(), 0xFF475569.toInt(), 1172, period = 4)
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF0F172A.toInt(), 4)
+        c.paintRect64(tid, 8f, 12f, 56f, 28f, 3f, 0xFF67E8F9.toInt())
+        c.paintRect64(tid, 10f, 14f, 54f, 26f, 2f, 0xFFECFEFF.toInt())
+        c.paintRect64(tid, 8f, 36f, 56f, 52f, 3f, 0xFF67E8F9.toInt())
+        c.paintRect64(tid, 10f, 38f, 54f, 50f, 2f, 0xFFECFEFF.toInt())
+        c.paintHeightRect64(tid, 8f, 12f, 56f, 28f, 3f, 0.85f)
+        c.paintHeightRect64(tid, 8f, 36f, 56f, 52f, 3f, 0.85f)
+    }
+
+    private fun paintChemicalSpill(c: AtlasCanvas, tid: Int) {
+        c.clearTile(tid, 0x00000000)
+        c.clearHeightTile(tid, 0.1f)
+        val rim = 0xFF065F46.toInt()
+        val body = 0xFF10B981.toInt()
+        val glow = 0xFF6EE7B7.toInt()
+        c.paintCircle64(tid, 26f, 30f, 18f, rim)
+        c.paintCircle64(tid, 40f, 38f, 15f, rim)
+        c.paintCircle64(tid, 26f, 30f, 15f, body)
+        c.paintCircle64(tid, 40f, 38f, 12f, body)
+        c.paintCircle64(tid, 24f, 27f, 6f, glow)
+        c.paintCircle64(tid, 41f, 36f, 4f, glow)
+        c.paintCircle64(tid, 14f, 49f, 5f, rim)
+        c.paintCircle64(tid, 14f, 49f, 3.2f, body)
+    }
+
+    private fun paintMurkySludge(c: AtlasCanvas, tid: Int) {
+        val deep = 0xFF28331E.toInt()
+        val mid = 0xFF3E4E2D.toInt()
+        val scum = 0xFF647D44.toInt()
+        c.fillCelBands(tid, deep, mid, scum, 1174, period = 6, alpha = 0.92f)
+        c.paintCircle64(tid, 20f, 24f, 6f, scum)
+        c.paintCircle64(tid, 44f, 40f, 5f, scum)
+        c.paintCircle64(tid, 32f, 16f, 3f, 0xFF8AA85E.toInt())
+        c.paintHeightDome64(tid, 20f, 24f, 6f, 0.45f, 0.72f)
+    }
+
+    private fun paintMetalGrate(c: AtlasCanvas, tid: Int) {
+        c.clearTile(tid, 0x00000000)
+        val steel = 0xFF475569.toInt()
+        val hi = 0xFF94A3B8.toInt()
+        val dark = 0xFF1E293B.toInt()
+        c.paintBevel64(tid, hi, dark, 5)
+        for (i in 10..54 step 11) {
+            c.paintLine64(tid, i.toFloat(), 4f, i.toFloat(), 60f, 3.2f, steel)
+            c.paintLine64(tid, (i - 1).toFloat(), 4f, (i - 1).toFloat(), 60f, 1.0f, hi)
+            c.paintLine64(tid, 4f, i.toFloat(), 60f, i.toFloat(), 3.2f, steel)
+            c.paintLine64(tid, 4f, (i - 1).toFloat(), 60f, (i - 1).toFloat(), 1.0f, hi)
+        }
+    }
+
+    private fun paintBunkerDoor(c: AtlasCanvas, tid: Int) {
+        val ink = 0xFF111827.toInt()
+        val dark = 0xFF334155.toInt()
+        val mid = 0xFF475569.toInt()
+        val hi = 0xFF94A3B8.toInt()
+        val hazard = 0xFFF59E0B.toInt()
+        c.fillCelBands(tid, dark, mid, hi, 1176, period = 6)
+        c.paintBevel64(tid, hi, ink, 4)
+        c.paintRect64(tid, 8f, 8f, 56f, 56f, 2f, dark)
+        c.paintRect64(tid, 12f, 12f, 52f, 52f, 2f, mid)
+        // Blast wheel & yellow hazard bar
+        c.paintRect64(tid, 12f, 44f, 52f, 50f, 0f, hazard)
+        c.paintCircle64(tid, 32f, 28f, 10f, ink)
+        c.paintCircle64(tid, 32f, 28f, 7.5f, hi)
+        c.paintLine64(tid, 24f, 28f, 40f, 28f, 2.5f, ink)
+        c.paintLine64(tid, 32f, 20f, 32f, 36f, 2.5f, ink)
+        c.paintHeightDome64(tid, 32f, 28f, 10f, 0.5f, 0.95f)
+    }
+
+    private fun paintGlowstickTorch(c: AtlasCanvas, tid: Int) {
+        c.clearTile(tid, 0x00000000)
+        c.paintRect64(tid, 22f, 6f, 42f, 58f, 3f, 0xFF065F46.toInt())
+        c.paintRect64(tid, 24f, 10f, 40f, 54f, 2f, 0xFF10B981.toInt())
+        c.paintRect64(tid, 26f, 14f, 38f, 48f, 1f, 0xFF6EE7B7.toInt())
+        c.paintRect64(tid, 28f, 18f, 34f, 42f, 0f, 0xFFECFDF5.toInt())
     }
 }

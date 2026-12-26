@@ -407,10 +407,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _customizingControls.value = open
         if (open) {
             _activeDrawer.value = null
+            input.inPauseMenu = true
             input.simPaused = true
             input.clearActions()
         } else {
-            val pauseSim = (_activeDrawer.value != null || _screenMode.value != GameScreenMode.PLAYING)
+            val isPausedScreen = _screenMode.value != GameScreenMode.PLAYING
+            input.inPauseMenu = isPausedScreen
+            val pauseSim = (_activeDrawer.value != null || isPausedScreen)
             input.simPaused = pauseSim
         }
     }
@@ -438,6 +441,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun startPlaying() {
         _activeDrawer.value = null
         _screenMode.value = GameScreenMode.PLAYING
+        input.inPauseMenu = false
         commands.post(GameCommand.StartPlaying)
     }
 
@@ -473,6 +477,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val resolvedSeed = WorldSeedCodec.resolveSeed(customSeedInput)
         _worldGenStatus.value = "Preparing world…"
         _screenMode.value = GameScreenMode.LOADING
+        input.inPauseMenu = true
         input.simPaused = true
         input.clearActions()
 
@@ -573,7 +578,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         _activeDrawer.value = drawer
         input.inFurnaceDrawer = (drawer == HudDrawer.FURNACE)
-        val pauseSim = (drawer != null || _screenMode.value != GameScreenMode.PLAYING)
+        val isPausedScreen = (_screenMode.value != GameScreenMode.PLAYING || _customizingControls.value)
+        input.inPauseMenu = isPausedScreen
+        val pauseSim = (drawer != null || isPausedScreen)
         input.simPaused = pauseSim
         if (pauseSim) input.clearActions()
     }
@@ -589,6 +596,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     openDrawer(null)
                 } else {
                     _screenMode.value = GameScreenMode.PAUSED
+                    input.inPauseMenu = true
                     input.simPaused = true
                     input.clearActions()
                     if (flushSave) {
@@ -598,6 +606,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
             GameScreenMode.PAUSED -> {
                 _screenMode.value = GameScreenMode.PLAYING
+                input.inPauseMenu = false
                 input.simPaused = false
             }
             else -> Unit
@@ -607,6 +616,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun returnToTitle() {
         _activeDrawer.value = null
         _screenMode.value = GameScreenMode.TITLE
+        input.inPauseMenu = false
         commands.post(GameCommand.ReturnToTitle)
     }
 

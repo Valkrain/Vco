@@ -203,6 +203,315 @@ object CddaBuildingVariants {
         }
     }
 
+    /**
+     * Stamps world-aligned Overmap Special surface structures whose entry doorways, stairwells,
+     * and shafts align cleanly with [CddaSubsurfaceGenerator].
+     */
+    fun stampSpecialStructure(
+        worldSeed: Long,
+        tile: OvermapTile,
+        lotMinX: Int,
+        lotMaxX: Int,
+        lotMinZ: Int,
+        lotMaxZ: Int,
+        clipPut: (Int, Int, Int, Byte) -> Unit,
+    ) {
+        val c = LotCanvas(lotMinX, lotMaxX, lotMinZ, lotMaxZ, rotation = 0, clipPut = clipPut)
+        val w = c.sizeU
+        val d = c.sizeV
+        val midU = w / 2
+        val midV = d / 2
+        val (shaftWx, shaftWz) = CddaSubsurfaceGenerator.lotShaftPos(tile.omX, tile.omZ)
+        val shaftU = shaftWx - lotMinX
+        val shaftV = shaftWz - lotMinZ
+
+        when (tile.special) {
+            OvermapSpecialKind.APARTMENT_TOWER -> {
+                val floors = tile.surfaceFloors.coerceIn(4, 6)
+                val floorHeight = 4
+                val topY = floors * floorHeight
+                c.fillRect(0, w - 1, 0, 0, d - 1, BlockId.SIDEWALK)
+                val u0 = 1
+                val u1 = w - 2
+                val v0 = 1
+                val v1 = d - 2
+                val stairU = u1 - 2
+                val stairV = v0 + 2
+                c.room(
+                    u0, u1, v0, v1,
+                    height = topY,
+                    outerWall = BlockId.URBAN_BRICK,
+                    innerWall = BlockId.CINDER_BLOCK,
+                    floor = BlockId.INDUSTRIAL_FLOOR,
+                    window = BlockId.AIR,
+                    roof = BlockId.CINDER_BLOCK,
+                    doorU = midU - 1,
+                    doorWidth = 2,
+                    skylight = false,
+                )
+                for (u in 0 until w) {
+                    c.put(u, 3, d - 1, BlockId.COMMERCIAL_AWNING)
+                    c.put(u, topY + 2, v0, BlockId.CINDER_BLOCK)
+                    c.put(u, topY + 2, v1, BlockId.CINDER_BLOCK)
+                }
+                for (f in 0 until floors) {
+                    val fy = f * floorHeight
+                    if (f > 0) {
+                        c.floorSlab(u0 + 1, u1 - 1, v0 + 1, v1 - 1, y = fy, mat = BlockId.CINDER_BLOCK, stairU = stairU, stairV = stairV)
+                    }
+                    // Ribbon windows on every floor
+                    val wy = fy + 2
+                    for (u in (u0 + 2)..(u1 - 2) step 2) {
+                        c.put(u, wy, v0, BlockId.CRACKED_GLASS)
+                        c.put(u, wy, v1, BlockId.CRACKED_GLASS)
+                    }
+                    for (v in (v0 + 2)..(v1 - 2) step 2) {
+                        c.put(u0, wy, v, BlockId.CRACKED_GLASS)
+                        c.put(u1, wy, v, BlockId.CRACKED_GLASS)
+                    }
+                    // Ceiling lights + per-floor loot containers
+                    c.put(midU, fy + floorHeight - 1, midV, BlockId.LAB_FLUORESCENT)
+                    c.put(u0 + 2, fy + 1, v1 - 2, if (f % 2 == 0) BlockId.METAL_LOCKER else BlockId.SUPPLY_CRATE)
+                    c.put(u1 - 2, fy + 1, v1 - 2, if (f >= floors - 1) BlockId.SECURITY_SAFE else BlockId.STORE_SHELF)
+                }
+                // Roof access ladder shaft + hatch
+                for (y in 1..(topY + 1)) {
+                    c.put(stairU, y, stairV, BlockId.LADDER)
+                }
+                c.put(stairU, topY + 1, stairV, BlockId.AIR)
+                c.put(midU, topY + 2, midV, BlockId.SUPPLY_CRATE)
+                c.put(midU + 1, topY + 2, midV, BlockId.EMERGENCY_LIGHT_RED)
+            }
+
+            OvermapSpecialKind.HOSPITAL -> {
+                val floors = 4
+                val floorHeight = 4
+                val topY = floors * floorHeight
+                c.fillRect(0, w - 1, 0, 0, d - 1, BlockId.SIDEWALK)
+                val u0 = 1
+                val u1 = w - 2
+                val v0 = 1
+                val v1 = d - 2
+                val stairU = u1 - 2
+                val stairV = v0 + 2
+                c.room(
+                    u0, u1, v0, v1,
+                    height = topY,
+                    outerWall = BlockId.DRYWALL,
+                    innerWall = BlockId.CINDER_BLOCK,
+                    floor = BlockId.INDUSTRIAL_FLOOR,
+                    window = BlockId.AIR,
+                    roof = BlockId.CINDER_BLOCK,
+                    doorU = midU - 1,
+                    doorWidth = 3,
+                    doorOnNorth = true,
+                    skylight = false,
+                )
+                for (u in (midU - 2)..(midU + 2)) {
+                    c.put(u, 4, d - 1, BlockId.COMMERCIAL_AWNING)
+                }
+                for (f in 0 until floors) {
+                    val fy = f * floorHeight
+                    if (f > 0) {
+                        c.floorSlab(u0 + 1, u1 - 1, v0 + 1, v1 - 1, y = fy, mat = BlockId.CINDER_BLOCK, stairU = stairU, stairV = stairV)
+                    }
+                    for (u in (u0 + 2)..(u1 - 2) step 2) {
+                        c.put(u, fy + 2, v0, BlockId.CRACKED_GLASS)
+                        c.put(u, fy + 2, v1, BlockId.CRACKED_GLASS)
+                    }
+                    c.put(midU - 2, fy + floorHeight - 1, midV, BlockId.LAB_FLUORESCENT)
+                    c.put(midU + 2, fy + floorHeight - 1, midV, BlockId.LAB_FLUORESCENT)
+                    c.put(u0 + 2, fy + 1, v0 + 2, BlockId.CANVAS_COT)
+                    c.put(u0 + 2, fy + 1, v1 - 2, BlockId.STORE_SHELF)
+                    c.put(u1 - 3, fy + 1, v1 - 2, BlockId.METAL_LOCKER)
+                    c.put(midU, fy + 1, midV, BlockId.COMPUTER_TERMINAL)
+                }
+                for (y in 1..(topY + 1)) {
+                    c.put(stairU, y, stairV, BlockId.LADDER)
+                }
+                c.put(stairU, topY + 1, stairV, BlockId.AIR)
+                // Rooftop helipad marker & emergency beacon
+                c.fillRect(midU - 2, midU + 2, topY + 2, midV - 2, midV + 2, BlockId.ASPHALT)
+                c.put(midU, topY + 2, midV, BlockId.EMERGENCY_LIGHT_RED)
+                c.put(midU - 2, topY + 2, midV - 2, BlockId.SUPPLY_CRATE)
+            }
+
+            OvermapSpecialKind.RADIO_TOWER -> {
+                c.fillRect(0, w - 1, 0, 0, d - 1, BlockId.DEAD_TURF)
+                // Fenced perimeter compound + brick control shack
+                for (u in 0 until w) {
+                    if (abs(u - midU) > 1) {
+                        c.put(u, 1, 0, BlockId.CHAINLINK_FENCE)
+                        c.put(u, 2, 0, BlockId.CHAINLINK_FENCE)
+                        c.put(u, 1, d - 1, BlockId.CHAINLINK_FENCE)
+                        c.put(u, 2, d - 1, BlockId.CHAINLINK_FENCE)
+                    }
+                }
+                for (v in 0 until d) {
+                    c.put(0, 1, v, BlockId.CHAINLINK_FENCE)
+                    c.put(w - 1, 1, v, BlockId.CHAINLINK_FENCE)
+                }
+                c.room(
+                    1, 5, 1, 5,
+                    height = 4,
+                    outerWall = BlockId.CINDER_BLOCK,
+                    innerWall = BlockId.CORRUGATED_STEEL,
+                    floor = BlockId.INDUSTRIAL_FLOOR,
+                    window = BlockId.CRACKED_GLASS,
+                    roof = BlockId.SCRAP_PANEL,
+                    doorU = 3,
+                    doorWidth = 1,
+                    skylight = false,
+                )
+                c.put(2, 1, 2, BlockId.COMPUTER_TERMINAL)
+                c.put(4, 1, 2, BlockId.SUPPLY_CRATE)
+                c.put(2, 1, 4, BlockId.TOOL_BIN)
+
+                // Tall 32-block steel lattice tower + climbable ladder up to elevated scouting platform
+                val towerHeight = 32
+                for (y in 1..towerHeight) {
+                    val spread = if (y < 14) 2 else 1
+                    c.put(midU - spread, y, midV - spread, BlockId.REINFORCED_FRAME)
+                    c.put(midU + spread, y, midV - spread, BlockId.REINFORCED_FRAME)
+                    c.put(midU - spread, y, midV + spread, BlockId.REINFORCED_FRAME)
+                    c.put(midU + spread, y, midV + spread, BlockId.REINFORCED_FRAME)
+                    if (y % 4 == 0) {
+                        for (o in -spread..spread) {
+                            c.put(midU + o, y, midV - spread, BlockId.CORRUGATED_STEEL)
+                            c.put(midU + o, y, midV + spread, BlockId.CORRUGATED_STEEL)
+                            c.put(midU - spread, y, midV + o, BlockId.CORRUGATED_STEEL)
+                            c.put(midU + spread, y, midV + o, BlockId.CORRUGATED_STEEL)
+                        }
+                    }
+                    c.put(midU, y, midV, BlockId.LADDER)
+                }
+                // Observation platform at Y = 31 + Spire beacon to Y = 36
+                c.fillRect(midU - 2, midU + 2, 30, midV - 2, midV + 2, BlockId.METAL_GRATE)
+                c.put(midU, 30, midV, BlockId.LADDER)
+                c.put(midU - 2, 31, midV - 2, BlockId.COMPUTER_TERMINAL)
+                c.put(midU + 2, 31, midV - 2, BlockId.SUPPLY_CRATE)
+                for (y in 32..36) c.put(midU + 1, y, midV + 1, BlockId.CORRUGATED_STEEL)
+                c.put(midU + 1, 37, midV + 1, BlockId.EMERGENCY_LIGHT_RED)
+            }
+
+            OvermapSpecialKind.SUBWAY_STATION -> {
+                // Paved transit plaza surrounding the northwest stairwell opening (u=0, v=0..14)
+                c.fillRect(0, w - 1, 0, 0, d - 1, BlockId.SIDEWALK)
+                // Shelter pavilion awning around stairwell (u = 0..5, v = 0..7)
+                c.fillRect(0, 5, 4, 0, 7, BlockId.SCRAP_PANEL)
+                for (y in 1..3) {
+                    c.put(5, y, 0, BlockId.CINDER_BLOCK)
+                    c.put(5, y, 7, BlockId.CINDER_BLOCK)
+                    c.put(2, y, 7, BlockId.CINDER_BLOCK)
+                }
+                c.put(3, 3, 2, BlockId.LAB_FLUORESCENT)
+                c.put(3, 3, 5, BlockId.LAB_FLUORESCENT)
+                // Subway transit sign pylon & ticket kiosk across plaza
+                for (y in 1..4) c.put(1, y, 1, BlockId.CINDER_BLOCK)
+                c.put(1, 5, 1, BlockId.EMERGENCY_LIGHT_RED)
+                c.put(w - 3, 1, 3, BlockId.PARK_BENCH)
+                c.put(w - 3, 1, 6, BlockId.PARK_BENCH)
+                c.room(
+                    w - 6, w - 2, 8, d - 2,
+                    height = 4,
+                    outerWall = BlockId.URBAN_BRICK,
+                    innerWall = BlockId.CINDER_BLOCK,
+                    floor = BlockId.SIDEWALK,
+                    window = BlockId.CRACKED_GLASS,
+                    roof = BlockId.COMMERCIAL_AWNING,
+                    doorU = w - 4,
+                    doorWidth = 1,
+                    doorOnNorth = true,
+                    doorOnSouth = false,
+                    skylight = false,
+                )
+                c.put(w - 4, 1, d - 4, BlockId.COMPUTER_TERMINAL)
+                c.put(w - 3, 1, d - 4, BlockId.SUPPLY_CRATE)
+            }
+
+            OvermapSpecialKind.MILITARY_BUNKER -> {
+                c.fillRect(0, w - 1, 0, 0, d - 1, BlockId.COARSE_DIRT)
+                // Barbed chainlink perimeter + sandbag checkpoints
+                for (u in 0 until w) {
+                    if (abs(u - midU) > 2) {
+                        c.put(u, 1, 0, BlockId.CHAINLINK_FENCE)
+                        c.put(u, 2, 0, BlockId.CHAINLINK_FENCE)
+                        c.put(u, 1, d - 1, BlockId.CHAINLINK_FENCE)
+                        c.put(u, 2, d - 1, BlockId.CHAINLINK_FENCE)
+                    } else {
+                        c.put(u, 1, 1, BlockId.SANDBAG_WALL)
+                        c.put(u, 1, d - 2, BlockId.SANDBAG_WALL)
+                    }
+                }
+                for (v in 0 until d) {
+                    c.put(0, 1, v, BlockId.CHAINLINK_FENCE)
+                    c.put(w - 1, 1, v, BlockId.CHAINLINK_FENCE)
+                }
+                // Reinforced surface pillbox directly enclosing shaft (shaftU, shaftV) = (2, 2)
+                c.room(
+                    1, 7, 1, 7,
+                    height = 4,
+                    outerWall = BlockId.REINFORCED_FRAME,
+                    innerWall = BlockId.CINDER_BLOCK,
+                    floor = BlockId.INDUSTRIAL_FLOOR,
+                    window = BlockId.CRACKED_GLASS,
+                    roof = BlockId.REINFORCED_FRAME,
+                    doorU = 4,
+                    doorWidth = 1,
+                    skylight = false,
+                )
+                c.put(4, 1, 7, BlockId.BUNKER_DOOR)
+                c.put(4, 2, 7, BlockId.AIR)
+                c.put(5, 3, 5, BlockId.EMERGENCY_LIGHT_RED)
+                c.put(6, 1, 2, BlockId.TOOL_BIN)
+                c.put(6, 1, 5, BlockId.SUPPLY_CRATE)
+                c.put(shaftU, 1, shaftV + 1, BlockId.AIR)
+                c.put(midU + 2, 1, midV, BlockId.SUPPLY_CRATE)
+                c.put(midU + 3, 1, midV, BlockId.SANDBAG_WALL)
+            }
+
+            OvermapSpecialKind.SCIENCE_LAB -> {
+                c.fillRect(0, w - 1, 0, 0, d - 1, BlockId.SIDEWALK)
+                // Clean fenced lab surface lobby enclosing shaft (shaftU, shaftV) = (2, 2)
+                c.room(
+                    1, w - 3, 1, d - 3,
+                    height = 5,
+                    outerWall = BlockId.CINDER_BLOCK,
+                    innerWall = BlockId.REINFORCED_FRAME,
+                    floor = BlockId.INDUSTRIAL_FLOOR,
+                    window = BlockId.CRACKED_GLASS,
+                    roof = BlockId.CINDER_BLOCK,
+                    doorU = midU,
+                    doorWidth = 2,
+                    skylight = false,
+                )
+                c.put(midU, 1, d - 3, BlockId.BUNKER_DOOR)
+                c.put(midU, 2, d - 3, BlockId.AIR)
+                c.put(midU, 4, midV, BlockId.LAB_FLUORESCENT)
+                c.put(shaftU + 2, 4, shaftV + 2, BlockId.LAB_FLUORESCENT)
+                c.put(w - 5, 1, 3, BlockId.COMPUTER_TERMINAL)
+                c.put(w - 4, 1, 3, BlockId.METAL_LOCKER)
+                c.put(w - 5, 1, d - 5, BlockId.SUPPLY_CRATE)
+                c.put(shaftU, 1, shaftV + 1, BlockId.AIR)
+                // Rooftop cooling condensers
+                c.fillRect(midU - 1, midU + 2, 7, 3, 5, BlockId.CORRUGATED_STEEL)
+                c.put(midU, 7, 3, BlockId.EMERGENCY_LIGHT_RED)
+            }
+
+            else -> stampLot(
+                worldSeed = worldSeed,
+                district = tile.district,
+                cellX = tile.omX,
+                cellZ = tile.omZ,
+                lotMinX = lotMinX,
+                lotMaxX = lotMaxX,
+                lotMinZ = lotMinZ,
+                lotMaxZ = lotMaxZ,
+                clipPut = clipPut,
+            )
+        }
+    }
+
     private fun stampResidential(c: LotCanvas, variant: Int, rMat: Int, rDet: Int) {
         val outer = when (rMat % 3) {
             0 -> BlockId.URBAN_BRICK

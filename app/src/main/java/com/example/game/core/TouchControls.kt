@@ -99,6 +99,11 @@ enum class ContextActionKind {
     HACK_TERMINAL,
     COLLECT_WATER,
     PULP_CORPSE,
+    BUILD_GHOST,
+    SLEEP_COT,
+    USE_WORKBENCH,
+    USE_STOVE,
+    TOGGLE_MANHOLE,
 }
 
 data class ContextActionPrompt(

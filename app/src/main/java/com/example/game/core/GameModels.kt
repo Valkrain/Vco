@@ -142,6 +142,28 @@ data class FishingHudState(
 data class ChestSessionHud(
     val packedCoord: Int,
     val slots: List<InventorySlot> = List(18) { InventorySlot() },
+    val title: String = "Chest",
+)
+
+data class BlueprintPlacementHudState(
+    val blueprintId: String,
+    val name: String,
+    val valid: Boolean,
+    val invalidReason: String = "",
+    val facingLabel: String = "S",
+)
+
+data class TargetedFurnitureHudState(
+    val x: Int,
+    val y: Int,
+    val z: Int,
+    val name: String,
+    val isGhost: Boolean = false,
+    val canDeconstruct: Boolean = false,
+    val canDrag: Boolean = false,
+    val isDoor: Boolean = false,
+    val isDoorLatched: Boolean = false,
+    val toolHint: String = "",
 )
 
 data class SignEditorHud(
@@ -277,6 +299,7 @@ class InputState {
     @Volatile var simPaused: Boolean = true
     @Volatile var inTitleDiorama: Boolean = true
     @Volatile var inFurnaceDrawer: Boolean = false
+    @Volatile var inPauseMenu: Boolean = false
 
     // Bedrock touch control configuration mirrored lock-free for GL thread
     @Volatile var controlMode: ControlMode = ControlMode.JOYSTICK_CROSSHAIR
@@ -388,6 +411,35 @@ sealed interface GameCommand {
     data class DrinkHydration(val itemId: Int) : GameCommand
     data class RestOrSleep(val hours: Float) : GameCommand
     data object PulpNearbyCorpse : GameCommand
+    data object StowHeldItem : GameCommand
+    data class EnterBlueprintPlacement(val blueprintId: String) : GameCommand
+    data object RotateBlueprintPlacement : GameCommand
+    data object ExitBlueprintPlacement : GameCommand
+    data object PlaceGhostBlueprint : GameCommand
+    data class ClearGhostBlueprint(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class BuildGhostBlueprint(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class DeconstructFurniture(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class DragFurniture(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class ToggleDoorLatch(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class SetOvermapWaypoint(
+        val omX: Int,
+        val omZ: Int,
+        val zTier: OvermapZTier,
+        val label: String,
+    ) : GameCommand
+    data object ClearOvermapWaypoint : GameCommand
+    data class AddOvermapNote(
+        val omX: Int,
+        val omZ: Int,
+        val zTier: OvermapZTier,
+        val label: String,
+        val accentHex: Long = 0xFFF59E0B,
+    ) : GameCommand
+    data class RemoveOvermapNote(
+        val omX: Int,
+        val omZ: Int,
+        val zTier: OvermapZTier,
+    ) : GameCommand
 }
 
 data class HudToast(
@@ -537,6 +589,11 @@ data class HudSnapshot(
     val nearbyGroundDrops: List<NearbyGroundDropHud> = emptyList(),
     val bodyMedical: BodyMedicalHudState = BodyMedicalHudState(),
     val stealthState: StealthHudState = StealthHudState(),
+    val activeBlueprintPlacement: BlueprintPlacementHudState? = null,
+    val targetedFurnitureActions: TargetedFurnitureHudState? = null,
+    val stationBonuses: FurnitureStationBonuses = FurnitureStationBonuses(),
+    val placedGhostCount: Int = 0,
+    val overmap: OvermapHudSnapshot = OvermapHudSnapshot(),
 ) {
     val discoveredBiomeCount: Int
         get() = BiomeRegistry.discoveredCount(discoveredBiomesMask)

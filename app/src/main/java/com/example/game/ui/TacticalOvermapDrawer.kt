@@ -1,0 +1,965 @@
+package com.example.game.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.game.core.GameCommand
+import com.example.game.core.HudSnapshot
+import com.example.game.core.OvermapBlueprint
+import com.example.game.core.OvermapSectorKey
+import com.example.game.core.OvermapSpecialKind
+import com.example.game.core.OvermapTile
+import com.example.game.core.OvermapVisibility
+import com.example.game.core.OvermapZTier
+import com.example.game.core.UrbanDistrict
+import com.example.ui.theme.ArcaneAmethyst
+import com.example.ui.theme.CrispIvory
+import com.example.ui.theme.MutedMist
+import com.example.ui.theme.ObsidianSlateDeep
+import com.example.ui.theme.ObsidianSlatePanel
+import com.example.ui.theme.SolarGold
+import com.example.ui.theme.SteelBorder
+import com.example.ui.theme.VoidEmerald
+
+private const val GRID_COLS = 9
+private const val GRID_ROWS = 7
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TacticalOvermapDrawer(
+    hud: HudSnapshot,
+    onCommand: (GameCommand) -> Unit,
+) {
+    val overmap = hud.overmap
+    var activeTier by remember { mutableStateOf(overmap.currentZTier) }
+    var centerOmX by remember { mutableIntStateOf(overmap.currentOmX) }
+    var centerOmZ by remember { mutableIntStateOf(overmap.currentOmZ) }
+    var selectedOmX by remember { mutableIntStateOf(overmap.currentOmX) }
+    var selectedOmZ by remember { mutableIntStateOf(overmap.currentOmZ) }
+
+    val existingNote = overmap.notes.find {
+        it.omX == selectedOmX && it.omZ == selectedOmZ && it.zTier == activeTier
+    }
+    var noteDraft by remember(selectedOmX, selectedOmZ, activeTier, existingNote?.label) {
+        mutableStateOf(existingNote?.label.orEmpty())
+    }
+
+    LaunchedEffect(overmap.currentOmX, overmap.currentOmZ) {
+        // Keep viewport centered only if player hasn't panned away far
+        if (kotlin.math.abs(centerOmX - overmap.currentOmX) > 24 ||
+            kotlin.math.abs(centerOmZ - overmap.currentOmZ) > 24
+        ) {
+            centerOmX = overmap.currentOmX
+            centerOmZ = overmap.currentOmZ
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("tactical_overmap_drawer"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Header strip: current sector, explored counts, Center button
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                .border(1.5.dp, Color(0xFF38BDF8).copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(
+                        R.string.overmap_sector_coords,
+                        overmap.currentOmX,
+                        overmap.currentOmZ,
+                        overmap.currentZTier.label,
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = CrispIvory,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("overmap_player_coords"),
+                )
+                Text(
+                    text = stringResource(
+                        R.string.overmap_explored_counts,
+                        overmap.visitedSurfaceCount,
+                        overmap.visitedSubsurfaceCount,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedMist,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(ObsidianSlatePanel)
+                    .border(1.dp, VoidEmerald.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+                    .testTag("btn_overmap_center")
+                    .clickable {
+                        activeTier = overmap.currentZTier
+                        centerOmX = overmap.currentOmX
+                        centerOmZ = overmap.currentOmZ
+                        selectedOmX = overmap.currentOmX
+                        selectedOmZ = overmap.currentOmZ
+                    }
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.MyLocation,
+                        contentDescription = stringResource(R.string.overmap_cd_center),
+                        tint = VoidEmerald,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.overmap_btn_center),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CrispIvory,
+                    )
+                }
+            }
+        }
+
+        // Z-Tier Selector Chips
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OvermapZTier.entries.forEach { tier ->
+                val selected = activeTier == tier
+                val tierLabelRes = when (tier) {
+                    OvermapZTier.SURFACE -> R.string.overmap_tier_surface
+                    OvermapZTier.SHALLOW_SUB -> R.string.overmap_tier_shallow
+                    OvermapZTier.DEEP_SUB -> R.string.overmap_tier_deep
+                }
+                val accent = when (tier) {
+                    OvermapZTier.SURFACE -> VoidEmerald
+                    OvermapZTier.SHALLOW_SUB -> SolarGold
+                    OvermapZTier.DEEP_SUB -> Color(0xFF38BDF8)
+                }
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) accent.copy(alpha = 0.22f) else ObsidianSlateDeep)
+                        .border(1.5.dp, if (selected) accent else SteelBorder, RoundedCornerShape(8.dp))
+                        .testTag("btn_overmap_tier_${tier.layerIndex}")
+                        .clickable { activeTier = tier }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(tierLabelRes),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) CrispIvory else MutedMist,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) {
+            val wideLayout = maxWidth >= 520.dp
+            if (wideLayout) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OvermapGridSection(
+                        hud = hud,
+                        activeTier = activeTier,
+                        centerOmX = centerOmX,
+                        centerOmZ = centerOmZ,
+                        selectedOmX = selectedOmX,
+                        selectedOmZ = selectedOmZ,
+                        onPan = { dx, dz ->
+                            centerOmX += dx
+                            centerOmZ += dz
+                        },
+                        onSelectTile = { ox, oz ->
+                            selectedOmX = ox
+                            selectedOmZ = oz
+                        },
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                    )
+                    OvermapInspectorSection(
+                        hud = hud,
+                        activeTier = activeTier,
+                        selectedOmX = selectedOmX,
+                        selectedOmZ = selectedOmZ,
+                        noteDraft = noteDraft,
+                        onNoteDraftChange = { if (it.length <= 32) noteDraft = it },
+                        onCommand = onCommand,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OvermapGridSection(
+                        hud = hud,
+                        activeTier = activeTier,
+                        centerOmX = centerOmX,
+                        centerOmZ = centerOmZ,
+                        selectedOmX = selectedOmX,
+                        selectedOmZ = selectedOmZ,
+                        onPan = { dx, dz ->
+                            centerOmX += dx
+                            centerOmZ += dz
+                        },
+                        onSelectTile = { ox, oz ->
+                            selectedOmX = ox
+                            selectedOmZ = oz
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OvermapInspectorSection(
+                        hud = hud,
+                        activeTier = activeTier,
+                        selectedOmX = selectedOmX,
+                        selectedOmZ = selectedOmZ,
+                        noteDraft = noteDraft,
+                        onNoteDraftChange = { if (it.length <= 32) noteDraft = it },
+                        onCommand = onCommand,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OvermapGridSection(
+    hud: HudSnapshot,
+    activeTier: OvermapZTier,
+    centerOmX: Int,
+    centerOmZ: Int,
+    selectedOmX: Int,
+    selectedOmZ: Int,
+    onPan: (Int, Int) -> Unit,
+    onSelectTile: (Int, Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val overmap = hud.overmap
+    val halfCols = GRID_COLS / 2
+    val halfRows = GRID_ROWS / 2
+
+    val gridTiles = remember(hud.worldSeed, centerOmX, centerOmZ) {
+        List(GRID_ROWS) { row ->
+            val oz = centerOmZ - halfRows + row
+            List(GRID_COLS) { col ->
+                val ox = centerOmX - halfCols + col
+                OvermapBlueprint.tileAt(hud.worldSeed, ox, oz)
+            }
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.dp, SteelBorder, RoundedCornerShape(8.dp))
+            .padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        // Pan North + Legend row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PanArrowButton(
+                icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                contentDesc = stringResource(R.string.overmap_cd_pan_west),
+                tag = "btn_overmap_pan_w",
+                onClick = { onPan(-3, 0) },
+            )
+            PanArrowButton(
+                icon = Icons.Rounded.KeyboardArrowUp,
+                contentDesc = stringResource(R.string.overmap_cd_pan_north),
+                tag = "btn_overmap_pan_n",
+                onClick = { onPan(0, -3) },
+            )
+            PanArrowButton(
+                icon = Icons.Rounded.KeyboardArrowDown,
+                contentDesc = stringResource(R.string.overmap_cd_pan_south),
+                tag = "btn_overmap_pan_s",
+                onClick = { onPan(0, 3) },
+            )
+            PanArrowButton(
+                icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDesc = stringResource(R.string.overmap_cd_pan_east),
+                tag = "btn_overmap_pan_e",
+                onClick = { onPan(3, 0) },
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("overmap_grid"),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            gridTiles.forEach { rowTiles ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    rowTiles.forEach { tile ->
+                        val vis = overmap.visibilityBySector[
+                            OvermapSectorKey(tile.omX, tile.omZ, activeTier),
+                        ] ?: OvermapVisibility.UNKNOWN
+                        val isPlayerHere = tile.omX == overmap.currentOmX &&
+                            tile.omZ == overmap.currentOmZ &&
+                            activeTier == overmap.currentZTier
+                        val isPlayerColumn = tile.omX == overmap.currentOmX &&
+                            tile.omZ == overmap.currentOmZ &&
+                            activeTier != overmap.currentZTier
+                        val isSelected = tile.omX == selectedOmX && tile.omZ == selectedOmZ
+                        val isWaypoint = overmap.activeWaypoint?.let {
+                            it.omX == tile.omX && it.omZ == tile.omZ
+                        } == true
+                        val note = overmap.notes.find {
+                            it.omX == tile.omX && it.omZ == tile.omZ && it.zTier == activeTier
+                        }
+
+                        OvermapSectorCell(
+                            tile = tile,
+                            activeTier = activeTier,
+                            visibility = vis,
+                            isPlayerHere = isPlayerHere,
+                            isPlayerColumn = isPlayerColumn,
+                            playerYawDeg = overmap.playerYawDeg,
+                            isSelected = isSelected,
+                            isWaypoint = isWaypoint,
+                            noteAccentHex = note?.accentHex,
+                            onClick = { onSelectTile(tile.omX, tile.omZ) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+
+        Text(
+            text = stringResource(R.string.overmap_legend_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = MutedMist,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PanArrowButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDesc: String,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(ObsidianSlatePanel)
+            .border(1.dp, SteelBorder, RoundedCornerShape(6.dp))
+            .testTag(tag)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = contentDesc, tint = CrispIvory, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun OvermapSectorCell(
+    tile: OvermapTile,
+    activeTier: OvermapZTier,
+    visibility: OvermapVisibility,
+    isPlayerHere: Boolean,
+    isPlayerColumn: Boolean,
+    playerYawDeg: Float,
+    isSelected: Boolean,
+    isWaypoint: Boolean,
+    noteAccentHex: Long?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bgColor = sectorTileColor(tile, activeTier, visibility)
+    val borderColor = when {
+        isSelected -> CrispIvory
+        isWaypoint -> Color(0xFF38BDF8)
+        isPlayerHere -> VoidEmerald
+        isPlayerColumn -> VoidEmerald.copy(alpha = 0.55f)
+        else -> Color(0xFF1F2937)
+    }
+    val borderWidth = if (isSelected || isWaypoint || isPlayerHere) 2.dp else 1.dp
+
+    val codeLabel = when {
+        visibility == OvermapVisibility.UNKNOWN -> "?"
+        activeTier == OvermapZTier.SURFACE && tile.special != OvermapSpecialKind.NONE -> tile.special.shortCode
+        activeTier == OvermapZTier.SHALLOW_SUB && tile.isSubwayStation -> "SUB"
+        activeTier == OvermapZTier.SHALLOW_SUB && tile.hasManhole -> "MH"
+        activeTier == OvermapZTier.DEEP_SUB && tile.special == OvermapSpecialKind.SCIENCE_LAB -> "LAB"
+        activeTier == OvermapZTier.DEEP_SUB && tile.special == OvermapSpecialKind.MILITARY_BUNKER -> "BNK"
+        else -> ""
+    }
+
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(bgColor)
+            .border(borderWidth, borderColor, RoundedCornerShape(4.dp))
+            .testTag("overmap_cell_${tile.omX}_${tile.omZ}")
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            if (visibility != OvermapVisibility.UNKNOWN) {
+                val alphaMul = if (visibility == OvermapVisibility.VISITED) 0.95f else 0.45f
+                if (activeTier == OvermapZTier.SURFACE) {
+                    if (tile.hasNorthRoad) {
+                        drawRect(
+                            color = Color(0xFF6B7280).copy(alpha = alphaMul),
+                            topLeft = Offset(0f, 0f),
+                            size = Size(size.width, size.height * 0.16f),
+                        )
+                    }
+                    if (tile.hasWestRoad) {
+                        drawRect(
+                            color = Color(0xFF6B7280).copy(alpha = alphaMul),
+                            topLeft = Offset(0f, 0f),
+                            size = Size(size.width * 0.16f, size.height),
+                        )
+                    }
+                    if (tile.hasRiver) {
+                        drawRect(
+                            color = Color(0xFF0284C7).copy(alpha = alphaMul * 0.75f),
+                            topLeft = Offset(size.width * 0.25f, 0f),
+                            size = Size(size.width * 0.5f, size.height),
+                        )
+                    }
+                    if (tile.hasManhole) {
+                        drawCircle(
+                            color = SolarGold.copy(alpha = alphaMul),
+                            radius = size.minDimension * 0.12f,
+                            center = Offset(size.width * 0.24f, size.height * 0.26f),
+                        )
+                    }
+                } else if (activeTier == OvermapZTier.SHALLOW_SUB) {
+                    if ((tile.sewerMask and OvermapBlueprint.DIR_NORTH) != 0) {
+                        drawRect(
+                            color = Color(0xFF10B981).copy(alpha = alphaMul * 0.85f),
+                            topLeft = Offset(size.width * 0.22f, 0f),
+                            size = Size(size.width * 0.16f, size.height),
+                        )
+                    }
+                    if ((tile.sewerMask and OvermapBlueprint.DIR_EAST) != 0) {
+                        drawRect(
+                            color = Color(0xFF10B981).copy(alpha = alphaMul * 0.85f),
+                            topLeft = Offset(0f, size.height * 0.22f),
+                            size = Size(size.width, size.height * 0.16f),
+                        )
+                    }
+                    if ((tile.subwayMask and OvermapBlueprint.DIR_NORTH) != 0) {
+                        drawRect(
+                            color = SolarGold.copy(alpha = alphaMul),
+                            topLeft = Offset(size.width * 0.58f, 0f),
+                            size = Size(size.width * 0.22f, size.height),
+                        )
+                    }
+                    if ((tile.subwayMask and OvermapBlueprint.DIR_EAST) != 0) {
+                        drawRect(
+                            color = SolarGold.copy(alpha = alphaMul),
+                            topLeft = Offset(0f, size.height * 0.58f),
+                            size = Size(size.width, size.height * 0.22f),
+                        )
+                    }
+                }
+            }
+
+            // Player directional chevron
+            if (isPlayerHere) {
+                rotate(degrees = playerYawDeg, pivot = center) {
+                    val r = size.minDimension * 0.26f
+                    val path = Path().apply {
+                        moveTo(center.x, center.y - r)
+                        lineTo(center.x + r * 0.78f, center.y + r * 0.85f)
+                        lineTo(center.x, center.y + r * 0.35f)
+                        lineTo(center.x - r * 0.78f, center.y + r * 0.85f)
+                        close()
+                    }
+                    drawPath(path, color = VoidEmerald)
+                }
+            }
+
+            // Note pip (top-right)
+            if (noteAccentHex != null) {
+                drawCircle(
+                    color = Color(noteAccentHex),
+                    radius = size.minDimension * 0.13f,
+                    center = Offset(size.width * 0.82f, size.height * 0.20f),
+                )
+            }
+            // Waypoint pip (bottom-right)
+            if (isWaypoint) {
+                drawCircle(
+                    color = Color(0xFF38BDF8),
+                    radius = size.minDimension * 0.14f,
+                    center = Offset(size.width * 0.82f, size.height * 0.80f),
+                )
+            }
+        }
+
+        if (codeLabel.isNotEmpty() && !isPlayerHere) {
+            Text(
+                text = codeLabel,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (visibility == OvermapVisibility.UNKNOWN) MutedMist.copy(alpha = 0.45f) else CrispIvory,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OvermapInspectorSection(
+    hud: HudSnapshot,
+    activeTier: OvermapZTier,
+    selectedOmX: Int,
+    selectedOmZ: Int,
+    noteDraft: String,
+    onNoteDraftChange: (String) -> Unit,
+    onCommand: (GameCommand) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val overmap = hud.overmap
+    val vis = overmap.visibilityBySector[
+        OvermapSectorKey(selectedOmX, selectedOmZ, activeTier),
+    ] ?: OvermapVisibility.UNKNOWN
+    val tile = remember(hud.worldSeed, selectedOmX, selectedOmZ) {
+        OvermapBlueprint.tileAt(hud.worldSeed, selectedOmX, selectedOmZ)
+    }
+    val existingNote = overmap.notes.find {
+        it.omX == selectedOmX && it.omZ == selectedOmZ && it.zTier == activeTier
+    }
+    val isCurrentWaypoint = overmap.activeWaypoint?.let {
+        it.omX == selectedOmX && it.omZ == selectedOmZ
+    } == true
+
+    val visLabelRes = when (vis) {
+        OvermapVisibility.VISITED -> R.string.overmap_vis_visited
+        OvermapVisibility.SCOUTED -> R.string.overmap_vis_scouted
+        OvermapVisibility.UNKNOWN -> R.string.overmap_vis_unknown
+    }
+    val visColor = when (vis) {
+        OvermapVisibility.VISITED -> VoidEmerald
+        OvermapVisibility.SCOUTED -> SolarGold
+        OvermapVisibility.UNKNOWN -> MutedMist
+    }
+
+    Column(
+        modifier = modifier
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.dp, SteelBorder, RoundedCornerShape(8.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.overmap_selected_header, selectedOmX, selectedOmZ, activeTier.label),
+                style = MaterialTheme.typography.labelLarge,
+                color = CrispIvory,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(visLabelRes),
+                style = MaterialTheme.typography.labelSmall,
+                color = ObsidianSlateDeep,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .background(visColor, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .testTag("overmap_selected_visibility"),
+            )
+        }
+
+        if (vis == OvermapVisibility.UNKNOWN) {
+            Text(
+                text = stringResource(R.string.overmap_unexplored_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MutedMist,
+            )
+            Text(
+                text = stringResource(R.string.overmap_unexplored_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MutedMist,
+            )
+        } else {
+            val title = when {
+                activeTier == OvermapZTier.SURFACE && tile.special != OvermapSpecialKind.NONE ->
+                    "${tile.special.displayName} (${tile.district.label})"
+                activeTier == OvermapZTier.SHALLOW_SUB && tile.isSubwayStation ->
+                    stringResource(R.string.overmap_sub_metro_station)
+                activeTier == OvermapZTier.SHALLOW_SUB && tile.subwayMask != 0 ->
+                    stringResource(R.string.overmap_sub_metro_line)
+                activeTier == OvermapZTier.SHALLOW_SUB && tile.hasManhole ->
+                    stringResource(R.string.overmap_sub_sewer_manhole)
+                activeTier == OvermapZTier.SHALLOW_SUB && tile.sewerMask != 0 ->
+                    stringResource(R.string.overmap_sub_sewer)
+                activeTier == OvermapZTier.SHALLOW_SUB && tile.hasBasement ->
+                    stringResource(R.string.overmap_sub_basement)
+                activeTier == OvermapZTier.DEEP_SUB && tile.special == OvermapSpecialKind.SCIENCE_LAB ->
+                    stringResource(R.string.overmap_sub_lab)
+                activeTier == OvermapZTier.DEEP_SUB && tile.special == OvermapSpecialKind.MILITARY_BUNKER ->
+                    stringResource(R.string.overmap_sub_bunker)
+                activeTier == OvermapZTier.DEEP_SUB ->
+                    stringResource(R.string.overmap_sub_solid)
+                else -> tile.district.label
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = Color(tile.district.accentHex),
+                modifier = Modifier.testTag("overmap_selected_title"),
+            )
+            // Secondary detail bullets
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (tile.hasBasement) {
+                    Text(stringResource(R.string.overmap_sub_basement), style = MaterialTheme.typography.bodySmall, color = MutedMist)
+                }
+                if (tile.hasManhole) {
+                    Text(stringResource(R.string.overmap_sub_sewer_manhole), style = MaterialTheme.typography.bodySmall, color = SolarGold)
+                } else if (tile.sewerMask != 0) {
+                    Text(stringResource(R.string.overmap_sub_sewer), style = MaterialTheme.typography.bodySmall, color = VoidEmerald)
+                }
+                if (tile.isSubwayStation) {
+                    Text(stringResource(R.string.overmap_sub_metro_station), style = MaterialTheme.typography.bodySmall, color = SolarGold)
+                } else if (tile.subwayMask != 0) {
+                    Text(stringResource(R.string.overmap_sub_metro_line), style = MaterialTheme.typography.bodySmall, color = SolarGold)
+                }
+                if (tile.special == OvermapSpecialKind.SCIENCE_LAB) {
+                    Text(stringResource(R.string.overmap_sub_lab), style = MaterialTheme.typography.bodySmall, color = Color(0xFF22D3EE))
+                } else if (tile.special == OvermapSpecialKind.MILITARY_BUNKER) {
+                    Text(stringResource(R.string.overmap_sub_bunker), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFB7185))
+                }
+            }
+        }
+
+        // Waypoint actions
+        val defaultWpLabel = when {
+            vis == OvermapVisibility.UNKNOWN -> "Sector ($selectedOmX, $selectedOmZ)"
+            tile.special != OvermapSpecialKind.NONE -> tile.special.displayName
+            else -> tile.district.label
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = {
+                    onCommand(
+                        GameCommand.SetOvermapWaypoint(
+                            omX = selectedOmX,
+                            omZ = selectedOmZ,
+                            zTier = activeTier,
+                            label = noteDraft.trim().ifBlank { defaultWpLabel },
+                        ),
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF0284C7),
+                    contentColor = CrispIvory,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("btn_overmap_set_waypoint"),
+            ) {
+                Icon(Icons.Rounded.Flag, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.overmap_set_waypoint), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
+            if (overmap.activeWaypoint != null) {
+                OutlinedButton(
+                    onClick = { onCommand(GameCommand.ClearOvermapWaypoint) },
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("btn_overmap_clear_waypoint"),
+                ) {
+                    Text(
+                        text = if (isCurrentWaypoint) stringResource(R.string.overmap_clear_waypoint) else stringResource(R.string.overmap_clear_waypoint),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MutedMist,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        // Notes section
+        OutlinedTextField(
+            value = noteDraft,
+            onValueChange = onNoteDraftChange,
+            singleLine = true,
+            label = { Text(stringResource(R.string.overmap_note_label)) },
+            placeholder = { Text(stringResource(R.string.overmap_note_hint), color = MutedMist) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = CrispIvory,
+                unfocusedTextColor = CrispIvory,
+                focusedBorderColor = SolarGold,
+                unfocusedBorderColor = SteelBorder,
+                focusedLabelColor = SolarGold,
+                unfocusedLabelColor = MutedMist,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("input_overmap_note"),
+        )
+
+        val quickTags = listOf(
+            stringResource(R.string.overmap_tag_safe) to 0xFF34D399L,
+            stringResource(R.string.overmap_tag_loot) to 0xFFF59E0BL,
+            stringResource(R.string.overmap_tag_danger) to 0xFFEF4444L,
+            stringResource(R.string.overmap_tag_base) to 0xFF38BDF8L,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            quickTags.forEach { (tagText, hex) ->
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(ObsidianSlatePanel)
+                        .border(1.dp, Color(hex).copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+                        .clickable {
+                            onNoteDraftChange(tagText)
+                            onCommand(
+                                GameCommand.AddOvermapNote(
+                                    omX = selectedOmX,
+                                    omZ = selectedOmZ,
+                                    zTier = activeTier,
+                                    label = tagText,
+                                    accentHex = hex,
+                                ),
+                            )
+                        }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(tagText, style = MaterialTheme.typography.labelSmall, color = Color(hex), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = {
+                    val text = noteDraft.trim()
+                    if (text.isNotEmpty()) {
+                        onCommand(
+                            GameCommand.AddOvermapNote(
+                                omX = selectedOmX,
+                                omZ = selectedOmZ,
+                                zTier = activeTier,
+                                label = text,
+                                accentHex = 0xFFF59E0BL,
+                            ),
+                        )
+                    }
+                },
+                enabled = noteDraft.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = SolarGold, contentColor = ObsidianSlateDeep),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("btn_overmap_save_note"),
+            ) {
+                Icon(Icons.Rounded.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.overmap_note_save), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
+            if (existingNote != null) {
+                OutlinedButton(
+                    onClick = {
+                        onCommand(GameCommand.RemoveOvermapNote(selectedOmX, selectedOmZ, activeTier))
+                    },
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("btn_overmap_delete_note"),
+                ) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = Color(0xFFFB7185), modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.overmap_note_clear), style = MaterialTheme.typography.labelMedium, color = Color(0xFFFB7185))
+                }
+            }
+        }
+
+        overmap.activeWaypoint?.let { wp ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
+                    .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                Icon(Icons.Rounded.Explore, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
+                Text(
+                    text = "${wp.label} · (${wp.omX}, ${wp.omZ})",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF38BDF8),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+private fun sectorTileColor(
+    tile: OvermapTile,
+    activeTier: OvermapZTier,
+    visibility: OvermapVisibility,
+): Color {
+    if (visibility == OvermapVisibility.UNKNOWN) return Color(0xFF0A0F18)
+    val base = when (activeTier) {
+        OvermapZTier.SURFACE -> when (tile.special) {
+            OvermapSpecialKind.SCIENCE_LAB -> Color(0xFF0E7490)
+            OvermapSpecialKind.MILITARY_BUNKER -> Color(0xFF991B1B)
+            OvermapSpecialKind.HOSPITAL -> Color(0xFFBE123C)
+            OvermapSpecialKind.RADIO_TOWER -> Color(0xFF7C3AED)
+            OvermapSpecialKind.SUBWAY_STATION -> Color(0xFFB45309)
+            OvermapSpecialKind.APARTMENT_TOWER -> Color(0xFF475569)
+            OvermapSpecialKind.BRIDGE -> Color(0xFF0369A1)
+            OvermapSpecialKind.NONE -> when (tile.district) {
+                UrbanDistrict.COMMERCIAL -> Color(0xFF334155)
+                UrbanDistrict.RESIDENTIAL -> Color(0xFF3F4E4F)
+                UrbanDistrict.SOCIAL -> Color(0xFF3B4D6B)
+                UrbanDistrict.INDUSTRIAL -> Color(0xFF4B3F35)
+                UrbanDistrict.DERELICT -> Color(0xFF3A3032)
+                UrbanDistrict.FARM -> Color(0xFF4B6B2F)
+                UrbanDistrict.FOREST -> Color(0xFF14532D)
+                UrbanDistrict.WOODS -> Color(0xFF1A4731)
+                UrbanDistrict.FIELD -> Color(0xFF3F6212)
+                UrbanDistrict.RANCH -> Color(0xFF4D5E29)
+                UrbanDistrict.SWAMP -> Color(0xFF1B4332)
+            }
+        }
+        OvermapZTier.SHALLOW_SUB -> when {
+            tile.isSubwayStation -> Color(0xFFB45309)
+            tile.subwayMask != 0 -> Color(0xFF452B11)
+            tile.sewerMask != 0 -> Color(0xFF12372A)
+            tile.hasBasement -> Color(0xFF283142)
+            else -> Color(0xFF141821)
+        }
+        OvermapZTier.DEEP_SUB -> when (tile.special) {
+            OvermapSpecialKind.SCIENCE_LAB -> Color(0xFF0E7490)
+            OvermapSpecialKind.MILITARY_BUNKER -> Color(0xFF7F1D1D)
+            else -> Color(0xFF11141C)
+        }
+    }
+    return if (visibility == OvermapVisibility.SCOUTED) base.copy(alpha = 0.55f) else base
+}

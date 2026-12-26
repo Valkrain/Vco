@@ -48,8 +48,32 @@ object CddaTileId {
     const val RUBBLE_PILE_1 = 299
     const val RUBBLE_PILE_2 = 300
     const val RUBBLE_PILE_3 = 301
+    const val CANVAS_COT_TOP = 302
+    const val CANVAS_COT_SIDE = 303
+    const val STORAGE_CRATE = 304
+    const val WOODEN_TABLE = 305
+    const val WOOD_STOVE_SIDE = 306
+    const val WOOD_STOVE_FRONT = 307
+    const val BUILT_LOCKER_FRONT = 308
+    const val CDDA_BOOKSHELF_FRONT = 309
+    const val WORKBENCH_TOP = 310
+    const val WORKBENCH_SIDE = 311
+    const val REINFORCED_DOOR = 312
+    const val SPIKE_TRAP = 313
+    const val SANDBAG_WALL = 314
+    const val CONCRETE_BRICK = 315
+    const val SUBWAY_RAIL_TOP = 316
+    const val THIRD_RAIL_TOP = 317
+    const val MANHOLE_HATCH = 318
+    const val EMERGENCY_LIGHT_RED = 319
+    const val LAB_FLUORESCENT = 320
+    const val CHEMICAL_SPILL = 321
+    const val MURKY_SLUDGE = 322
+    const val METAL_GRATE = 323
+    const val BUNKER_DOOR = 324
+    const val GLOWSTICK_TORCH = 325
     const val FIRST = 256
-    const val LAST = 301
+    const val LAST = 325
 }
 
 /** Content scope separates fantasy Skyblock/Survival content from grounded CDDA urban content. */

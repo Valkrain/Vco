@@ -20,6 +20,15 @@ object BlockOrientation {
     const val FACING_SHIFT = 4
     const val FACING_MASK = 0x30
     const val PAINTING_VARIANT_MASK = 0x0F
+    const val DOOR_OPEN_BIT = 0x01
+    const val DOOR_LATCH_BIT = 0x02
+
+    fun isDoorOpenBit(state: Int): Boolean = (state and DOOR_OPEN_BIT) != 0
+
+    fun isDoorLatchedBit(state: Int): Boolean = (state and DOOR_LATCH_BIT) != 0
+
+    fun withDoorLatched(state: Int, latched: Boolean): Int =
+        if (latched) (state or DOOR_LATCH_BIT) and DOOR_OPEN_BIT.inv() else state and DOOR_LATCH_BIT.inv()
 
     /** Extracts cardinal facing (0..3) from a packed block state integer. */
     fun facingFromState(state: Int): Int = (state ushr FACING_SHIFT) and 0x3
@@ -125,7 +134,10 @@ object BlockOrientation {
             RenderStyle.DOOR,
             RenderStyle.SIGN,
             RenderStyle.LEVER,
-            RenderStyle.WALL_PANEL -> true
+            RenderStyle.WALL_PANEL,
+            RenderStyle.COT,
+            RenderStyle.STOVE,
+            RenderStyle.WORKBENCH -> true
             else -> false
         }
     }

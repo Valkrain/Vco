@@ -76,6 +76,10 @@ internal object CddaResourceSprites {
             IconStyle.MAKESHIFT_SPLINT -> paintSplint(b, makeshift = true)
             IconStyle.PAINKILLERS -> paintPillBottle(b, capColor = 0xFFF59E0B.toInt(), labelColor = 0xFFFEF3C7.toInt(), accentColor = 0xFFD97706.toInt())
             IconStyle.ANTIBIOTICS -> paintPillBottle(b, capColor = 0xFFA78BFA.toInt(), labelColor = 0xFFF3E8FF.toInt(), accentColor = 0xFF7C3AED.toInt())
+            IconStyle.GLOWSTICK -> paintGlowstick(b)
+            IconStyle.ROAD_MAP -> paintFoldedMap(b, paperColor = 0xFFEDE2CC.toInt(), lineColor = 0xFF566270.toInt(), accentColor = 0xFF38BDF8.toInt())
+            IconStyle.METRO_MAP -> paintFoldedMap(b, paperColor = 0xFFDCE4EC.toInt(), lineColor = 0xFFF59E0B.toInt(), accentColor = 0xFFEF4444.toInt())
+            IconStyle.LAB_BLUEPRINT -> paintFoldedMap(b, paperColor = 0xFF1E3A8A.toInt(), lineColor = 0xFF93C5FD.toInt(), accentColor = 0xFF34D399.toInt())
             else -> return false
         }
         return true
@@ -985,5 +989,38 @@ internal object CddaResourceSprites {
         b.fillRoundRect(27f, 36.5f, 37f, 39.5f, 0.5f, accentColor)
         // Specular glass edge highlight
         b.line(23f, 22f, 23f, 49f, 1.6f, 0xFFE2E8F0.toInt())
+    }
+
+    private fun paintGlowstick(b: ItemIconSprites.SpriteBuf) {
+        b.line(14f, 50f, 50f, 14f, 11.4f, INK)
+        b.line(16f, 48f, 48f, 16f, 7.6f, 0xFF10B981.toInt())
+        b.line(17f, 47f, 47f, 17f, 4.0f, 0xFF6EE7B7.toInt())
+        b.line(20f, 43f, 44f, 19f, 1.6f, 0xFFECFDF5.toInt())
+        // End cap & lanyard ring
+        b.fillCircle(14f, 50f, 4.2f, INK)
+        b.fillCircle(14f, 50f, 2.5f, STEEL_MID)
+        b.fillCircle(50f, 14f, 4.2f, INK)
+        b.fillCircle(50f, 14f, 2.5f, 0xFFA7F3D0.toInt())
+    }
+
+    private fun paintFoldedMap(
+        b: ItemIconSprites.SpriteBuf,
+        paperColor: Int,
+        lineColor: Int,
+        accentColor: Int,
+    ) {
+        val foldShadow = lerpColor(paperColor, INK, 0.25f)
+        // Outer ink backing of tri-fold sheet
+        b.fillPoly(floatArrayOf(9f, 24f, 40f, 55f, 55f, 40f, 24f, 9f), floatArrayOf(15f, 12f, 17f, 13f, 50f, 53f, 48f, 51f), INK)
+        // Left & right panels bright, center crease slightly shaded
+        b.fillRoundRect(11f, 15f, 24f, 49f, 1f, paperColor)
+        b.fillRoundRect(24f, 16f, 40f, 50f, 1f, foldShadow)
+        b.fillRoundRect(40f, 14f, 53f, 48f, 1f, paperColor)
+        // Route vector lines & POI pin
+        b.line(14f, 24f, 49f, 24f, 2.0f, lineColor)
+        b.line(14f, 38f, 49f, 36f, 2.0f, lineColor)
+        b.line(31f, 18f, 33f, 47f, 2.0f, accentColor)
+        b.fillCircle(44f, 24f, 3.2f, accentColor)
+        b.fillCircle(20f, 38f, 2.6f, accentColor)
     }
 }
