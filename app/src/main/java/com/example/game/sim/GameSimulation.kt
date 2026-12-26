@@ -954,6 +954,30 @@ class GameSimulation(
     }
 
     /**
+     * Applies durability wear and fragile snap-on-use chance to a primitive tool slot in CDDA mode.
+     * Returns true if the tool was destroyed. No-op for non-primitive items or outside CDDA.
+     */
+    fun consumePrimitiveToolUse(slotIndex: Int): Boolean {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG || slotIndex !in slots.indices) return false
+        val slot = slots[slotIndex]
+        if (slot.isEmpty || !com.example.game.core.CddaPrimitiveTools.isPrimitiveTool(slot.itemId)) return false
+        val result = com.example.game.core.CddaPrimitiveTools.rollDestruction(slot.itemId, slot.durability, rng)
+        val name = com.example.game.core.ItemRegistry.nameOf(slot.itemId)
+        if (result.destroyed) {
+            slots[slotIndex] = InventorySlot()
+            audio.playBreak(com.example.game.core.SoundKind.WOOD)
+            val msg = if (result.snappedByChance) "$name snapped!" else "$name broke!"
+            showToast(msg, 0xFFEF4444)
+            refreshCddaMovementStats()
+            saveDirty = true
+            return true
+        }
+        slots[slotIndex] = slot.copy(durability = result.nextDurability)
+        saveDirty = true
+        return false
+    }
+
+    /**
      * Forwards CDDA world time (clock, sky cycle, and bush regrowth) for task/action durations.
      * No-op outside [WorldMode.TIME_FREEZE_DEBUG].
      */

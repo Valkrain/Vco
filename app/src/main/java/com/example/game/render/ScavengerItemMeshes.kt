@@ -34,7 +34,10 @@ internal object ScavengerItemMeshes {
             id == ItemId.REPAIR_KIT ||
             id == ItemId.SEWING_KIT ||
             id == ItemId.LOCKPICK_KIT ||
-            id == ItemId.IMPROVISED_LOCKPICK
+            id == ItemId.IMPROVISED_LOCKPICK ||
+            id == ItemId.STONE_KNIFE ||
+            id == ItemId.PRIMITIVE_PRYBAR ||
+            id == ItemId.STONE_HAMMER
 
     fun isFirearm(id: Int): Boolean =
         id == ItemId.PISTOL || id == ItemId.SMG || id == ItemId.SHOTGUN || id == ItemId.RIFLE || id == ItemId.GRENADE_LAUNCHER
@@ -406,6 +409,25 @@ internal object ScavengerItemMeshes {
                 box(b, 0f, -0.04f, 0f, 0.032f, 0.34f, 0.032f, steel, em)
                 rbox(b, 0f, 0.145f, -0.03f, 0.028f, 0.08f, 0.028f, 45f, 0f, 0f, steel, em)
                 box(b, 0f, -0.15f, 0f, 0.052f, 0.10f, 0.052f, brass)
+            }
+            ItemId.STONE_KNIFE -> {
+                // Lashed wooden grip, cordage wrap, and chipped stone blade
+                box(b, 0f, -0.16f, 0f, 0.068f, 0.22f, 0.058f, TileId.MAT_TURNED_WOOD)
+                box(b, 0f, -0.04f, 0f, 0.082f, 0.05f, 0.072f, TileId.MAT_LEATHER_WRAP)
+                rbox(b, 0.01f, 0.12f, 0f, 0.066f, 0.26f, 0.032f, 0f, 0f, -6f, TileId.STONE, em)
+                rbox(b, 0.024f, 0.24f, 0f, 0.042f, 0.09f, 0.028f, 0f, 0f, -14f, steel, em)
+            }
+            ItemId.PRIMITIVE_PRYBAR -> {
+                // Sturdy wood lever shaft lashed to a wedged stone claw tip
+                box(b, 0f, -0.06f, 0f, 0.064f, 0.56f, 0.064f, TileId.MAT_TURNED_WOOD)
+                box(b, 0f, 0.18f, 0f, 0.082f, 0.055f, 0.082f, TileId.MAT_LEATHER_WRAP)
+                rbox(b, 0f, 0.27f, -0.03f, 0.058f, 0.15f, 0.038f, 38f, 0f, 0f, TileId.STONE, em)
+            }
+            ItemId.STONE_HAMMER -> {
+                // Wood handle, cordage cross-lashing, and heavy bound cobble head
+                box(b, 0f, -0.08f, 0f, 0.068f, 0.50f, 0.068f, TileId.MAT_TURNED_WOOD)
+                box(b, 0f, 0.16f, 0f, 0.22f, 0.125f, 0.125f, TileId.STONE, em)
+                box(b, 0f, 0.16f, 0f, 0.095f, 0.14f, 0.138f, TileId.MAT_LEATHER_WRAP)
             }
         }
     }

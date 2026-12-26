@@ -39,6 +39,9 @@ internal object CddaTier3BSprites {
             IconStyle.SERUM_VIAL -> paintVial(b, def.primaryColor, lerpColor(def.primaryColor, 0xFFFFFFFF.toInt(), 0.45f), skull = false)
             IconStyle.PURIFIER_VIAL -> paintVial(b, EMERALD, 0xFFA7F3D0.toInt(), skull = false)
             IconStyle.CBM_CANISTER -> paintCbmCanister(b, def)
+            IconStyle.STONE_KNIFE -> paintStoneKnife(b)
+            IconStyle.PRIMITIVE_PRYBAR -> paintPrimitivePrybar(b)
+            IconStyle.STONE_HAMMER -> paintStoneHammer(b)
             else -> return false
         }
         return true
@@ -300,5 +303,57 @@ internal object CddaTier3BSprites {
         b.line(32f, 27f, 32f, 39f, 1.8f, 0xFFFFFFFF.toInt())
         b.fillCircle(32f, 33f, 3f, INK)
         b.fillCircle(32f, 33f, 1.6f, 0xFFFFFFFF.toInt())
+    }
+
+    private fun paintStoneKnife(b: ItemIconSprites.SpriteBuf) {
+        val woodDark = 0xFF5E4326.toInt()
+        val woodMid = 0xFF8C6239.toInt()
+        val cord = 0xFFC8A97E.toInt()
+        // Diagonal lashed wooden handle
+        b.line(15f, 49f, 31f, 33f, 10.5f, INK)
+        b.line(16f, 48f, 30f, 34f, 6.5f, woodMid)
+        b.line(15f, 49f, 29f, 35f, 2.0f, woodDark)
+        // Chipped stone blade
+        b.fillPoly(floatArrayOf(27f, 47f, 51f, 35f), floatArrayOf(30f, 12f, 18f, 37f), INK)
+        b.fillPoly(floatArrayOf(29f, 46f, 48f, 35f), floatArrayOf(30f, 15f, 19f, 34f), STEEL_MID)
+        b.line(31f, 29f, 46f, 17f, 2.0f, STEEL_HI)
+        // Cordage wrap collar
+        b.line(25f, 29f, 35f, 39f, 7.5f, INK)
+        b.line(26f, 30f, 34f, 38f, 4.2f, cord)
+        b.line(28f, 32f, 33f, 37f, 1.5f, woodDark)
+    }
+
+    private fun paintPrimitivePrybar(b: ItemIconSprites.SpriteBuf) {
+        val woodMid = 0xFF8C6239.toInt()
+        val woodHi = 0xFFB88A5B.toInt()
+        val cord = 0xFFC8A97E.toInt()
+        // Sturdy diagonal wood shaft
+        b.line(13f, 51f, 45f, 19f, 10.0f, INK)
+        b.line(14f, 50f, 44f, 20f, 6.2f, woodMid)
+        b.line(15f, 48f, 42f, 21f, 1.8f, woodHi)
+        // Hooked wedged stone claw tip
+        b.fillPoly(floatArrayOf(40f, 53f, 54f, 43f), floatArrayOf(17f, 12f, 24f, 24f), INK)
+        b.fillPoly(floatArrayOf(42f, 51f, 51f, 44f), floatArrayOf(18f, 14f, 22f, 22f), STEEL_HI)
+        // Cordage lashing bands
+        b.line(37f, 17f, 47f, 27f, 6.0f, INK)
+        b.line(38f, 18f, 46f, 26f, 3.2f, cord)
+    }
+
+    private fun paintStoneHammer(b: ItemIconSprites.SpriteBuf) {
+        val woodMid = 0xFF8C6239.toInt()
+        val woodHi = 0xFFB88A5B.toInt()
+        val cord = 0xFFC8A97E.toInt()
+        // Diagonal wooden handle
+        b.line(15f, 51f, 41f, 25f, 10.0f, INK)
+        b.line(16f, 50f, 40f, 26f, 6.2f, woodMid)
+        b.line(17f, 48f, 39f, 26f, 1.8f, woodHi)
+        // Heavy rounded cobble hammer head
+        b.fillPoly(floatArrayOf(26f, 39f, 54f, 41f), floatArrayOf(23f, 10f, 25f, 38f), INK)
+        b.fillPoly(floatArrayOf(29f, 39f, 51f, 41f), floatArrayOf(23f, 13f, 25f, 35f), STEEL_MID)
+        b.line(31f, 22f, 40f, 15f, 2.2f, STEEL_HI)
+        // Crossed cordage lashings securing stone head
+        b.line(32f, 18f, 46f, 32f, 5.2f, INK)
+        b.line(33f, 19f, 45f, 31f, 2.8f, cord)
+        b.line(44f, 19f, 33f, 31f, 2.8f, cord)
     }
 }

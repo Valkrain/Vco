@@ -640,5 +640,9 @@ object CddaWeightAndEncumbrance {
         ItemId.HIKING_PACK to ItemPhysicalSpec(1_850, 3_400),
         ItemId.LEATHER_PATCH to ItemPhysicalSpec(130, 110),
         ItemId.KEVLAR_PLATE to ItemPhysicalSpec(460, 280),
+        // Early-Game Fragile Primitive Tools
+        ItemId.STONE_KNIFE to ItemPhysicalSpec(260, 220),
+        ItemId.PRIMITIVE_PRYBAR to ItemPhysicalSpec(980, 820),
+        ItemId.STONE_HAMMER to ItemPhysicalSpec(1_150, 960),
     )
 }

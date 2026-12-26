@@ -1015,12 +1015,18 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             sim.cddaSurvival.addExertion(1.2f)
         }
 
-        if (heldDef != null && heldDef.toolTier != ToolTier.HAND && heldDef.toolType != ToolType.NONE && held.durability > 0) {
-            val nd = held.durability - 1
-            sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
-                sim.showToast(R.string.toast_tool_broke, 0xFFEF4444, heldDef.name, fallback = "${heldDef.name} broke!")
-                InventorySlot()
-            } else held.copy(durability = nd)
+        if (heldDef != null && heldDef.toolTier != ToolTier.HAND && heldDef.toolType != ToolType.NONE) {
+            if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG &&
+                com.example.game.core.CddaPrimitiveTools.isPrimitiveTool(held.itemId)
+            ) {
+                sim.consumePrimitiveToolUse(sim.selectedHotbarIndex)
+            } else if (held.durability > 0) {
+                val nd = held.durability - 1
+                sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
+                    sim.showToast(R.string.toast_tool_broke, 0xFFEF4444, heldDef.name, fallback = "${heldDef.name} broke!")
+                    InventorySlot()
+                } else held.copy(durability = nd)
+            }
         }
 
         val isCore = (bx == WorldGrid.CORE_X && by == WorldGrid.CORE_Y && bz == WorldGrid.CORE_Z)

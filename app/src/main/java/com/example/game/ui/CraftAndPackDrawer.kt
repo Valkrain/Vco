@@ -756,6 +756,35 @@ internal fun CraftAndPackContent(
                         }
                     }
                 }
+                if (isCdda && selectedCddaTab != CddaCraftTab.BUILD && (hud.stationBonuses.nearWorkbench || hud.stationBonuses.nearWoodenTable)) {
+                    item(key = "cdda_station_bonus_banner") {
+                        val badges = hud.stationBonuses.summaryBadges(
+                            fabricationLevel = playerSkillsSnapshot.getLevel(com.example.game.core.SkillId.FABRICATION),
+                            survivalLevel = playerSkillsSnapshot.getLevel(com.example.game.core.SkillId.SURVIVAL),
+                        ).filter { it.startsWith("WORKBENCH") || it.startsWith("TABLE") }
+                        if (badges.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(VoidEmerald.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                                    .border(1.dp, VoidEmerald.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    .testTag("cdda_craft_station_bonus_banner"),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                badges.forEach { badge ->
+                                    Text(
+                                        text = badge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = VoidEmerald,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 items(recipes, key = { it.id }) { recipe ->
                     val cddaEntry = if (isCdda) CddaRecipeCatalog.findEntryById(recipe.id) else null
                     val requiresHeat = cddaEntry?.requiresHeat == true
@@ -821,8 +850,13 @@ internal fun CraftAndPackContent(
                                 )
                             }
                             val rSpec = cddaEntry?.skillSpec
-                            if (rSpec != null) {
-                                val preview = SkillActionResolver.preview(rSpec, playerSkillsSnapshot)
+                            if (rSpec != null && cddaEntry != null) {
+                                val benchBonus = hud.stationBonuses.craftSuccessBonus(
+                                    cddaEntry.tab,
+                                    rSpec.skill,
+                                    playerSkillsSnapshot.getLevel(rSpec.skill),
+                                )
+                                val preview = SkillActionResolver.preview(rSpec, playerSkillsSnapshot, successBonus = benchBonus)
                                 Text(
                                     text = stringResource(
                                         R.string.skill_recipe_tag_diff,
@@ -866,7 +900,7 @@ internal fun CraftAndPackContent(
                         }
                     }
                 }
-                if (station == CraftStation.INVENTORY && recipes.isNotEmpty()) {
+                if (!isCdda && station == CraftStation.INVENTORY && recipes.isNotEmpty()) {
                     val lockedCount = ProgressionRegistry.recipes.count {
                         it.tab == selectedTab && it.requiredStation == CraftStation.WORKBENCH
                     }

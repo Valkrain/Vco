@@ -15,11 +15,14 @@ enum class FurnitureToolQuality(
     NONE("No Tool", emptySet()),
     HAMMERING(
         "Hammering / Prying",
-        setOf(ItemId.CROWBAR, ItemId.REINFORCED_CROWBAR, ItemId.WRENCH, ItemId.SCRAP_AXE),
+        setOf(
+            ItemId.CROWBAR, ItemId.REINFORCED_CROWBAR, ItemId.WRENCH, ItemId.SCRAP_AXE,
+            ItemId.STONE_HAMMER, ItemId.PRIMITIVE_PRYBAR,
+        ),
     ),
     SAWING_OR_AXE(
         "Cutting Wood",
-        setOf(ItemId.SCRAP_AXE, ItemId.CROWBAR, ItemId.REINFORCED_CROWBAR),
+        setOf(ItemId.SCRAP_AXE, ItemId.CROWBAR, ItemId.REINFORCED_CROWBAR, ItemId.STONE_KNIFE),
     ),
     WRENCHING(
         "Wrench / Metalwork",
@@ -27,11 +30,11 @@ enum class FurnitureToolQuality(
     ),
     CUTTING(
         "Knife / Sewing",
-        setOf(ItemId.COMBAT_KNIFE, ItemId.SEWING_KIT, ItemId.SCRAP_AXE),
+        setOf(ItemId.COMBAT_KNIFE, ItemId.SEWING_KIT, ItemId.SCRAP_AXE, ItemId.STONE_KNIFE),
     ),
     DIGGING(
         "Digging",
-        setOf(ItemId.SCRAP_SHOVEL, ItemId.CROWBAR, ItemId.REINFORCED_CROWBAR),
+        setOf(ItemId.SCRAP_SHOVEL, ItemId.CROWBAR, ItemId.REINFORCED_CROWBAR, ItemId.PRIMITIVE_PRYBAR),
     ),
 }
 
@@ -134,17 +137,56 @@ data class FurnitureStationBonuses(
         return mult
     }
 
-    /** Additive skill success bonus from nearby Improvised Workbench. */
-    fun craftSuccessBonus(tab: CddaCraftTab, skill: SkillId? = null): Float =
-        if (nearWorkbench && isWorkbenchEligible(tab, skill)) 0.10f else 0f
+    /**
+     * Additive skill success bonus from nearby Improvised Workbench / Wooden Table,
+     * scaling upward per level of the active crafting skill (no separate bench tiers).
+     */
+    fun craftSuccessBonus(tab: CddaCraftTab, skill: SkillId? = null, skillLevel: Int = 0): Float {
+        val lvl = skillLevel.coerceAtLeast(0)
+        var bonus = 0f
+        if (nearWorkbench && isWorkbenchEligible(tab, skill)) {
+            bonus += (0.04f + 0.02f * lvl).coerceAtMost(0.20f)
+        }
+        if (nearWoodenTable && isTableEligible(tab, skill)) {
+            bonus += (0.02f + 0.01f * lvl).coerceAtMost(0.10f)
+        }
+        return bonus.coerceAtMost(0.25f)
+    }
+
+    /** Short HUD/toast label for the station bonus applying to a specific recipe tab and skill level. */
+    fun stationBonusTag(tab: CddaCraftTab, skill: SkillId? = null, skillLevel: Int = 0): String {
+        val speedPct = kotlin.math.round((1.0f - craftDurationMultiplier(tab, skill)) * 100f).toInt()
+        val succPct = kotlin.math.round(craftSuccessBonus(tab, skill, skillLevel) * 100f).toInt()
+        if (speedPct <= 0 && succPct <= 0) return ""
+        val label = when {
+            nearWorkbench && isWorkbenchEligible(tab, skill) -> "Workbench"
+            nearWoodenTable && isTableEligible(tab, skill) -> "Table"
+            else -> return ""
+        }
+        return if (succPct > 0) " · $label +$speedPct% spd/+$succPct% succ" else " · $label +$speedPct% spd"
+    }
 
     /** Skill XP multiplier from nearby CDDA Bookshelf (+15%). */
     fun skillXpMultiplier(): Float = if (nearBookshelf) 1.15f else 1.0f
 
-    fun summaryBadges(): List<String> {
+    fun summaryBadges(fabricationLevel: Int? = null, survivalLevel: Int? = null): List<String> {
         val out = ArrayList<String>(5)
-        if (nearWorkbench) out += "WORKBENCH +20% SPD/+10% SUCC"
-        if (nearWoodenTable) out += "TABLE +12% PREP"
+        if (nearWorkbench) {
+            val benchSucc = if (fabricationLevel != null) {
+                "+${kotlin.math.round((0.04f + 0.02f * fabricationLevel.coerceAtLeast(0)).coerceAtMost(0.20f) * 100f).toInt()}%"
+            } else {
+                "+4-20%"
+            }
+            out += "WORKBENCH +20% SPD/$benchSucc SUCC"
+        }
+        if (nearWoodenTable) {
+            val tableSucc = if (survivalLevel != null) {
+                "+${kotlin.math.round((0.02f + 0.01f * survivalLevel.coerceAtLeast(0)).coerceAtMost(0.10f) * 100f).toInt()}%"
+            } else {
+                "+2-10%"
+            }
+            out += "TABLE +12% SPD/$tableSucc SUCC"
+        }
         if (nearBookshelf) out += "BOOKSHELF +15% XP"
         if (nearWoodStove) out += "STOVE HEAT"
         if (nearCanvasCot) out += "COT +35% REST"

@@ -671,6 +671,9 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         }
         awardMeleeHitXp(profile, crit, a.x, a.y + animalHeight(a) * 0.6f, a.z)
         applyDamageToAnimal(a, dmg, hitZone = resolvedZone, isCrit = crit)
+        if (com.example.game.core.CddaPrimitiveTools.isPrimitiveTool(heldId)) {
+            sim.consumePrimitiveToolUse(sim.selectedHotbarIndex)
+        }
     }
 
     fun strikeZombie(
@@ -708,6 +711,9 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         sim.cddaSurvival.addExertion(1.8f)
         sim.zombieAndStealthSystem.emitNoise(sim.playerX, sim.playerY, sim.playerZ, 26f)
         awardMeleeHitXp(profile, crit, z.x, z.y + 1.15f * z.variant.bodyScale, z.z)
+        if (com.example.game.core.CddaPrimitiveTools.isPrimitiveTool(heldId)) {
+            sim.consumePrimitiveToolUse(sim.selectedHotbarIndex)
+        }
         sim.zombieAndStealthSystem.damageZombie(
             z = z,
             damage = dmg,

@@ -266,7 +266,8 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             sim.slots, sim.drops, sim.playerX, sim.playerY, sim.playerZ, bp.ingredients,
         )
         val bonuses = computeStationBonuses()
-        val preview = SkillActionResolver.preview(bp.skillSpec, sim.skills)
+        val benchSuccess = bonuses.craftSuccessBonus(CddaCraftTab.BUILD, bp.skillSpec.skill, sim.skills.getLevel(bp.skillSpec.skill))
+        val preview = SkillActionResolver.preview(bp.skillSpec, sim.skills, successBonus = benchSuccess)
         val profPenalty = if (preview.missingProficiencies.isNotEmpty()) 1.15f else 1.0f
         sim.refreshCddaMovementStats()
         val rawSec = bp.buildSeconds * profPenalty * bonuses.craftDurationMultiplier(CddaCraftTab.BUILD, bp.skillSpec.skill)
@@ -326,6 +327,22 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         sim.audio.playPlace()
         sim.zombieAndStealthSystem.emitNoise(bx + 0.5f, by + 0.5f, bz + 0.5f, bp.noiseDb)
         sim.cddaSurvival.addExertion(1.5f)
+        if (bp.toolQuality != com.example.game.core.FurnitureToolQuality.NONE) {
+            val accepted = bp.toolQuality.acceptedItemIds
+            val hasDurable = sim.slots.any { it.itemId in accepted && !com.example.game.core.CddaPrimitiveTools.isPrimitiveTool(it.itemId) }
+            if (!hasDurable) {
+                val primSlot = if (sim.slots[sim.selectedHotbarIndex].itemId in accepted &&
+                    com.example.game.core.CddaPrimitiveTools.isPrimitiveTool(sim.slots[sim.selectedHotbarIndex].itemId)
+                ) {
+                    sim.selectedHotbarIndex
+                } else {
+                    sim.slots.indexOfFirst { it.itemId in accepted && com.example.game.core.CddaPrimitiveTools.isPrimitiveTool(it.itemId) }
+                }
+                if (primSlot >= 0) {
+                    sim.consumePrimitiveToolUse(primSlot)
+                }
+            }
+        }
 
         val skillRes = sim.adjustSkillXp(bp.skillSpec.skill, bp.skillSpec.successSkillXp, announce = false)
         val mastered = ArrayList<String>()

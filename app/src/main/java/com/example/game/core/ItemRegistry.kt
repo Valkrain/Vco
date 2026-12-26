@@ -39,6 +39,7 @@ enum class IconStyle {
     TRAP_DEVICE, BARRICADE_BLOCK, SOLAR_PANEL_ICON, BATTERY_BANK_ICON, GENERATOR_ICON,
     WORKLIGHT_ICON, MINIFRIDGE_ICON, CHARGER_ICON, AUTODOC_ICON,
     FUEL_CAN, ANESTHETIC_KIT, MUTAGEN_VIAL, SERUM_VIAL, PURIFIER_VIAL, CBM_CANISTER,
+    STONE_KNIFE, PRIMITIVE_PRYBAR, STONE_HAMMER,
 }
 
 object ItemId {
@@ -394,6 +395,11 @@ object ItemId {
     const val CBM_ADRENALINE = 560
     const val CBM_SHOCK_ABSORB = 561
     const val CBM_BLOOD_FILTER = 562
+
+    // Early-Game Fragile Primitive Tools (563..565)
+    const val STONE_KNIFE = 563
+    const val PRIMITIVE_PRYBAR = 564
+    const val STONE_HAMMER = 565
 }
 
 data class ItemDef(

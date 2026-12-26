@@ -310,7 +310,9 @@ internal fun LazyListScope.cddaFurnitureBuildSection(
                 style = MaterialTheme.typography.labelSmall,
                 color = MutedMist,
             )
-            val bonusBadges = hud.stationBonuses.summaryBadges()
+            val fabLvl = hud.skills.firstOrNull { it.id == com.example.game.core.SkillId.FABRICATION }?.level ?: 0
+            val survLvl = hud.skills.firstOrNull { it.id == com.example.game.core.SkillId.SURVIVAL }?.level ?: 0
+            val bonusBadges = hud.stationBonuses.summaryBadges(fabricationLevel = fabLvl, survivalLevel = survLvl)
             if (bonusBadges.isNotEmpty()) {
                 Row(
                     modifier = Modifier

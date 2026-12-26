@@ -54,9 +54,10 @@ object CombatSkillResolver {
     fun meleeSkillForItem(itemId: Int): SkillId {
         if (itemId == 0) return SkillId.UNARMED
         return when (itemId) {
-            ItemId.COMBAT_KNIFE -> SkillId.CUTTING
+            ItemId.COMBAT_KNIFE, ItemId.STONE_KNIFE -> SkillId.CUTTING
             ItemId.SPEAR, ItemId.PIKE -> SkillId.PIERCING
-            ItemId.CROWBAR, ItemId.REINFORCED_CROWBAR, ItemId.WRENCH, ItemId.SCRAP_SHOVEL, ItemId.WELDING_TORCH -> SkillId.BASHING
+            ItemId.CROWBAR, ItemId.REINFORCED_CROWBAR, ItemId.WRENCH, ItemId.SCRAP_SHOVEL, ItemId.WELDING_TORCH,
+            ItemId.PRIMITIVE_PRYBAR, ItemId.STONE_HAMMER -> SkillId.BASHING
             ItemId.SCRAP_AXE -> SkillId.CUTTING
             else -> {
                 val def = ItemRegistry.get(itemId) ?: return SkillId.UNARMED

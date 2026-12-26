@@ -938,7 +938,8 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         val recipeSpec = cddaEntry?.skillSpec
         val stationBonuses = if (isCdda) sim.furnitureSystem.computeStationBonuses() else com.example.game.core.FurnitureStationBonuses()
         if (recipeSpec != null && cddaEntry != null) {
-            val successBonus = stationBonuses.craftSuccessBonus(cddaEntry.tab, recipeSpec.skill) + sim.effectiveStats.craftSuccessBonus
+            val skillLvl = sim.skills.getLevel(recipeSpec.skill)
+            val successBonus = stationBonuses.craftSuccessBonus(cddaEntry.tab, recipeSpec.skill, skillLvl) + sim.effectiveStats.craftSuccessBonus
             val preview = SkillActionResolver.preview(recipeSpec, sim.skills, successBonus = successBonus)
             if (preview.delaySeconds > 0f) {
                 sim.refreshCddaMovementStats()
@@ -956,9 +957,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
                 val missLabel = preview.missingProficiencies.joinToString(", ") { it.label }
                 val fireTag = if (nearCampfire) " · Stove/Campfire bonus" else ""
-                val stationTag = if (stationBonuses.craftDurationMultiplier(cddaEntry.tab, recipeSpec.skill) < 0.99f) {
-                    if (stationBonuses.nearWorkbench) " · Workbench" else if (stationBonuses.nearWoodenTable) " · Table" else ""
-                } else ""
+                val stationTag = stationBonuses.stationBonusTag(cddaEntry.tab, recipeSpec.skill, skillLvl)
                 val toolTag = if (multitoolMult < 0.99f) " · Multitool" else ""
                 sim.showToast("Crafting $baseOutName (${"%.1f".format(scaledDelay)}s$fireTag$stationTag$toolTag · missing $missLabel)", 0xFFF59E0B)
                 sim.pushHudSnapshot()
@@ -971,7 +970,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             recipeSpec = recipeSpec,
             consumedIngredients = requiredIngredients,
             successBonus = if (cddaEntry != null && recipeSpec != null) {
-                stationBonuses.craftSuccessBonus(cddaEntry.tab, recipeSpec.skill) + sim.effectiveStats.craftSuccessBonus
+                stationBonuses.craftSuccessBonus(cddaEntry.tab, recipeSpec.skill, sim.skills.getLevel(recipeSpec.skill)) + sim.effectiveStats.craftSuccessBonus
             } else 0f,
         )
     }
@@ -1015,6 +1014,13 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             }
             val outName = ItemRegistry.nameOf(recipe.outputItemId)
             val added = sim.addCddaItem(recipe.outputItemId, recipe.outputCount)
+            if (added > 0 && com.example.game.core.CddaPrimitiveTools.isPrimitiveTool(recipe.outputItemId)) {
+                val primDur = com.example.game.core.CddaPrimitiveTools.defaultCraftedDurability(recipe.outputItemId)
+                val idx = sim.slots.indexOfLast { it.itemId == recipe.outputItemId && it.count == 1 && (it.durability <= 0 || it.durability > primDur) }
+                if (idx >= 0) {
+                    sim.slots[idx] = sim.slots[idx].copy(durability = primDur)
+                }
+            }
             if (added < recipe.outputCount) {
                 spawnLootDrop(sim.playerX, sim.playerY + 1.0f, sim.playerZ, recipe.outputItemId, recipe.outputCount - added)
             }

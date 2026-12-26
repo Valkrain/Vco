@@ -391,7 +391,9 @@ class CddaFurnitureConstructionTest {
         assertTrue(bonuses.nearWoodenTable)
         assertTrue(bonuses.nearBookshelf)
         assertEquals(0.80f, bonuses.craftDurationMultiplier(CddaCraftTab.GEAR, SkillId.FABRICATION), 0.01f)
-        assertEquals(0.10f, bonuses.craftSuccessBonus(CddaCraftTab.GEAR, SkillId.FABRICATION), 0.001f)
+        assertEquals(0.04f, bonuses.craftSuccessBonus(CddaCraftTab.GEAR, SkillId.FABRICATION, skillLevel = 0), 0.001f)
+        assertEquals(0.10f, bonuses.craftSuccessBonus(CddaCraftTab.GEAR, SkillId.FABRICATION, skillLevel = 3), 0.001f)
+        assertEquals(0.20f, bonuses.craftSuccessBonus(CddaCraftTab.GEAR, SkillId.FABRICATION, skillLevel = 8), 0.001f)
         assertEquals(0.88f, bonuses.craftDurationMultiplier(CddaCraftTab.MEDICAL, SkillId.HEALTH_CARE), 0.01f)
         assertEquals(1.15f, bonuses.skillXpMultiplier(), 0.001f)
 
