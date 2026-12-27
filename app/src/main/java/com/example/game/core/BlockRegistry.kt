@@ -321,6 +321,12 @@ object BlockRegistry {
         register(BlockDef(BlockId.ASH_DEBRIS, "Ash Debris", CddaTileId.ASH_DEBRIS, CddaTileId.ASH_DEBRIS, CddaTileId.ASH_DEBRIS, 0.35f, ToolType.SHOVEL, translucent = true, solid = false, dropItemId = ItemId.COAL, dropMin = 1, dropMax = 1, xpDrop = 0, colorRgb = 0xFF475569.toInt(), sound = SoundKind.SAND, renderStyle = RenderStyle.CARPET, scope = ContentScope.CDDA))
         // v5 Field Butchery Station (237)
         register(BlockDef(BlockId.BUTCHER_RACK, "Butcher's Rack", CddaTileId.BUTCHER_RACK, CddaTileId.BUTCHER_RACK, CddaTileId.BENCH_WOOD, 0.95f, ToolType.AXE, dropItemId = ItemId.ITEM_BUTCHER_RACK, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFF8C4A32.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.BUTCHER_RACK, scope = ContentScope.CDDA))
+
+        // Smart Power-Grid Controls (238..241)
+        register(BlockDef(BlockId.MASTER_SWITCH, "Master Grid Switch", CddaTileId.CHARGING_STATION, CddaTileId.CORRUGATED_STEEL, CddaTileId.REINFORCED_FRAME, 0.9f, ToolType.PICKAXE, emissive = 0.35f, dropItemId = ItemId.ITEM_MASTER_SWITCH, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFF22D3EE.toInt(), sound = SoundKind.ORE, renderStyle = RenderStyle.GRID_CONTROL, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.DARKNESS_SENSOR, "Darkness Sensor", CddaTileId.SOLAR_PANEL, CddaTileId.CORRUGATED_STEEL, CddaTileId.REINFORCED_FRAME, 0.8f, ToolType.PICKAXE, emissive = 0.30f, dropItemId = ItemId.ITEM_DARKNESS_SENSOR, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFF38BDF8.toInt(), sound = SoundKind.GLASS, renderStyle = RenderStyle.GRID_CONTROL, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.MOTION_SENSOR, "Motion Sensor", CddaTileId.BATTERY_BANK, CddaTileId.CORRUGATED_STEEL, CddaTileId.REINFORCED_FRAME, 0.8f, ToolType.PICKAXE, emissive = 0.35f, dropItemId = ItemId.ITEM_MOTION_SENSOR, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFFF59E0B.toInt(), sound = SoundKind.ORE, renderStyle = RenderStyle.GRID_CONTROL, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.TIMER_RELAY, "Timer Relay", CddaTileId.AUTODOC_RIG, CddaTileId.CORRUGATED_STEEL, CddaTileId.REINFORCED_FRAME, 0.85f, ToolType.PICKAXE, emissive = 0.30f, dropItemId = ItemId.ITEM_TIMER_RELAY, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFF34D399.toInt(), sound = SoundKind.ORE, renderStyle = RenderStyle.GRID_CONTROL, scope = ContentScope.CDDA))
     }
 
     private fun register(def: BlockDef) {
@@ -341,6 +347,9 @@ object BlockRegistry {
         val d = get(id)
         return !d.translucent && d.renderStyle == RenderStyle.CUBE
     }
+
+    /** True for blocks that obstruct line of sight (including recessed closed window curtains). */
+    fun blocksSight(id: Byte): Boolean = isOpaque(id) || id == BlockId.WINDOW_CURTAIN_CLOSED
 
     /** True for full solid cubes that fences automatically connect horizontal rails into. */
     fun isFullCubeSolid(id: Byte): Boolean {

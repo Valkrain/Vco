@@ -109,6 +109,7 @@ enum class ContextActionKind {
     INTERACT_BUTCHER_RACK,
     CLIMB_FENCE,
     THIRD_RAIL_TAP,
+    WATER_CROP,
 }
 
 data class ContextActionPrompt(

@@ -37,6 +37,11 @@ internal class CddaTier3BHandler(private val sim: GameSimulation) {
             sim.showToast("${bionic.label} is already installed.", 0xFF94A3B8)
             return
         }
+        val installLight = sim.computeAmbientLightReading()
+        if (installLight.blocksComplexTasks) {
+            sim.showToast(installLight.blockedReason("install ${bionic.label}"), 0xFFEF4444)
+            return
+        }
 
         val hasAnesthetic = InventoryOps.countOf(sim.slots, ItemId.ANESTHETIC_KIT) > 0
         val nearAutodoc = sim.cddaPowerGrid.isAutodocPoweredNear(

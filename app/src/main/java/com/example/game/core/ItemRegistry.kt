@@ -420,6 +420,20 @@ object ItemId {
     const val SINEW = 576
     const val LAMP_OIL = 577
     const val ITEM_BUTCHER_RACK = 578
+
+    // Craftable Firearm Mods (579..584)
+    const val MOD_SUPPRESSOR = 579
+    const val MOD_REFLEX_SIGHT = 580
+    const val MOD_EXTENDED_MAG = 581
+    const val MOD_FOREGRIP = 582
+    const val MOD_COMPENSATOR = 583
+    const val MOD_WEAPON_LIGHT = 584
+
+    // Smart Invisible-Link Power-Grid Controls (585..588)
+    const val ITEM_MASTER_SWITCH = 585
+    const val ITEM_DARKNESS_SENSOR = 586
+    const val ITEM_MOTION_SENSOR = 587
+    const val ITEM_TIMER_RELAY = 588
 }
 
 data class ItemDef(

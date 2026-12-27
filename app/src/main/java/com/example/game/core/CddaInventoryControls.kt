@@ -63,19 +63,34 @@ object CddaInventoryControls {
 
     fun loadedGearSpecFor(itemId: Int): LoadedGearSpec? = LOADED_GEAR_SPECS[itemId]
 
-    fun loadedUnits(slot: InventorySlot, spec: LoadedGearSpec): Int =
-        (slot.durability.coerceIn(0, spec.maxDurability) / spec.chargePerUnit.coerceAtLeast(1))
+    fun loadedUnits(slot: InventorySlot, spec: LoadedGearSpec): Int {
+        val cap = if (spec.kind == GearLoadKind.AMMO && CddaFirearmSystem.isFirearm(slot.itemId)) {
+            CddaFirearmMods.effectiveMagCapacity(slot) * spec.chargePerUnit
+        } else {
+            spec.maxDurability
+        }
+        return (slot.durability.coerceIn(0, cap) / spec.chargePerUnit.coerceAtLeast(1))
+    }
 
     fun loadedStatusLabel(slot: InventorySlot): String? {
         val spec = loadedGearSpecFor(slot.itemId) ?: return null
         val units = loadedUnits(slot, spec)
         return when (spec.kind) {
             GearLoadKind.AMMO -> {
+                val maxUnits = if (CddaFirearmSystem.isFirearm(slot.itemId)) {
+                    CddaFirearmMods.effectiveMagCapacity(slot)
+                } else {
+                    spec.maxUnits
+                }
+                val modSuffix = if (CddaFirearmSystem.isFirearm(slot.itemId)) {
+                    val cnt = CddaFirearmMods.installedCount(slot)
+                    if (cnt > 0) " · ${cnt}M" else ""
+                } else ""
                 if (CddaFirearmSystem.isJammed(slot)) {
-                    "JAM! $units/${spec.maxUnits}"
+                    "JAM! $units/$maxUnits$modSuffix"
                 } else {
                     val foul = CddaFirearmSystem.foulingOf(slot)
-                    val base = if (CddaFirearmSystem.isSpareMagazine(slot.itemId)) "Spare $units/${spec.maxUnits}" else "Mag $units/${spec.maxUnits}"
+                    val base = if (CddaFirearmSystem.isSpareMagazine(slot.itemId)) "Spare $units/$maxUnits" else "Mag $units/$maxUnits$modSuffix"
                     if (foul >= CddaFirearmSystem.FOULING_WARN_THRESHOLD) "$base · ${foul}%" else base
                 }
             }

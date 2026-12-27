@@ -1193,6 +1193,18 @@ object CddaItemCatalog {
         ItemDef(ItemId.ITEM_SMOKING_RACK, "Smoking Rack", ItemCategory.BLOCK, maxStack = 4, placeBlockId = BlockId.SMOKING_RACK, primaryColor = 0xFF9C6D46.toInt(), secondaryColor = 0xFF543820.toInt(), iconStyle = IconStyle.SMOKING_RACK_ICON, scope = ContentScope.CDDA),
         // v5 Field Butchery Station (578)
         ItemDef(ItemId.ITEM_BUTCHER_RACK, "Butcher's Rack", ItemCategory.BLOCK, maxStack = 4, placeBlockId = BlockId.BUTCHER_RACK, primaryColor = 0xFF8C4A32.toInt(), secondaryColor = 0xFF4A2511.toInt(), iconStyle = IconStyle.BUTCHER_RACK_ICON, scope = ContentScope.CDDA),
+        // Craftable Firearm Mods (579..584)
+        ItemDef(ItemId.MOD_SUPPRESSOR, "Suppressor Mod", ItemCategory.MATERIAL, maxStack = 4, primaryColor = 0xFF334155.toInt(), secondaryColor = 0xFF94A3B8.toInt(), iconStyle = IconStyle.STEEL_HARDWARE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.MOD_REFLEX_SIGHT, "Reflex Sight Mod", ItemCategory.MATERIAL, maxStack = 4, primaryColor = 0xFF22D3EE.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.CIRCUIT_BOARD, scope = ContentScope.CDDA),
+        ItemDef(ItemId.MOD_EXTENDED_MAG, "Extended Mag Mod", ItemCategory.MATERIAL, maxStack = 4, primaryColor = 0xFF64748B.toInt(), secondaryColor = 0xFF0F172A.toInt(), iconStyle = IconStyle.STEEL_HARDWARE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.MOD_FOREGRIP, "Foregrip Mod", ItemCategory.MATERIAL, maxStack = 4, primaryColor = 0xFF475569.toInt(), secondaryColor = 0xFF9C6D46.toInt(), iconStyle = IconStyle.STEEL_HARDWARE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.MOD_COMPENSATOR, "Compensator Mod", ItemCategory.MATERIAL, maxStack = 4, primaryColor = 0xFF94A3B8.toInt(), secondaryColor = 0xFF334155.toInt(), iconStyle = IconStyle.STEEL_HARDWARE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.MOD_WEAPON_LIGHT, "Tactical Light Mod", ItemCategory.MATERIAL, maxStack = 4, primaryColor = 0xFFFDE68A.toInt(), secondaryColor = 0xFF334155.toInt(), iconStyle = IconStyle.FLASHLIGHT, scope = ContentScope.CDDA),
+        // Smart Power-Grid Controls (585..588)
+        ItemDef(ItemId.ITEM_MASTER_SWITCH, "Master Grid Switch", ItemCategory.BLOCK, maxStack = 8, placeBlockId = BlockId.MASTER_SWITCH, primaryColor = 0xFF22D3EE.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.CHARGER_ICON, scope = ContentScope.CDDA),
+        ItemDef(ItemId.ITEM_DARKNESS_SENSOR, "Darkness Sensor", ItemCategory.BLOCK, maxStack = 8, placeBlockId = BlockId.DARKNESS_SENSOR, primaryColor = 0xFF38BDF8.toInt(), secondaryColor = 0xFF0F172A.toInt(), iconStyle = IconStyle.SOLAR_PANEL_ICON, scope = ContentScope.CDDA),
+        ItemDef(ItemId.ITEM_MOTION_SENSOR, "Motion Sensor", ItemCategory.BLOCK, maxStack = 8, placeBlockId = BlockId.MOTION_SENSOR, primaryColor = 0xFFF59E0B.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.BATTERY_BANK_ICON, scope = ContentScope.CDDA),
+        ItemDef(ItemId.ITEM_TIMER_RELAY, "Timer Relay", ItemCategory.BLOCK, maxStack = 8, placeBlockId = BlockId.TIMER_RELAY, primaryColor = 0xFF34D399.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.AUTODOC_ICON, scope = ContentScope.CDDA),
     ) + BionicId.entries.map { b ->
         ItemDef(
             id = b.itemId,

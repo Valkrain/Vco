@@ -81,13 +81,21 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
         val spawnZ = oz + ndz * 0.65f
 
         val traitSpreadMult = if (isCdda) sim.effectiveStats.rangedSpreadMultiplier else 1f
+        val modStats = if (isCdda && held.itemId == itemId) {
+            com.example.game.core.CddaFirearmMods.effectiveStats(held)
+        } else {
+            com.example.game.core.FirearmEffectiveStats()
+        }
+        val effCritChance = (profile.critChance + modStats.critBonus).coerceIn(0f, 0.95f)
+        val effSpreadMult = profile.spreadMultiplier * traitSpreadMult * modStats.spreadMult
+        val effCooldownMult = profile.cooldownMultiplier * modStats.cooldownMult
         when (itemId) {
             ItemId.PISTOL -> {
                 val speed = 38f * profile.velocityMultiplier
                 val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                    7.5f, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
+                    7.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
                 )
-                val jitter = 0.018f * profile.spreadMultiplier * traitSpreadMult
+                val jitter = 0.018f * effSpreadMult
                 val sx = ndx + rx * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter) + ux * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
                 val sy = ndy + uy * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
                 val sz = ndz + rz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter) + uz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
@@ -101,15 +109,15 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                 )
                 p.recordTrailPoint(spawnX, spawnY, spawnZ)
                 sim.projectiles.add(p)
-                sim.bowCooldown = 0.22f * profile.cooldownMultiplier
+                sim.bowCooldown = 0.22f * effCooldownMult
                 sim.screenShake = maxOf(sim.screenShake, 0.14f)
             }
             ItemId.SMG -> {
                 val speed = 36f * profile.velocityMultiplier
-                val spread = 0.052f * profile.spreadMultiplier * traitSpreadMult
-                // Rapid 9mm bullet with recoil spread tightened by SMGs + Marksmanship + Recoil Control
+                val spread = 0.052f * effSpreadMult
+                // Rapid 9mm bullet with recoil spread tightened by SMGs + Marksmanship + Recoil Control + Mods
                 val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                    5.5f, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
+                    5.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
                 )
                 val jx = (sim.rng.nextFloat() - 0.5f) * 2f * spread
                 val jy = (sim.rng.nextFloat() - 0.5f) * 2f * spread
@@ -126,13 +134,13 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                 )
                 p.recordTrailPoint(spawnX, spawnY, spawnZ)
                 sim.projectiles.add(p)
-                sim.bowCooldown = 0.10f * profile.cooldownMultiplier
+                sim.bowCooldown = 0.10f * effCooldownMult
                 sim.screenShake = maxOf(sim.screenShake, 0.10f)
                 sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.RECOIL_CONTROL, 3, announce = false)
             }
             ItemId.SHOTGUN -> {
                 val speed = 30f * profile.velocityMultiplier
-                val spreadScale = profile.spreadMultiplier * traitSpreadMult
+                val spreadScale = effSpreadMult
                 val offsets = listOf(
                     0f to 0f,
                     0.065f to 0.015f,
@@ -146,7 +154,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                     val sz = ndz + rz * (oxs * spreadScale) + uz * (oys * spreadScale)
                     val sl = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.001f)
                     val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                        3.5f, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
+                        3.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
                     )
                     val p = Projectile(
                         x = spawnX, y = spawnY, z = spawnZ,
@@ -158,13 +166,13 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                     p.recordTrailPoint(spawnX, spawnY, spawnZ)
                     sim.projectiles.add(p)
                 }
-                sim.bowCooldown = 0.55f * profile.cooldownMultiplier
+                sim.bowCooldown = 0.55f * effCooldownMult
                 sim.screenShake = maxOf(sim.screenShake, 0.30f)
             }
             ItemId.GRENADE_LAUNCHER -> {
                 val speed = 22f * profile.velocityMultiplier
                 val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                    18.5f, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
+                    18.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
                 )
                 val g = Projectile(
                     x = spawnX, y = spawnY, z = spawnZ,
@@ -176,14 +184,14 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                 )
                 g.recordTrailPoint(spawnX, spawnY, spawnZ)
                 sim.projectiles.add(g)
-                sim.bowCooldown = 0.68f * profile.cooldownMultiplier
+                sim.bowCooldown = 0.68f * effCooldownMult
                 sim.screenShake = maxOf(sim.screenShake, 0.34f)
                 sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.ORDNANCE_HANDLING, 6, announce = false)
             }
             else -> {
                 val speed = 52f * profile.velocityMultiplier
                 val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                    14.0f, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
+                    14.0f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
                 )
                 val p = Projectile(
                     x = spawnX, y = spawnY, z = spawnZ,
@@ -194,7 +202,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                 )
                 p.recordTrailPoint(spawnX, spawnY, spawnZ)
                 sim.projectiles.add(p)
-                sim.bowCooldown = 0.40f * profile.cooldownMultiplier
+                sim.bowCooldown = 0.40f * effCooldownMult
                 sim.screenShake = maxOf(sim.screenShake, 0.22f)
             }
         }
@@ -209,7 +217,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             ItemId.SHOTGUN -> 94f
             ItemId.GRENADE_LAUNCHER -> 84f
             else -> 92f
-        }
+        } * modStats.noiseMult
         sim.zombieAndStealthSystem.emitNoise(spawnX, spawnY, spawnZ, gunNoiseDb)
         if (isCdda && updatedHeld.itemId == itemId) {
             val skillLv = sim.skills.getLevel(profile.weaponSkill)

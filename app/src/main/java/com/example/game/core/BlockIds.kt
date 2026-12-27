@@ -24,7 +24,7 @@ enum class RenderStyle {
     CUBE, CROSS_QUAD, CARPET, SLAB, STAIRS, FENCE, TORCH, DOOR, SIGN, WALL_PANEL, WIRE, LEVER, COMPOSTER,
     COT, TABLE, STOVE, WORKBENCH, SPIKE_TRAP,
     TERMINAL, CURTAIN_WINDOW, SOLAR_PANEL, BATTERY_BANK, FUEL_GENERATOR, WORKLIGHT,
-    MINIFRIDGE, CHARGING_STATION, AUTODOC_RIG, RAIN_FUNNEL, SMOKING_RACK, BUTCHER_RACK,
+    MINIFRIDGE, CHARGING_STATION, AUTODOC_RIG, RAIN_FUNNEL, SMOKING_RACK, BUTCHER_RACK, GRID_CONTROL,
 }
 
 /** Fixed 16x16 grid indices inside the 1024x1024 procedural RGBA texture atlas (64x64 per tile, 0..255). */
@@ -618,7 +618,13 @@ object BlockId {
     // v5 Field Butchery Station (237)
     const val BUTCHER_RACK: Byte = (237).toByte()
 
-    const val MAX_ID: Int = 237
+    // Smart Power-Grid Controls (238..241)
+    const val MASTER_SWITCH: Byte = (238).toByte()
+    const val DARKNESS_SENSOR: Byte = (239).toByte()
+    const val MOTION_SENSOR: Byte = (240).toByte()
+    const val TIMER_RELAY: Byte = (241).toByte()
+
+    const val MAX_ID: Int = 241
 
     fun isCddaContainer(id: Byte): Boolean =
         id == SUPPLY_CRATE || id == METAL_LOCKER || id == STORE_SHELF || id == TOOL_BIN || id == SECURITY_SAFE
@@ -646,7 +652,11 @@ object BlockId {
         POWERED_WORKLIGHT,
         POWERED_MINIFRIDGE,
         CHARGING_STATION,
-        AUTODOC_RIG -> true
+        AUTODOC_RIG,
+        MASTER_SWITCH,
+        DARKNESS_SENSOR,
+        MOTION_SENSOR,
+        TIMER_RELAY -> true
         else -> false
     }
 

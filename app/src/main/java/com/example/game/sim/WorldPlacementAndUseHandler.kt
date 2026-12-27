@@ -413,7 +413,11 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 BlockId.POWERED_WORKLIGHT,
                 BlockId.POWERED_MINIFRIDGE,
                 BlockId.CHARGING_STATION,
-                BlockId.AUTODOC_RIG -> {
+                BlockId.AUTODOC_RIG,
+                BlockId.MASTER_SWITCH,
+                BlockId.DARKNESS_SENSOR,
+                BlockId.MOTION_SENSOR,
+                BlockId.TIMER_RELAY -> {
                     val kind = com.example.game.core.PowerNodeKind.fromBlockId(hitBlock)
                     if (kind != null && sim.cddaPowerGrid.nodeAt(hit.x, hit.y, hit.z) == null) {
                         sim.cddaPowerGrid.placeNode(hit.x, hit.y, hit.z, kind)

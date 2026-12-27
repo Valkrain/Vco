@@ -52,6 +52,7 @@ class CddaTimedActionsAndPaperDollTest {
         sim.zombieAndStealthSystem.corpses.clear()
         for (i in 0 until InventoryOps.TOTAL_SLOTS) sim.slots[i] = InventorySlot()
         sim.selectedHotbarIndex = 0
+        sim.rng = kotlin.random.Random(seed)
         sim.refreshCddaMovementStats()
         return sim
     }
@@ -151,7 +152,7 @@ class CddaTimedActionsAndPaperDollTest {
         // Simulate Pack / Paper Doll drawer open (simPaused = true, inPauseMenu = false)
         sim.input.simPaused = true
         sim.input.inPauseMenu = false
-        val z = spawnChasingZombie(sim, distX = 14.0f)
+        val z = spawnChasingZombie(sim, distX = 28.0f)
 
         // Browsing with no active action keeps zombies frozen
         val browsingStartDist = hypot((z.x - sim.playerX).toDouble(), (z.z - sim.playerZ).toDouble())

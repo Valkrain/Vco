@@ -118,6 +118,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.cddaMutations.reset()
         sim.cddaTraps.clear()
         sim.cddaPowerGrid.clear()
+        sim.cddaAgriculture.clear()
         sim.cddaMetabolism.reset()
         sim.cddaPreservation.reset()
         sim.cddaFireAndSmoke.reset()
@@ -502,6 +503,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                     com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "TERM"),
                 ),
             )
+            sim.cddaAgriculture.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "AGRI"))
             sim.inspectedPowerNodeCoord = null
             sim.refreshCddaMovementStats()
             sim.syncScalarHealthFromLimbs()
@@ -511,6 +513,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.cddaMutations.reset()
             sim.cddaTraps.clear()
             sim.cddaPowerGrid.clear()
+            sim.cddaAgriculture.clear()
             sim.cddaMetabolism.reset()
             sim.cddaPreservation.reset()
             sim.cddaFireAndSmoke.reset()
@@ -959,6 +962,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 terminalFlagsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                     com.example.game.core.CddaTerminalSystem.serializeFlags(sim.terminalFlags)
                 } else "",
+                agricultureBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaAgriculture.serialize() else "",
             ),
         )
         sim.onRequestSave(
@@ -1241,6 +1245,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                                 nodeEnabled = node.enabled,
                                 fuelPercent = node.fuelPercent,
                                 cluster = cluster,
+                                sensorMode = node.sensorMode,
+                                sensorParam = node.sensorParam,
+                                sensorTriggered = node.sensorTriggered,
                             )
                         } else null
                     }
@@ -1320,6 +1327,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 isHandsOccupied = sim.isHandsOccupiedForTraversal(),
                 handsOccupiedLabel = sim.handsOccupiedReasonLabel(),
                 activeTerminal = if (isCddaMode) sim.terminalHandler.buildHudState() else null,
+                ambientLight = if (isCddaMode) sim.computeAmbientLightReading() else com.example.game.core.AmbientLightReading(),
+                targetedCrop = if (isCddaMode && hit != null) sim.farmingAndFireSystem.inspectCropAt(hit.x, hit.y, hit.z) else null,
             ),
         )
     }

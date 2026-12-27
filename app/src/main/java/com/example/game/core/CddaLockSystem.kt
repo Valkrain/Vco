@@ -225,6 +225,7 @@ object CddaLockSystem {
         corpsesBlob: String = "",
         boilStationsBlob: String = "",
         terminalFlagsBlob: String = "",
+        agricultureBlob: String = "",
     ): String {
         val unlockedPart = encodeUnlocked(unlocked)
         val base = when {
@@ -260,6 +261,7 @@ object CddaLockSystem {
         if (corpsesBlob.isNotBlank()) sb.append(";CORP=").append(corpsesBlob)
         if (boilStationsBlob.isNotBlank()) sb.append(";BOIL=").append(boilStationsBlob)
         if (terminalFlagsBlob.isNotBlank()) sb.append(";TERM=").append(terminalFlagsBlob)
+        if (agricultureBlob.isNotBlank()) sb.append(";AGRI=").append(agricultureBlob)
         return sb.toString()
     }
 

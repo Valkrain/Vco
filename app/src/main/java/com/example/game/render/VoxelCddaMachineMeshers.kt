@@ -36,6 +36,7 @@ internal object VoxelCddaMachineMeshers {
             RenderStyle.RAIN_FUNNEL -> emitRainFunnel(wx, wy, wz, def, sink)
             RenderStyle.SMOKING_RACK -> emitSmokingRack(wx, wy, wz, facing, def, sink)
             RenderStyle.BUTCHER_RACK -> emitButcherRack(wx, wy, wz, facing, def, sink)
+            RenderStyle.GRID_CONTROL -> emitGridControl(wx, wy, wz, facing, def, sink)
             else -> Unit
         }
     }
@@ -264,5 +265,42 @@ internal object VoxelCddaMachineMeshers {
         box(sink, wx, wy, wz, 0.29f, 0.62f, 0.47f, 0.35f, 0.88f, 0.53f, iron, iron, iron, iron, 0f, facing)
         box(sink, wx, wy, wz, 0.47f, 0.56f, 0.47f, 0.53f, 0.88f, 0.53f, iron, iron, iron, iron, 0f, facing)
         box(sink, wx, wy, wz, 0.65f, 0.62f, 0.47f, 0.71f, 0.88f, 0.53f, iron, iron, iron, iron, 0f, facing)
+    }
+
+    /** Compact cel-shaded control boxes for Master Switch, Darkness Sensor, Motion Sensor, and Timer Relay. */
+    private fun emitGridControl(wx: Int, wy: Int, wz: Int, facing: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
+        val frame = CddaTileId.REINFORCED_FRAME
+        val steel = CddaTileId.CORRUGATED_STEEL
+        val accentTile = when (def.id) {
+            com.example.game.core.BlockId.MASTER_SWITCH -> TileId.SWATCH_DIAMOND
+            com.example.game.core.BlockId.DARKNESS_SENSOR -> TileId.SWATCH_TIDE
+            com.example.game.core.BlockId.MOTION_SENSOR -> TileId.SWATCH_GOLD
+            else -> TileId.SWATCH_GLOW_GREEN
+        }
+        // Mounting plinth + sealed housing
+        box(sink, wx, wy, wz, 0.24f, 0.0f, 0.24f, 0.76f, 0.12f, 0.76f, frame, frame, frame, frame, 0f, facing)
+        box(sink, wx, wy, wz, 0.28f, 0.12f, 0.30f, 0.72f, 0.66f, 0.70f, steel, steel, frame, steel, 0f, facing)
+        when (def.id) {
+            com.example.game.core.BlockId.MASTER_SWITCH -> {
+                // Heavy recessed lever handle + glowing breaker bar
+                box(sink, wx, wy, wz, 0.42f, 0.32f, 0.69f, 0.58f, 0.56f, 0.80f, accentTile, accentTile, frame, accentTile, 0.42f, facing)
+                box(sink, wx, wy, wz, 0.34f, 0.20f, 0.69f, 0.66f, 0.26f, 0.73f, TileId.SWATCH_FIRE, TileId.SWATCH_FIRE, frame, TileId.SWATCH_FIRE, 0.28f, facing)
+            }
+            com.example.game.core.BlockId.DARKNESS_SENSOR -> {
+                // Top optical photodiode dome + side shroud
+                box(sink, wx, wy, wz, 0.34f, 0.66f, 0.36f, 0.66f, 0.82f, 0.64f, accentTile, accentTile, frame, accentTile, 0.38f, facing)
+                box(sink, wx, wy, wz, 0.44f, 0.82f, 0.44f, 0.56f, 0.90f, 0.56f, TileId.SWATCH_WHITE, accentTile, frame, accentTile, 0.50f, facing)
+            }
+            com.example.game.core.BlockId.MOTION_SENSOR -> {
+                // Angled amber lens hood + indicator LED
+                box(sink, wx, wy, wz, 0.34f, 0.36f, 0.68f, 0.66f, 0.58f, 0.78f, accentTile, accentTile, frame, accentTile, 0.48f, facing)
+                box(sink, wx, wy, wz, 0.46f, 0.66f, 0.46f, 0.54f, 0.86f, 0.54f, frame, frame, frame, frame, 0f, facing)
+            }
+            else -> {
+                // Timer Relay dual dial face + emerald pulse strip
+                box(sink, wx, wy, wz, 0.34f, 0.30f, 0.68f, 0.66f, 0.58f, 0.74f, accentTile, accentTile, frame, accentTile, 0.42f, facing)
+                box(sink, wx, wy, wz, 0.40f, 0.66f, 0.40f, 0.60f, 0.76f, 0.60f, steel, frame, frame, frame, 0f, facing)
+            }
+        }
     }
 }

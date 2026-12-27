@@ -107,6 +107,7 @@ internal fun CraftAndPackContent(
     var pendingDecantFromSlot by remember { mutableStateOf<Int?>(null) }
     var pendingRepairKitSlot by remember { mutableStateOf<Int?>(null) }
     var pendingSewingKitSlot by remember { mutableStateOf<Int?>(null) }
+    var pendingModWeaponSlot by remember { mutableStateOf<Int?>(null) }
     var inspectedSlotIndex by remember {
         mutableStateOf<Int?>(hud.selectedHotbarIndex)
     }
@@ -197,6 +198,20 @@ internal fun CraftAndPackContent(
                 pendingSewingKitSlot = null
             },
             onDismiss = { pendingSewingKitSlot = null },
+        )
+    }
+
+    val modWeaponIdx = pendingModWeaponSlot
+    val modWeaponSlot = modWeaponIdx?.let { hud.slots.getOrNull(it)?.takeIf { s -> !s.isEmpty && CddaFirearmSystem.isFirearm(s.itemId) } }
+    if (isCdda && modWeaponIdx != null && modWeaponSlot != null) {
+        GunModPickerDialog(
+            firearmSlotIndex = modWeaponIdx,
+            firearmSlot = modWeaponSlot,
+            slots = hud.slots,
+            ambientLight = hud.ambientLight,
+            onAttach = { modId -> onCommand(GameCommand.AttachFirearmMod(modWeaponIdx, modId)) },
+            onDetach = { modId -> onCommand(GameCommand.DetachFirearmMod(modWeaponIdx, modId)) },
+            onDismiss = { pendingModWeaponSlot = null },
         )
     }
 
@@ -452,6 +467,11 @@ internal fun CraftAndPackContent(
                 ) {
                     { pendingDecantFromSlot = inspectedIdx }
                 } else null,
+                onModWeapon = if (isCdda && !inspectingWorn && inspectedSlot != null && inspectedIdx != null &&
+                    inspectedIdx in 0 until 36 && CddaFirearmSystem.isFirearm(inspectedSlot.itemId)
+                ) {
+                    { pendingModWeaponSlot = inspectedIdx }
+                } else null,
             )
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val slotSize = 48.dp
@@ -695,6 +715,49 @@ internal fun CraftAndPackContent(
                     }
                 }
                 if (!showGroundPanel) {
+                    val lightReading = hud.ambientLight
+                    val lightColor = Color(lightReading.tier.accentHex)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ObsidianSlateDeep, RoundedCornerShape(6.dp))
+                            .border(1.dp, lightColor.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("cdda_craft_light_bar"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "LIGHT: ${lightReading.tier.label}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = lightColor,
+                        )
+                        Text(
+                            text = lightReading.sourceLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MutedMist,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                        )
+                        if (lightReading.blocksComplexTasks) {
+                            Text(
+                                text = "Complex blocked",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFEF4444),
+                            )
+                        } else {
+                            val basicMult = lightReading.durationMultiplier(com.example.game.core.LightTaskKind.BASIC)
+                            if (basicMult > 1f) {
+                                Text(
+                                    text = "Slow (${"%.2f".format(basicMult)}x)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SolarGold,
+                                )
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         CddaCraftTab.entries.forEach { tab ->
                             val active = tab == selectedCddaTab

@@ -52,7 +52,17 @@ internal fun PowerGridInspectorBar(
     modifier: Modifier = Modifier,
 ) {
     val cluster = inspector.cluster
-    val statusColor = if (cluster.isPowered) VoidEmerald else SolarGold
+    val statusColor = when {
+        cluster.masterOff -> CrimsonHeart
+        cluster.isPowered -> VoidEmerald
+        else -> SolarGold
+    }
+    val statusLabel = when {
+        cluster.masterOff -> "MASTER OFF"
+        cluster.isPowered -> "POWERED"
+        cluster.automationControlled && !cluster.automationActive -> "STANDBY"
+        else -> "OFFLINE"
+    }
     val netSign = if (cluster.netWatts >= 0f) "+" else ""
 
     Column(
@@ -83,9 +93,30 @@ internal fun PowerGridInspectorBar(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Cluster: ${cluster.nodeCount} nodes · ${if (cluster.isPowered) "POWERED" else "OFFLINE"}",
+                    text = "Cluster: ${cluster.nodeCount} nodes · $statusLabel",
                     style = MaterialTheme.typography.labelSmall,
                     color = statusColor,
+                )
+            }
+            if (inspector.nodeKind.isController) {
+                val pillText = when (inspector.nodeKind) {
+                    PowerNodeKind.MASTER_SWITCH -> if (inspector.nodeEnabled) "ON" else "OFF"
+                    else -> if (inspector.sensorTriggered) "TRIGGERED" else "STANDBY"
+                }
+                val pillColor = when {
+                    inspector.nodeKind == PowerNodeKind.MASTER_SWITCH -> if (inspector.nodeEnabled) VoidEmerald else CrimsonHeart
+                    inspector.sensorTriggered -> VoidEmerald
+                    else -> SolarGold
+                }
+                Text(
+                    text = pillText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = ObsidianSlateDeep,
+                    modifier = Modifier
+                        .background(pillColor, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .testTag("power_node_status_pill"),
                 )
             }
             IconButton(
@@ -157,6 +188,23 @@ internal fun PowerGridInspectorBar(
             }
         }
 
+        if (inspector.nodeKind.isController) {
+            val modeText = com.example.game.core.PowerControlModes.labelFor(
+                inspector.nodeKind,
+                inspector.sensorMode,
+                inspector.sensorParam,
+            )
+            if (modeText.isNotEmpty()) {
+                Text(
+                    text = "Control Mode: $modeText",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = GridCyan,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("power_node_mode_label"),
+                )
+            }
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -170,6 +218,29 @@ internal fun PowerGridInspectorBar(
                 modifier = Modifier.weight(1f).height(48.dp).testTag("btn_toggle_power_node"),
             ) {
                 Text(if (inspector.nodeEnabled) "Switch OFF" else "Switch ON", fontWeight = FontWeight.Bold)
+            }
+            if (inspector.nodeKind == PowerNodeKind.DARKNESS_SENSOR || inspector.nodeKind == PowerNodeKind.TIMER_RELAY) {
+                OutlinedButton(
+                    onClick = { onCommand(GameCommand.CyclePowerNodeMode(inspector.x, inspector.y, inspector.z)) },
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("btn_cycle_power_mode"),
+                ) {
+                    Text("Cycle Mode", color = GridCyan, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (inspector.nodeKind == PowerNodeKind.MOTION_SENSOR ||
+                (inspector.nodeKind == PowerNodeKind.TIMER_RELAY &&
+                    inspector.sensorMode == com.example.game.core.PowerControlModes.TIMER_PULSE)
+            ) {
+                OutlinedButton(
+                    onClick = { onCommand(GameCommand.CyclePowerNodeParam(inspector.x, inspector.y, inspector.z)) },
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("btn_cycle_power_param"),
+                ) {
+                    Text(
+                        if (inspector.nodeKind == PowerNodeKind.MOTION_SENSOR) "Hold ${inspector.sensorParam}s" else "${inspector.sensorParam}s",
+                        color = SolarGold,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
             if (inspector.nodeKind.usesFuel) {
                 OutlinedButton(

@@ -206,7 +206,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             val sz = floor(z1 + dz * t).toInt()
             if (!sim.world.inBounds(sx, sy, sz)) continue
             val b = sim.world.getBlock(sx, sy, sz)
-            if (BlockRegistry.isOpaque(b)) return false
+            if (BlockRegistry.blocksSight(b)) return false
             if (sim.farmingAndFireSystem.sampleSmokeDensityAt(sx + 0.5f, sy + 0.5f, sz + 0.5f) >= 0.55f) return false
         }
         return true

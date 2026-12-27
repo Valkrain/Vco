@@ -338,6 +338,7 @@ class GameSimulation(
     val cddaCraftQueue = com.example.game.core.CddaCraftQueueManager()
     val cddaButchery = com.example.game.core.CddaAnimalButcheryManager()
     val cddaBoilStations = com.example.game.core.HeatBoilStationManager()
+    val cddaAgriculture = com.example.game.core.CddaAgricultureManager()
     val activeCampFlares = ArrayList<ActiveCampFlare>()
     private var smokeParticleAccum: Float = 0f
     var activeTerminalCoord: com.example.game.core.ContainerCoord? = null
@@ -522,6 +523,13 @@ class GameSimulation(
         if (isHandsOccupiedForTraversal()) {
             notifyHandsOccupied()
             return com.example.game.core.MedicalActionOutcome(false, handsOccupiedReasonLabel(), 0xFFF59E0B)
+        }
+        val medTask = com.example.game.core.CddaAmbientLight.taskKindForMedicalItem(itemId)
+        val medLight = computeAmbientLightReading()
+        if (medTask == com.example.game.core.LightTaskKind.COMPLEX && medLight.blocksComplexTasks) {
+            val msg = medLight.blockedReason("perform advanced first aid")
+            showToast(msg, 0xFFEF4444)
+            return com.example.game.core.MedicalActionOutcome(false, msg, 0xFFEF4444)
         }
         val available = if (consumeFromSlotIndex != null && consumeFromSlotIndex in slots.indices) {
             slots[consumeFromSlotIndex].itemId == itemId && slots[consumeFromSlotIndex].count > 0
@@ -1935,7 +1943,13 @@ class GameSimulation(
                 if (bTick.adrenalineExpired) {
                     refreshCddaMovementStats()
                 }
-                val gridReport = cddaPowerGrid.tick(simDt, dayTime, weatherState.solarMultiplier())
+                val motionPositions = buildList {
+                    add(Triple(playerX, playerY, playerZ))
+                    for (z in zombieAndStealthSystem.zombies) {
+                        add(Triple(z.x, z.y, z.z))
+                    }
+                }
+                val gridReport = cddaPowerGrid.tick(simDt, dayTime, weatherState.solarMultiplier(), motionPositions)
                 for ((coord, rad) in gridReport.activeGeneratorNoiseCoords) {
                     zombieAndStealthSystem.emitNoise(coord.x + 0.5f, coord.y + 0.5f, coord.z + 0.5f, rad)
                 }
@@ -2291,8 +2305,63 @@ class GameSimulation(
                     cmd.choice,
                     cmd.targetGarmentSlotIndex,
                 )
+                is GameCommand.CyclePowerNodeMode -> {
+                    val updated = cddaPowerGrid.cycleSensorMode(cmd.x, cmd.y, cmd.z)
+                    if (updated != null) {
+                        syncWorklightLighting()
+                        audio.playLeverClick()
+                        val modeLabel = com.example.game.core.PowerControlModes.labelFor(updated.kind, updated.sensorMode, updated.sensorParam)
+                        showToast("${updated.kind.label}: $modeLabel", 0xFF22D3EE)
+                        saveDirty = true
+                        pushHudSnapshot()
+                    }
+                }
+                is GameCommand.CyclePowerNodeParam -> {
+                    val updated = cddaPowerGrid.cycleSensorParam(cmd.x, cmd.y, cmd.z)
+                    if (updated != null) {
+                        audio.playLeverClick()
+                        showToast("${updated.kind.label}: ${updated.sensorParam}s", 0xFF22D3EE)
+                        saveDirty = true
+                        pushHudSnapshot()
+                    }
+                }
+                is GameCommand.AttachFirearmMod -> CddaFirearmModHandler.attachMod(this, cmd.firearmSlotIndex, cmd.modId)
+                is GameCommand.DetachFirearmMod -> CddaFirearmModHandler.detachMod(this, cmd.firearmSlotIndex, cmd.modId)
             }
         }
+    }
+
+    internal fun computeAmbientLightReading(): com.example.game.core.AmbientLightReading {
+        val px = kotlin.math.floor(playerX).toInt()
+        val py = kotlin.math.floor(playerY + 1.0f).toInt()
+        val pz = kotlin.math.floor(playerZ).toInt()
+        val sky = world.getSkyLightRaw(px, py, pz)
+        val blk = maxOf(world.getBlockLightRaw(px, py, pz), world.getBlockLightRaw(px, (py - 1).coerceAtLeast(0), pz))
+        val heldSlot = slots.getOrNull(selectedHotbarIndex) ?: InventorySlot()
+        val heldWeaponLight = com.example.game.core.CddaFirearmMods.providesLight(heldSlot)
+        val nearFlare = activeCampFlares.any { f ->
+            val dx = f.x - playerX
+            val dy = f.y - playerY
+            val dz = f.z - playerZ
+            dx * dx + dy * dy + dz * dz <= com.example.game.core.CddaAmbientLight.CAMP_FLARE_RADIUS * com.example.game.core.CddaAmbientLight.CAMP_FLARE_RADIUS
+        }
+        val bMods = cddaBionics.computeModifiers()
+        val heldForLight = when {
+            heldSlot.itemId == com.example.game.core.ItemId.FLASHLIGHT && !flashlightOn -> 0
+            else -> heldSlot.itemId
+        }
+        return com.example.game.core.CddaAmbientLight.evaluate(
+            skyLightRaw = sky,
+            blockLightRaw = blk,
+            dayTime = dayTime,
+            weatherSkyDarken = weatherState.weather.skyDarken,
+            heldItemId = heldForLight,
+            heldWeaponHasLightMod = heldWeaponLight,
+            hasActiveFlareNear = nearFlare,
+            bionicFlashlightActive = bMods.headlightActive || cddaBionics.isActive(com.example.game.core.BionicId.FLASHLIGHT),
+            bionicNightVisionActive = false,
+            carriedLitGlowstick = activeCampFlares.isNotEmpty() && nearFlare,
+        )
     }
 
     internal fun showToast(text: UiText, accentHex: Long) {

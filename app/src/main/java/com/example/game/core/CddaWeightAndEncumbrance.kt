@@ -659,5 +659,17 @@ object CddaWeightAndEncumbrance {
         ItemId.SINEW to ItemPhysicalSpec(70, 80),
         ItemId.LAMP_OIL to ItemPhysicalSpec(620, 750),
         ItemId.ITEM_BUTCHER_RACK to ItemPhysicalSpec(3_800, 5_600),
+        // Craftable Firearm Mods
+        ItemId.MOD_SUPPRESSOR to ItemPhysicalSpec(380, 320),
+        ItemId.MOD_REFLEX_SIGHT to ItemPhysicalSpec(220, 180),
+        ItemId.MOD_EXTENDED_MAG to ItemPhysicalSpec(310, 260),
+        ItemId.MOD_FOREGRIP to ItemPhysicalSpec(190, 210),
+        ItemId.MOD_COMPENSATOR to ItemPhysicalSpec(210, 140),
+        ItemId.MOD_WEAPON_LIGHT to ItemPhysicalSpec(180, 160),
+        // Smart Power-Grid Controls
+        ItemId.ITEM_MASTER_SWITCH to ItemPhysicalSpec(1_400, 1_800),
+        ItemId.ITEM_DARKNESS_SENSOR to ItemPhysicalSpec(850, 950),
+        ItemId.ITEM_MOTION_SENSOR to ItemPhysicalSpec(920, 1_050),
+        ItemId.ITEM_TIMER_RELAY to ItemPhysicalSpec(980, 1_100),
     )
 }

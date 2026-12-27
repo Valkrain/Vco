@@ -90,6 +90,7 @@ internal fun ItemInspectorBar(
     onUseSewingKit: (() -> Unit)? = null,
     onDrinkLiquid: (() -> Unit)? = null,
     onPourLiquid: (() -> Unit)? = null,
+    onModWeapon: (() -> Unit)? = null,
     ambientTempC: Float = 18f,
     nearHeatSource: Boolean = false,
 ) {
@@ -117,10 +118,13 @@ internal fun ItemInspectorBar(
 
     val gearSpec = if (isCdda && activeSlot != null) CddaInventoryControls.loadedGearSpecFor(activeSlot.itemId) else null
     val loadedUnits = if (gearSpec != null && activeSlot != null) CddaInventoryControls.loadedUnits(activeSlot, gearSpec) else 0
+    val effectiveMaxLoad = if (gearSpec != null && activeSlot != null && isFirearm) {
+        com.example.game.core.CddaFirearmMods.effectiveMagCapacity(activeSlot)
+    } else gearSpec?.maxUnits ?: 0
     val showUnload = gearSpec != null && loadedUnits > 0 && onUnload != null
-    val showReload = gearSpec != null && loadedUnits < gearSpec.maxUnits && onReload != null
+    val showReload = gearSpec != null && loadedUnits < effectiveMaxLoad && onReload != null
     val hasCddaActions = isCdda && activeSlot != null && (
-        onReadBook != null || onClearJam != null || onCleanGun != null ||
+        onReadBook != null || onClearJam != null || onCleanGun != null || onModWeapon != null ||
             onRepairGarment != null || onReinforceGarment != null ||
             onDisassemble != null || onRepairTool != null ||
             onUseRepairKit != null || onUseSewingKit != null ||
@@ -247,6 +251,21 @@ internal fun ItemInspectorBar(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("inspector_book_meta"),
                             )
+                        }
+                        if (isFirearm && activeSlot != null) {
+                            val mods = com.example.game.core.CddaFirearmMods.installedMods(activeSlot)
+                            if (mods.isNotEmpty()) {
+                                val modList = mods.joinToString(" · ") { it.shortLabel }
+                                Text(
+                                    text = "Mods: $modList",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF38BDF8),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("inspector_gun_mods"),
+                                )
+                            }
                         }
                         if (isFirearm && (gunJammed || gunFouling > 0)) {
                             Text(
@@ -399,6 +418,25 @@ internal fun ItemInspectorBar(
                     ) {
                         Text(
                             text = stringResource(R.string.cdda_inspector_clean_gun),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onModWeapon != null) {
+                    Button(
+                        onClick = onModWeapon,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF38BDF8).copy(alpha = 0.28f),
+                            contentColor = Color(0xFF38BDF8),
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_mod_weapon"),
+                    ) {
+                        Text(
+                            text = "Mod Weapon",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                         )

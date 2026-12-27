@@ -4,6 +4,7 @@ import com.example.R
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
 import com.example.game.core.ContainerCoord
+import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
@@ -185,6 +186,10 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
         farmlandTickTimer = 0f
 
         var changed = false
+        val isCdda = sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG
+        val ambientTempC = sim.weatherState.ambientTempC
+        val isRaining = sim.weatherState.weather.rainIntensity > 0.1f
+        val isHeatwave = sim.weatherState.weather == com.example.game.core.WeatherKind.HEATWAVE
         val trackedSnapshot = sim.farmlandTiles.toList()
         for (packed in trackedSnapshot) {
             val wx = GrowthNode.unpackX(packed)
@@ -194,15 +199,65 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
             if (block != BlockId.FARMLAND && block != BlockId.FARMLAND_WET) {
                 sim.farmlandTiles.remove(packed)
                 sim.dryFarmlandTimers.remove(packed)
+                if (isCdda) sim.cddaAgriculture.removePlot(wx, wy, wz)
                 continue
             }
             val above = sim.world.getBlock(wx, wy + 1, wz)
-            if (BlockRegistry.isSolid(above)) {
+            if (BlockRegistry.isSolid(above) && above != BlockId.MELON && above != BlockId.PUMPKIN) {
                 sim.world.setBlock(wx, wy, wz, BlockId.DIRT)
+                if (isCdda) sim.cddaAgriculture.removePlot(wx, wy, wz)
                 changed = true
                 continue
             }
-            if (sim.world.isNearWater(wx, wy, wz, radius = 3)) {
+            val nearWater = sim.world.isNearWater(wx, wy, wz, radius = 3)
+            if (isCdda) {
+                val plot = sim.cddaAgriculture.getOrCreate(
+                    wx, wy, wz,
+                    defaultMoisture = if (block == BlockId.FARMLAND_WET || nearWater) 85f else 65f,
+                )
+                val spec = com.example.game.core.CddaAgricultureManager.specForBlock(above)
+                val sheltered = isIndoorsCell(wx, wy + 1, wz)
+                val nearHeat = hasHeatSourceNear(wx, wy + 1, wz, com.example.game.core.CddaAgricultureManager.WARMTH_RADIUS)
+                val withered = com.example.game.core.CddaAgricultureManager.stepPlot(
+                    plot = plot,
+                    spec = spec,
+                    dt = elapsed,
+                    ambientTempC = ambientTempC,
+                    isRaining = isRaining,
+                    nearWater = nearWater,
+                    isSheltered = sheltered,
+                    nearHeatSource = nearHeat,
+                    isHeatwave = isHeatwave,
+                )
+                if (withered && spec != null) {
+                    sim.world.setBlock(wx, wy + 1, wz, BlockId.AIR)
+                    sim.growthNodes.remove(GrowthNode.packCoord(wx, wy + 1, wz))
+                    sim.spawnBlockParticles(wx + 0.5f, wy + 1.35f, wz + 0.5f, TileId.SWATCH_DIAMOND, 6, 0.5f)
+                    sim.showToast("Frost withered your ${spec.cropLabel}!", 0xFF38BDF8)
+                    plot.frostDamage = 0f
+                    changed = true
+                }
+                val shouldBeWet = plot.moisture >= 40f || nearWater
+                if (shouldBeWet && block == BlockId.FARMLAND) {
+                    sim.world.setBlock(wx, wy, wz, BlockId.FARMLAND_WET)
+                    changed = true
+                } else if (!shouldBeWet && block == BlockId.FARMLAND_WET) {
+                    sim.world.setBlock(wx, wy, wz, BlockId.FARMLAND)
+                    changed = true
+                }
+                if (above == BlockId.AIR && plot.moisture <= 1f && !nearWater) {
+                    val nextTimer = (sim.dryFarmlandTimers[packed] ?: 0f) + elapsed
+                    if (nextTimer >= 42f) {
+                        sim.world.setBlock(wx, wy, wz, BlockId.DIRT)
+                        sim.cddaAgriculture.removePlot(wx, wy, wz)
+                        changed = true
+                    } else {
+                        sim.dryFarmlandTimers[packed] = nextTimer
+                    }
+                } else {
+                    sim.dryFarmlandTimers.remove(packed)
+                }
+            } else if (nearWater) {
                 if (block == BlockId.FARMLAND) {
                     sim.world.setBlock(wx, wy, wz, BlockId.FARMLAND_WET)
                     changed = true
@@ -230,6 +285,132 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
             sim.world.getBlock(GrowthNode.unpackX(key), GrowthNode.unpackY(key), GrowthNode.unpackZ(key)) != BlockId.FARMLAND
         }
         if (changed) sim.saveDirty = true
+    }
+
+    fun hasHeatSourceNear(x: Int, y: Int, z: Int, radius: Int): Boolean {
+        for (dx in -radius..radius) {
+            for (dy in -2..2) {
+                for (dz in -radius..radius) {
+                    val bx = x + dx
+                    val by = y + dy
+                    val bz = z + dz
+                    if (!sim.world.inBounds(bx, by, bz)) continue
+                    val b = sim.world.getBlock(bx, by, bz)
+                    if (b == BlockId.CAMPFIRE || b == BlockId.WOOD_STOVE || b == BlockId.FURNACE) {
+                        return true
+                    }
+                    if (b == BlockId.POWERED_WORKLIGHT &&
+                        sim.cddaPowerGrid.isNodePowered(bx, by, bz, sim.dayTime, sim.weatherState.solarMultiplier())
+                    ) {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    fun hasCarriedWaterForCrop(): Boolean {
+        for (i in 0 until minOf(36, sim.slots.size)) {
+            val s = sim.slots[i]
+            if (s.isEmpty) continue
+            val st = com.example.game.core.CddaLiquidSystem.inspectSlot(s) ?: continue
+            if (st.domain == com.example.game.core.FluidDomain.POTABLE_CLASS &&
+                st.charges > 0 &&
+                (st.fluid == com.example.game.core.FluidKind.CLEAN_WATER || st.fluid == com.example.game.core.FluidKind.MURKY_WATER)
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    fun waterCropAt(x: Int, y: Int, z: Int): Boolean {
+        if (!sim.world.inBounds(x, y, z)) return false
+        val targetBlock = sim.world.getBlock(x, y, z)
+        val soilY = when {
+            targetBlock == BlockId.FARMLAND || targetBlock == BlockId.FARMLAND_WET -> y
+            com.example.game.core.CddaAgricultureManager.isCropBlock(targetBlock) &&
+                sim.world.inBounds(x, y - 1, z) &&
+                (sim.world.getBlock(x, y - 1, z) == BlockId.FARMLAND || sim.world.getBlock(x, y - 1, z) == BlockId.FARMLAND_WET) -> y - 1
+            else -> return false
+        }
+        var consumed = false
+        for (i in 0 until minOf(36, sim.slots.size)) {
+            val s = sim.slots[i]
+            if (s.isEmpty) continue
+            val spec = com.example.game.core.CddaLiquidSystem.specFor(s.itemId) ?: continue
+            val st = com.example.game.core.CddaLiquidSystem.inspectSlot(s) ?: continue
+            if (st.domain != com.example.game.core.FluidDomain.POTABLE_CLASS || st.charges <= 0) continue
+            if (st.fluid != com.example.game.core.FluidKind.CLEAN_WATER && st.fluid != com.example.game.core.FluidKind.MURKY_WATER) continue
+            if (st.isDiscreteBottle) {
+                if (s.count > 1) {
+                    sim.slots[i] = s.copy(count = s.count - 1)
+                    val leftover = InventoryOps.addItem(sim.slots, ItemId.EMPTY_BOTTLE, 1)
+                    if (leftover > 0) sim.spawnLootDrop(sim.playerX, sim.playerY + 0.5f, sim.playerZ, ItemId.EMPTY_BOTTLE, leftover)
+                } else {
+                    sim.slots[i] = InventorySlot(ItemId.EMPTY_BOTTLE, 1)
+                }
+            } else {
+                val nextDur = com.example.game.core.CddaLiquidSystem.packDurability(spec, st.fluid, st.charges - 1)
+                sim.slots[i] = s.copy(durability = nextDur)
+            }
+            consumed = true
+            break
+        }
+        if (!consumed) {
+            sim.showToast("Need water in a carried container to water crops.", 0xFFF59E0B)
+            return false
+        }
+        val plot = sim.cddaAgriculture.waterPlot(x, soilY, z)
+        sim.world.setBlock(x, soilY, z, BlockId.FARMLAND_WET)
+        sim.farmlandTiles.add(GrowthNode.packCoord(x, soilY, z))
+        sim.dryFarmlandTimers.remove(GrowthNode.packCoord(x, soilY, z))
+        sim.spawnBlockParticles(x + 0.5f, soilY + 1.05f, z + 0.5f, TileId.SWATCH_DIAMOND, 8, 0.7f)
+        sim.audio.playPlace()
+        sim.showToast("Watered soil (${plot.moisture.toInt()}% wet).", 0xFF38BDF8)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+        return true
+    }
+
+    fun inspectCropAt(x: Int, y: Int, z: Int): com.example.game.core.CropInspectionSummary? {
+        if (!sim.world.inBounds(x, y, z)) return null
+        val bid = sim.world.getBlock(x, y, z)
+        val soilY: Int
+        val cropBlock: Byte
+        when {
+            bid == BlockId.FARMLAND || bid == BlockId.FARMLAND_WET -> {
+                soilY = y
+                cropBlock = if (sim.world.inBounds(x, y + 1, z)) sim.world.getBlock(x, y + 1, z) else BlockId.AIR
+            }
+            com.example.game.core.CddaAgricultureManager.isCropBlock(bid) -> {
+                val below = if (sim.world.inBounds(x, y - 1, z)) sim.world.getBlock(x, y - 1, z) else BlockId.AIR
+                if (below != BlockId.FARMLAND && below != BlockId.FARMLAND_WET) return null
+                soilY = y - 1
+                cropBlock = bid
+            }
+            else -> return null
+        }
+        val spec = com.example.game.core.CddaAgricultureManager.specForBlock(cropBlock)
+        val soilBlock = sim.world.getBlock(x, soilY, z)
+        val nearWater = sim.world.isNearWater(x, soilY, z, radius = 3)
+        val plot = sim.cddaAgriculture.get(x, soilY, z)
+            ?: com.example.game.core.CropPlotState(moisture = if (soilBlock == BlockId.FARMLAND_WET || nearWater) 85f else 65f)
+        val fit = if (spec != null) {
+            com.example.game.core.CddaAgricultureManager.seasonFit(spec, sim.weatherState.season)
+        } else {
+            com.example.game.core.CropSeasonFit.OPTIMAL
+        }
+        val protected = isIndoorsCell(x, soilY + 1, z) ||
+            hasHeatSourceNear(x, soilY + 1, z, com.example.game.core.CddaAgricultureManager.WARMTH_RADIUS)
+        return com.example.game.core.CropInspectionSummary(
+            label = spec?.cropLabel ?: "Farmland",
+            seasonFit = fit,
+            moisturePercent = plot.moisture.toInt().coerceIn(0, 100),
+            frostPercent = plot.frostDamage.toInt().coerceIn(0, 100),
+            protectedFromFrost = protected,
+        )
     }
 
     private fun isProtectedFromFire(x: Int, y: Int, z: Int): Boolean {
@@ -808,7 +989,21 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
                 sim.world.getBlock(node.x, node.y - 1, node.z) == BlockId.FARMLAND_WET ||
                     sim.world.isNearWater(node.x, node.y, node.z, radius = 3)
                 )
-            node.age += dt * BlockMechanics.growthRateMultiplier(node.blockId, hydrated)
+            var rateMult = BlockMechanics.growthRateMultiplier(node.blockId, hydrated)
+            if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                val spec = com.example.game.core.CddaAgricultureManager.specForBlock(node.blockId)
+                if (spec != null) {
+                    val fit = com.example.game.core.CddaAgricultureManager.seasonFit(spec, sim.weatherState.season)
+                    val plot = sim.cddaAgriculture.get(node.x, node.y - 1, node.z)
+                    val moistureMult = if (plot != null) {
+                        com.example.game.core.CddaAgricultureManager.moistureGrowthMultiplier(plot.moisture)
+                    } else {
+                        if (hydrated) 1.0f else 0.5f
+                    }
+                    rateMult *= fit.growthMult * moistureMult
+                }
+            }
+            node.age += dt * rateMult
             val threshold = BlockMechanics.growthIntervalSeconds(node.blockId)
             if (node.age >= threshold) {
                 node.age -= threshold

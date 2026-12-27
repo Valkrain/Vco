@@ -201,10 +201,10 @@ class CddaTier2SystemsTest {
         assertTrue(sim.world.setBlock(wx, wy, cz, BlockId.CRACKED_GLASS))
         assertTrue(sim.zombieAndStealthSystem.hasLineOfSight(cx + 0.5f, wy + 0.5f, cz + 0.5f, cx + 4.5f, wy + 0.5f, cz + 0.5f))
 
-        // Close curtain -> opaque block breaks LOS!
+        // Close curtain -> blocks sightlines while remaining recessed for chunk meshing!
         assertTrue(sim.furnitureSystem.toggleWindowCurtain(wx, wy, cz))
         assertEquals(BlockId.WINDOW_CURTAIN_CLOSED, sim.world.getBlock(wx, wy, cz))
-        assertTrue(BlockRegistry.isOpaque(BlockId.WINDOW_CURTAIN_CLOSED))
+        assertTrue(BlockRegistry.blocksSight(BlockId.WINDOW_CURTAIN_CLOSED))
         assertFalse(sim.zombieAndStealthSystem.hasLineOfSight(cx + 0.5f, wy + 0.5f, cz + 0.5f, cx + 4.5f, wy + 0.5f, cz + 0.5f))
 
         // Open curtain again -> back to glass

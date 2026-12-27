@@ -707,6 +707,9 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             ContextActionKind.COLLECT_WATER -> {
                 sim.tier5Handler.scoopNaturalWater()
             }
+            ContextActionKind.WATER_CROP -> hit?.let {
+                sim.farmingAndFireSystem.waterCropAt(it.x, it.y, it.z)
+            }
             ContextActionKind.PULP_CORPSE -> {
                 val corpse = sim.zombieAndStealthSystem.findNearbyUnpulpedCorpse()
                 if (corpse != null) sim.progressionAndLootSystem.startPulpCorpse(corpse)
@@ -983,6 +986,19 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     ContextActionKind.FORAGE_BUSH,
                     UiText.Resource(R.string.prompt_forage_bush, fallback = "FORAGE BUSH"),
                 )
+                BlockId.FARMLAND, BlockId.FARMLAND_WET,
+                BlockId.WHEAT_0, BlockId.WHEAT_1, BlockId.WHEAT_2, BlockId.WHEAT_3,
+                BlockId.MELON, BlockId.PUMPKIN -> {
+                    if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                        val cropInfo = sim.farmingAndFireSystem.inspectCropAt(hit.x, hit.y, hit.z)
+                        if (cropInfo != null && sim.farmingAndFireSystem.hasCarriedWaterForCrop() && cropInfo.moisturePercent < 98) {
+                            return ContextActionPrompt(
+                                ContextActionKind.WATER_CROP,
+                                "WATER · ${cropInfo.toPromptLabel()}",
+                            )
+                        }
+                    }
+                }
                 BlockId.SECURITY_SAFE -> {
                     if (com.example.game.core.CddaLockSystem.isLocked(sim.world.worldSeed, hit.x, hit.y, hit.z, hitBlock, sim.unlockedContainers)) {
                         return ContextActionPrompt(

@@ -417,6 +417,36 @@ fun GameHudOverlay(
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 104.dp),
                     )
+                    hud.targetedCrop != null -> {
+                        val crop = hud.targetedCrop
+                        val cropAccent = Color(crop.seasonFit.accentHex)
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 108.dp)
+                                .background(ObsidianSlatePanel.copy(alpha = 0.92f), RoundedCornerShape(8.dp))
+                                .border(1.dp, cropAccent.copy(alpha = 0.75f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("targeted_crop_chip"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = crop.toPromptLabel(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CrispIvory,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (crop.protectedFromFrost) {
+                                Text(
+                                    text = "SHELTERED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = VoidEmerald,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
                 }
                 val activeTerminal = hud.activeTerminal
                 if (activeTerminal != null) {

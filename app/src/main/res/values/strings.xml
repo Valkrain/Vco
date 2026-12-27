@@ -408,6 +408,7 @@
     <string name="prompt_tap_third_rail">TAP THIRD RAIL (400W)</string>
     <string name="prompt_inspect_rail_tap">INSPECT RAIL TAP</string>
     <string name="prompt_third_rail_locked">THIRD RAIL (ELEC/DEV 3)</string>
+    <string name="prompt_water_crop">WATER CROP</string>
     <string name="prompt_pulp_corpse">PULP CORPSE</string>
     <string name="common_number">%1$d</string>
 

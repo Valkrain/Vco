@@ -76,7 +76,8 @@ internal object VoxelShapeMeshers {
             RenderStyle.AUTODOC_RIG,
             RenderStyle.RAIN_FUNNEL,
             RenderStyle.SMOKING_RACK,
-            RenderStyle.BUTCHER_RACK -> VoxelCddaMachineMeshers.emit(world, wx, wy, wz, def, sink)
+            RenderStyle.BUTCHER_RACK,
+            RenderStyle.GRID_CONTROL -> VoxelCddaMachineMeshers.emit(world, wx, wy, wz, def, sink)
             else -> Unit
         }
     }

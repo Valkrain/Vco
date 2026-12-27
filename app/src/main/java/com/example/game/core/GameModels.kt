@@ -522,6 +522,11 @@ sealed interface GameCommand {
         val choice: SewingKitChoice,
         val targetGarmentSlotIndex: Int = -1,
     ) : GameCommand
+    // Smart Power-Grid Controls & Firearm Modding
+    data class CyclePowerNodeMode(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class CyclePowerNodeParam(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class AttachFirearmMod(val firearmSlotIndex: Int, val modId: FirearmModId) : GameCommand
+    data class DetachFirearmMod(val firearmSlotIndex: Int, val modId: FirearmModId) : GameCommand
 }
 
 enum class SewingKitChoice {
@@ -552,6 +557,9 @@ data class PowerGridInspectorHudState(
     val nodeEnabled: Boolean,
     val fuelPercent: Float,
     val cluster: PowerClusterSnapshot,
+    val sensorMode: Int = 0,
+    val sensorParam: Int = 0,
+    val sensorTriggered: Boolean = false,
 )
 
 /** Compact HUD projection for Tier 2 CDDA tactical combat, books, peeking, and choking smoke. */
@@ -742,6 +750,8 @@ data class HudSnapshot(
     val isHandsOccupied: Boolean = false,
     val handsOccupiedLabel: String = "",
     val activeTerminal: TerminalHudState? = null,
+    val ambientLight: AmbientLightReading = AmbientLightReading(),
+    val targetedCrop: CropInspectionSummary? = null,
 ) {
     val discoveredBiomeCount: Int
         get() = BiomeRegistry.discoveredCount(discoveredBiomesMask)

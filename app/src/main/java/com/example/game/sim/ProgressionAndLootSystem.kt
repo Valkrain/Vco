@@ -1158,6 +1158,13 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 sim.showToast("Requires nearby reference: $titles", 0xFFF59E0B)
                 return false
             }
+            val craftLight = sim.computeAmbientLightReading()
+            val taskKind = cddaEntry?.let { com.example.game.core.CddaAmbientLight.taskKindForRecipe(it) }
+                ?: com.example.game.core.LightTaskKind.BASIC
+            if (taskKind == com.example.game.core.LightTaskKind.COMPLEX && craftLight.blocksComplexTasks) {
+                sim.showToast(craftLight.blockedReason("craft $baseOutName"), 0xFFEF4444)
+                return false
+            }
         }
         if (isCdda && sim.activeCraft != null) {
             val curLabel = sim.activeCraft!!.labelOverride
@@ -1194,7 +1201,9 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 sim.refreshCddaMovementStats()
                 val multitoolMult = if (sim.cddaBionics.computeModifiers().multitoolPassive) 0.90f else 1.0f
                 val speedMult = stationBonuses.craftDurationMultiplier(cddaEntry.tab, recipeSpec.skill) * multitoolMult
-                val rawDelay = (if (nearCampfire) preview.delaySeconds * 0.75f else preview.delaySeconds) * speedMult
+                val craftLightNow = sim.computeAmbientLightReading()
+                val lightMult = craftLightNow.durationMultiplier(com.example.game.core.CddaAmbientLight.taskKindForRecipe(cddaEntry))
+                val rawDelay = (if (nearCampfire) preview.delaySeconds * 0.75f else preview.delaySeconds) * speedMult * lightMult
                 val scaledDelay = com.example.game.core.CddaMovementAndTime.scaleDurationForSpeed(rawDelay, sim.cddaSpeed)
                 sim.activeCraft = ActiveCraftState(
                     recipeId = recipe.id,
@@ -2058,7 +2067,15 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             return false
         }
         val currentLv = sim.skills.getLevel(spec.targetSkill)
-        val light = (computeAmbientReadLight() - sim.effectiveStats.readingLightOffset).coerceIn(0f, 1f)
+        val ambientLight = sim.computeAmbientLightReading()
+        if (ambientLight.blocksComplexTasks) {
+            sim.showToast(ambientLight.blockedReason("read ${spec.title}"), 0xFFEF4444)
+            return false
+        }
+        val light = maxOf(
+            ambientLight.effectiveLevel / 15f,
+            (computeAmbientReadLight() - sim.effectiveStats.readingLightOffset).coerceIn(0f, 1f),
+        )
         val focus = sim.cddaSurvival.focus.toInt()
         when (val check = com.example.game.core.CddaBookCatalog.checkCanStudy(spec, currentLv, light, focus)) {
             is com.example.game.core.BookStudyCheck.Blocked -> {
@@ -2260,8 +2277,15 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         val s = sim.slots[slotIndex]
         if (s.isEmpty) return
         val spec = com.example.game.core.CddaInventoryControls.loadedGearSpecFor(s.itemId) ?: return
+        val isFirearm = com.example.game.core.CddaFirearmSystem.isFirearm(s.itemId)
+        val effectiveMaxUnits = if (isFirearm) {
+            com.example.game.core.CddaFirearmMods.effectiveMagCapacity(s)
+        } else {
+            spec.maxUnits
+        }
+        val effectiveMaxDurability = effectiveMaxUnits * spec.chargePerUnit
         val currentUnits = com.example.game.core.CddaInventoryControls.loadedUnits(s, spec)
-        val needed = spec.maxUnits - currentUnits
+        val needed = effectiveMaxUnits - currentUnits
         if (needed <= 0) {
             sim.showToast("${ItemRegistry.nameOf(s.itemId)} is already full", 0xFF94A3B8)
             return
@@ -2275,7 +2299,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             if (spareIdx >= 0 && spareIdx != slotIndex) {
                 val spareSlot = sim.slots[spareIdx]
                 if (spareSlot.durability > currentUnits) {
-                    val incomingRounds = spareSlot.durability.coerceAtMost(magSpec.maxRounds)
+                    val incomingRounds = spareSlot.durability.coerceAtMost(effectiveMaxUnits)
                     sim.slots[slotIndex] = s.copy(durability = incomingRounds)
                     sim.slots[spareIdx] = spareSlot.copy(durability = currentUnits.coerceIn(0, magSpec.maxRounds))
                     val skill = com.example.game.core.CombatSkillResolver.rangedSkillForItem(s.itemId)
@@ -2288,7 +2312,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                     sim.refreshCddaMovementStats()
                     sim.audio.playPlace()
                     val timeNote = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) " (+${"%.1f".format(swapSec)}s)" else ""
-                    sim.showToast("Swapped spare mag: $incomingRounds/${magSpec.maxRounds} rds$timeNote", 0xFF34D399)
+                    sim.showToast("Swapped spare mag: $incomingRounds/$effectiveMaxUnits rds$timeNote", 0xFF34D399)
                     sim.saveDirty = true
                     sim.pushHudSnapshot()
                     return
@@ -2303,7 +2327,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             return
         }
         if (!InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(spec.loadItemId, toLoad)))) return
-        val nextDur = ((currentUnits + toLoad) * spec.chargePerUnit).coerceAtMost(spec.maxDurability)
+        val nextDur = ((currentUnits + toLoad) * spec.chargePerUnit).coerceAtMost(effectiveMaxDurability)
         sim.slots[slotIndex] = s.copy(durability = nextDur)
         val isWeapon = spec.kind == com.example.game.core.GearLoadKind.AMMO
         val (reloadSec, reloadXp) = if (isWeapon) {

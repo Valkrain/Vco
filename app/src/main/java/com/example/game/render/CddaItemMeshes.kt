@@ -57,6 +57,12 @@ internal object CddaItemMeshes {
             ItemId.COOKING_POT,
             ItemId.SCRAP_AXE,
             ItemId.SCRAP_SHOVEL,
+            ItemId.MOD_SUPPRESSOR,
+            ItemId.MOD_REFLEX_SIGHT,
+            ItemId.MOD_EXTENDED_MAG,
+            ItemId.MOD_FOREGRIP,
+            ItemId.MOD_COMPENSATOR,
+            ItemId.MOD_WEAPON_LIGHT,
             -> true
             else -> CddaGearAndTechMeshes.hasCustomMesh(id)
         }
@@ -398,6 +404,49 @@ internal object CddaItemMeshes {
                 box(b, 0f, 0.14f, 0f, 0.105f, 0.09f, 0.088f, leather)
                 rbox(b, 0f, 0.28f, -0.01f, 0.24f, 0.22f, 0.048f, 8f, 0f, 0f, steel, em)
                 rbox(b, 0f, 0.40f, -0.025f, 0.15f, 0.10f, 0.04f, 8f, 0f, 45f, iron, em)
+            }
+            ItemId.MOD_SUPPRESSOR -> {
+                // Cylindrical dark matte baffled suppressor tube with knurled collar & steel muzzle cap
+                box(b, 0f, 0f, 0f, 0.092f, 0.092f, 0.34f, iron)
+                box(b, 0f, 0f, -0.14f, 0.108f, 0.108f, 0.06f, steel)
+                box(b, 0f, 0f, 0.02f, 0.10f, 0.10f, 0.03f, steel)
+                box(b, 0f, 0f, 0.16f, 0.088f, 0.088f, 0.03f, brass)
+            }
+            ItemId.MOD_COMPENSATOR -> {
+                // Heavy steel ported muzzle brake with angled side vents
+                box(b, 0f, 0f, 0f, 0.096f, 0.096f, 0.22f, steel)
+                box(b, 0f, 0.042f, 0.02f, 0.072f, 0.034f, 0.042f, iron)
+                box(b, 0f, 0.042f, -0.04f, 0.072f, 0.034f, 0.042f, iron)
+                box(b, 0f, 0f, 0.10f, 0.11f, 0.11f, 0.04f, iron)
+            }
+            ItemId.MOD_REFLEX_SIGHT -> {
+                // Picatinny riser base + hooded optic frame + glowing cyan reticle glass
+                box(b, 0f, -0.06f, 0f, 0.11f, 0.055f, 0.16f, iron)
+                box(b, -0.048f, 0.02f, 0.01f, 0.022f, 0.11f, 0.055f, steel)
+                box(b, 0.048f, 0.02f, 0.01f, 0.022f, 0.11f, 0.055f, steel)
+                box(b, 0f, 0.072f, 0.01f, 0.118f, 0.022f, 0.055f, steel)
+                box(b, 0f, 0.02f, 0.01f, 0.078f, 0.084f, 0.014f, TileId.SWATCH_TIDE, 0.55f)
+            }
+            ItemId.MOD_EXTENDED_MAG -> {
+                // Oversized angled box magazine with high-capacity baseplate & brass feed lips
+                rbox(b, 0f, -0.02f, 0f, 0.076f, 0.42f, 0.125f, -10f, 0f, 0f, iron, em)
+                box(b, 0f, -0.22f, 0.03f, 0.098f, 0.045f, 0.145f, brass)
+                box(b, 0f, 0.19f, -0.03f, 0.062f, 0.05f, 0.095f, steel)
+                box(b, 0.042f, -0.02f, 0f, 0.014f, 0.24f, 0.024f, TileId.SWATCH_GOLD, 0.15f)
+            }
+            ItemId.MOD_FOREGRIP -> {
+                // Rail mount clamp + ribbed vertical tactical grip with wood inlay
+                box(b, 0f, 0.10f, 0f, 0.11f, 0.055f, 0.14f, steel)
+                box(b, 0f, -0.04f, 0f, 0.086f, 0.24f, 0.096f, iron)
+                box(b, 0f, -0.04f, 0.052f, 0.056f, 0.16f, 0.022f, wood)
+                box(b, 0f, -0.16f, 0f, 0.096f, 0.035f, 0.11f, steel)
+            }
+            ItemId.MOD_WEAPON_LIGHT -> {
+                // Compact under-rail tactical flashlight with bright amber lens emitter
+                box(b, 0f, 0.055f, 0f, 0.10f, 0.045f, 0.14f, steel)
+                box(b, 0f, -0.015f, 0f, 0.088f, 0.095f, 0.22f, iron)
+                box(b, 0f, -0.015f, 0.11f, 0.102f, 0.105f, 0.055f, steel)
+                box(b, 0f, -0.015f, 0.142f, 0.072f, 0.072f, 0.018f, TileId.SWATCH_GOLD, 0.85f)
             }
         }
     }

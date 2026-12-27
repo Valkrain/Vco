@@ -78,9 +78,11 @@ object CddaFirearmSystem {
     fun isJammed(slot: InventorySlot): Boolean =
         isFirearm(slot.itemId) && (slot.enchant and JAMMED_BIT) != 0
 
-    fun packState(fouling: Int, jammed: Boolean): Int {
+    fun packState(fouling: Int, jammed: Boolean, existingEnchant: Int = 0): Int {
         val clamped = fouling.coerceIn(0, MAX_FOULING)
-        return if (jammed) clamped or JAMMED_BIT else clamped
+        val preservedMods = existingEnchant and FirearmModId.ALL_MODS_MASK
+        val base = if (jammed) clamped or JAMMED_BIT else clamped
+        return base or preservedMods
     }
 
     fun foulingPerShot(itemId: Int): Int = when (itemId) {
@@ -109,11 +111,12 @@ object CddaFirearmSystem {
     ): ShotFoulingResult {
         if (!isFirearm(slot.itemId)) return ShotFoulingResult(slot, false, 0)
         val nextFouling = (foulingOf(slot) + foulingPerShot(slot.itemId)).coerceAtMost(MAX_FOULING)
-        val prob = jamProbability(nextFouling, skillLevel)
+        val jamModMult = CddaFirearmMods.effectiveStats(slot).jamMult
+        val prob = (jamProbability(nextFouling, skillLevel) * jamModMult).coerceIn(0f, 0.35f)
         val roll = forceJamRoll ?: rng.nextFloat()
         val jammed = prob > 0f && roll < prob
         return ShotFoulingResult(
-            updatedSlot = slot.copy(enchant = packState(nextFouling, jammed)),
+            updatedSlot = slot.copy(enchant = packState(nextFouling, jammed, slot.enchant)),
             newlyJammed = jammed,
             fouling = nextFouling,
         )
@@ -122,12 +125,12 @@ object CddaFirearmSystem {
     fun clearJam(slot: InventorySlot): InventorySlot {
         if (!isFirearm(slot.itemId)) return slot
         val nextFouling = (foulingOf(slot) - 5).coerceAtLeast(0)
-        return slot.copy(enchant = packState(nextFouling, jammed = false))
+        return slot.copy(enchant = packState(nextFouling, jammed = false, slot.enchant))
     }
 
     fun cleanFirearm(slot: InventorySlot): InventorySlot {
         if (!isFirearm(slot.itemId)) return slot
-        return slot.copy(enchant = packState(0, jammed = false))
+        return slot.copy(enchant = packState(0, jammed = false, slot.enchant))
     }
 
     fun clearJamDuration(skillLevel: Int, cddaSpeed: Int): Float {

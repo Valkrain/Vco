@@ -323,6 +323,10 @@ object VoxelLightEngine {
     /** Updates block light emission at one placed furnace without changing block IDs. */
     fun refreshSourceAt(world: WorldGrid, wx: Int, wy: Int, wz: Int, oldEm: Int, newEm: Int) {
         if (!world.lightInitialized || oldEm == newEm || !world.inBounds(wx, wy, wz)) return
+        if (world.isStreaming) {
+            computeColumnLight(world, world.toChunkX(wx), world.toChunkZ(wz), world.furnacesLit)
+            return
+        }
         val isBlocked = VoxelLightProps.isLightBlocker(world.getBlock(wx, wy, wz))
         updateBlockLightAt(world, wx, wy, wz, oldEm, newEm, isBlocked)
     }
@@ -336,6 +340,7 @@ object VoxelLightEngine {
         newEm: Int,
         newBlocked: Boolean,
     ) {
+        if (world.isStreaming) return
         var rHead = 0
         var rTail = 0
         var aHead = 0
