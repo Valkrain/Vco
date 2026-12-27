@@ -67,7 +67,7 @@ class BlockDurabilityExplosionAndGlassTest {
         val (cx, cy, cz) = buildClearRoom(sim)
         val bx = cx
         val by = cy + 2
-        val bz = cz - 2
+        val bz = cz - 1
         sim.world.setBlock(bx, by, bz, BlockId.OAK_PLANKS)
         sim.world.setBlock(bx + 1, by, bz, BlockId.OAK_PLANKS)
 
@@ -95,7 +95,7 @@ class BlockDurabilityExplosionAndGlassTest {
         assertEquals(midDamage, sim.blockDamageSystem.getDamage(bx, by, bz), 0.001f)
 
         // Turn to face neighbor block — first block stays damaged, neighbor is untouched
-        sim.yaw = 26f
+        sim.yaw = 52f
         sim.worldInteractionSystem.updateRaycastAndActions(0.05f)
         assertEquals(0f, sim.blockDamageSystem.getDamage(bx + 1, by, bz), 0.001f)
         assertEquals(midDamage, sim.blockDamageSystem.getDamage(bx, by, bz), 0.001f)

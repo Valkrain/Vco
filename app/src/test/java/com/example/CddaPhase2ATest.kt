@@ -82,9 +82,9 @@ class CddaPhase2ATest {
     @Test
     fun securitySafeStartsLockedSupportsTimedCrackingAndAlwaysAwardsPositiveDevicesXp() {
         val sim = newCddaSim()
-        val bx = sim.playerX.toInt() + 1
-        val by = sim.playerY.toInt()
-        val bz = sim.playerZ.toInt()
+        val bx = kotlin.math.floor(sim.playerX).toInt() + 1
+        val by = kotlin.math.floor(sim.playerY).toInt()
+        val bz = kotlin.math.floor(sim.playerZ).toInt()
         sim.world.setBlock(bx, by, bz, BlockId.SECURITY_SAFE)
         assertTrue(
             CddaLockSystem.isLocked(sim.world.worldSeed, bx, by, bz, BlockId.SECURITY_SAFE, sim.unlockedContainers),
@@ -114,9 +114,9 @@ class CddaPhase2ATest {
     @Test
     fun snareTrapDisarmAndAllNewRecipesStayStrictlyCddaScoped() {
         val sim = newCddaSim()
-        val tx = sim.playerX.toInt() + 1
-        val ty = sim.playerY.toInt()
-        val tz = sim.playerZ.toInt()
+        val tx = kotlin.math.floor(sim.playerX).toInt() + 1
+        val ty = kotlin.math.floor(sim.playerY).toInt()
+        val tz = kotlin.math.floor(sim.playerZ).toInt()
         sim.world.setBlock(tx, ty, tz, BlockId.SNARE_TRAP)
         sim.skills.adjustXp(SkillId.DEVICES, 800)
         sim.skills.adjustProficiencyXp(ProficiencyId.TRAP_DISARMING, 100)
