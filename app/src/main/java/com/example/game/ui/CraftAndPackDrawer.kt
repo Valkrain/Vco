@@ -105,6 +105,8 @@ internal fun CraftAndPackContent(
     var showGroundPanel by remember { mutableStateOf(false) }
     var pendingDropSlotIndex by remember { mutableStateOf<Int?>(null) }
     var pendingDecantFromSlot by remember { mutableStateOf<Int?>(null) }
+    var pendingRepairKitSlot by remember { mutableStateOf<Int?>(null) }
+    var pendingSewingKitSlot by remember { mutableStateOf<Int?>(null) }
     var inspectedSlotIndex by remember {
         mutableStateOf<Int?>(hud.selectedHotbarIndex)
     }
@@ -171,6 +173,31 @@ internal fun CraftAndPackContent(
             hud.skills.forEach { s -> ps.adjustXp(s.id, s.xp) }
             hud.proficiencies.forEach { p -> ps.adjustProficiencyXp(p.id, p.xp) }
         }
+    }
+
+    val repairKitIdx = pendingRepairKitSlot
+    if (isCdda && repairKitIdx != null) {
+        RepairKitPickerDialog(
+            slots = hud.slots,
+            skills = playerSkillsSnapshot,
+            onSelectTarget = { targetIdx ->
+                onCommand(GameCommand.UseRepairKitOnSlot(repairKitIdx, targetIdx))
+                pendingRepairKitSlot = null
+            },
+            onDismiss = { pendingRepairKitSlot = null },
+        )
+    }
+
+    val sewingKitIdx = pendingSewingKitSlot
+    if (isCdda && sewingKitIdx != null) {
+        SewingKitPickerDialog(
+            slots = hud.slots,
+            onChoose = { choice, garmentIdx ->
+                onCommand(GameCommand.UseSewingKitChoice(sewingKitIdx, choice, garmentIdx))
+                pendingSewingKitSlot = null
+            },
+            onDismiss = { pendingSewingKitSlot = null },
+        )
     }
 
     Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -404,6 +431,16 @@ internal fun CraftAndPackContent(
                 disassembleHint = disassembleHint,
                 onRepairTool = if (canRepairInspectedTool && inspectedIdx != null) {
                     { onCommand(GameCommand.RepairToolSlot(inspectedIdx)) }
+                } else null,
+                onUseRepairKit = if (isCdda && !inspectingWorn && inspectedSlot != null && inspectedIdx != null &&
+                    inspectedSlot.itemId == ItemId.REPAIR_KIT
+                ) {
+                    { pendingRepairKitSlot = inspectedIdx }
+                } else null,
+                onUseSewingKit = if (isCdda && !inspectingWorn && inspectedSlot != null && inspectedIdx != null &&
+                    inspectedSlot.itemId == ItemId.SEWING_KIT
+                ) {
+                    { pendingSewingKitSlot = inspectedIdx }
                 } else null,
                 onDrinkLiquid = if (isCdda && !inspectingWorn && inspectedIdx != null &&
                     inspectedLiquid != null && inspectedLiquid.domain == FluidDomain.POTABLE_CLASS && !inspectedLiquid.isEmpty

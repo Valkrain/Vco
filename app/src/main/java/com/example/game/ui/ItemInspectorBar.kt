@@ -86,6 +86,8 @@ internal fun ItemInspectorBar(
     disassembleEnabled: Boolean = true,
     disassembleHint: String? = null,
     onRepairTool: (() -> Unit)? = null,
+    onUseRepairKit: (() -> Unit)? = null,
+    onUseSewingKit: (() -> Unit)? = null,
     onDrinkLiquid: (() -> Unit)? = null,
     onPourLiquid: (() -> Unit)? = null,
     ambientTempC: Float = 18f,
@@ -121,6 +123,7 @@ internal fun ItemInspectorBar(
         onReadBook != null || onClearJam != null || onCleanGun != null ||
             onRepairGarment != null || onReinforceGarment != null ||
             onDisassemble != null || onRepairTool != null ||
+            onUseRepairKit != null || onUseSewingKit != null ||
             onDrinkLiquid != null || onPourLiquid != null ||
             onWear != null || onStow != null || onMove != null || showUnload || showReload ||
             (isWornSlot && onUnequip != null) || onDrop != null || showDiscard
@@ -491,6 +494,44 @@ internal fun ItemInspectorBar(
                     ) {
                         Text(
                             text = stringResource(R.string.cdda_inspector_repair_tool),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onUseRepairKit != null) {
+                    Button(
+                        onClick = onUseRepairKit,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SolarGold.copy(alpha = 0.30f),
+                            contentColor = SolarGold,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_open_repair_kit_picker"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_use_repair_kit),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onUseSewingKit != null) {
+                    Button(
+                        onClick = onUseSewingKit,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VoidEmerald.copy(alpha = 0.30f),
+                            contentColor = VoidEmerald,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_open_sewing_kit_picker"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_use_sewing_kit),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                         )

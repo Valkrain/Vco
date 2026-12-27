@@ -17,7 +17,8 @@ enum class PowerNodeKind(
     POWERED_WORKLIGHT(BlockId.POWERED_WORKLIGHT, "Powered Worklight", maxChargeKj = 0f, nominalWatts = -25f),
     POWERED_MINIFRIDGE(BlockId.POWERED_MINIFRIDGE, "Powered Minifridge", maxChargeKj = 0f, nominalWatts = -45f),
     CHARGING_STATION(BlockId.CHARGING_STATION, "Charging Station", maxChargeKj = 0f, nominalWatts = -35f),
-    AUTODOC_RIG(BlockId.AUTODOC_RIG, "Autodoc Rig", maxChargeKj = 0f, nominalWatts = -85f);
+    AUTODOC_RIG(BlockId.AUTODOC_RIG, "Autodoc Rig", maxChargeKj = 0f, nominalWatts = -85f),
+    THIRD_RAIL_TAP(BlockId.THIRD_RAIL, "Third Rail Power Tap", maxChargeKj = 0f, nominalWatts = 400f);
 
     companion object {
         fun fromBlockId(blockId: Byte): PowerNodeKind? = entries.firstOrNull { it.blockId == blockId }
@@ -69,6 +70,28 @@ class CddaPowerGridManager {
         const val MINIFRIDGE_SPOILAGE_MULTIPLIER = 0.12f
         const val GENERATOR_FUEL_BURN_PER_SEC = 0.18f // ~9.2 min per full tank
         const val DEFAULT_BUFFER_KJ = 60f // tiny internal capacitor so solar runs appliances without a battery bank
+        const val THIRD_RAIL_MIN_SKILL_LEVEL = 3
+        const val THIRD_RAIL_FOOT_Y_TOLERANCE = 0.25f
+
+        /** Block Y coordinate containing an entity's feet with a small float-rounding bias. */
+        fun thirdRailTileY(entityY: Float): Int = kotlin.math.floor(entityY + 0.02f).toInt()
+
+        /** True only when an entity is grounded directly on a Third Rail tile (never above, jumping, or adjacent). */
+        fun isSteppingOnThirdRail(blockAtFeet: Byte, entityY: Float, onGround: Boolean): Boolean {
+            if (!onGround || blockAtFeet != BlockId.THIRD_RAIL) return false
+            val tileY = thirdRailTileY(entityY)
+            return abs(entityY - tileY) <= THIRD_RAIL_FOOT_Y_TOLERANCE
+        }
+
+        /** True when the player has high Electronics/Devices skill or relevant electrical proficiency. */
+        fun canTapThirdRail(skills: PlayerSkills): Boolean =
+            skills.getLevel(SkillId.ELECTRONICS) >= THIRD_RAIL_MIN_SKILL_LEVEL ||
+                skills.getLevel(SkillId.DEVICES) >= THIRD_RAIL_MIN_SKILL_LEVEL ||
+                skills.isMastered(ProficiencyId.WIRING) ||
+                skills.isMastered(ProficiencyId.ELECTRONICS_ASSEMBLY)
+
+        fun thirdRailRequirementMessage(): String =
+            "Need Electronics $THIRD_RAIL_MIN_SKILL_LEVEL, Devices $THIRD_RAIL_MIN_SKILL_LEVEL, or Wiring / Electronics Assembly proficiency to tap Third Rail"
 
         /** Daylight solar output factor [0..1] based on normalized world dayTime (0.25 dawn .. 0.5 noon .. 0.75 dusk). */
         fun solarDaylightFactor(dayTime: Float): Float {
@@ -100,6 +123,12 @@ class CddaPowerGridManager {
     fun removeNode(x: Int, y: Int, z: Int): PowerNodeState? = nodes.remove(ContainerCoord(x, y, z))
 
     fun nodeAt(x: Int, y: Int, z: Int): PowerNodeState? = nodes[ContainerCoord(x, y, z)]
+
+    /** Untapped Third Rails are always live; tapped rails respect their inspector ON/OFF switch. */
+    fun isThirdRailLiveAt(x: Int, y: Int, z: Int): Boolean {
+        val node = nodes[ContainerCoord(x, y, z)] ?: return true
+        return node.kind != PowerNodeKind.THIRD_RAIL_TAP || node.enabled
+    }
 
     fun toggleEnabled(x: Int, y: Int, z: Int): Boolean? {
         val n = nodes[ContainerCoord(x, y, z)] ?: return null
@@ -176,6 +205,10 @@ class CddaPowerGridManager {
                 PowerNodeKind.POWERED_MINIFRIDGE -> { fridges++; if (n.enabled) load += -n.kind.nominalWatts }
                 PowerNodeKind.CHARGING_STATION -> { chargers++; if (n.enabled) load += -n.kind.nominalWatts }
                 PowerNodeKind.AUTODOC_RIG -> { autodocs++; if (n.enabled) load += -n.kind.nominalWatts }
+                PowerNodeKind.THIRD_RAIL_TAP -> if (n.enabled) {
+                    gen += n.kind.nominalWatts
+                    activeGens++
+                }
             }
         }
         val net = gen - load

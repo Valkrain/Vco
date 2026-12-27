@@ -717,6 +717,31 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                 }
             }
         }
+        val railX = floor(z.x).toInt()
+        val railY = com.example.game.core.CddaPowerGridManager.thirdRailTileY(z.y)
+        val railZ = floor(z.z).toInt()
+        val zombieOnGround = abs(z.vy) <= 0.05f && collidesZombie(z.x, z.y - 0.08f, z.z)
+        if (sim.world.inBounds(railX, railY, railZ) &&
+            !z.variant.firesElectricity &&
+            com.example.game.core.CddaPowerGridManager.isSteppingOnThirdRail(
+                blockAtFeet = sim.world.getBlock(railX, railY, railZ),
+                entityY = z.y,
+                onGround = zombieOnGround,
+            ) &&
+            sim.cddaPowerGrid.isThirdRailLiveAt(railX, railY, railZ)
+        ) {
+            speed *= 0.45f
+            if ((zombieTrapCooldowns[z.id] ?: 0f) <= 0f) {
+                zombieTrapCooldowns[z.id] = 0.85f
+                z.vy = maxOf(z.vy, 2.2f)
+                sim.audio.playHit(com.example.game.core.SoundKind.ORE)
+                emitNoise(z.x, z.y, z.z, 18f)
+                sim.spawnBlockParticles(z.x, z.y + 0.15f, z.z, TileId.SWATCH_DIAMOND, 6, 0.7f)
+                sim.spawnBlockParticles(z.x, z.y + 0.15f, z.z, TileId.SWATCH_GOLD, 4, 0.7f)
+                val legZone = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
+                if (damageZombie(z, 6f, hitZone = legZone)) return
+            }
+        }
 
         // Apply horizontal movement with 1-block step-up (blocked for legless crawlers and tall barriers) and obstacle bashing
         z.isMoving = speed > 0.05f

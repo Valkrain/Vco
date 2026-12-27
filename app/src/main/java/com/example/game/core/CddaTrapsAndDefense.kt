@@ -111,6 +111,21 @@ class CddaTrapManager {
         )
     }
 
+    /**
+     * Evaluates a trap collision against the player. Player-placed traps never harm the player;
+     * world-generated (unregistered or playerPlaced=false) traps trigger normally.
+     */
+    fun triggerHostileForPlayer(x: Int, y: Int, z: Int, blockId: Byte): TrapTriggerResult? {
+        val kind = CddaTrapKind.fromBlockId(blockId) ?: return null
+        val coord = ContainerCoord(x, y, z)
+        val existing = traps[coord]
+        if (existing != null && existing.playerPlaced) return null
+        if (existing == null) {
+            recordPlaced(x, y, z, kind, playerPlaced = false)
+        }
+        return triggerAt(x, y, z)
+    }
+
     fun clear() = traps.clear()
 
     /** Serializes into a compact `;`-safe string for `;TRAP=` sections. */

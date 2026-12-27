@@ -338,12 +338,18 @@ class GameSimulation(
     val cddaCraftQueue = com.example.game.core.CddaCraftQueueManager()
     val cddaButchery = com.example.game.core.CddaAnimalButcheryManager()
     val cddaBoilStations = com.example.game.core.HeatBoilStationManager()
+    val activeCampFlares = ArrayList<ActiveCampFlare>()
+    private var smokeParticleAccum: Float = 0f
+    var activeTerminalCoord: com.example.game.core.ContainerCoord? = null
+    var activeTerminalShowLogs: Boolean = false
+    val terminalFlags = HashMap<com.example.game.core.ContainerCoord, Int>()
     var inspectedPowerNodeCoord: com.example.game.core.ContainerCoord? = null
     var isGrippingLadder: Boolean = false
     var grippedLadderCoord: com.example.game.core.ContainerCoord? = null
     private var lastHandsOccupiedToastTime: Float = -10f
     internal val tier3BHandler = CddaTier3BHandler(this)
     internal val tier5Handler = CddaTier5Handler(this)
+    internal val terminalHandler = CddaTerminalHandler(this)
     val weatherState = com.example.game.core.WeatherAndSeasonState()
     val overmapState = com.example.game.core.OvermapState()
     private var lastOvermapOmX: Int = Int.MIN_VALUE
@@ -902,13 +908,68 @@ class GameSimulation(
             rng = rng,
         )
         if (fireResult.newlyIgnited.isNotEmpty()) {
-            showToast("Fire is spreading nearby!", 0xFFF59E0B)
+            val windX = kotlin.math.cos(zombieAndStealthSystem.windAngleRad)
+            val windZ = kotlin.math.sin(zombieAndStealthSystem.windAngleRad)
+            var ignitedAny = false
+            for (c in fireResult.newlyIgnited) {
+                if (!world.inBounds(c.x, c.y, c.z)) continue
+                val cur = world.getBlock(c.x, c.y, c.z)
+                if (com.example.game.core.CddaFireAndSmokeEngine.isFlammable(cur)) {
+                    world.setBlock(c.x, c.y, c.z, BlockId.FIRE)
+                    activeFireTimers[GrowthNode.packCoord(c.x, c.y, c.z)] = 0f
+                    spawnBlockParticles(c.x + 0.5f, c.y + 0.5f, c.z + 0.5f, com.example.game.core.TileId.FIRE, 6, 0.9f)
+                    progressionAndLootSystem.spawnSmokePlume(c.x + 0.5f, c.y + 0.95f, c.z + 0.5f, windX, windZ, count = 2, scale = 1.0f)
+                    ignitedAny = true
+                }
+            }
+            if (ignitedAny) {
+                showToast("Fire is spreading nearby!", 0xFFF59E0B)
+                saveDirty = true
+            }
         }
         for (burned in fireResult.burnedOut) {
             if (world.inBounds(burned.x, burned.y, burned.z)) {
                 val below = if (world.inBounds(burned.x, burned.y - 1, burned.z)) world.getBlock(burned.x, burned.y - 1, burned.z) else BlockId.AIR
                 val next = if (BlockRegistry.isSolid(below)) BlockId.ASH_DEBRIS else BlockId.AIR
                 world.setBlock(burned.x, burned.y, burned.z, next)
+                activeFireTimers.remove(GrowthNode.packCoord(burned.x, burned.y, burned.z))
+            }
+        }
+        // Emit rising wind-drifted smoke plumes from active fires & lit indoor campfires/stoves
+        smokeParticleAccum += dt
+        if (smokeParticleAccum >= 0.45f) {
+            smokeParticleAccum = 0f
+            val windX = kotlin.math.cos(zombieAndStealthSystem.windAngleRad)
+            val windZ = kotlin.math.sin(zombieAndStealthSystem.windAngleRad)
+            var emitted = 0
+            for (cell in cddaFireAndSmoke.activeFires.values) {
+                if (emitted >= 6) break
+                val dx = cell.x + 0.5f - playerX
+                val dy = cell.y + 0.5f - playerY
+                val dz = cell.z + 0.5f - playerZ
+                if (dx * dx + dy * dy + dz * dz > 26f * 26f) continue
+                val cellIndoors = !isSkyExposedAt(cell.x, cell.y, cell.z)
+                progressionAndLootSystem.spawnSmokePlume(
+                    x = cell.x + 0.5f,
+                    y = cell.y + 0.85f,
+                    z = cell.z + 0.5f,
+                    windX = if (cellIndoors) windX * 0.2f else windX,
+                    windZ = if (cellIndoors) windZ * 0.2f else windZ,
+                    count = if (cellIndoors) 2 else 1,
+                    scale = if (cellIndoors) 1.25f else 1.0f,
+                )
+                emitted++
+            }
+            if (nearFire && isSheltered && emitted < 6) {
+                progressionAndLootSystem.spawnSmokePlume(
+                    x = playerX + (rng.nextFloat() - 0.5f) * 1.4f,
+                    y = playerY + 0.9f,
+                    z = playerZ + (rng.nextFloat() - 0.5f) * 1.4f,
+                    windX = windX * 0.15f,
+                    windZ = windZ * 0.15f,
+                    count = 1,
+                    scale = 1.15f,
+                )
             }
         }
         val extraHeat = if (nearFire) {
@@ -941,6 +1002,7 @@ class GameSimulation(
             syncScalarHealthFromLimbs()
             showToast("Coughing in thick smoke! Equip a Gas Mask.", 0xFFEF4444)
         }
+        CddaFieldUtilities.tickCampFlares(this, dt)
     }
 
     private fun isSkyExposedAt(x: Int, y: Int, z: Int): Boolean {
@@ -1565,7 +1627,7 @@ class GameSimulation(
             if (oldId != newId && BlockId.isCddaTrap(oldId)) {
                 cddaTraps.removeAt(wx, wy, wz)
             }
-            if (oldId != newId && BlockId.isPowerGridBlock(oldId)) {
+            if (oldId != newId && (BlockId.isPowerGridBlock(oldId) || oldId == BlockId.THIRD_RAIL)) {
                 cddaPowerGrid.removeNode(wx, wy, wz)
                 val inspected = inspectedPowerNodeCoord
                 if (inspected != null && inspected.x == wx && inspected.y == wy && inspected.z == wz) {
@@ -1587,14 +1649,17 @@ class GameSimulation(
                 }
                 if (newId == BlockId.FIRE && worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                     cddaFireAndSmoke.ignite(wx, wy, wz, oldId)
-                } else if (oldId != newId && !com.example.game.core.CddaFireAndSmokeEngine.isFlammable(newId)) {
+                } else if (oldId != newId && !com.example.game.core.CddaFireAndSmokeEngine.isActiveFuel(newId)) {
                     cddaFireAndSmoke.extinguish(wx, wy, wz)
                 }
             }
             com.example.game.core.VoxelLightEngine.onBlockChanged(
                 world, wx, wy, wz, oldId, newId, furnaceLit = activeFurnaceRecipeId != null,
             )
-            if (oldId != newId && (BlockId.isPowerGridBlock(oldId) || BlockId.isPowerGridBlock(newId))) {
+            if (oldId != newId &&
+                (BlockId.isPowerGridBlock(oldId) || BlockId.isPowerGridBlock(newId) ||
+                    oldId == BlockId.THIRD_RAIL || newId == BlockId.THIRD_RAIL)
+            ) {
                 syncWorklightLighting()
             }
         }
@@ -2216,6 +2281,16 @@ class GameSimulation(
                 is GameCommand.InteractHeatStation -> tier5Handler.handleInteractHeatStation(cmd.x, cmd.y, cmd.z, cmd.recipeKind, cmd.collect)
                 GameCommand.ToggleLadderGrip -> handleToggleLadderGrip()
                 is GameCommand.ClimbFence -> progressionAndLootSystem.startClimbFence(cmd.x, cmd.y, cmd.z)
+                is GameCommand.OpenTerminal -> terminalHandler.openTerminal(cmd.x, cmd.y, cmd.z)
+                is GameCommand.ExecuteTerminalAction -> terminalHandler.executeAction(cmd.x, cmd.y, cmd.z, cmd.action)
+                GameCommand.DismissTerminal -> terminalHandler.dismissTerminal()
+                is GameCommand.UseRepairKitOnSlot -> CddaFieldUtilities.useRepairKitOnSlot(this, cmd.kitSlotIndex, cmd.targetSlotIndex)
+                is GameCommand.UseSewingKitChoice -> CddaFieldUtilities.useSewingKitChoice(
+                    this,
+                    cmd.kitSlotIndex,
+                    cmd.choice,
+                    cmd.targetGarmentSlotIndex,
+                )
             }
         }
     }

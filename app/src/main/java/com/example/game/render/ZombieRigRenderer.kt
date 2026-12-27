@@ -661,14 +661,13 @@ internal object ZombieRigRenderer {
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, z.x, z.y, z.z)
         Matrix.rotateM(host.modelMatrix, 0, -z.yaw, 0f, 1f, 0f)
-        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.applyModelMatrix(host.modelMatrix)
 
         val fl = z.hitFlash
         GLES30.glUniform4f(host.uWorldTint, 1f + fl * 1.4f, 1f - fl * 0.25f, 1f - fl * 0.25f, 1f)
         host.drawBatch(batch)
         GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+        host.resetModelMatrix()
     }
 
     private fun drawAcidPool(host: VoxelRenderer, sim: GameSimulation, pool: AcidPoolNode) {
@@ -690,11 +689,10 @@ internal object ZombieRigRenderer {
 
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, pool.x, pool.y, pool.z)
-        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.applyModelMatrix(host.modelMatrix)
         GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)
         host.drawBatch(batch)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+        host.resetModelMatrix()
     }
 
     private fun drawSmokeClouds(host: VoxelRenderer, sim: GameSimulation) {
@@ -713,14 +711,13 @@ internal object ZombieRigRenderer {
             batch.addBox(0f, 0f, 0f, s, s * 0.82f, s, TileId.SWATCH_SHADOW, CddaTileId.RUBBLE, TileId.SWATCH_SHADOW)
             Matrix.setIdentityM(host.modelMatrix, 0)
             Matrix.translateM(host.modelMatrix, 0, cloud.x, cloud.y, cloud.z)
-            Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
-            GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+            host.applyModelMatrix(host.modelMatrix)
             GLES30.glUniform4f(host.uWorldTint, 0.46f, 0.48f, 0.52f, alpha)
             host.drawBatch(batch)
         }
         GLES30.glDepthMask(true)
         GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+        host.resetModelMatrix()
     }
 
     private fun isMaskBitSet(mask: Int, zone: LimbZone): Boolean = (mask and (1 shl zone.ordinal)) != 0
@@ -782,11 +779,10 @@ internal object ZombieRigRenderer {
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, c.x, c.y, c.z)
         Matrix.rotateM(host.modelMatrix, 0, -c.yaw, 0f, 1f, 0f)
-        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.applyModelMatrix(host.modelMatrix)
         GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)
         host.drawBatch(batch)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+        host.resetModelMatrix()
     }
 
     private fun drawAnimalCorpse(host: VoxelRenderer, sim: GameSimulation, ac: AnimalCorpseState) {
@@ -843,10 +839,9 @@ internal object ZombieRigRenderer {
             Matrix.rotateM(host.modelMatrix, 0, -ac.yaw, 0f, 1f, 0f)
         }
 
-        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.applyModelMatrix(host.modelMatrix)
         GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)
         host.drawBatch(batch)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+        host.resetModelMatrix()
     }
 }

@@ -102,6 +102,14 @@ internal class EntityAndBossRenderer(
             }
         }
 
+        // Persistent burning CDDA ground Camp Flares
+        for (flare in sim.activeCampFlares) {
+            val flicker = 0.88f + sin(sim.simTime * 24f + flare.x * 3f) * 0.12f
+            batch.setLight(1f, 1f)
+            batch.addBox(flare.x, flare.y + 0.06f, flare.z, 0.24f, 0.10f, 0.10f, TileId.CORAL, TileId.CORAL, TileId.CORAL, emissive = 0.35f)
+            batch.addBox(flare.x + 0.12f, flare.y + 0.08f, flare.z, 0.11f * flicker, 0.14f * flicker, 0.11f * flicker, TileId.SWATCH_FIRE, TileId.SWATCH_FIRE, TileId.SWATCH_GOLD, emissive = 1.0f)
+        }
+
         // Void Core glowing floating mini rune frame around (0,0,0) (hidden on the flat single-block debug plain)
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
             batch.setLight(1f, 1f)
@@ -188,13 +196,12 @@ internal class EntityAndBossRenderer(
         if (pitch != 0f) Matrix.rotateM(host.modelMatrix, 0, pitch, 1f, 0f, 0f)
         val roll = AnimalRigRenderer.bodyRollDeg(a)
         if (roll != 0f) Matrix.rotateM(host.modelMatrix, 0, roll, 0f, 0f, 1f)
-        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.applyModelMatrix(host.modelMatrix)
         val fl = a.hitFlash
         GLES30.glUniform4f(host.uWorldTint, 1f + fl * 1.4f, 1f - fl * 0.2f, 1f - fl * 0.2f, 1f)
         host.drawBatch(batch)
         GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+        host.resetModelMatrix()
     }
 
     private fun drawDragonAndCrystals(d: ActiveDragonState) {
@@ -291,13 +298,12 @@ internal class EntityAndBossRenderer(
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, d.x, d.y, d.z)
         Matrix.rotateM(host.modelMatrix, 0, -d.yaw, 0f, 1f, 0f)
-        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.applyModelMatrix(host.modelMatrix)
         val fl = d.hitFlash
         GLES30.glUniform4f(host.uWorldTint, 1f + fl * 1.5f, 1f + fl * 1.5f, 1f + fl * 1.5f, 1f)
         host.drawBatch(batch)
         GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+        host.resetModelMatrix()
     }
 
     private fun drawPlayerAvatar() {
@@ -344,8 +350,7 @@ internal class EntityAndBossRenderer(
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, sim.playerX, sim.playerY, sim.playerZ)
         Matrix.rotateM(host.modelMatrix, 0, -sim.yaw, 0f, 1f, 0f)
-        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.applyModelMatrix(host.modelMatrix)
         host.drawBatch(batch)
 
         // Real equipped sculpted 3D item/weapon/block attached to the swinging right hand
@@ -367,11 +372,10 @@ internal class EntityAndBossRenderer(
             Matrix.rotateM(host.modelMatrix, 0, -34f - armSwing * 52f, 1f, 0f, 0f)
             val s = if (heldDef.placeBlockId != 0.toByte()) 0.72f else 0.90f
             Matrix.scaleM(host.modelMatrix, 0, s, s, s)
-            Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
-            GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+            host.applyModelMatrix(host.modelMatrix)
             host.drawBatch(heldItemBatch)
         }
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+        host.resetModelMatrix()
     }
 
     private fun drawDroppedLoot() {
@@ -395,11 +399,10 @@ internal class EntityAndBossRenderer(
             Matrix.rotateM(host.modelMatrix, 0, spinDeg, 0f, 1f, 0f)
             val s = if (def.placeBlockId != 0.toByte()) 0.68f else 0.88f
             Matrix.scaleM(host.modelMatrix, 0, s, s, s)
-            Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
-            GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+            host.applyModelMatrix(host.modelMatrix)
             host.drawBatch(heldItemBatch)
         }
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+        host.resetModelMatrix()
     }
 
     private fun drawArrowProjectile(p: Projectile) {
@@ -419,10 +422,9 @@ internal class EntityAndBossRenderer(
         Matrix.translateM(host.modelMatrix, 0, p.x, p.y, p.z)
         Matrix.rotateM(host.modelMatrix, 0, -yawDeg, 0f, 1f, 0f)
         Matrix.rotateM(host.modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
-        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.applyModelMatrix(host.modelMatrix)
         host.drawBatch(batch)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+        host.resetModelMatrix()
     }
 
     private fun drawBulletProjectile(p: Projectile) {
@@ -442,10 +444,9 @@ internal class EntityAndBossRenderer(
         Matrix.translateM(host.modelMatrix, 0, p.x, p.y, p.z)
         Matrix.rotateM(host.modelMatrix, 0, -yawDeg, 0f, 1f, 0f)
         Matrix.rotateM(host.modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
-        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.applyModelMatrix(host.modelMatrix)
         host.drawBatch(batch)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+        host.resetModelMatrix()
     }
 
     private fun drawGrenadeProjectile(p: Projectile) {
@@ -464,10 +465,9 @@ internal class EntityAndBossRenderer(
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, p.x, p.y, p.z)
         Matrix.rotateM(host.modelMatrix, 0, spin, 0.4f, 1f, 0.2f)
-        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.applyModelMatrix(host.modelMatrix)
         host.drawBatch(batch)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+        host.resetModelMatrix()
     }
 
     private fun drawBossModel(boss: ActiveBossState) {
@@ -552,13 +552,12 @@ internal class EntityAndBossRenderer(
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, boss.x, boss.y, boss.z)
         Matrix.rotateM(host.modelMatrix, 0, -boss.yaw, 0f, 1f, 0f)
-        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        host.applyModelMatrix(host.modelMatrix)
 
         val flash = boss.hitFlash
         GLES30.glUniform4f(host.uWorldTint, 1f + flash * 1.5f, 1f + flash * 1.5f, 1f + flash * 1.5f, 1f)
         host.drawBatch(batch)
         GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)
-        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+        host.resetModelMatrix()
     }
 }

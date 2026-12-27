@@ -18,6 +18,19 @@ class Particle(
     var vx: Float, var vy: Float, var vz: Float,
     var size: Float, var life: Float, var maxLife: Float,
     val tileId: Int, val emissive: Float = 0f,
+    val gravity: Float = 14f,
+    val growRate: Float = 0f,
+)
+
+class ActiveCampFlare(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var remainingSeconds: Float,
+    val maxSeconds: Float = 45f,
+    var noisePulseCooldown: Float = 0f,
+    var fxCooldown: Float = 0f,
+    var lightCoord: com.example.game.core.ContainerCoord? = null,
 )
 
 enum class ProjectileKind {

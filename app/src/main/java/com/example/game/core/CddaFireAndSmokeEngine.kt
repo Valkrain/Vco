@@ -101,7 +101,7 @@ class CddaFireAndSmokeEngine {
             ) continue
 
             val block = getBlock(cell.x, cell.y, cell.z)
-            if (!isFlammable(block)) {
+            if (!isActiveFuel(block)) {
                 activeFires.remove(ContainerCoord(cell.x, cell.y, cell.z))
                 continue
             }
@@ -238,6 +238,9 @@ class CddaFireAndSmokeEngine {
             intArrayOf(0, 0, -1),
             intArrayOf(0, 1, 0),
         )
+
+        /** True for cells that are actively burning as FIRE blocks or still-flammable fuel blocks. */
+        fun isActiveFuel(blockId: Byte): Boolean = blockId == BlockId.FIRE || isFlammable(blockId)
 
         /** Returns true for flammable blocks; stone, concrete, brick, metal, dirt, and water are firebreaks. */
         fun isFlammable(blockId: Byte): Boolean {

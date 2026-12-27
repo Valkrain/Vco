@@ -19,7 +19,7 @@ import com.example.game.core.ToolType
  * Pure geometry emitter over [DynamicVoxelBatch] with zero GL dependencies.
  */
 object ViewmodelBuilder {
-    private enum class GripStyle { UNARMED, SHAFT, BOW, BLOCK, PALM, GUN }
+    internal enum class GripStyle { UNARMED, SHAFT, BOW, BLOCK, PALM, GUN }
 
     fun buildHeldItem(
         batch: DynamicVoxelBatch,
@@ -38,6 +38,29 @@ object ViewmodelBuilder {
                 val tile = TileId.PAINTING_0 + (heldDef.id - ItemId.PAINTING_POOL_START)
                 batch.addBox(0f, 0.04f, 0f, 0.40f, 0.40f, 0.055f, tile, tile, tile, emissive = enchantGlow * 0.4f)
                 GripStyle.BLOCK
+            }
+            ScavengerItemMeshes.isScavengerItem(heldDef.id) -> {
+                ScavengerItemMeshes.draw(batch, heldDef, enchantGlow, flashlightOn)
+                when {
+                    ScavengerItemMeshes.isFirearm(heldDef.id) ||
+                        heldDef.id == ItemId.FLASHLIGHT ||
+                        heldDef.id == ItemId.WELDING_TORCH -> GripStyle.GUN
+                    heldDef.id == ItemId.CROWBAR ||
+                        heldDef.id == ItemId.REINFORCED_CROWBAR ||
+                        heldDef.id == ItemId.WRENCH ||
+                        heldDef.id == ItemId.COMBAT_KNIFE ||
+                        heldDef.id == ItemId.SPEAR ||
+                        heldDef.id == ItemId.CAMP_FLARE ||
+                        heldDef.id == ItemId.IMPROVISED_LOCKPICK ||
+                        heldDef.id == ItemId.STONE_KNIFE ||
+                        heldDef.id == ItemId.PRIMITIVE_PRYBAR ||
+                        heldDef.id == ItemId.STONE_HAMMER -> GripStyle.SHAFT
+                    else -> GripStyle.PALM
+                }
+            }
+            CddaItemMeshes.hasCustomMesh(heldDef.id) -> {
+                CddaItemMeshes.draw(batch, heldDef, enchantGlow)
+                CddaItemMeshes.preferredGrip(heldDef.id)
             }
             heldDef.placeBlockId != BlockId.AIR -> {
                 val bd = BlockRegistry.get(heldDef.placeBlockId)
@@ -87,22 +110,6 @@ object ViewmodelBuilder {
             heldDef.id == ItemId.FISHING_ROD -> {
                 ViewmodelItemMeshes.drawFishingRod(batch)
                 GripStyle.SHAFT
-            }
-            ScavengerItemMeshes.isScavengerItem(heldDef.id) -> {
-                ScavengerItemMeshes.draw(batch, heldDef, enchantGlow, flashlightOn)
-                when {
-                    ScavengerItemMeshes.isFirearm(heldDef.id) ||
-                        heldDef.id == ItemId.FLASHLIGHT ||
-                        heldDef.id == ItemId.WELDING_TORCH -> GripStyle.GUN
-                    heldDef.id == ItemId.CROWBAR ||
-                        heldDef.id == ItemId.REINFORCED_CROWBAR ||
-                        heldDef.id == ItemId.WRENCH ||
-                        heldDef.id == ItemId.COMBAT_KNIFE ||
-                        heldDef.id == ItemId.SPEAR ||
-                        heldDef.id == ItemId.CAMP_FLARE ||
-                        heldDef.id == ItemId.IMPROVISED_LOCKPICK -> GripStyle.SHAFT
-                    else -> GripStyle.PALM
-                }
             }
             heldDef.armorSlot != null -> {
                 ViewmodelItemMeshes.drawArmorPiece(batch, heldDef, enchantGlow)
@@ -183,6 +190,17 @@ object ViewmodelBuilder {
                 batch.addBoxFaces(0f, 0.04f, 0.18f, 0.42f, 0.36f, 0.06f, TileId.OAK_PLANKS, TileId.OAK_PLANKS, bd.sideTile, bd.sideTile, bd.sideTile, bd.sideTile, emissive = em)
                 batch.addBoxFaces(-0.18f, 0.04f, 0f, 0.06f, 0.36f, 0.30f, TileId.OAK_PLANKS, TileId.OAK_PLANKS, bd.sideTile, bd.sideTile, bd.sideTile, bd.sideTile, emissive = em)
                 batch.addBoxFaces(0.18f, 0.04f, 0f, 0.06f, 0.36f, 0.30f, TileId.OAK_PLANKS, TileId.OAK_PLANKS, bd.sideTile, bd.sideTile, bd.sideTile, bd.sideTile, emissive = em)
+            }
+            RenderStyle.CARPET -> {
+                batch.addBoxFaces(
+                    0f, -0.06f, 0f, 0.42f, 0.08f, 0.42f,
+                    bd.topTile, bd.bottomTile, bd.sideTile, bd.sideTile, bd.frontTile, bd.sideTile,
+                    emissive = em,
+                )
+            }
+            RenderStyle.CROSS_QUAD -> {
+                batch.addTransformedBox(0f, 0.02f, 0f, 0.36f, 0.36f, 0.045f, 0f, 45f, 0f, bd.frontTile, emissive = em)
+                batch.addTransformedBox(0f, 0.02f, 0f, 0.36f, 0.36f, 0.045f, 0f, -45f, 0f, bd.frontTile, emissive = em)
             }
             else -> {
                 // Use explicit per-face tiles so Workbench, Furnace, Chest & Carved Pumpkin face the player

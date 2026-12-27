@@ -701,6 +701,9 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             ContextActionKind.HACK_TERMINAL -> hit?.let {
                 sim.progressionAndLootSystem.startHackTerminal(it.x, it.y, it.z)
             }
+            ContextActionKind.THIRD_RAIL_TAP -> hit?.let {
+                placementHandler.interactThirdRail(it.x, it.y, it.z)
+            }
             ContextActionKind.COLLECT_WATER -> {
                 sim.tier5Handler.scoopNaturalWater()
             }
@@ -1039,7 +1042,35 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                                 ),
                             )
                         }
-                        com.example.game.core.TerminalState.HACKED -> Unit
+                        com.example.game.core.TerminalState.HACKED -> {
+                            return ContextActionPrompt(
+                                ContextActionKind.HACK_TERMINAL,
+                                UiText.Resource(
+                                    R.string.prompt_open_terminal,
+                                    emptyList(),
+                                    fallback = "OPEN TERMINAL",
+                                ),
+                            )
+                        }
+                    }
+                }
+                BlockId.THIRD_RAIL -> {
+                    if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                        val existing = sim.cddaPowerGrid.nodeAt(hit.x, hit.y, hit.z)
+                        return when {
+                            existing != null -> ContextActionPrompt(
+                                ContextActionKind.THIRD_RAIL_TAP,
+                                UiText.Resource(R.string.prompt_inspect_rail_tap, fallback = "INSPECT RAIL TAP"),
+                            )
+                            com.example.game.core.CddaPowerGridManager.canTapThirdRail(sim.skills) -> ContextActionPrompt(
+                                ContextActionKind.THIRD_RAIL_TAP,
+                                UiText.Resource(R.string.prompt_tap_third_rail, fallback = "TAP THIRD RAIL (400W)"),
+                            )
+                            else -> ContextActionPrompt(
+                                ContextActionKind.THIRD_RAIL_TAP,
+                                UiText.Resource(R.string.prompt_third_rail_locked, fallback = "THIRD RAIL (ELEC/DEV 3)"),
+                            )
+                        }
                     }
                 }
             }

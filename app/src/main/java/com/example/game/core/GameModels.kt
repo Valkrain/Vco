@@ -506,6 +506,28 @@ sealed interface GameCommand {
     // Cataclysm Traversal: Fence Climbing & Situational Ladder Grip
     data object ToggleLadderGrip : GameCommand
     data class ClimbFence(val x: Int, val y: Int, val z: Int) : GameCommand
+    // Hacked Computer Terminal Console
+    data class OpenTerminal(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class ExecuteTerminalAction(
+        val x: Int,
+        val y: Int,
+        val z: Int,
+        val action: TerminalActionKind,
+    ) : GameCommand
+    data object DismissTerminal : GameCommand
+    // Utility Kit Target Pickers
+    data class UseRepairKitOnSlot(val kitSlotIndex: Int, val targetSlotIndex: Int) : GameCommand
+    data class UseSewingKitChoice(
+        val kitSlotIndex: Int,
+        val choice: SewingKitChoice,
+        val targetGarmentSlotIndex: Int = -1,
+    ) : GameCommand
+}
+
+enum class SewingKitChoice {
+    BANDAGE,
+    FABRIC_PATCH,
+    MEND_GARMENT,
 }
 
 /** Compact HUD state for the contextual Trap Disarm / Reset prompt card in Cataclysm mode. */
@@ -719,6 +741,7 @@ data class HudSnapshot(
     val ladderHud: LadderHudState = LadderHudState(),
     val isHandsOccupied: Boolean = false,
     val handsOccupiedLabel: String = "",
+    val activeTerminal: TerminalHudState? = null,
 ) {
     val discoveredBiomeCount: Int
         get() = BiomeRegistry.discoveredCount(discoveredBiomesMask)

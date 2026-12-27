@@ -458,8 +458,11 @@ internal class WorldOverlayAndViewmodelRenderer(
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, host.atlasTexId)
         GLES30.glUniform1i(host.uWorldAtlas, 0)
         GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)
-        GLES30.glUniform1f(host.uWorldFogStart, 50f)
-        GLES30.glUniform1f(host.uWorldFogEnd, 100f)
+        GLES30.glUniformMatrix4fv(host.uWorldModel, 1, false, host.identityMatrix, 0)
+        GLES30.glUniform3f(host.uWorldCamPos, 0f, 0f, 0f)
+        GLES30.glUniform1f(host.uWorldFogStart, 500f)
+        GLES30.glUniform1f(host.uWorldFogEnd, 1000f)
+        GLES30.glUniform1f(host.uWorldFlashOn, 0f)
 
         val heldSlot = sim.slots[sim.selectedHotbarIndex]
         val heldDef = ItemRegistry.get(heldSlot.itemId)

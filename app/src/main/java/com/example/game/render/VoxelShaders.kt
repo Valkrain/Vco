@@ -17,6 +17,7 @@ layout(location = 6) in float aSkyLight;
 layout(location = 7) in float aBlockLight;
 
 uniform mat4 uMvp;
+uniform mat4 uModel;
 uniform vec3 uCamPos;
 
 out vec2 vUv;
@@ -31,12 +32,16 @@ out float vBlockLight;
 out float vDist;
 
 void main() {
+    vec4 worldPos4 = uModel * vec4(aPos, 1.0);
+    vec3 worldPos = worldPos4.xyz;
     gl_Position = uMvp * vec4(aPos, 1.0);
-    vec3 toCam = uCamPos - aPos;
+    vec3 toCam = uCamPos - worldPos;
+    vec3 mn = mat3(uModel) * aNormal;
+    float mnLen = length(mn);
     vUv = aUv;
-    vNormal = aNormal;
+    vNormal = (mnLen > 1e-5) ? (mn / mnLen) : aNormal;
     vViewDir = toCam;
-    vWorldPos = aPos;
+    vWorldPos = worldPos;
     vAo = aAo;
     vEmissive = aEmissive;
     vLight = aLight;

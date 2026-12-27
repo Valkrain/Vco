@@ -446,12 +446,20 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         return true
     }
 
+    private val animalShockCooldowns = HashMap<Int, Float>()
+
     fun updateAnimals(dt: Float) {
+        val shockedAnimals = mutableListOf<PassiveAnimalEntityState>()
         val it = sim.animals.iterator()
         while (it.hasNext()) {
             val a = it.next()
             if (a.hitFlash > 0f) a.hitFlash = (a.hitFlash - dt * 4f).coerceAtLeast(0f)
             if (a.fedTimer > 0f) a.fedTimer -= dt
+            val prevShockCd = animalShockCooldowns[a.id] ?: 0f
+            if (prevShockCd > 0f) {
+                val nextShockCd = prevShockCd - dt
+                if (nextShockCd <= 0f) animalShockCooldowns.remove(a.id) else animalShockCooldowns[a.id] = nextShockCd
+            }
             if (a.isBaby) {
                 a.growthTimer -= dt
                 if (a.growthTimer <= 0f) {
@@ -625,7 +633,39 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 else -> 0f
             }
             a.bodyPitchDeg += (targetPitch - a.bodyPitchDeg) * (dt * 8f).coerceAtMost(1f)
-            if (a.y < -14f) it.remove()
+            if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG &&
+                onGround && !inWater && (animalShockCooldowns[a.id] ?: 0f) <= 0f
+            ) {
+                val rx = kotlin.math.floor(a.x).toInt()
+                val ry = com.example.game.core.CddaPowerGridManager.thirdRailTileY(a.y)
+                val rz = kotlin.math.floor(a.z).toInt()
+                if (sim.world.inBounds(rx, ry, rz) &&
+                    com.example.game.core.CddaPowerGridManager.isSteppingOnThirdRail(
+                        blockAtFeet = sim.world.getBlock(rx, ry, rz),
+                        entityY = a.y,
+                        onGround = onGround,
+                    ) &&
+                    sim.cddaPowerGrid.isThirdRailLiveAt(rx, ry, rz)
+                ) {
+                    animalShockCooldowns[a.id] = 0.85f
+                    a.vy = maxOf(a.vy, 2.6f)
+                    a.isAirborne = true
+                    shockedAnimals.add(a)
+                }
+            }
+            if (a.y < -14f) {
+                animalShockCooldowns.remove(a.id)
+                it.remove()
+            }
+        }
+        for (a in shockedAnimals) {
+            if (a !in sim.animals) continue
+            sim.audio.playHit(com.example.game.core.SoundKind.ORE)
+            sim.spawnBlockParticles(a.x, a.y + 0.15f, a.z, TileId.SWATCH_DIAMOND, 6, 0.7f)
+            sim.spawnBlockParticles(a.x, a.y + 0.15f, a.z, TileId.SWATCH_GOLD, 4, 0.7f)
+            val legZone = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
+            applyDamageToAnimal(a, 3.5f, hitZone = legZone)
+            if (a.hp <= 0f) animalShockCooldowns.remove(a.id)
         }
     }
 
@@ -775,6 +815,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 if (a.kind == AnimalKind.COW) sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, ItemId.LEATHER, 1)
             }
             sim.redstoneAndUtilitySystem.pulseNearbySculk(a.x, a.y, a.z)
+            animalShockCooldowns.remove(a.id)
             sim.animals.remove(a)
             sim.recordTargetCreatureHud(null)
             sim.saveDirty = true

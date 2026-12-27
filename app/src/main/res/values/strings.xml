@@ -405,6 +405,9 @@
     <string name="prompt_disarm_trap">DISARM TRAP</string>
     <string name="prompt_hack_terminal">HACK TERMINAL (%1$d%%)</string>
     <string name="prompt_terminal_locked_out">LOCKED OUT (%1$ds)</string>
+    <string name="prompt_tap_third_rail">TAP THIRD RAIL (400W)</string>
+    <string name="prompt_inspect_rail_tap">INSPECT RAIL TAP</string>
+    <string name="prompt_third_rail_locked">THIRD RAIL (ELEC/DEV 3)</string>
     <string name="prompt_pulp_corpse">PULP CORPSE</string>
     <string name="common_number">%1$d</string>
 
@@ -702,4 +705,41 @@
     <string name="hud_cd_ladder_down">Descend ladder</string>
     <string name="hud_hands_occupied_climbing">HANDS OCCUPIED · CLIMBING</string>
     <string name="hud_hands_occupied_ladder">HANDS OCCUPIED · ON LADDER</string>
+
+    <!-- Hacked Computer Terminal Console -->
+    <string name="prompt_open_terminal">OPEN TERMINAL</string>
+    <string name="terminal_console_title">TERMINAL // ACCESS GRANTED</string>
+    <string name="terminal_console_subtitle">%1$s NODE · %2$d, %3$d, %4$d</string>
+    <string name="terminal_action_intel_title">Download Sector Intel</string>
+    <string name="terminal_action_intel_desc">Reveal overmap sectors &amp; nearby POIs</string>
+    <string name="terminal_action_unlock_title">Unlock Doors &amp; Safes</string>
+    <string name="terminal_action_unlock_desc">Override %1$d locked door(s)/safe(s) in range</string>
+    <string name="terminal_action_disarm_title">Disarm Nearby Traps</string>
+    <string name="terminal_action_disarm_desc">Clear %1$d armed trap(s) in range</string>
+    <string name="terminal_action_logs_title">Read Logs &amp; Salvage Data</string>
+    <string name="terminal_action_logs_desc_new">View archive + salvage data components</string>
+    <string name="terminal_action_logs_desc_read">Re-read local archive (data salvaged)</string>
+    <string name="terminal_status_completed">Completed on this terminal</string>
+    <string name="terminal_btn_run">RUN</string>
+    <string name="terminal_btn_done">DONE</string>
+    <string name="terminal_btn_read">READ</string>
+    <string name="terminal_console_close">Disconnect</string>
+
+    <!-- Repair & Sewing Kit Target Pickers -->
+    <string name="cdda_inspector_use_repair_kit">REPAIR KIT</string>
+    <string name="cdda_inspector_use_sewing_kit">SEWING KIT</string>
+    <string name="repair_picker_title">Field Repair Kit</string>
+    <string name="repair_picker_subtitle">Choose a damaged tool or weapon to restore:</string>
+    <string name="repair_picker_empty">No damaged repairable tools or weapons in pack.</string>
+    <string name="repair_picker_restore_line">%1$d/%2$d → %3$d/%4$d</string>
+    <string name="repair_picker_action">Repair</string>
+    <string name="sewing_picker_title">Sewing Kit</string>
+    <string name="sewing_picker_rags">Cloth Rags available: %1$d</string>
+    <string name="sewing_option_bandage">Stitch Bandage</string>
+    <string name="sewing_option_patch">Stitch Fabric Patch</string>
+    <string name="sewing_option_cost_rags">Uses 2 Cloth Rags</string>
+    <string name="sewing_picker_garments_header">Damaged Garments</string>
+    <string name="sewing_picker_stitch_action">Stitch</string>
+    <string name="sewing_picker_mend_action">Mend</string>
+    <string name="picker_dialog_close">Close</string>
 </resources>

@@ -65,6 +65,18 @@ internal object VoxelShapeMeshers {
             RenderStyle.STOVE -> emitStove(world, wx, wy, wz, def, sink)
             RenderStyle.WORKBENCH -> emitWorkbench(world, wx, wy, wz, def, sink)
             RenderStyle.SPIKE_TRAP -> emitSpikeTrap(wx, wy, wz, def, sink)
+            RenderStyle.TERMINAL,
+            RenderStyle.CURTAIN_WINDOW,
+            RenderStyle.SOLAR_PANEL,
+            RenderStyle.BATTERY_BANK,
+            RenderStyle.FUEL_GENERATOR,
+            RenderStyle.WORKLIGHT,
+            RenderStyle.MINIFRIDGE,
+            RenderStyle.CHARGING_STATION,
+            RenderStyle.AUTODOC_RIG,
+            RenderStyle.RAIN_FUNNEL,
+            RenderStyle.SMOKING_RACK,
+            RenderStyle.BUTCHER_RACK -> VoxelCddaMachineMeshers.emit(world, wx, wy, wz, def, sink)
             else -> Unit
         }
     }
@@ -639,7 +651,7 @@ internal object VoxelShapeMeshers {
         }
     }
 
-    private fun emitRotatedBox(
+    internal fun emitRotatedBox(
         sink: VoxelMesher.QuadSink,
         wx: Int,
         wy: Int,
@@ -705,7 +717,7 @@ internal object VoxelShapeMeshers {
         )
     }
 
-    private fun emitBox(
+    internal fun emitBox(
         sink: VoxelMesher.QuadSink,
         wx: Int,
         wy: Int,

@@ -2,6 +2,7 @@ package com.example.game.sim
 
 import com.example.R
 import com.example.game.core.BlockId
+import com.example.game.core.BlockRegistry
 import com.example.game.core.InventoryOps
 import com.example.game.core.ItemCategory
 import com.example.game.core.ItemRegistry
@@ -120,7 +121,15 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             sim.slowTimer = maxOf(sim.slowTimer, 1.2f)
         }
         if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
-            val onThirdRail = feetBlock == BlockId.THIRD_RAIL || belowFeetBlock == BlockId.THIRD_RAIL
+            val railX = floor(sim.playerX).toInt()
+            val railY = com.example.game.core.CddaPowerGridManager.thirdRailTileY(sim.playerY)
+            val railZ = floor(sim.playerZ).toInt()
+            val railFeetBlock = sim.world.getBlock(railX, railY, railZ)
+            val onThirdRail = com.example.game.core.CddaPowerGridManager.isSteppingOnThirdRail(
+                blockAtFeet = railFeetBlock,
+                entityY = sim.playerY,
+                onGround = sim.onGround,
+            ) && sim.cddaPowerGrid.isThirdRailLiveAt(railX, railY, railZ)
             val onChemSpill = feetBlock == BlockId.CHEMICAL_SPILL || belowFeetBlock == BlockId.CHEMICAL_SPILL
             val onSludge = feetBlock == BlockId.MURKY_SLUDGE || belowFeetBlock == BlockId.MURKY_SLUDGE
             when {
@@ -131,6 +140,8 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                         val leg = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
                         damagePlayer(3.5f, canKill = true, forcedLimb = leg)
                         sim.invulnTimer = 0.75f
+                        sim.spawnBlockParticles(sim.playerX, sim.playerY + 0.15f, sim.playerZ, com.example.game.core.TileId.SWATCH_DIAMOND, 6, 0.7f)
+                        sim.spawnBlockParticles(sim.playerX, sim.playerY + 0.15f, sim.playerZ, com.example.game.core.TileId.SWATCH_GOLD, 4, 0.7f)
                         sim.showToast("Shocked by electrified Third Rail!", 0xFFF59E0B)
                     }
                 }
@@ -153,6 +164,41 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                     }
                 }
                 else -> sludgeExposureAccum = 0f
+            }
+            if (BlockId.isCddaTrap(feetBlock) && sim.invulnTimer <= 0f) {
+                val tx = kotlin.math.floor(sim.playerX).toInt()
+                val ty = kotlin.math.floor(sim.playerY).toInt()
+                val tz = kotlin.math.floor(sim.playerZ).toInt()
+                val triggered = sim.cddaTraps.triggerHostileForPlayer(tx, ty, tz, feetBlock)
+                if (triggered != null) {
+                    val leg = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
+                    if (triggered.slowSeconds > 0f) sim.slowTimer = maxOf(sim.slowTimer, triggered.slowSeconds)
+                    if (triggered.damage > 0f) {
+                        damagePlayer(triggered.damage * 0.45f, canKill = true, forcedLimb = leg)
+                        sim.cddaSurvival.pain = (sim.cddaSurvival.pain + triggered.damage * 0.4f)
+                            .coerceAtMost(com.example.game.core.CddaSurvivalState.MAX_PAIN)
+                        if (triggered.bleedLevel > 0) {
+                            sim.cddaSurvival.applyLimbDamage(
+                                rawDamage = 0.5f,
+                                rng = sim.rng,
+                                forcedLimb = leg,
+                                bleedChance = 1f,
+                                heavyBleedChance = if (triggered.bleedLevel >= 3) 0.85f else 0.15f,
+                                deepBiteChance = 0f,
+                            )
+                        }
+                    } else {
+                        sim.audio.playLeverClick()
+                    }
+                    sim.zombieAndStealthSystem.emitNoise(tx + 0.5f, ty + 0.25f, tz + 0.5f, triggered.noiseRadius * 3f)
+                    sim.spawnBlockParticles(tx + 0.5f, ty + 0.25f, tz + 0.5f, BlockRegistry.get(feetBlock).sideTile, 8, 0f)
+                    if (triggered.consumed && sim.world.inBounds(tx, ty, tz)) {
+                        sim.world.setBlock(tx, ty, tz, BlockId.AIR)
+                    }
+                    sim.invulnTimer = 0.9f
+                    sim.showToast(triggered.logMessage, if (triggered.damage > 0f) 0xFFEF4444 else 0xFFF59E0B)
+                    sim.saveDirty = true
+                }
             }
         } else {
             sludgeExposureAccum = 0f

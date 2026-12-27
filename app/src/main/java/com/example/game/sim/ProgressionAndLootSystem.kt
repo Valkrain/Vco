@@ -246,8 +246,11 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         val coord = com.example.game.core.ContainerCoord(bx, by, bz)
         val state = com.example.game.core.CddaTerminalSystem.stateAt(coord, sim.unlockedContainers, sim.terminalLockouts)
         if (state == com.example.game.core.TerminalState.HACKED) {
-            sim.showToast("Terminal already accessed", 0xFF94A3B8)
-            return false
+            sim.activeTerminalCoord = coord
+            sim.activeTerminalShowLogs = false
+            sim.audio.playLeverClick()
+            sim.pushHudSnapshot()
+            return true
         }
         if (state == com.example.game.core.TerminalState.LOCKED_OUT) {
             val rem = kotlin.math.ceil((sim.terminalLockouts[coord] ?: 0f).toDouble()).toInt().coerceAtLeast(1)
@@ -999,6 +1002,8 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
 
         sim.unlockedContainers.add(coord)
         sim.terminalLockouts.remove(coord)
+        sim.activeTerminalCoord = coord
+        sim.activeTerminalShowLogs = false
         val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
         val drops = com.example.game.core.CddaLootTables.rollLoot(BlockId.COMPUTER_TERMINAL, district, sim.rng)
         for (d in drops) {
@@ -1006,7 +1011,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         }
         sim.spawnBlockParticles(bx + 0.5f, by + 0.65f, bz + 0.5f, com.example.game.core.CddaTileId.COMPUTER_TERMINAL, 14, 0.7f)
         if (skillRes.leveledUp || masteredLabels.isNotEmpty()) sim.audio.playLevelUp() else sim.audio.playChest()
-        sim.showToast("Terminal breached! Cache dumped (+${skillRes.delta} Computers XP)$milestone", com.example.game.core.SkillId.COMPUTERS.accentHex)
+        sim.showToast("Terminal breached! Console unlocked (+${skillRes.delta} Computers XP)$milestone", com.example.game.core.SkillId.COMPUTERS.accentHex)
         sim.saveDirty = true
         sim.pushHudSnapshot()
     }
@@ -2351,6 +2356,38 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         }
     }
 
+    fun spawnSmokePlume(
+        x: Float,
+        y: Float,
+        z: Float,
+        windX: Float,
+        windZ: Float,
+        count: Int,
+        scale: Float = 1f,
+    ) {
+        for (i in 0 until count) {
+            if (sim.particles.size >= 220) break
+            val life = (1.6f + sim.rng.nextFloat() * 1.4f) * scale.coerceIn(0.75f, 1.6f)
+            sim.particles.add(
+                Particle(
+                    x = x + (sim.rng.nextFloat() - 0.5f) * 0.45f,
+                    y = y + sim.rng.nextFloat() * 0.25f,
+                    z = z + (sim.rng.nextFloat() - 0.5f) * 0.45f,
+                    vx = windX * (0.45f + sim.rng.nextFloat() * 0.4f) + (sim.rng.nextFloat() - 0.5f) * 0.25f,
+                    vy = 0.55f + sim.rng.nextFloat() * 0.55f,
+                    vz = windZ * (0.45f + sim.rng.nextFloat() * 0.4f) + (sim.rng.nextFloat() - 0.5f) * 0.25f,
+                    size = (0.16f + sim.rng.nextFloat() * 0.14f) * scale,
+                    life = life,
+                    maxLife = life,
+                    tileId = com.example.game.core.TileId.SWATCH_STONE,
+                    emissive = 0.04f,
+                    gravity = -0.18f,
+                    growRate = 0.16f,
+                ),
+            )
+        }
+    }
+
     fun updateParticles(dt: Float) {
         var i = sim.particles.size - 1
         while (i >= 0) {
@@ -2359,7 +2396,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             if (p.life <= 0f) {
                 sim.particles.removeAt(i)
             } else {
-                p.vy -= 14f * dt
+                p.vy -= p.gravity * dt
+                if (p.growRate != 0f) {
+                    p.size = (p.size + p.growRate * dt).coerceAtMost(0.65f)
+                }
                 p.x += p.vx * dt
                 p.y += p.vy * dt
                 p.z += p.vz * dt

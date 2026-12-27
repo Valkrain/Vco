@@ -337,7 +337,12 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     return
                 }
                 BlockId.COMPUTER_TERMINAL -> {
-                    sim.progressionAndLootSystem.startHackTerminal(hit.x, hit.y, hit.z)
+                    val coord = com.example.game.core.ContainerCoord(hit.x, hit.y, hit.z)
+                    if (coord in sim.unlockedContainers) {
+                        sim.terminalHandler.openTerminal(hit.x, hit.y, hit.z)
+                    } else {
+                        sim.progressionAndLootSystem.startHackTerminal(hit.x, hit.y, hit.z)
+                    }
                     return
                 }
                 BlockId.SUPPLY_CRATE, BlockId.METAL_LOCKER, BlockId.STORE_SHELF, BlockId.TOOL_BIN, BlockId.SECURITY_SAFE -> {
@@ -416,6 +421,10 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     sim.inspectedPowerNodeCoord = com.example.game.core.ContainerCoord(hit.x, hit.y, hit.z)
                     sim.audio.playLeverClick()
                     sim.pushHudSnapshot()
+                    return
+                }
+                BlockId.THIRD_RAIL -> {
+                    interactThirdRail(hit.x, hit.y, hit.z)
                     return
                 }
                 BlockId.CHEST -> { sim.redstoneAndUtilitySystem.openChest(hit.x, hit.y, hit.z); return }
@@ -638,16 +647,18 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 }
             }
             com.example.game.core.PowerNodeKind.fromBlockId(heldDef.placeBlockId)?.let { pk ->
-                sim.cddaPowerGrid.placeNode(px, py, pz, pk)
-                val unlockedBp = when (pk) {
-                    com.example.game.core.PowerNodeKind.SOLAR_PANEL,
-                    com.example.game.core.PowerNodeKind.BATTERY_BANK -> com.example.game.core.WorldTechBlueprint.SOLAR_STARTER
-                    com.example.game.core.PowerNodeKind.POWERED_MINIFRIDGE -> com.example.game.core.WorldTechBlueprint.MINIFRIDGE_KIT
-                    com.example.game.core.PowerNodeKind.AUTODOC_RIG -> com.example.game.core.WorldTechBlueprint.AUTODOC_SCHEMATIC
-                    else -> null
-                }
-                if (unlockedBp != null && sim.worldUnlockLedger.unlockBlueprint(unlockedBp)) {
-                    sim.showToast("World Unlock: ${unlockedBp.label}!", 0xFF22D3EE)
+                if (pk != com.example.game.core.PowerNodeKind.THIRD_RAIL_TAP) {
+                    sim.cddaPowerGrid.placeNode(px, py, pz, pk)
+                    val unlockedBp = when (pk) {
+                        com.example.game.core.PowerNodeKind.SOLAR_PANEL,
+                        com.example.game.core.PowerNodeKind.BATTERY_BANK -> com.example.game.core.WorldTechBlueprint.SOLAR_STARTER
+                        com.example.game.core.PowerNodeKind.POWERED_MINIFRIDGE -> com.example.game.core.WorldTechBlueprint.MINIFRIDGE_KIT
+                        com.example.game.core.PowerNodeKind.AUTODOC_RIG -> com.example.game.core.WorldTechBlueprint.AUTODOC_SCHEMATIC
+                        else -> null
+                    }
+                    if (unlockedBp != null && sim.worldUnlockLedger.unlockBlueprint(unlockedBp)) {
+                        sim.showToast("World Unlock: ${unlockedBp.label}!", 0xFF22D3EE)
+                    }
                 }
             }
         }
@@ -658,6 +669,34 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
         sim.swingProgress = 1f
         sim.audio.playPlace()
         sim.saveDirty = true
+    }
+
+    internal fun interactThirdRail(x: Int, y: Int, z: Int) {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG || !sim.world.inBounds(x, y, z)) return
+        if (sim.world.getBlock(x, y, z) != BlockId.THIRD_RAIL) return
+        val existing = sim.cddaPowerGrid.nodeAt(x, y, z)
+        if (existing != null) {
+            sim.inspectedPowerNodeCoord = com.example.game.core.ContainerCoord(x, y, z)
+            sim.audio.playLeverClick()
+            sim.pushHudSnapshot()
+            return
+        }
+        if (!com.example.game.core.CddaPowerGridManager.canTapThirdRail(sim.skills)) {
+            sim.showToast(com.example.game.core.CddaPowerGridManager.thirdRailRequirementMessage(), 0xFFF59E0B)
+            return
+        }
+        sim.cddaPowerGrid.placeNode(x, y, z, com.example.game.core.PowerNodeKind.THIRD_RAIL_TAP)
+        sim.syncWorklightLighting()
+        sim.inspectedPowerNodeCoord = com.example.game.core.ContainerCoord(x, y, z)
+        sim.adjustSkillXp(com.example.game.core.SkillId.ELECTRONICS, 24, announce = true)
+        sim.adjustSkillXp(com.example.game.core.SkillId.DEVICES, 18, announce = true)
+        sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.WIRING, 18, announce = true)
+        sim.spawnBlockParticles(x + 0.5f, y + 0.15f, z + 0.5f, com.example.game.core.TileId.SWATCH_DIAMOND, 8, 0.7f)
+        sim.spawnBlockParticles(x + 0.5f, y + 0.15f, z + 0.5f, com.example.game.core.TileId.SWATCH_GOLD, 6, 0.7f)
+        sim.audio.playLeverClick()
+        sim.showToast("Third Rail tapped (400W) into local power grid!", 0xFF22D3EE)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
     }
 
     private fun applyPlacementOrientation(

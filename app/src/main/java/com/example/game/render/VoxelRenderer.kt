@@ -50,6 +50,16 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             ItemId.DIAMOND_HELMET, ItemId.DIAMOND_CHEST, ItemId.DIAMOND_LEGS, ItemId.DIAMOND_BOOTS -> TileId.SWATCH_DIAMOND
             ItemId.VOID_HELMET, ItemId.VOID_CHEST, ItemId.VOID_LEGS, ItemId.VOID_BOOTS -> TileId.MAT_VOID_CRYSTAL
             ItemId.DRAGON_HELMET, ItemId.DRAGON_CHEST, ItemId.DRAGON_LEGS, ItemId.DRAGON_BOOTS -> TileId.MAT_DRAGON_SHEEN
+            ItemId.CLOTH_HOOD -> TileId.MAT_OLIVE_DRAB
+            ItemId.STEEL_HELMET -> TileId.MAT_WORN_STEEL
+            ItemId.GAS_MASK -> TileId.MAT_FORGED_IRON
+            ItemId.PADDED_VEST -> TileId.MAT_OLIVE_DRAB
+            ItemId.THERMAL_UNDERSHIRT -> TileId.MAT_TUNIC_CUFF
+            ItemId.LEATHER_JACKET -> TileId.MAT_LEATHER_WRAP
+            ItemId.KEVLAR_VEST -> TileId.MAT_WORN_STEEL
+            ItemId.CARGO_PANTS -> TileId.MAT_WOVEN_BURLAP
+            ItemId.CANVAS_BOOTS -> TileId.MAT_LEATHER_WRAP
+            ItemId.TACTICAL_GLOVES -> TileId.MAT_FORGED_IRON
             BlockId.CARVED_PUMPKIN.toInt() -> TileId.CARVED_PUMPKIN_FRONT
             else -> fallback
         }
@@ -90,7 +100,8 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
 
     // Uniform locations cached once per EGL context
     internal var uWorldMvp = 0
-    private var uWorldCamPos = 0
+    internal var uWorldModel = 0
+    internal var uWorldCamPos = 0
     internal var uWorldAtlas = 0
     internal var uWorldNormalAtlas = 0
     internal var uWorldNormalStrength = 0
@@ -104,7 +115,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     internal var uWorldAlphaCut = 0
     private var uWorldDayBright = 0
     private var uWorldTime = 0
-    private var uWorldFlashOn = 0
+    internal var uWorldFlashOn = 0
     private var uWorldFlashPos = 0
     private var uWorldFlashDir = 0
 
@@ -158,6 +169,18 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
     private val invVpMatrix = FloatArray(16)
     internal val modelMatrix = FloatArray(16)
     internal val mvpMatrix = FloatArray(16)
+    internal val identityMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+
+    internal fun applyModelMatrix(model: FloatArray) {
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, model, 0)
+        GLES30.glUniformMatrix4fv(uWorldMvp, 1, false, mvpMatrix, 0)
+        GLES30.glUniformMatrix4fv(uWorldModel, 1, false, model, 0)
+    }
+
+    internal fun resetModelMatrix() {
+        GLES30.glUniformMatrix4fv(uWorldMvp, 1, false, vpMatrix, 0)
+        GLES30.glUniformMatrix4fv(uWorldModel, 1, false, identityMatrix, 0)
+    }
 
     private val entityPass = EntityAndBossRenderer(this, sim)
     private val overlayPass = WorldOverlayAndViewmodelRenderer(this, sim)
@@ -328,6 +351,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
         colorProgram = VoxelShaders.compileProgram(VoxelShaders.COLOR_VERT, VoxelShaders.COLOR_FRAG, "Color")
 
         uWorldMvp = GLES30.glGetUniformLocation(worldProgram, "uMvp")
+        uWorldModel = GLES30.glGetUniformLocation(worldProgram, "uModel")
         uWorldCamPos = GLES30.glGetUniformLocation(worldProgram, "uCamPos")
         uWorldAtlas = GLES30.glGetUniformLocation(worldProgram, "uAtlas")
         uWorldNormalAtlas = GLES30.glGetUniformLocation(worldProgram, "uNormalAtlas")
@@ -564,7 +588,7 @@ class VoxelRenderer(private val sim: GameSimulation) : GLSurfaceView.Renderer {
             GLES30.glUniform3f(uWorldFlashPos, camPos[0], camPos[1], camPos[2])
             GLES30.glUniform3f(uWorldFlashDir, 0f, 0f, -1f)
         }
-        GLES30.glUniformMatrix4fv(uWorldMvp, 1, false, vpMatrix, 0)
+        resetModelMatrix()
 
         // 3. Drifting clouds overhead
         drawClouds()

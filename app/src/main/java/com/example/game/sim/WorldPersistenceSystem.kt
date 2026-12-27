@@ -126,6 +126,10 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.cddaCraftQueue.clear()
         sim.cddaButchery.reset()
         sim.cddaBoilStations.reset()
+        CddaFieldUtilities.clearCampFlares(sim)
+        sim.activeTerminalCoord = null
+        sim.activeTerminalShowLogs = false
+        sim.terminalFlags.clear()
         sim.inspectedPowerNodeCoord = null
         sim.isGrippingLadder = false
         sim.grippedLadderCoord = null
@@ -489,6 +493,15 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.cddaCraftQueue.decode(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "QUEU"))
             sim.cddaButchery.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "CORP"))
             sim.cddaBoilStations.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "BOIL"))
+            CddaFieldUtilities.clearCampFlares(sim)
+            sim.activeTerminalCoord = null
+            sim.activeTerminalShowLogs = false
+            sim.terminalFlags.clear()
+            sim.terminalFlags.putAll(
+                com.example.game.core.CddaTerminalSystem.deserializeFlags(
+                    com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "TERM"),
+                ),
+            )
             sim.inspectedPowerNodeCoord = null
             sim.refreshCddaMovementStats()
             sim.syncScalarHealthFromLimbs()
@@ -506,6 +519,10 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.cddaCraftQueue.clear()
             sim.cddaButchery.reset()
             sim.cddaBoilStations.reset()
+            CddaFieldUtilities.clearCampFlares(sim)
+            sim.activeTerminalCoord = null
+            sim.activeTerminalShowLogs = false
+            sim.terminalFlags.clear()
             sim.inspectedPowerNodeCoord = null
         }
         sim.terminalLockouts.clear()
@@ -939,6 +956,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 craftQueueBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaCraftQueue.encode() else "",
                 corpsesBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaButchery.serialize() else "",
                 boilStationsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaBoilStations.serialize() else "",
+                terminalFlagsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    com.example.game.core.CddaTerminalSystem.serializeFlags(sim.terminalFlags)
+                } else "",
             ),
         )
         sim.onRequestSave(
@@ -1299,6 +1319,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 ladderHud = sim.computeLadderHudState(),
                 isHandsOccupied = sim.isHandsOccupiedForTraversal(),
                 handsOccupiedLabel = sim.handsOccupiedReasonLabel(),
+                activeTerminal = if (isCddaMode) sim.terminalHandler.buildHudState() else null,
             ),
         )
     }

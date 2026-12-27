@@ -150,6 +150,7 @@ internal object CddaFieldUtilities {
         }
 
         consumeOneAt(sim, slotIndex)
+        spawnActiveCampFlare(sim, fx, fy, fz)
         sim.shockwaves.add(
             ShockwaveRing(
                 x = fx,
@@ -177,52 +178,189 @@ internal object CddaFieldUtilities {
         sim.adjustSkillXp(SkillId.THROWING, 6, announce = false)
         sim.swingProgress = 1f
         sim.audio.playPickup()
-        sim.showToast("Camp Flare ignited — hostiles lured away!", 0xFFFB7185)
+        sim.showToast("Camp Flare burning (45s) — hostiles lured to light!", 0xFFFB7185)
         sim.saveDirty = true
         sim.pushHudSnapshot()
     }
 
-    private fun useRepairKit(sim: GameSimulation, slotIndex: Int) {
-        val slot = sim.slots[slotIndex]
-        if (slot.itemId != ItemId.REPAIR_KIT || slot.count <= 0) return
+    private const val MAX_ACTIVE_FLARES = 6
+    private const val FLARE_BURN_SECONDS = 45f
+    private const val FLARE_NOISE_INTERVAL = 2.6f
 
-        // Find the most damaged repairable tool/weapon (excluding ammo/battery-loaded gear)
-        var bestIdx = -1
-        var bestRatio = 1.0f
-        var bestMaxDur = 0
-        for (i in 0 until 36) {
-            val s = sim.slots[i]
+    internal fun spawnActiveCampFlare(sim: GameSimulation, x: Float, y: Float, z: Float) {
+        if (sim.activeCampFlares.size >= MAX_ACTIVE_FLARES) {
+            val old = sim.activeCampFlares.removeAt(0)
+            old.lightCoord?.let { c ->
+                com.example.game.core.VoxelLightEngine.refreshSourceAt(sim.world, c.x, c.y, c.z, 12, 0)
+            }
+        }
+        val lx = floor(x).toInt()
+        val ly = floor(y).toInt()
+        val lz = floor(z).toInt()
+        val lightCoord = if (sim.world.inBounds(lx, ly, lz)) {
+            com.example.game.core.ContainerCoord(lx, ly, lz).also {
+                com.example.game.core.VoxelLightEngine.refreshSourceAt(sim.world, it.x, it.y, it.z, 0, 12)
+            }
+        } else null
+        sim.activeCampFlares.add(
+            ActiveCampFlare(
+                x = x,
+                y = y,
+                z = z,
+                remainingSeconds = FLARE_BURN_SECONDS,
+                maxSeconds = FLARE_BURN_SECONDS,
+                noisePulseCooldown = FLARE_NOISE_INTERVAL,
+                fxCooldown = 0.25f,
+                lightCoord = lightCoord,
+            ),
+        )
+    }
+
+    fun tickCampFlares(sim: GameSimulation, dt: Float) {
+        if (dt <= 0f || sim.activeCampFlares.isEmpty()) return
+        val windX = cos(sim.zombieAndStealthSystem.windAngleRad)
+        val windZ = sin(sim.zombieAndStealthSystem.windAngleRad)
+        var i = sim.activeCampFlares.size - 1
+        while (i >= 0) {
+            val f = sim.activeCampFlares[i]
+            f.remainingSeconds -= dt
+            if (f.remainingSeconds <= 0f) {
+                f.lightCoord?.let { c ->
+                    com.example.game.core.VoxelLightEngine.refreshSourceAt(sim.world, c.x, c.y, c.z, 12, 0)
+                }
+                sim.activeCampFlares.removeAt(i)
+            } else {
+                f.noisePulseCooldown -= dt
+                if (f.noisePulseCooldown <= 0f) {
+                    f.noisePulseCooldown = FLARE_NOISE_INTERVAL
+                    sim.zombieAndStealthSystem.emitNoise(f.x, f.y + 0.3f, f.z, 62f)
+                }
+                f.fxCooldown -= dt
+                if (f.fxCooldown <= 0f) {
+                    f.fxCooldown = 0.32f
+                    sim.spawnBlockParticles(f.x, f.y + 0.26f, f.z, TileId.SWATCH_FIRE, 2, 1.0f)
+                    sim.progressionAndLootSystem.spawnSmokePlume(f.x, f.y + 0.34f, f.z, windX, windZ, count = 1, scale = 0.72f)
+                }
+            }
+            i--
+        }
+    }
+
+    fun clearCampFlares(sim: GameSimulation) {
+        for (f in sim.activeCampFlares) {
+            f.lightCoord?.let { c ->
+                com.example.game.core.VoxelLightEngine.refreshSourceAt(sim.world, c.x, c.y, c.z, 12, 0)
+            }
+        }
+        sim.activeCampFlares.clear()
+    }
+
+    data class RepairTargetOption(
+        val slotIndex: Int,
+        val itemId: Int,
+        val name: String,
+        val currentDur: Int,
+        val maxDur: Int,
+        val restoredAmt: Int,
+        val projectedDur: Int,
+    )
+
+    data class GarmentMendOption(
+        val slotIndex: Int,
+        val itemId: Int,
+        val name: String,
+        val currentDur: Int,
+        val maxDur: Int,
+        val isWorn: Boolean,
+    )
+
+    fun repairRestoreFraction(skills: com.example.game.core.PlayerSkills): Float {
+        val fabLv = skills.getLevel(SkillId.FABRICATION)
+        val tailLv = skills.getLevel(SkillId.TAILORING)
+        return (0.50f + (fabLv + tailLv) * 0.04f).coerceIn(0.50f, 1.0f)
+    }
+
+    fun listRepairTargets(
+        slots: List<InventorySlot>,
+        skills: com.example.game.core.PlayerSkills,
+    ): List<RepairTargetOption> {
+        val restoreFrac = repairRestoreFraction(skills)
+        val out = ArrayList<RepairTargetOption>()
+        val limit = minOf(36, slots.size)
+        for (i in 0 until limit) {
+            val s = slots[i]
             if (s.isEmpty) continue
             if (CddaInventoryControls.loadedGearSpecFor(s.itemId) != null) continue
             val def = ItemRegistry.get(s.itemId) ?: continue
             val maxDur = def.toolTier.durability
             if (maxDur <= 0) continue
             if (s.durability in 1 until maxDur) {
-                val ratio = s.durability.toFloat() / maxDur.toFloat()
-                if (ratio < bestRatio) {
-                    bestRatio = ratio
-                    bestIdx = i
-                    bestMaxDur = maxDur
-                }
+                val restoredAmt = (maxDur * restoreFrac).roundToInt().coerceAtLeast(1)
+                val projected = (s.durability + restoredAmt).coerceAtMost(maxDur)
+                out += RepairTargetOption(i, s.itemId, def.name, s.durability, maxDur, restoredAmt, projected)
             }
         }
+        return out
+    }
 
-        if (bestIdx < 0) {
+    fun listDamagedGarments(slots: List<InventorySlot>): List<GarmentMendOption> {
+        val out = ArrayList<GarmentMendOption>()
+        for (i in slots.indices) {
+            val s = slots[i]
+            if (s.isEmpty) continue
+            if (com.example.game.core.CddaClothingAndArmor.specFor(s.itemId) == null) continue
+            val maxDur = com.example.game.core.CddaClothingAndArmor.maxDurabilityFor(s)
+            val curDur = com.example.game.core.CddaClothingAndArmor.currentDurabilityFor(s)
+            if (curDur < maxDur || com.example.game.core.CddaClothingAndArmor.isShredded(s)) {
+                out += GarmentMendOption(
+                    slotIndex = i,
+                    itemId = s.itemId,
+                    name = ItemRegistry.nameOf(s.itemId),
+                    currentDur = curDur,
+                    maxDur = maxDur,
+                    isWorn = i >= 36,
+                )
+            }
+        }
+        return out
+    }
+
+    private fun useRepairKit(sim: GameSimulation, slotIndex: Int) {
+        val slot = sim.slots[slotIndex]
+        if (slot.itemId != ItemId.REPAIR_KIT || slot.count <= 0) return
+
+        val targets = listRepairTargets(sim.slots.toList(), sim.skills)
+        val best = targets.minByOrNull { it.currentDur.toFloat() / it.maxDur.toFloat() }
+        if (best == null) {
             sim.showToast("All tools & weapons are already in good shape", 0xFFF59E0B)
             sim.pushHudSnapshot()
             return
         }
+        useRepairKitOnSlot(sim, slotIndex, best.slotIndex)
+    }
 
-        val target = sim.slots[bestIdx]
-        val targetName = ItemRegistry.nameOf(target.itemId)
-        val fabLv = sim.skills.getLevel(SkillId.FABRICATION)
-        val tailLv = sim.skills.getLevel(SkillId.TAILORING)
-        val restoreFrac = (0.50f + (fabLv + tailLv) * 0.04f).coerceIn(0.50f, 1.0f)
-        val restoredAmt = (bestMaxDur * restoreFrac).roundToInt().coerceAtLeast(1)
-        val nextDur = (target.durability + restoredAmt).coerceAtMost(bestMaxDur)
-        sim.slots[bestIdx] = target.copy(durability = nextDur)
+    fun useRepairKitOnSlot(sim: GameSimulation, kitSlotIndex: Int, targetSlotIndex: Int): Boolean {
+        if (kitSlotIndex !in sim.slots.indices || targetSlotIndex !in 0 until 36) return false
+        val kit = sim.slots[kitSlotIndex]
+        if (kit.itemId != ItemId.REPAIR_KIT || kit.count <= 0) return false
+        val target = sim.slots[targetSlotIndex]
+        if (target.isEmpty || CddaInventoryControls.loadedGearSpecFor(target.itemId) != null) {
+            sim.showToast("That item cannot be repaired with a Repair Kit", 0xFFF59E0B)
+            return false
+        }
+        val def = ItemRegistry.get(target.itemId) ?: return false
+        val maxDur = def.toolTier.durability
+        if (maxDur <= 0 || target.durability !in 1 until maxDur) {
+            sim.showToast("${def.name} does not need repair", 0xFFF59E0B)
+            return false
+        }
 
-        consumeOneAt(sim, slotIndex)
+        val restoreFrac = repairRestoreFraction(sim.skills)
+        val restoredAmt = (maxDur * restoreFrac).roundToInt().coerceAtLeast(1)
+        val nextDur = (target.durability + restoredAmt).coerceAtMost(maxDur)
+        sim.slots[targetSlotIndex] = target.copy(durability = nextDur)
+
+        consumeOneAt(sim, kitSlotIndex)
         sim.adjustSkillXp(SkillId.FABRICATION, 14, announce = false)
         sim.adjustSkillXp(SkillId.TAILORING, 10, announce = false)
         sim.adjustProficiencyXp(ProficiencyId.REPAIRING_FABRICS, 12, announce = false)
@@ -234,30 +372,61 @@ internal object CddaFieldUtilities {
         }
         sim.swingProgress = 1f
         sim.audio.playPlace()
-        sim.showToast("Repaired $targetName ($nextDur/$bestMaxDur)", 0xFF34D399)
+        sim.showToast("Repaired ${def.name} ($nextDur/$maxDur)", 0xFF34D399)
         sim.saveDirty = true
         sim.pushHudSnapshot()
+        return true
     }
 
     private fun useSewingKit(sim: GameSimulation, slotIndex: Int) {
-        val slot = sim.slots[slotIndex]
-        if (slot.itemId != ItemId.SEWING_KIT || slot.count <= 0) return
+        val makeBandage = sim.cddaSurvival.hasActiveBleeding ||
+            InventoryOps.countOf(sim.slots, ItemId.BANDAGE) < 2
+        val choice = if (makeBandage) {
+            com.example.game.core.SewingKitChoice.BANDAGE
+        } else {
+            com.example.game.core.SewingKitChoice.FABRIC_PATCH
+        }
+        useSewingKitChoice(sim, slotIndex, choice, targetGarmentSlotIndex = -1)
+    }
+
+    fun useSewingKitChoice(
+        sim: GameSimulation,
+        kitSlotIndex: Int,
+        choice: com.example.game.core.SewingKitChoice,
+        targetGarmentSlotIndex: Int = -1,
+    ): Boolean {
+        if (kitSlotIndex !in sim.slots.indices) return false
+        val slot = sim.slots[kitSlotIndex]
+        if (slot.itemId != ItemId.SEWING_KIT || slot.count <= 0) return false
+
+        if (choice == com.example.game.core.SewingKitChoice.MEND_GARMENT) {
+            if (targetGarmentSlotIndex !in sim.slots.indices) return false
+            val garment = sim.slots[targetGarmentSlotIndex]
+            if (garment.isEmpty || com.example.game.core.CddaClothingAndArmor.specFor(garment.itemId) == null) {
+                sim.showToast("Select a damaged garment to mend", 0xFFF59E0B)
+                return false
+            }
+            val started = sim.progressionAndLootSystem.startRepairGarment(targetGarmentSlotIndex)
+            if (started) sim.pushHudSnapshot()
+            return started
+        }
 
         val ragsAvailable = InventoryOps.countOf(sim.slots, ItemId.CLOTH_RAG)
         if (ragsAvailable < 2) {
             sim.showToast("Need 2 Cloth Rags to stitch a Bandage or Fabric Patch", 0xFFF59E0B)
             sim.pushHudSnapshot()
-            return
+            return false
         }
-
-        val makeBandage = sim.cddaSurvival.hasActiveBleeding ||
-            InventoryOps.countOf(sim.slots, ItemId.BANDAGE) < 2
-        val outputId = if (makeBandage) ItemId.BANDAGE else ItemId.FABRIC_PATCH
+        val outputId = when (choice) {
+            com.example.game.core.SewingKitChoice.BANDAGE -> ItemId.BANDAGE
+            com.example.game.core.SewingKitChoice.FABRIC_PATCH -> ItemId.FABRIC_PATCH
+            com.example.game.core.SewingKitChoice.MEND_GARMENT -> return false
+        }
         val outputName = ItemRegistry.nameOf(outputId)
 
         if (!InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(ItemId.CLOTH_RAG, 2)))) {
             sim.showToast("Need 2 Cloth Rags to stitch", 0xFFF59E0B)
-            return
+            return false
         }
         val added = sim.addCddaItem(outputId, 1)
         if (added <= 0) {
@@ -265,7 +434,7 @@ internal object CddaFieldUtilities {
             InventoryOps.addItem(sim.slots, ItemId.CLOTH_RAG, 2)
             sim.showToast("Pack full — cannot hold stitched $outputName", 0xFFF59E0B)
             sim.pushHudSnapshot()
-            return
+            return false
         }
 
         sim.adjustSkillXp(SkillId.TAILORING, 12, announce = false)
@@ -282,6 +451,7 @@ internal object CddaFieldUtilities {
         sim.showToast("Stitched 1x $outputName from 2 Cloth Rags", 0xFF34D399)
         sim.saveDirty = true
         sim.pushHudSnapshot()
+        return true
     }
 
     private fun consumeOneAt(sim: GameSimulation, slotIndex: Int) {

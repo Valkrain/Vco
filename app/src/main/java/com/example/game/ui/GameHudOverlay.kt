@@ -418,6 +418,23 @@ fun GameHudOverlay(
                             .padding(bottom = 104.dp),
                     )
                 }
+                val activeTerminal = hud.activeTerminal
+                if (activeTerminal != null) {
+                    TerminalConsoleDialog(
+                        state = activeTerminal,
+                        onAction = { action ->
+                            onCommand(
+                                GameCommand.ExecuteTerminalAction(
+                                    activeTerminal.x,
+                                    activeTerminal.y,
+                                    activeTerminal.z,
+                                    action,
+                                ),
+                            )
+                        },
+                        onDismiss = { onCommand(GameCommand.DismissTerminal) },
+                    )
+                }
                 if (hud.isHandsOccupied) {
                     val occupiedText = hud.handsOccupiedLabel.ifBlank {
                         stringResource(R.string.hud_hands_occupied_ladder)
