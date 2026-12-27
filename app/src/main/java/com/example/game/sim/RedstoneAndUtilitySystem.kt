@@ -69,6 +69,10 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
     }
 
     fun toggleWoodDoor(x: Int, y: Int, z: Int) {
+        if (!sim.isBlockInteractable(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to operate door")
+            return
+        }
         val packed = GrowthNode.packCoord(x, y, z)
         val cur = sim.blockStates[packed] ?: 0
         val next = cur xor 1
@@ -86,6 +90,10 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
 
     fun toggleManhole(x: Int, y: Int, z: Int) {
         if (sim.world.getBlock(x, y, z) != BlockId.MANHOLE_HATCH) return
+        if (!sim.isBlockInteractable(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to operate manhole")
+            return
+        }
         val packed = GrowthNode.packCoord(x, y, z)
         val cur = sim.blockStates[packed] ?: 0
         val next = cur xor 1
@@ -105,6 +113,10 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
     }
 
     fun toggleLever(x: Int, y: Int, z: Int) {
+        if (!sim.isBlockInteractable(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to flip lever")
+            return
+        }
         val packed = GrowthNode.packCoord(x, y, z)
         val cur = sim.blockStates[packed] ?: 0
         val next = cur xor 1
@@ -117,6 +129,10 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
     }
 
     fun cycleJukeboxTrack(x: Int, y: Int, z: Int) {
+        if (!sim.isBlockInteractable(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to use jukebox")
+            return
+        }
         val packed = GrowthNode.packCoord(x, y, z)
         val cur = sim.activeJukeboxTrack.coerceIn(0, JUKEBOX_TRACK_COUNT)
         val next = (cur + 1) % (JUKEBOX_TRACK_COUNT + 1)
@@ -146,6 +162,10 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
     }
 
     fun openChest(x: Int, y: Int, z: Int) {
+        if (!sim.isBlockInteractable(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to open container")
+            return
+        }
         val packed = GrowthNode.packCoord(x, y, z)
         val cap = chestCapacityForCoord(packed)
         val existing = sim.chestInventories[packed]
@@ -267,6 +287,10 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
     }
 
     fun openSign(x: Int, y: Int, z: Int) {
+        if (!sim.isBlockInteractable(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to read sign")
+            return
+        }
         sim.activeSignCoord = GrowthNode.packCoord(x, y, z)
         sim.onRequestOpenSign()
         sim.pushHudSnapshot()

@@ -201,7 +201,7 @@ class CddaFurnitureConstructionTest {
         val pz = floor(sim.playerZ).toInt()
         clearFlatArena(sim, px, py, pz, radius = 6)
 
-        val gx = px + 2
+        val gx = px + 1
         val gz = pz
         sim.ghostBlueprints[ContainerCoord(gx, py, gz)] = com.example.game.core.PlacedGhostBlueprint(
             x = gx,
@@ -269,7 +269,7 @@ class CddaFurnitureConstructionTest {
         clearFlatArena(sim, px, py, pz)
 
         // 1) Timed Deconstruct on Wooden Table (wear backpack so recovered planks & nails fit in pack)
-        val tx = px + 2
+        val tx = px + 1
         sim.world.setBlock(tx, py, pz, BlockId.WOODEN_TABLE)
         sim.slots[0] = InventorySlot(ItemId.CROWBAR, 1)
         sim.slots[com.example.game.core.ArmorSlot.BACK.slotIndex] = InventorySlot(ItemId.SCAVENGER_BACKPACK, 1)
@@ -337,7 +337,7 @@ class CddaFurnitureConstructionTest {
         assertFalse(sim.furnitureSystem.startDragFurniture(px, py, pz - 2))
 
         // Movable 27-slot Built Locker preserves inventory & facing when dragged
-        val lx = px + 2
+        val lx = px + 1
         val lz = pz
         val oldPacked = GrowthNode.packCoord(lx, py, lz)
         sim.world.setBlock(lx, py, lz, BlockId.BUILT_LOCKER)
@@ -412,7 +412,7 @@ class CddaFurnitureConstructionTest {
         assertTrue("Sleeping near Canvas Cot ($fatigueAfterCot) must recover more fatigue than floor ($fatigueAfterFloor)", fatigueAfterCot < fatigueAfterFloor)
 
         // 4. Reinforced Door opens/closes and interior Latch prevents opening until unlatched
-        val dx = px + 3
+        val dx = px + 1
         val dz = pz + 1
         val doorPacked = GrowthNode.packCoord(dx, py, dz)
         sim.world.setBlock(dx, py, dz, BlockId.REINFORCED_DOOR)

@@ -311,8 +311,8 @@ class CddaPhase3CombatAndComputersTest {
         val cy = floor(sim.world.spawnY).toInt() + 4
         val cz = floor(sim.world.spawnZ).toInt()
         buildOpenPlatform(sim, cx, cy, cz)
-        sim.world.setBlock(cx, cy + 1, cz - 2, BlockId.COMPUTER_TERMINAL)
-        val coord = ContainerCoord(cx, cy + 1, cz - 2)
+        sim.world.setBlock(cx, cy + 1, cz - 1, BlockId.COMPUTER_TERMINAL)
+        val coord = ContainerCoord(cx, cy + 1, cz - 1)
 
         assertEquals(TerminalState.UNHACKED, CddaTerminalSystem.stateAt(coord, sim.unlockedContainers, sim.terminalLockouts))
         val preview = CddaTerminalSystem.previewHack(UrbanDistrict.COMMERCIAL, sim.skills)
@@ -327,13 +327,13 @@ class CddaPhase3CombatAndComputersTest {
         assertTrue(failOutcome.profXpGains.values.all { it > 0 })
 
         // Verify simulation prompt + timed hack action
-        sim.targetHit = RaycastHit(cx, cy + 1, cz - 2, 0, 0, 1, 2f)
+        sim.targetHit = RaycastHit(cx, cy + 1, cz - 1, 0, 0, 1, 1f)
         val prompt = sim.worldInteractionSystem.computeContextPrompt()
         assertNotNull(prompt)
         assertEquals(ContextActionKind.HACK_TERMINAL, prompt!!.kind)
         assertTrue("Expected % odds in terminal prompt", prompt.label.contains("%"))
 
-        assertTrue(sim.progressionAndLootSystem.startHackTerminal(cx, cy + 1, cz - 2))
+        assertTrue(sim.progressionAndLootSystem.startHackTerminal(cx, cy + 1, cz - 1))
         assertEquals(TimedActionKind.HACK_TERMINAL, sim.activeCraft?.actionKind)
 
         // Raise Computers skill below MAX_XP (1000) so we can verify positive XP award on hack

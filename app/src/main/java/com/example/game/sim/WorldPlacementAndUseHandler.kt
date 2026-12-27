@@ -313,6 +313,10 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             return
         }
 
+        if (!sim.isBlockInteractable(hit.x, hit.y, hit.z)) {
+            sim.notifyTooFarToInteract()
+            return
+        }
         val hitBlock = sim.world.getBlock(hit.x, hit.y, hit.z)
         val bypassInteractive = BlockMechanics.shouldBypassInteract(sim.input.isSneaking, hitBlock, heldDef?.placeBlockId ?: BlockId.AIR)
 
@@ -677,6 +681,10 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
 
     internal fun interactThirdRail(x: Int, y: Int, z: Int) {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG || !sim.world.inBounds(x, y, z)) return
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to the Third Rail")
+            return
+        }
         if (sim.world.getBlock(x, y, z) != BlockId.THIRD_RAIL) return
         val existing = sim.cddaPowerGrid.nodeAt(x, y, z)
         if (existing != null) {

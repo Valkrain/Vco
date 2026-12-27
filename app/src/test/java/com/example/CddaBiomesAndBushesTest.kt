@@ -126,9 +126,9 @@ class CddaBiomesAndBushesTest {
         )
         sim.worldPersistenceSystem.initNewWorld(WorldMode.TIME_FREEZE_DEBUG, saveNow = false, worldSeed = 555777L)
 
-        val bx = kotlin.math.floor(sim.world.spawnX).toInt() + 2
+        val bx = kotlin.math.floor(sim.world.spawnX).toInt() + 1
         val by = kotlin.math.floor(sim.world.spawnY).toInt()
-        val bz = kotlin.math.floor(sim.world.spawnZ).toInt() + 2
+        val bz = kotlin.math.floor(sim.world.spawnZ).toInt() + 1
         sim.world.setBlock(bx, by, bz, BlockId.FORAGE_BUSH_FULL)
         sim.drops.clear()
 

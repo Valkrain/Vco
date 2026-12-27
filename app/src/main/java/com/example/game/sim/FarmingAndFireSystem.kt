@@ -327,6 +327,10 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
 
     fun waterCropAt(x: Int, y: Int, z: Int): Boolean {
         if (!sim.world.inBounds(x, y, z)) return false
+        if (!sim.isBlockInteractable(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to water crop")
+            return false
+        }
         val targetBlock = sim.world.getBlock(x, y, z)
         val soilY = when {
             targetBlock == BlockId.FARMLAND || targetBlock == BlockId.FARMLAND_WET -> y

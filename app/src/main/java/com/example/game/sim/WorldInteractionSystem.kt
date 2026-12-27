@@ -163,7 +163,11 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
     fun updateRaycastAndActions(dt: Float) {
         val (ox, oy, oz) = sim.getEyePosition()
         val (dx, dy, dz) = sim.getLookDirection()
-        sim.targetHit = sim.world.raycast(ox, oy, oz, dx, dy, dz, 5.6f, includeNonSolid = true)
+        val isCddaMode = sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG
+        val blockRayReach = if (isCddaMode) GameSimulation.CDDA_INTERACT_RAY_REACH else 5.6f
+        val tapBlockRayReach = if (isCddaMode) GameSimulation.CDDA_INTERACT_RAY_REACH else 6.4f
+        sim.targetHit = sim.world.raycast(ox, oy, oz, dx, dy, dz, blockRayReach, includeNonSolid = true)
+            ?.takeIf { sim.isBlockInteractable(it.x, it.y, it.z) }
         val heldItemId = sim.slots[sim.selectedHotbarIndex].itemId
         val heldPlace = ItemRegistry.get(heldItemId)?.placeBlockId ?: BlockId.AIR
         sim.bridgePreviewTarget = if (sim.targetHit == null && sim.input.isSneaking && heldPlace != BlockId.AIR) {
@@ -231,7 +235,8 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     }
                     animalInteract -> handlePlaceOrUse(
                         ro[0], ro[1], ro[2], rd[0], rd[1], rd[2],
-                        sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f, includeNonSolid = true),
+                        sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], tapBlockRayReach, includeNonSolid = true)
+                            ?.takeIf { sim.isBlockInteractable(it.x, it.y, it.z) },
                     )
                     tapAnimal != null -> {
                         val dims = com.example.game.core.AnimalDimensions.compute(tapAnimal.kind, tapAnimal.sizeScale, tapAnimal.isBaby)
@@ -245,7 +250,8 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                         sim.combatAndAiSystem.strikeAnimal(tapAnimal, hitZone = z)
                     }
                     else -> {
-                        val tapHit = sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f, includeNonSolid = true)
+                        val tapHit = sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], tapBlockRayReach, includeNonSolid = true)
+                            ?.takeIf { sim.isBlockInteractable(it.x, it.y, it.z) }
                         if (tapHit != null) {
                             sim.targetHit = tapHit
                             handlePlaceOrUse(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], tapHit)
@@ -291,7 +297,8 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         val mdz: Float
         if (ptrMining) {
             val (ro, rd) = TouchInputMath.unprojectNdcRay(sim.renderInvVp, sim.input.pointerMineNdcX, sim.input.pointerMineNdcY)
-            sim.targetHit = sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], 6.4f, includeNonSolid = true)
+            sim.targetHit = sim.world.raycast(ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], tapBlockRayReach, includeNonSolid = true)
+                ?.takeIf { sim.isBlockInteractable(it.x, it.y, it.z) }
             mox = ro[0]; moy = ro[1]; moz = ro[2]
             mdx = rd[0]; mdy = rd[1]; mdz = rd[2]
         } else {
@@ -474,7 +481,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             if (hitZombie != null && sim.attackCooldown <= 0f) { sim.combatAndAiSystem.strikeZombie(hitZombie); sim.breakProgress = 0f; sim.breakingStatusText = ""; sim.breakingHintText = ""; return }
 
             val hit = sim.targetHit
-            if (hit == null) {
+            if (hit == null || !sim.isBlockInteractable(hit.x, hit.y, hit.z)) {
                 sim.breakProgress = 0f
                 sim.breakingStatusText = ""
                 sim.breakingHintText = ""
@@ -769,6 +776,10 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
 
     fun handleForageBush(bx: Int, by: Int, bz: Int): Boolean {
         if (!sim.world.inBounds(bx, by, bz)) return false
+        if (!sim.isBlockInteractable(bx, by, bz)) {
+            sim.notifyTooFarToInteract("Move closer to forage this bush")
+            return false
+        }
         if (sim.world.getBlock(bx, by, bz) != BlockId.FORAGE_BUSH_FULL) return false
 
         val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
@@ -851,7 +862,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             )
         }
         val heldPlaceBlockId = ItemRegistry.get(heldId)?.placeBlockId ?: BlockId.AIR
-        val hit = sim.targetHit
+        val hit = sim.targetHit?.takeIf { sim.isBlockInteractable(it.x, it.y, it.z) }
         if (hit != null) {
             val hitBlock = sim.world.getBlock(hit.x, hit.y, hit.z)
             if (BlockMechanics.shouldBypassInteract(sim.input.isSneaking, hitBlock, heldPlaceBlockId)) {

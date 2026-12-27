@@ -1286,7 +1286,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     fun findCorpseById(corpseId: Int): ZombieCorpseState? = corpses.firstOrNull { it.id == corpseId }
 
     /** Finds an unpulped corpse in front of the player or directly underfoot for pulping. */
-    fun findNearbyUnpulpedCorpse(maxDist: Float = 2.75f): ZombieCorpseState? {
+    fun findNearbyUnpulpedCorpse(maxDist: Float = 2.0f): ZombieCorpseState? {
         var best: ZombieCorpseState? = null
         var bestDist = maxDist
         for (c in corpses) {

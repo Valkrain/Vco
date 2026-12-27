@@ -237,6 +237,10 @@ internal class CddaTier3BHandler(private val sim: GameSimulation) {
     fun handleDisarmOrResetTrap(x: Int, y: Int, z: Int, reset: Boolean) {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return
         if (!sim.world.inBounds(x, y, z)) return
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to the trap")
+            return
+        }
         val bid = sim.world.getBlock(x, y, z)
         if (!BlockId.isCddaTrap(bid)) return
         val rec = sim.cddaTraps.trapAt(x, y, z)
@@ -266,6 +270,10 @@ internal class CddaTier3BHandler(private val sim: GameSimulation) {
 
     fun handleRefuelGenerator(x: Int, y: Int, z: Int) {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to the generator")
+            return
+        }
         val node = sim.cddaPowerGrid.nodeAt(x, y, z) ?: return
         if (!node.kind.usesFuel) return
         if (node.fuelPercent >= 99.9f) {
@@ -289,6 +297,10 @@ internal class CddaTier3BHandler(private val sim: GameSimulation) {
 
     fun handleChargeFromStation(x: Int, y: Int, z: Int) {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to the charging station")
+            return
+        }
         val node = sim.cddaPowerGrid.nodeAt(x, y, z) ?: return
         if (node.kind != PowerNodeKind.CHARGING_STATION) return
         val solarMult = sim.weatherState.solarMultiplier()

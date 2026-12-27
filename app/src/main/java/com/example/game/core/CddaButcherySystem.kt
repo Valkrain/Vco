@@ -103,7 +103,7 @@ data class ZombieDissectOutcome(
 
 object ButcheryResolver {
     const val TOOL_REACH_RADIUS = 4.5f
-    const val CORPSE_INTERACT_RADIUS = 3.0f
+    const val CORPSE_INTERACT_RADIUS = 1.9f
     const val RACK_YIELD_BONUS = 0.30f
 
     fun detectBestTool(

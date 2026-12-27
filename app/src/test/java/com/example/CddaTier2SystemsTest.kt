@@ -195,8 +195,8 @@ class CddaTier2SystemsTest {
         val sim = newCddaSim()
         val (cx, cy, cz) = buildOpenPlatform(sim)
 
-        // Place glass wall at (cx+2, cy+1, cz) -> clear LOS
-        val wx = cx + 2
+        // Place glass wall at (cx+1, cy+1, cz) -> clear LOS
+        val wx = cx + 1
         val wy = cy + 1
         assertTrue(sim.world.setBlock(wx, wy, cz, BlockId.CRACKED_GLASS))
         assertTrue(sim.zombieAndStealthSystem.hasLineOfSight(cx + 0.5f, wy + 0.5f, cz + 0.5f, cx + 4.5f, wy + 0.5f, cz + 0.5f))

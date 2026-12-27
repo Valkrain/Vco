@@ -240,7 +240,7 @@ class CddaOvermapAndSubsurfaceTest {
         assertFalse(sim.flashlightOn)
 
         // Manhole hatch opens/closes passability
-        val hx = kotlin.math.floor(sim.playerX).toInt() + 2
+        val hx = kotlin.math.floor(sim.playerX).toInt() + 1
         val hz = kotlin.math.floor(sim.playerZ).toInt()
         val hy = kotlin.math.floor(sim.playerY).toInt()
         sim.world.setBlock(hx, hy, hz, BlockId.MANHOLE_HATCH)

@@ -24,6 +24,10 @@ internal class CddaTerminalHandler(private val sim: GameSimulation) {
 
     fun openTerminal(x: Int, y: Int, z: Int): Boolean {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to the terminal")
+            return false
+        }
         val coord = ContainerCoord(x, y, z)
         if (coord !in sim.unlockedContainers) {
             sim.progressionAndLootSystem.startHackTerminal(x, y, z)
@@ -45,6 +49,10 @@ internal class CddaTerminalHandler(private val sim: GameSimulation) {
 
     fun executeAction(x: Int, y: Int, z: Int, action: TerminalActionKind) {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to the terminal")
+            return
+        }
         val coord = ContainerCoord(x, y, z)
         if (coord !in sim.unlockedContainers) {
             sim.showToast("Hack this terminal first to access controls", 0xFFF59E0B)

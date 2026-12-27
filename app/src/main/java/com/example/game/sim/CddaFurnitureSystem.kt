@@ -106,8 +106,8 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         } else {
             val (dx, _, dz) = sim.getLookDirection()
             val horizLen = sqrt(dx * dx + dz * dz).coerceAtLeast(0.001f)
-            tx = floor(sim.playerX + (dx / horizLen) * 2.8f).toInt()
-            tz = floor(sim.playerZ + (dz / horizLen) * 2.8f).toInt()
+            tx = floor(sim.playerX + (dx / horizLen) * 1.1f).toInt()
+            tz = floor(sim.playerZ + (dz / horizLen) * 1.1f).toInt()
             ty = floor(sim.playerY).toInt()
             // Snap gently to standing floor within +/-1 block
             if (!BlockRegistry.isSolid(sim.world.getBlock(tx, ty - 1, tz)) &&
@@ -145,6 +145,7 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
 
     fun validateBlueprintCell(bp: FurnitureBlueprint, x: Int, y: Int, z: Int): Pair<Boolean, String> {
         if (!sim.world.inBounds(x, y, z)) return false to "Out of world bounds"
+        if (!sim.isBlockWithinCloseReach(x, y, z)) return false to "Move closer to place blueprint"
         val cur = sim.world.getBlock(x, y, z)
         if (!isReplaceableAir(cur)) return false to "Space occupied"
         if (ContainerCoord(x, y, z) in sim.ghostBlueprints) return false to "Blueprint already here"
@@ -205,7 +206,7 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         return true
     }
 
-    fun findTargetedGhost(maxReach: Float = 5.6f): PlacedGhostBlueprint? {
+    fun findTargetedGhost(maxReach: Float = GameSimulation.CDDA_INTERACT_RAY_REACH): PlacedGhostBlueprint? {
         if (sim.ghostBlueprints.isEmpty() || sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return null
         val (ox, oy, oz) = sim.getEyePosition()
         val (dx, dy, dz) = sim.getLookDirection()
@@ -216,7 +217,7 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             val wy = floor(oy + dy * t).toInt()
             val wz = floor(oz + dz * t).toInt()
             val ghost = sim.ghostBlueprints[ContainerCoord(wx, wy, wz)]
-            if (ghost != null) return ghost
+            if (ghost != null && sim.isBlockWithinCloseReach(wx, wy, wz)) return ghost
             t += 0.14f
         }
         return null
@@ -231,8 +232,7 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         val ghost = sim.ghostBlueprints[ContainerCoord(x, y, z)] ?: return false
         val bp = CddaFurnitureCatalog.findById(ghost.blueprintId) ?: return false
 
-        val distSq = distSqToBlock(x, y, z)
-        if (distSq > 32f) {
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
             sim.showToast("Move closer to build ${bp.name}", 0xFFF59E0B)
             return false
         }
@@ -376,7 +376,7 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             sim.showToast("${target.name} is locked — unlock or crack it before dismantling", 0xFFF59E0B)
             return false
         }
-        if (distSqToBlock(x, y, z) > 32f) {
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
             sim.showToast("Move closer to dismantle ${target.name}", 0xFFF59E0B)
             return false
         }
@@ -560,7 +560,7 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             sim.showToast("$furnName is anchored in place", 0xFFF59E0B)
             return false
         }
-        if (distSqToBlock(x, y, z) > 28f) {
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
             sim.showToast("Move closer to drag $furnName", 0xFFF59E0B)
             return false
         }
@@ -635,6 +635,10 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
 
     fun toggleReinforcedDoor(x: Int, y: Int, z: Int) {
         if (!sim.world.inBounds(x, y, z) || sim.world.getBlock(x, y, z) != BlockId.REINFORCED_DOOR) return
+        if (!sim.isBlockInteractable(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to operate door")
+            return
+        }
         val packed = GrowthNode.packCoord(x, y, z)
         val cur = sim.blockStates[packed] ?: 0
         val wasLatched = BlockOrientation.isDoorLatchedBit(cur)
@@ -654,6 +658,10 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
 
     fun toggleDoorLatch(x: Int, y: Int, z: Int) {
         if (!sim.world.inBounds(x, y, z)) return
+        if (!sim.isBlockInteractable(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to latch door")
+            return
+        }
         val bid = sim.world.getBlock(x, y, z)
         if (!BlockId.isDoorBlock(bid)) return
         val packed = GrowthNode.packCoord(x, y, z)
@@ -673,6 +681,10 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
     /** Toggles an intact/cracked window glass block between open view and opaque closed curtain. */
     fun toggleWindowCurtain(x: Int, y: Int, z: Int): Boolean {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG || !sim.world.inBounds(x, y, z)) return false
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to operate curtain")
+            return false
+        }
         val bid = sim.world.getBlock(x, y, z)
         val packed = GrowthNode.packCoord(x, y, z)
         when (bid) {
@@ -872,6 +884,7 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             )
         }
         val hit = sim.targetHit ?: return null
+        if (!sim.isBlockWithinCloseReach(hit.x, hit.y, hit.z)) return null
         val bid = sim.world.getBlock(hit.x, hit.y, hit.z)
         val bp = CddaFurnitureCatalog.blueprintForBlock(bid)
         val worldMovable = if (bp == null) worldMovableFurnitureInfo(bid) else null

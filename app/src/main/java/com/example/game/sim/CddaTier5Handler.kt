@@ -525,6 +525,10 @@ internal class CddaTier5Handler(private val sim: GameSimulation) {
 
     fun handleInteractButcherRack(x: Int, y: Int, z: Int, hangNearest: Boolean) {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to the Butcher's Rack")
+            return
+        }
         val key = com.example.game.core.ContainerCoord(x, y, z)
         sim.cddaButchery.registerRack(x, y, z)
         val rack = sim.cddaButchery.butcherRacks[key] ?: return

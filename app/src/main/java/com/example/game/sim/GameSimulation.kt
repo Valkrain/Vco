@@ -82,6 +82,10 @@ class GameSimulation(
         const val WATER_SPREAD_INTERVAL = BlockMechanics.WATER_SPREAD_INTERVAL
         const val LAVA_FLOW_RADIUS = BlockMechanics.LAVA_FLOW_RADIUS
         const val LAVA_SPREAD_INTERVAL = BlockMechanics.LAVA_SPREAD_INTERVAL
+        /** Horizontal Chebyshev tile radius for CDDA dismantling, deconstruction, and object interaction (1 = player tile + 8 adjacent tiles). */
+        const val CDDA_CLOSE_TILE_RADIUS = 1
+        /** Maximum voxel raycast distance for CDDA block targeting (covers diagonal adjacent floor/ceiling corners). */
+        const val CDDA_INTERACT_RAY_REACH = 2.6f
 
         fun isInteractiveBlock(blockId: Byte): Boolean = BlockMechanics.isInteractiveBlock(blockId)
 
@@ -382,6 +386,26 @@ class GameSimulation(
             showToast(msg, 0xFFF59E0B)
             pushHudSnapshot()
         }
+    }
+
+    /** True when block ([bx], [by], [bz]) is within immediate adjacent-tile reach of the player. */
+    fun isBlockWithinCloseReach(bx: Int, by: Int, bz: Int): Boolean {
+        val px = kotlin.math.floor(playerX).toInt()
+        val py = kotlin.math.floor(playerY).toInt()
+        val pz = kotlin.math.floor(playerZ).toInt()
+        return kotlin.math.abs(bx - px) <= CDDA_CLOSE_TILE_RADIUS &&
+            kotlin.math.abs(bz - pz) <= CDDA_CLOSE_TILE_RADIUS &&
+            by in (py - 1)..(py + 2)
+    }
+
+    /** Enforces adjacent-tile reach strictly in CDDA mode while preserving sandbox reach in Classic/Traditional modes. */
+    fun isBlockInteractable(bx: Int, by: Int, bz: Int): Boolean =
+        worldMode != WorldMode.TIME_FREEZE_DEBUG || isBlockWithinCloseReach(bx, by, bz)
+
+    /** Notifies the player when an attempted interaction or dismantle target is outside immediate reach. */
+    fun notifyTooFarToInteract(message: String = "Move closer to interact") {
+        showToast(message, 0xFFF59E0B)
+        pushHudSnapshot()
     }
 
     fun computeLadderHudState(): com.example.game.core.LadderHudState {
@@ -1035,6 +1059,10 @@ class GameSimulation(
 
     fun handleInteractRainFunnel(x: Int, y: Int, z: Int) {
         if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        if (!isBlockWithinCloseReach(x, y, z)) {
+            notifyTooFarToInteract("Move closer to the Rain Funnel")
+            return
+        }
         val outcome = com.example.game.core.CddaLiquidSystem.fillFromRainFunnel(slots) { req ->
             cddaPreservation.drawWaterFromFunnel(x, y, z, req)
         }
@@ -1049,6 +1077,10 @@ class GameSimulation(
 
     fun handleInteractSmokingRack(x: Int, y: Int, z: Int, retrieve: Boolean) {
         if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        if (!isBlockWithinCloseReach(x, y, z)) {
+            notifyTooFarToInteract("Move closer to the Smoking Rack")
+            return
+        }
         if (retrieve) {
             val outItem = cddaPreservation.retrieveFromRack(x, y, z)
             if (outItem != null) {
@@ -2240,21 +2272,29 @@ class GameSimulation(
                 is GameCommand.InjectMutagenItem -> tier3BHandler.handleInjectMutagenItem(cmd.slotIndex)
                 is GameCommand.AttemptDisarmTrap -> {
                     if (worldMode == WorldMode.TIME_FREEZE_DEBUG && world.inBounds(cmd.x, cmd.y, cmd.z)) {
-                        val bid = world.getBlock(cmd.x, cmd.y, cmd.z)
-                        if (BlockId.isCddaTrap(bid)) {
-                            progressionAndLootSystem.startLockAction(cmd.x, cmd.y, cmd.z, bid)
+                        if (!isBlockWithinCloseReach(cmd.x, cmd.y, cmd.z)) {
+                            notifyTooFarToInteract("Move closer to disarm trap")
+                        } else {
+                            val bid = world.getBlock(cmd.x, cmd.y, cmd.z)
+                            if (BlockId.isCddaTrap(bid)) {
+                                progressionAndLootSystem.startLockAction(cmd.x, cmd.y, cmd.z, bid)
+                            }
                         }
                     }
                 }
                 is GameCommand.DisarmOrResetTrap -> tier3BHandler.handleDisarmOrResetTrap(cmd.x, cmd.y, cmd.z, cmd.reset)
                 is GameCommand.TogglePowerNode -> {
-                    val on = cddaPowerGrid.toggleEnabled(cmd.x, cmd.y, cmd.z)
-                    if (on != null) {
-                        syncWorklightLighting()
-                        audio.playLeverClick()
-                        showToast(if (on) "Power unit switched ON" else "Power unit switched OFF", if (on) 0xFF22D3EE else 0xFF94A3B8)
-                        saveDirty = true
-                        pushHudSnapshot()
+                    if (worldMode == WorldMode.TIME_FREEZE_DEBUG && !isBlockWithinCloseReach(cmd.x, cmd.y, cmd.z)) {
+                        notifyTooFarToInteract("Move closer to operate power unit")
+                    } else {
+                        val on = cddaPowerGrid.toggleEnabled(cmd.x, cmd.y, cmd.z)
+                        if (on != null) {
+                            syncWorklightLighting()
+                            audio.playLeverClick()
+                            showToast(if (on) "Power unit switched ON" else "Power unit switched OFF", if (on) 0xFF22D3EE else 0xFF94A3B8)
+                            saveDirty = true
+                            pushHudSnapshot()
+                        }
                     }
                 }
                 is GameCommand.RefuelPowerGenerator -> tier3BHandler.handleRefuelGenerator(cmd.x, cmd.y, cmd.z)

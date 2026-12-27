@@ -75,7 +75,7 @@ class CddaToolsAndSkillsTest {
         val spZ = kotlin.math.floor(sim.world.spawnZ).toInt()
         val tx = spX
         val ty = spY + 1
-        val tz = spZ - 2
+        val tz = spZ - 1
         sim.world.setBlock(tx, ty, tz, BlockId.PLYWOOD_BARRICADE)
         sim.playerX = sim.world.spawnX
         sim.playerY = sim.world.spawnY

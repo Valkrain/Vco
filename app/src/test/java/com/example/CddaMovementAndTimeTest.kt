@@ -195,7 +195,7 @@ class CddaMovementAndTimeTest {
         // 1. Foraging a bush forwards CDDA time by 2.5s (250 / 100)
         val bx = kotlin.math.floor(sim.playerX).toInt()
         val by = kotlin.math.floor(sim.playerY).toInt()
-        val bz = kotlin.math.floor(sim.playerZ).toInt() + 2
+        val bz = kotlin.math.floor(sim.playerZ).toInt() + 1
         sim.world.setBlock(bx, by, bz, BlockId.FORAGE_BUSH_FULL)
         assertTrue(sim.worldInteractionSystem.handleForageBush(bx, by, bz))
         assertEquals(t0 + 2.5, sim.worldElapsedSeconds, 0.05)

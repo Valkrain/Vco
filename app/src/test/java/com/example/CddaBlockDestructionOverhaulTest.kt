@@ -190,7 +190,7 @@ class CddaBlockDestructionOverhaulTest {
         val (cx, cy, cz) = buildFlatArena(sim)
         val bx = cx
         val by = cy + 2
-        val bz = cz - 2
+        val bz = cz - 1
 
         // Smash a Drywall Partition (Tier 1, ~28s with Crowbar, periodic wear every 9s + 1 finish tick = >= 4 wear ticks)
         sim.world.setBlock(bx, by, bz, BlockId.DRYWALL)
@@ -241,7 +241,7 @@ class CddaBlockDestructionOverhaulTest {
         sim.refreshCddaMovementStats()
 
         // 1. World Urban Brick Wall timed deconstruction (needs HAMMERING -> CROWBAR)
-        val wx = cx + 2
+        val wx = cx + 1
         val wy = cy + 1
         val wz = cz
         sim.world.setBlock(wx, wy, wz, BlockId.URBAN_BRICK)
@@ -260,7 +260,7 @@ class CddaBlockDestructionOverhaulTest {
 
         // 2. World Computer Terminal timed deconstruction (needs SCREWING -> SCREWDRIVER) yields intact electronics
         sim.drops.clear()
-        val tx = cx - 2
+        val tx = cx - 1
         sim.world.setBlock(tx, wy, wz, BlockId.COMPUTER_TERMINAL)
         sim.unlockedContainers.add(com.example.game.core.ContainerCoord(tx, wy, wz))
         // Without screwdriver -> blocked!
@@ -279,7 +279,7 @@ class CddaBlockDestructionOverhaulTest {
 
         // 3. Locked Security Safe refuses deconstruction until unlocked
         val sx = cx
-        val sz = cz + 2
+        val sz = cz + 1
         val safeCoord = com.example.game.core.ContainerCoord(sx, wy, sz)
         sim.world.setBlock(sx, wy, sz, BlockId.SECURITY_SAFE)
         sim.unlockedContainers.remove(safeCoord)

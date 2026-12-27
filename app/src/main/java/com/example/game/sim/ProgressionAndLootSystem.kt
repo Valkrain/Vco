@@ -195,6 +195,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
     }
 
     fun startLockAction(bx: Int, by: Int, bz: Int, blockId: Byte): Boolean {
+        if (!sim.isBlockInteractable(bx, by, bz)) {
+            sim.notifyTooFarToInteract("Move closer to interact")
+            return false
+        }
         if (sim.activeCraft != null) {
             sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
             return false
@@ -239,6 +243,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
     }
 
     fun startHackTerminal(bx: Int, by: Int, bz: Int): Boolean {
+        if (!sim.isBlockInteractable(bx, by, bz)) {
+            sim.notifyTooFarToInteract("Move closer to the terminal")
+            return false
+        }
         if (sim.activeCraft != null) {
             sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
             return false
@@ -290,6 +298,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         if (corpse.isPulped) return false
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
             return sim.zombieAndStealthSystem.pulpCorpse(corpse)
+        }
+        if (!sim.isBlockWithinCloseReach(floor(corpse.x).toInt(), floor(corpse.y).toInt(), floor(corpse.z).toInt())) {
+            sim.notifyTooFarToInteract("Move closer to pulp corpse")
+            return false
         }
         if (sim.activeCraft != null) {
             if (sim.activeCraft?.actionKind == TimedActionKind.PULP_CORPSE && sim.activeCraft?.corpseId == corpse.id) {
