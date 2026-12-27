@@ -284,13 +284,28 @@ object CddaTraversalRules {
         return drop
     }
 
+    /** Safe landing target when climbing off the top of a ladder column. */
+    data class LadderTopExit(
+        val destX: Float,
+        val destY: Float,
+        val destZ: Float,
+        val topLadderY: Int,
+    )
+
     /**
      * Locates the best reachable ladder block for Cataclysm's situational Grip Ladder toggle:
      * 1. Current feet or body block
-     * 2. Directly below feet (standing at the top lip of a manhole/hatch shaft)
-     * 3. Adjacent horizontal block at feet, body, or 1-below-feet level
+     * 2. Directly below feet (standing at the top lip of a ladder shaft), or 2 blocks below feet
+     *    through a non-solid hatch/air opening (e.g. open manhole or roof hatch)
+     * 3. Adjacent horizontal block at feet, body, 1-below-feet, or 2-below-feet through a passable hatch
      */
-    fun findReachableLadder(world: WorldGrid, px: Float, py: Float, pz: Float): Triple<Int, Int, Int>? {
+    fun findReachableLadder(
+        world: WorldGrid,
+        px: Float,
+        py: Float,
+        pz: Float,
+        isSolidForMovement: (Int, Int, Int) -> Boolean = { x, y, z -> BlockRegistry.isSolid(world.getBlock(x, y, z)) },
+    ): Triple<Int, Int, Int>? {
         val bx = floor(px).toInt()
         val by = floor(py + 0.05f).toInt()
         val bz = floor(pz).toInt()
@@ -298,9 +313,13 @@ object CddaTraversalRules {
         fun isLadder(x: Int, y: Int, z: Int): Boolean =
             world.inBounds(x, y, z) && world.getBlock(x, y, z) == BlockId.LADDER
 
+        fun isPassable(x: Int, y: Int, z: Int): Boolean =
+            world.inBounds(x, y, z) && !isSolidForMovement(x, y, z)
+
         if (isLadder(bx, by, bz)) return Triple(bx, by, bz)
         if (isLadder(bx, by + 1, bz)) return Triple(bx, by + 1, bz)
         if (isLadder(bx, by - 1, bz)) return Triple(bx, by - 1, bz)
+        if (isPassable(bx, by - 1, bz) && isLadder(bx, by - 2, bz)) return Triple(bx, by - 2, bz)
 
         var best: Triple<Int, Int, Int>? = null
         var bestDistSq = Float.MAX_VALUE
@@ -313,17 +332,104 @@ object CddaTraversalRules {
         for (off in offsets) {
             val nx = bx + off[0]
             val nz = bz + off[1]
+            val ddx = (nx + 0.5f) - px
+            val ddz = (nz + 0.5f) - pz
+            val distSq = ddx * ddx + ddz * ddz
+            if (distSq > 1.35f * 1.35f || distSq >= bestDistSq) continue
+            var matched = false
             for (ny in intArrayOf(by, by + 1, by - 1)) {
-                if (!isLadder(nx, ny, nz)) continue
-                val ddx = (nx + 0.5f) - px
-                val ddz = (nz + 0.5f) - pz
-                val distSq = ddx * ddx + ddz * ddz
-                if (distSq <= 1.35f * 1.35f && distSq < bestDistSq) {
+                if (isLadder(nx, ny, nz)) {
                     bestDistSq = distSq
                     best = Triple(nx, ny, nz)
+                    matched = true
+                    break
                 }
+            }
+            if (!matched && isPassable(nx, by - 1, nz) && isLadder(nx, by - 2, nz)) {
+                bestDistSq = distSq
+                best = Triple(nx, by - 2, nz)
             }
         }
         return best
+    }
+
+    /** Walks upward along a contiguous vertical column of [BlockId.LADDER] blocks to find its top rung Y. */
+    fun findTopOfLadderColumn(world: WorldGrid, lx: Int, startY: Int, lz: Int): Int {
+        var topY = startY
+        var steps = 0
+        while (steps < 64 && world.inBounds(lx, topY + 1, lz) && world.getBlock(lx, topY + 1, lz) == BlockId.LADDER) {
+            topY++
+            steps++
+        }
+        return topY
+    }
+
+    /**
+     * Finds the best safe adjacent landing cell at the top of a ladder ending at ([ladderX], [topLadderY], [ladderZ]).
+     *
+     * Supports both:
+     * - Standard wall / basement ladders (`exitY = topLadderY + 1`, adjacent solid ledge at `y = topLadderY`)
+     * - Hatch / manhole shafts (`exitY = topLadderY + 2`, passable opening at `topLadderY + 1` surrounded by
+     *   walkable rim blocks at `y = topLadderY + 1`)
+     *
+     * Ranks valid exits by alignment with ([preferDirX], [preferDirZ]) (movement stick or camera forward).
+     */
+    fun findLadderTopExit(
+        world: WorldGrid,
+        isSolidForMovement: (Int, Int, Int) -> Boolean,
+        supportTopAt: (Int, Int, Int) -> Float?,
+        collidesPlayerAt: (Float, Float, Float) -> Boolean,
+        ladderX: Int,
+        topLadderY: Int,
+        ladderZ: Int,
+        preferDirX: Float,
+        preferDirZ: Float,
+    ): LadderTopExit? {
+        val offsets = arrayOf(
+            intArrayOf(1, 0),
+            intArrayOf(-1, 0),
+            intArrayOf(0, 1),
+            intArrayOf(0, -1),
+        )
+
+        fun scanLevel(floorBlockY: Int): LadderTopExit? {
+            val shaftTopY = (floorBlockY + 1).toFloat()
+            if (collidesPlayerAt(ladderX + 0.5f, shaftTopY, ladderZ + 0.5f)) return null
+            var bestExit: LadderTopExit? = null
+            var bestScore = Float.NEGATIVE_INFINITY
+            for (off in offsets) {
+                val nx = ladderX + off[0]
+                val nz = ladderZ + off[1]
+                if (!world.inBounds(nx, floorBlockY, nz)) continue
+                if (!isSolidForMovement(nx, floorBlockY, nz)) continue
+                val floorBlock = world.getBlock(nx, floorBlockY, nz)
+                if (isClimbableFence(floorBlock)) continue
+                val destY = supportTopAt(nx, floorBlockY, nz) ?: continue
+                if (destY < floorBlockY + 0.45f) continue
+                val destX = nx + 0.5f
+                val destZ = nz + 0.5f
+                if (collidesPlayerAt(destX, destY, destZ)) continue
+                val dot = off[0] * preferDirX + off[1] * preferDirZ
+                if (dot > bestScore) {
+                    bestScore = dot
+                    bestExit = LadderTopExit(destX = destX, destY = destY, destZ = destZ, topLadderY = topLadderY)
+                }
+            }
+            return bestExit
+        }
+
+        // 1. Standard wall / basement top ledge (walkable top of adjacent block at y = topLadderY)
+        scanLevel(topLadderY)?.let { return it }
+
+        // 2. Manhole / roof-hatch shaft opening at y = topLadderY + 1 (walkable deck at Y = topLadderY + 2)
+        val hatchY = topLadderY + 1
+        if (world.inBounds(ladderX, hatchY, ladderZ) &&
+            !isSolidForMovement(ladderX, hatchY, ladderZ) &&
+            !collidesPlayerAt(ladderX + 0.5f, hatchY.toFloat(), ladderZ + 0.5f)
+        ) {
+            scanLevel(hatchY)?.let { return it }
+        }
+
+        return null
     }
 }

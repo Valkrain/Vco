@@ -151,6 +151,8 @@ class DynamicVoxelBatch(maxVertices: Int = 6000) {
         lightScale: Float = 1f,
         topTile: Int = tile,
         bottomTile: Int = tile,
+        frontTile: Int = tile,
+        backTile: Int = tile,
     ) {
         if (floatCount + 36 * VoxelMesher.FLOATS_PER_VERTEX > data.size) return
         val rad = (PI / 180.0).toFloat()
@@ -207,8 +209,8 @@ class DynamicVoxelBatch(maxVertices: Int = 6000) {
         face(-hx, -hy, -hz, -hx, -hy, hz, -hx, hy, hz, -hx, hy, -hz, -1f, 0f, 0f, tile, 0.86f)
         face(-hx, hy, hz, hx, hy, hz, hx, hy, -hz, -hx, hy, -hz, 0f, 1f, 0f, topTile, 1.0f)
         face(-hx, -hy, -hz, hx, -hy, -hz, hx, -hy, hz, -hx, -hy, hz, 0f, -1f, 0f, bottomTile, 0.72f)
-        face(-hx, -hy, hz, hx, -hy, hz, hx, hy, hz, -hx, hy, hz, 0f, 0f, 1f, tile, 0.90f)
-        face(hx, -hy, -hz, -hx, -hy, -hz, -hx, hy, -hz, hx, hy, -hz, 0f, 0f, -1f, tile, 0.84f)
+        face(-hx, -hy, hz, hx, -hy, hz, hx, hy, hz, -hx, hy, hz, 0f, 0f, 1f, frontTile, 0.90f)
+        face(hx, -hy, -hz, -hx, -hy, -hz, -hx, hy, -hz, hx, hy, -hz, 0f, 0f, -1f, backTile, 0.84f)
     }
 
     private fun emitQuad(

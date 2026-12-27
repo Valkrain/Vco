@@ -379,7 +379,9 @@ class GameSimulation(
 
     fun computeLadderHudState(): com.example.game.core.LadderHudState {
         if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return com.example.game.core.LadderHudState()
-        val reachable = com.example.game.core.CddaTraversalRules.findReachableLadder(world, playerX, playerY, playerZ)
+        val reachable = com.example.game.core.CddaTraversalRules.findReachableLadder(
+            world, playerX, playerY, playerZ, ::isBlockSolidForMovement,
+        )
         val anchor = grippedLadderCoord?.let { Triple(it.x, it.y, it.z) } ?: reachable
         val near = isGrippingLadder || reachable != null
         if (!near || anchor == null) return com.example.game.core.LadderHudState()
@@ -400,9 +402,54 @@ class GameSimulation(
         )
     }
 
+    internal fun completeLadderClimbOff(
+        exit: com.example.game.core.CddaTraversalRules.LadderTopExit,
+        toastMessage: String,
+    ) {
+        playerX = exit.destX
+        playerY = exit.destY
+        playerZ = exit.destZ
+        velX = 0f
+        velY = 0f
+        velZ = 0f
+        onGround = true
+        isGrippingLadder = false
+        grippedLadderCoord = null
+        input.ladderClimbUpHeld = false
+        input.ladderClimbDownHeld = false
+        audio.playHit(com.example.game.core.SoundKind.WOOD)
+        showToast(toastMessage, 0xFF34D399)
+        pushHudSnapshot()
+    }
+
     fun handleToggleLadderGrip() {
         if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
         if (isGrippingLadder) {
+            val anchor = grippedLadderCoord
+            val hasGroundNow = physicsSystem.findSupportingFloorTopY(playerX, playerY, playerZ, maxGapBelow = 0.25f) != null
+            if (!hasGroundNow && anchor != null) {
+                val topLadderY = com.example.game.core.CddaTraversalRules.findTopOfLadderColumn(
+                    world, anchor.x, anchor.y, anchor.z,
+                )
+                val yawRad = Math.toRadians(yaw.toDouble()).toFloat()
+                val fwdX = kotlin.math.sin(yawRad)
+                val fwdZ = -kotlin.math.cos(yawRad)
+                val topExit = com.example.game.core.CddaTraversalRules.findLadderTopExit(
+                    world = world,
+                    isSolidForMovement = ::isBlockSolidForMovement,
+                    supportTopAt = physicsSystem::supportTopForBlock,
+                    collidesPlayerAt = { tx, ty, tz -> physicsSystem.collidesPlayer(tx, ty, tz) },
+                    ladderX = anchor.x,
+                    topLadderY = topLadderY,
+                    ladderZ = anchor.z,
+                    preferDirX = fwdX,
+                    preferDirZ = fwdZ,
+                )
+                if (topExit != null && playerY >= topExit.destY - 0.85f) {
+                    completeLadderClimbOff(topExit, toastMessage = "Climbed off ladder — hands free")
+                    return
+                }
+            }
             isGrippingLadder = false
             grippedLadderCoord = null
             input.ladderClimbUpHeld = false
@@ -417,7 +464,9 @@ class GameSimulation(
             showToast("Finish or cancel current action first", 0xFFF59E0B)
             return
         }
-        val found = com.example.game.core.CddaTraversalRules.findReachableLadder(world, playerX, playerY, playerZ)
+        val found = com.example.game.core.CddaTraversalRules.findReachableLadder(
+            world, playerX, playerY, playerZ, ::isBlockSolidForMovement,
+        )
         if (found == null) {
             showToast("Move next to a ladder to grip it", 0xFFF59E0B)
             pushHudSnapshot()

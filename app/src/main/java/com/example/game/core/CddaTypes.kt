@@ -92,8 +92,51 @@ object CddaTileId {
     const val ASH_DEBRIS = 341
     // v5 Butchery Station (342)
     const val BUTCHER_RACK = 342
+    // v6 Distinct Zombie Archetype Textures (343..384)
+    const val ZOMBIE_SHAMBLER_FACE = 343
+    const val ZOMBIE_SHAMBLER_SKIN = 344
+    const val ZOMBIE_SHAMBLER_SKIN_PALE = 345
+    const val ZOMBIE_SHAMBLER_SHIRT_FLANNEL = 346
+    const val ZOMBIE_SHAMBLER_SHIRT_DENIM = 347
+    const val ZOMBIE_SHAMBLER_SHIRT_HOODIE = 348
+    const val ZOMBIE_SHAMBLER_PANTS = 349
+    const val ZOMBIE_SHAMBLER_ACCENT = 350
+    const val ZOMBIE_RUNNER_FACE = 351
+    const val ZOMBIE_RUNNER_SKIN = 352
+    const val ZOMBIE_RUNNER_JERSEY_ORANGE = 353
+    const val ZOMBIE_RUNNER_JERSEY_TEAL = 354
+    const val ZOMBIE_RUNNER_PANTS = 355
+    const val ZOMBIE_RUNNER_ACCENT = 356
+    const val ZOMBIE_GRABBER_FACE = 357
+    const val ZOMBIE_GRABBER_SKIN = 358
+    const val ZOMBIE_GRABBER_VEST = 359
+    const val ZOMBIE_GRABBER_PANTS = 360
+    const val ZOMBIE_GRABBER_ACCENT = 361
+    const val ZOMBIE_BRUTE_FACE = 362
+    const val ZOMBIE_BRUTE_SKIN = 363
+    const val ZOMBIE_BRUTE_TORSO = 364
+    const val ZOMBIE_BRUTE_PANTS = 365
+    const val ZOMBIE_BRUTE_ARMOR = 366
+    const val ZOMBIE_SPITTER_FACE = 367
+    const val ZOMBIE_SPITTER_SKIN = 368
+    const val ZOMBIE_SPITTER_TORSO = 369
+    const val ZOMBIE_SPITTER_PANTS = 370
+    const val ZOMBIE_SPITTER_SAC = 371
+    const val ZOMBIE_SHOCKER_FACE = 372
+    const val ZOMBIE_SHOCKER_SKIN = 373
+    const val ZOMBIE_SHOCKER_TORSO = 374
+    const val ZOMBIE_SHOCKER_PANTS = 375
+    const val ZOMBIE_SHOCKER_COIL = 376
+    const val ZOMBIE_HULK_FACE = 377
+    const val ZOMBIE_HULK_SKIN = 378
+    const val ZOMBIE_HULK_TORSO = 379
+    const val ZOMBIE_HULK_PANTS = 380
+    const val ZOMBIE_HULK_ARMOR = 381
+    const val ZOMBIE_WOUNDED_FLESH = 382
+    const val ZOMBIE_PULPED_REMAINS = 383
+    const val ZOMBIE_BONE_SPIKE = 384
     const val FIRST = 256
-    const val LAST = 342
+    const val LAST = 384
 }
 
 /** Content scope separates fantasy Skyblock/Survival content from grounded CDDA urban content. */

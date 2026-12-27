@@ -30,8 +30,10 @@ import kotlin.math.sin
 internal object ZombieRigRenderer {
 
     data class ZombiePalette(
+        val faceTile: Int,
         val skinTile: Int,
         val shirtTile: Int,
+        val torsoSideTile: Int,
         val pantsTile: Int,
         val accentTile: Int,
         val eyeTile: Int,
@@ -62,59 +64,283 @@ internal object ZombieRigRenderer {
 
     /**
      * Selects one of 4 deterministic cel-shaded material palettes per zombie variant using
-     * [appearanceSeed], giving each zombie distinct attire/skin variation while preserving
-     * unmistakable archetype readability.
+     * [appearanceSeed], pairing each archetype's dedicated face, skin, attire, and mutation
+     * textures so every zombie variant is unmistakably distinct while crowds still vary naturally.
      */
     internal fun paletteFor(variant: ZombieVariant, appearanceSeed: Int): ZombiePalette {
         val idx = (appearanceSeed and 0x7FFFFFFF) % 4
         return when (variant) {
             ZombieVariant.SHAMBLER -> when (idx) {
-                0 -> ZombiePalette(TileId.MAT_OLIVE_DRAB, TileId.SWATCH_PANTS, TileId.SWATCH_SHADOW, TileId.MAT_WORN_STEEL, TileId.SWATCH_GOLD)
-                1 -> ZombiePalette(TileId.MOSS, TileId.BRICK_BLOCK, TileId.DEEPSLATE, TileId.OAK_PLANKS, TileId.SWATCH_GOLD)
-                2 -> ZombiePalette(TileId.MAT_OLIVE_DRAB, TileId.MAT_WORN_STEEL, TileId.SWATCH_PANTS, TileId.MAT_LEATHER_WRAP, TileId.SWATCH_FIRE)
-                else -> ZombiePalette(TileId.SAND, TileId.MAT_LEATHER_WRAP, TileId.SWATCH_SHADOW, TileId.COBBLE, TileId.SWATCH_GOLD)
+                0 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_SHAMBLER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SHAMBLER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_SHAMBLER_SHIRT_FLANNEL,
+                    torsoSideTile = CddaTileId.ZOMBIE_SHAMBLER_SHIRT_FLANNEL,
+                    pantsTile = CddaTileId.ZOMBIE_SHAMBLER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_SHAMBLER_ACCENT,
+                    eyeTile = TileId.SWATCH_GOLD,
+                )
+                1 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_SHAMBLER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SHAMBLER_SKIN_PALE,
+                    shirtTile = CddaTileId.ZOMBIE_SHAMBLER_SHIRT_DENIM,
+                    torsoSideTile = CddaTileId.ZOMBIE_SHAMBLER_SHIRT_DENIM,
+                    pantsTile = CddaTileId.ZOMBIE_SHAMBLER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_SHAMBLER_ACCENT,
+                    eyeTile = TileId.SWATCH_GOLD,
+                )
+                2 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_SHAMBLER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SHAMBLER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_SHAMBLER_SHIRT_HOODIE,
+                    torsoSideTile = CddaTileId.ZOMBIE_SHAMBLER_SHIRT_HOODIE,
+                    pantsTile = CddaTileId.ZOMBIE_GRABBER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_SHAMBLER_ACCENT,
+                    eyeTile = TileId.SWATCH_FIRE,
+                )
+                else -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_SHAMBLER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SHAMBLER_SKIN_PALE,
+                    shirtTile = CddaTileId.ZOMBIE_SHAMBLER_SHIRT_FLANNEL,
+                    torsoSideTile = CddaTileId.ZOMBIE_SHAMBLER_SHIRT_DENIM,
+                    pantsTile = CddaTileId.ZOMBIE_BRUTE_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_SHAMBLER_ACCENT,
+                    eyeTile = TileId.SWATCH_GOLD,
+                )
             }
             ZombieVariant.RUNNER -> when (idx) {
-                0 -> ZombiePalette(TileId.MOSS, TileId.CORAL, TileId.SWATCH_SHADOW, TileId.SWATCH_GOLD, TileId.SWATCH_FIRE)
-                1 -> ZombiePalette(TileId.MAT_OLIVE_DRAB, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_PANTS, TileId.SWATCH_DIAMOND, TileId.SWATCH_FIRE)
-                2 -> ZombiePalette(TileId.SAND, TileId.SWATCH_GOLD, TileId.DEEPSLATE, TileId.CORAL, TileId.SWATCH_FIRE)
-                else -> ZombiePalette(TileId.MOSS, TileId.SWATCH_TIDE, TileId.SWATCH_SHADOW, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD)
+                0 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_RUNNER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_RUNNER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_RUNNER_JERSEY_ORANGE,
+                    torsoSideTile = CddaTileId.ZOMBIE_RUNNER_JERSEY_ORANGE,
+                    pantsTile = CddaTileId.ZOMBIE_RUNNER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_RUNNER_ACCENT,
+                    eyeTile = TileId.SWATCH_FIRE,
+                )
+                1 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_RUNNER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_RUNNER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_RUNNER_JERSEY_TEAL,
+                    torsoSideTile = CddaTileId.ZOMBIE_RUNNER_JERSEY_TEAL,
+                    pantsTile = CddaTileId.ZOMBIE_RUNNER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_RUNNER_ACCENT,
+                    eyeTile = TileId.SWATCH_GOLD,
+                )
+                2 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_RUNNER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SHAMBLER_SKIN_PALE,
+                    shirtTile = CddaTileId.ZOMBIE_RUNNER_JERSEY_ORANGE,
+                    torsoSideTile = CddaTileId.ZOMBIE_RUNNER_JERSEY_ORANGE,
+                    pantsTile = CddaTileId.ZOMBIE_SHAMBLER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_RUNNER_ACCENT,
+                    eyeTile = TileId.SWATCH_FIRE,
+                )
+                else -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_RUNNER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SHAMBLER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_RUNNER_JERSEY_TEAL,
+                    torsoSideTile = CddaTileId.ZOMBIE_RUNNER_JERSEY_TEAL,
+                    pantsTile = CddaTileId.ZOMBIE_RUNNER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_RUNNER_ACCENT,
+                    eyeTile = TileId.SWATCH_FIRE,
+                )
             }
             ZombieVariant.GRABBER -> when (idx) {
-                0 -> ZombiePalette(TileId.MAT_OLIVE_DRAB, TileId.SWATCH_TIDE, TileId.SWATCH_PANTS, TileId.SWATCH_TIDE, TileId.SWATCH_DIAMOND)
-                1 -> ZombiePalette(TileId.MOSS, TileId.MAT_WORN_STEEL, TileId.SWATCH_SHADOW, TileId.SWATCH_GLOW_GREEN, TileId.SWATCH_DIAMOND)
-                2 -> ZombiePalette(TileId.MAT_OLIVE_DRAB, TileId.MAT_LEATHER_WRAP, TileId.DEEPSLATE, TileId.SWATCH_TIDE, TileId.SWATCH_GOLD)
-                else -> ZombiePalette(TileId.DEEPSLATE, TileId.SWATCH_TIDE, TileId.SWATCH_SHADOW, TileId.MAT_WORN_STEEL, TileId.SWATCH_DIAMOND)
+                0 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_GRABBER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_GRABBER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_GRABBER_VEST,
+                    torsoSideTile = CddaTileId.ZOMBIE_GRABBER_VEST,
+                    pantsTile = CddaTileId.ZOMBIE_GRABBER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_GRABBER_ACCENT,
+                    eyeTile = TileId.SWATCH_DIAMOND,
+                )
+                1 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_GRABBER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_GRABBER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_GRABBER_VEST,
+                    torsoSideTile = CddaTileId.ZOMBIE_SHAMBLER_SHIRT_HOODIE,
+                    pantsTile = CddaTileId.ZOMBIE_GRABBER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_GRABBER_ACCENT,
+                    eyeTile = TileId.SWATCH_GLOW_GREEN,
+                )
+                2 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_GRABBER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SHAMBLER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_GRABBER_VEST,
+                    torsoSideTile = CddaTileId.ZOMBIE_GRABBER_VEST,
+                    pantsTile = CddaTileId.ZOMBIE_SHAMBLER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_GRABBER_ACCENT,
+                    eyeTile = TileId.SWATCH_DIAMOND,
+                )
+                else -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_GRABBER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_GRABBER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_GRABBER_VEST,
+                    torsoSideTile = CddaTileId.ZOMBIE_SHAMBLER_SHIRT_DENIM,
+                    pantsTile = CddaTileId.ZOMBIE_BRUTE_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_GRABBER_ACCENT,
+                    eyeTile = TileId.SWATCH_GOLD,
+                )
             }
             ZombieVariant.BRUTE -> when (idx) {
-                0 -> ZombiePalette(TileId.DEEPSLATE, TileId.SWATCH_SHADOW, TileId.DEEPSLATE, TileId.SWATCH_VOID, TileId.SWATCH_VOID)
-                1 -> ZombiePalette(TileId.COBBLE, TileId.MAT_WORN_STEEL, TileId.SWATCH_SHADOW, TileId.BRICK_BLOCK, TileId.SWATCH_FIRE)
-                2 -> ZombiePalette(TileId.DEEPSLATE, TileId.MAT_LEATHER_WRAP, TileId.SWATCH_PANTS, TileId.MAT_WORN_STEEL, TileId.SWATCH_VOID)
-                else -> ZombiePalette(TileId.MAT_OLIVE_DRAB, TileId.DEEPSLATE, TileId.SWATCH_SHADOW, TileId.SWATCH_VOID, TileId.SWATCH_GOLD)
+                0 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_BRUTE_FACE,
+                    skinTile = CddaTileId.ZOMBIE_BRUTE_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_BRUTE_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_BRUTE_TORSO,
+                    pantsTile = CddaTileId.ZOMBIE_BRUTE_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_BRUTE_ARMOR,
+                    eyeTile = TileId.SWATCH_VOID,
+                )
+                1 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_BRUTE_FACE,
+                    skinTile = CddaTileId.ZOMBIE_BRUTE_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_BRUTE_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_BRUTE_SKIN,
+                    pantsTile = CddaTileId.ZOMBIE_BRUTE_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_BRUTE_ARMOR,
+                    eyeTile = TileId.SWATCH_FIRE,
+                )
+                2 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_BRUTE_FACE,
+                    skinTile = CddaTileId.ZOMBIE_BRUTE_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_BRUTE_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_SHAMBLER_SHIRT_HOODIE,
+                    pantsTile = CddaTileId.ZOMBIE_GRABBER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_BRUTE_ARMOR,
+                    eyeTile = TileId.SWATCH_GOLD,
+                )
+                else -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_BRUTE_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SHAMBLER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_BRUTE_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_BRUTE_TORSO,
+                    pantsTile = CddaTileId.ZOMBIE_BRUTE_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_BRUTE_ARMOR,
+                    eyeTile = TileId.SWATCH_VOID,
+                )
             }
             ZombieVariant.SPITTER -> when (idx) {
-                0 -> ZombiePalette(TileId.MOSS, TileId.MAT_OLIVE_DRAB, TileId.SWATCH_SHADOW, CddaTileId.CHEMICAL_SPILL, TileId.SWATCH_GLOW_GREEN)
-                1 -> ZombiePalette(TileId.MAT_OLIVE_DRAB, TileId.SWATCH_SHADOW, TileId.DEEPSLATE, TileId.SWATCH_GLOW_GREEN, CddaTileId.CHEMICAL_SPILL)
-                2 -> ZombiePalette(TileId.MOSS, TileId.SWATCH_PANTS, TileId.SWATCH_SHADOW, CddaTileId.CHEMICAL_SPILL, TileId.SWATCH_GOLD)
-                else -> ZombiePalette(TileId.DEEPSLATE, TileId.MOSS, TileId.SWATCH_SHADOW, TileId.SWATCH_GLOW_GREEN, TileId.SWATCH_GLOW_GREEN)
+                0 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_SPITTER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SPITTER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_SPITTER_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_SPITTER_TORSO,
+                    pantsTile = CddaTileId.ZOMBIE_SPITTER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_SPITTER_SAC,
+                    eyeTile = TileId.SWATCH_GLOW_GREEN,
+                )
+                1 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_SPITTER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SPITTER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_SPITTER_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_SPITTER_SKIN,
+                    pantsTile = CddaTileId.ZOMBIE_SPITTER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_SPITTER_SAC,
+                    eyeTile = TileId.SWATCH_GOLD,
+                )
+                2 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_SPITTER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SPITTER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_SPITTER_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_SPITTER_TORSO,
+                    pantsTile = CddaTileId.ZOMBIE_GRABBER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_SPITTER_SAC,
+                    eyeTile = TileId.SWATCH_GLOW_GREEN,
+                )
+                else -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_SPITTER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SHAMBLER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_SPITTER_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_SPITTER_TORSO,
+                    pantsTile = CddaTileId.ZOMBIE_SPITTER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_SPITTER_SAC,
+                    eyeTile = TileId.SWATCH_GLOW_GREEN,
+                )
             }
             ZombieVariant.SHOCKER -> when (idx) {
-                0 -> ZombiePalette(TileId.DEEPSLATE, TileId.SWATCH_PANTS, TileId.SWATCH_SHADOW, TileId.SWATCH_DIAMOND, TileId.SWATCH_DIAMOND)
-                1 -> ZombiePalette(TileId.MAT_WORN_STEEL, TileId.SWATCH_TIDE, TileId.DEEPSLATE, TileId.SWATCH_DIAMOND, TileId.SWATCH_GOLD)
-                2 -> ZombiePalette(TileId.COBBLE, TileId.SWATCH_SHADOW, TileId.SWATCH_PANTS, TileId.SWATCH_TIDE, TileId.SWATCH_DIAMOND)
-                else -> ZombiePalette(TileId.DEEPSLATE, TileId.MAT_WORN_STEEL, TileId.SWATCH_SHADOW, TileId.SWATCH_DIAMOND, TileId.SWATCH_DIAMOND)
+                0 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_SHOCKER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SHOCKER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_SHOCKER_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_SHOCKER_TORSO,
+                    pantsTile = CddaTileId.ZOMBIE_SHOCKER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_SHOCKER_COIL,
+                    eyeTile = TileId.SWATCH_DIAMOND,
+                )
+                1 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_SHOCKER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SHOCKER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_SHOCKER_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_SHOCKER_SKIN,
+                    pantsTile = CddaTileId.ZOMBIE_SHOCKER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_SHOCKER_COIL,
+                    eyeTile = TileId.SWATCH_GOLD,
+                )
+                2 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_SHOCKER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SHOCKER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_SHOCKER_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_SHOCKER_TORSO,
+                    pantsTile = CddaTileId.ZOMBIE_BRUTE_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_SHOCKER_COIL,
+                    eyeTile = TileId.SWATCH_DIAMOND,
+                )
+                else -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_SHOCKER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SHOCKER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_SHOCKER_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_SHOCKER_COIL,
+                    pantsTile = CddaTileId.ZOMBIE_SHOCKER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_SHOCKER_COIL,
+                    eyeTile = TileId.SWATCH_DIAMOND,
+                )
             }
             ZombieVariant.HULK -> when (idx) {
-                0 -> ZombiePalette(TileId.DEEPSLATE, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW, TileId.MAT_WORN_STEEL, TileId.SWATCH_FIRE)
-                1 -> ZombiePalette(TileId.COBBLE, TileId.SWATCH_SHADOW, TileId.DEEPSLATE, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_FIRE)
-                2 -> ZombiePalette(TileId.MAT_OLIVE_DRAB, TileId.DEEPSLATE, TileId.SWATCH_SHADOW, TileId.SWATCH_VOID, TileId.SWATCH_FIRE)
-                else -> ZombiePalette(TileId.DEEPSLATE, TileId.BRICK_BLOCK, TileId.DEEPSLATE, TileId.MAT_WORN_STEEL, TileId.SWATCH_GOLD)
+                0 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_HULK_FACE,
+                    skinTile = CddaTileId.ZOMBIE_HULK_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_HULK_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_HULK_TORSO,
+                    pantsTile = CddaTileId.ZOMBIE_HULK_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_HULK_ARMOR,
+                    eyeTile = TileId.SWATCH_FIRE,
+                )
+                1 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_HULK_FACE,
+                    skinTile = CddaTileId.ZOMBIE_HULK_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_HULK_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_HULK_SKIN,
+                    pantsTile = CddaTileId.ZOMBIE_HULK_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_HULK_ARMOR,
+                    eyeTile = TileId.SWATCH_FIRE,
+                )
+                2 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_HULK_FACE,
+                    skinTile = CddaTileId.ZOMBIE_HULK_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_HULK_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_HULK_ARMOR,
+                    pantsTile = CddaTileId.ZOMBIE_HULK_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_HULK_ARMOR,
+                    eyeTile = TileId.SWATCH_GOLD,
+                )
+                else -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_HULK_FACE,
+                    skinTile = CddaTileId.ZOMBIE_BRUTE_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_HULK_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_HULK_TORSO,
+                    pantsTile = CddaTileId.ZOMBIE_HULK_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_HULK_ARMOR,
+                    eyeTile = TileId.SWATCH_FIRE,
+                )
             }
         }
     }
 
     private fun zoneTile(z: ZombieEntityState, zone: LimbZone, baseTile: Int): Int =
-        if (z.body.isSeverelyInjured(zone)) TileId.NETHERRACK else baseTile
+        if (z.body.isSeverelyInjured(zone)) CddaTileId.ZOMBIE_WOUNDED_FLESH else baseTile
 
     private fun drawZombie(host: VoxelRenderer, sim: GameSimulation, z: ZombieEntityState) {
         val batch = host.entityBatch
@@ -171,7 +397,7 @@ internal object ZombieRigRenderer {
                 batch.addBox(
                     -legOffsetX, legH * 0.52f, -legW * 0.42f,
                     legW * 0.92f, 0.12f * hs, 0.06f * ws,
-                    TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER,
+                    CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH,
                 )
             }
         } else {
@@ -180,7 +406,7 @@ internal object ZombieRigRenderer {
             batch.addBox(
                 -legOffsetX, stumpY, stumpZ,
                 legW * 0.86f, 0.14f * hs, legW * 0.86f,
-                TileId.SWATCH_SHADOW, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER,
+                CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH,
             )
         }
         if (!rightLegGone) {
@@ -199,7 +425,7 @@ internal object ZombieRigRenderer {
                 batch.addBox(
                     legOffsetX, legH * 0.52f, -legW * 0.42f,
                     legW * 0.92f, 0.12f * hs, 0.06f * ws,
-                    TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER,
+                    CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH,
                 )
             }
         } else {
@@ -208,27 +434,29 @@ internal object ZombieRigRenderer {
             batch.addBox(
                 legOffsetX, stumpY, stumpZ,
                 legW * 0.86f, 0.14f * hs, legW * 0.86f,
-                TileId.SWATCH_SHADOW, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER,
+                CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH,
             )
         }
 
-        // Torso (drops low and pitches forward when crawling)
+        // Torso (drops low and pitches forward when crawling; -Z is zombie chest front)
         val torsoW = (if (z.variant == ZombieVariant.HULK) 0.58f else 0.48f) * ws
         val torsoH = 0.68f * hs
         val torsoD = (if (z.variant == ZombieVariant.HULK) 0.36f else 0.27f) * ws
         val torsoY = if (crawler) 0.26f * hs + bodyBob else legH + torsoH * 0.48f + bodyBob
-        val torsoTile = zoneTile(z, LimbZone.TORSO, pal.shirtTile)
+        val torsoFrontTile = zoneTile(z, LimbZone.TORSO, pal.shirtTile)
+        val torsoTile = zoneTile(z, LimbZone.TORSO, pal.torsoSideTile)
         batch.addTransformedBox(
             shockerJitterX, torsoY, 0f,
             torsoW, torsoH, torsoD,
             rotXDeg = torsoLean, rotYDeg = 0f, rotZDeg = 0f,
             tile = torsoTile,
+            backTile = torsoFrontTile,
         )
         if (z.body.isInjured(LimbZone.TORSO)) {
             batch.addBox(
                 0f, torsoY + (if (crawler) 0.11f else 0.04f) * hs, -torsoD * 0.52f,
                 torsoW * 0.56f, 0.16f * hs, 0.05f,
-                TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER,
+                CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH,
             )
         }
 
@@ -285,11 +513,11 @@ internal object ZombieRigRenderer {
                     batch.addBox(0f, torsoY + 0.06f * hs, -torsoD * 0.54f, torsoW * 0.84f, 0.34f * hs, 0.08f * ws, pal.accentTile, pal.accentTile, pal.accentTile)
                     if (!leftArmGone) {
                         batch.addBox(-0.44f * ws, torsoY + 0.28f * hs, 0f, 0.34f * ws, 0.28f * hs, 0.42f * ws, pal.accentTile, pal.accentTile, pal.accentTile)
-                        batch.addBox(-0.50f * ws, torsoY + 0.46f * hs, -0.04f, 0.12f * ws, 0.18f * hs, 0.12f * ws, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD)
+                        batch.addBox(-0.50f * ws, torsoY + 0.46f * hs, -0.04f, 0.12f * ws, 0.18f * hs, 0.12f * ws, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE)
                     }
                     if (!rightArmGone) {
                         batch.addBox(0.44f * ws, torsoY + 0.26f * hs, 0f, 0.32f * ws, 0.26f * hs, 0.38f * ws, pal.accentTile, pal.accentTile, pal.accentTile)
-                        batch.addBox(0.48f * ws, torsoY + 0.44f * hs, 0.05f, 0.12f * ws, 0.16f * hs, 0.12f * ws, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD)
+                        batch.addBox(0.48f * ws, torsoY + 0.44f * hs, 0.05f, 0.12f * ws, 0.16f * hs, 0.12f * ws, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE)
                     }
                 }
             }
@@ -343,14 +571,14 @@ internal object ZombieRigRenderer {
                 batch.addBox(
                     -armX, armY - 0.02f * hs, armZ,
                     armW * 1.08f, 0.11f * hs, armW * 1.08f,
-                    TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER,
+                    CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH,
                 )
             }
         } else {
             batch.addBox(
                 -torsoW * 0.52f, armY, if (crawler) -0.18f * hs else 0f,
                 0.13f * ws, 0.16f * hs, 0.16f * ws,
-                TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW,
+                CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH,
             )
         }
         if (!rightArmGone) {
@@ -371,29 +599,39 @@ internal object ZombieRigRenderer {
                 batch.addBox(
                     armX, armY - 0.02f * hs, armZ,
                     armW * 1.08f, 0.11f * hs, armW * 1.08f,
-                    TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER,
+                    CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH,
                 )
             }
         } else {
             batch.addBox(
                 torsoW * 0.52f, armY, if (crawler) -0.18f * hs else 0f,
                 0.13f * ws, 0.16f * hs, 0.16f * ws,
-                TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW,
+                CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH,
             )
         }
 
-        // Head + Glowing Alert Eyes (or severed crimson neck stump if destroyed)
+        // Head with dedicated variant face on -Z (forward) + Glowing Alert Eyes
         val headSize = (if (z.variant == ZombieVariant.HULK) 0.40f else 0.44f) * hs
         val headY = if (crawler) torsoY + 0.20f * hs else legH + torsoH + headSize * (if (z.variant == ZombieVariant.HULK) 0.36f else 0.48f) + bodyBob
         val headZ = if (crawler) -0.44f * hs else if (z.variant == ZombieVariant.SPITTER || z.variant == ZombieVariant.HULK) -0.16f * hs else -0.04f * hs
         if (!headGone) {
-            val headTile = zoneTile(z, LimbZone.HEAD, pal.skinTile)
-            batch.addBox(shockerJitterX, headY, headZ, headSize, headSize, headSize, headTile, headTile, headTile)
+            val headSkinTile = zoneTile(z, LimbZone.HEAD, pal.skinTile)
+            val headFaceTile = zoneTile(z, LimbZone.HEAD, pal.faceTile)
+            batch.addBoxFaces(
+                shockerJitterX, headY, headZ,
+                headSize, headSize, headSize,
+                topTile = headSkinTile,
+                bottomTile = headSkinTile,
+                leftTile = headSkinTile,
+                rightTile = headSkinTile,
+                frontTile = headSkinTile,
+                backTile = headFaceTile,
+            )
             if (z.variant == ZombieVariant.HULK) {
-                // Heavy armored brow ridge + protruding horns + jutting jaw
+                // Heavy armored brow ridge + protruding calcified bone horns
                 batch.addBox(0f, headY + headSize * 0.32f, headZ - headSize * 0.22f, headSize * 1.18f, headSize * 0.24f, headSize * 0.65f, pal.accentTile, pal.accentTile, pal.accentTile)
-                batch.addBox(-headSize * 0.46f, headY + headSize * 0.56f, headZ - headSize * 0.12f, headSize * 0.18f, headSize * 0.28f, headSize * 0.18f, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD)
-                batch.addBox(headSize * 0.46f, headY + headSize * 0.56f, headZ - headSize * 0.12f, headSize * 0.18f, headSize * 0.28f, headSize * 0.18f, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD)
+                batch.addBox(-headSize * 0.46f, headY + headSize * 0.56f, headZ - headSize * 0.12f, headSize * 0.18f, headSize * 0.28f, headSize * 0.18f, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE)
+                batch.addBox(headSize * 0.46f, headY + headSize * 0.56f, headZ - headSize * 0.12f, headSize * 0.18f, headSize * 0.28f, headSize * 0.18f, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE)
             } else if (z.variant == ZombieVariant.SPITTER) {
                 // Glowing acid jaw/maw
                 batch.addBox(0f, headY - headSize * 0.30f, headZ - headSize * 0.42f, headSize * 0.62f, headSize * 0.22f, headSize * 0.26f, pal.accentTile, pal.accentTile, pal.accentTile, emissive = 0.85f)
@@ -405,7 +643,7 @@ internal object ZombieRigRenderer {
                 batch.addBox(
                     0f, headY + headSize * 0.34f, headZ - headSize * 0.18f,
                     headSize * 0.72f, 0.08f * hs, headSize * 0.52f,
-                    TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER,
+                    CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH,
                 )
             }
             val eyeEm = if (z.aiState == ZombieAiState.CHASING) 0.98f else 0.56f
@@ -416,7 +654,7 @@ internal object ZombieRigRenderer {
             batch.addBox(
                 0f, headY - headSize * 0.34f, headZ + 0.06f * hs,
                 0.22f * ws, 0.14f * hs, 0.22f * ws,
-                TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW,
+                CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH,
             )
         }
 
@@ -498,9 +736,9 @@ internal object ZombieRigRenderer {
 
         if (c.isPulped) {
             // Flattened dark crushed remains — unmistakably safe & neutralized
-            batch.addBox(0f, 0.05f, 0f, 0.82f * s, 0.09f, 1.05f * s, CddaTileId.RUBBLE, CddaTileId.RUBBLE, TileId.SWATCH_SHADOW)
-            batch.addBox(-0.18f * s, 0.08f, 0.16f * s, 0.26f * s, 0.08f, 0.26f * s, pal.shirtTile, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW)
-            batch.addBox(0.20f * s, 0.07f, -0.22f * s, 0.22f * s, 0.07f, 0.22f * s, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW, TileId.SWATCH_SHADOW)
+            batch.addBox(0f, 0.05f, 0f, 0.82f * s, 0.09f, 1.05f * s, CddaTileId.ZOMBIE_PULPED_REMAINS, CddaTileId.ZOMBIE_PULPED_REMAINS, CddaTileId.ZOMBIE_PULPED_REMAINS)
+            batch.addBox(-0.18f * s, 0.08f, 0.16f * s, 0.26f * s, 0.08f, 0.26f * s, pal.shirtTile, CddaTileId.ZOMBIE_PULPED_REMAINS, CddaTileId.ZOMBIE_PULPED_REMAINS)
+            batch.addBox(0.20f * s, 0.07f, -0.22f * s, 0.22f * s, 0.07f, 0.22f * s, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_PULPED_REMAINS, CddaTileId.ZOMBIE_PULPED_REMAINS)
         } else {
             val mask = c.destroyedLimbMask
             val headGone = isMaskBitSet(mask, LimbZone.HEAD)
@@ -510,34 +748,34 @@ internal object ZombieRigRenderer {
             val rightArmGone = isMaskBitSet(mask, LimbZone.RIGHT_ARM)
 
             // Intact supine downed zombie corpse reflecting any severed limbs (will reanimate unless pulped!)
-            batch.addBox(0f, 0.13f, -0.05f, 0.46f * s, 0.24f, 0.64f * s, pal.shirtTile, pal.shirtTile, pal.shirtTile)
+            batch.addBox(0f, 0.13f, -0.05f, 0.46f * s, 0.24f, 0.64f * s, pal.shirtTile, pal.torsoSideTile, pal.torsoSideTile)
             if (!headGone) {
-                batch.addBox(0f, 0.16f, -0.54f * s, 0.36f * s, 0.28f, 0.36f * s, pal.skinTile, pal.skinTile, pal.skinTile)
+                batch.addBox(0f, 0.16f, -0.54f * s, 0.36f * s, 0.28f, 0.36f * s, pal.faceTile, pal.skinTile, pal.skinTile)
                 if (c.reviveTimerSeconds < 60f) {
                     batch.addBox(0f, 0.31f, -0.56f * s, 0.20f * s, 0.05f, 0.06f, pal.eyeTile, pal.eyeTile, pal.eyeTile, emissive = 0.85f)
                 }
             } else {
-                batch.addBox(0f, 0.12f, -0.40f * s, 0.20f * s, 0.14f, 0.12f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW)
+                batch.addBox(0f, 0.12f, -0.40f * s, 0.20f * s, 0.14f, 0.12f * s, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH)
             }
             if (!leftLegGone) {
                 batch.addBox(-0.14f * s, 0.11f, 0.56f * s, 0.18f * s, 0.19f, 0.62f * s, pal.pantsTile, pal.pantsTile, pal.pantsTile)
             } else {
-                batch.addBox(-0.14f * s, 0.11f, 0.30f * s, 0.16f * s, 0.14f, 0.12f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW)
+                batch.addBox(-0.14f * s, 0.11f, 0.30f * s, 0.16f * s, 0.14f, 0.12f * s, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH)
             }
             if (!rightLegGone) {
                 batch.addBox(0.14f * s, 0.11f, 0.54f * s, 0.18f * s, 0.19f, 0.62f * s, pal.pantsTile, pal.pantsTile, pal.pantsTile)
             } else {
-                batch.addBox(0.14f * s, 0.11f, 0.30f * s, 0.16f * s, 0.14f, 0.12f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW)
+                batch.addBox(0.14f * s, 0.11f, 0.30f * s, 0.16f * s, 0.14f, 0.12f * s, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH)
             }
             if (!leftArmGone) {
                 batch.addTransformedBox(-0.34f * s, 0.11f, -0.14f * s, 0.15f * s, 0.15f, 0.54f * s, 0f, 22f, 0f, pal.skinTile)
             } else {
-                batch.addBox(-0.26f * s, 0.12f, -0.18f * s, 0.12f * s, 0.14f, 0.14f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW)
+                batch.addBox(-0.26f * s, 0.12f, -0.18f * s, 0.12f * s, 0.14f, 0.14f * s, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH)
             }
             if (!rightArmGone) {
                 batch.addTransformedBox(0.34f * s, 0.11f, -0.12f * s, 0.15f * s, 0.15f, 0.54f * s, 0f, -18f, 0f, pal.skinTile)
             } else {
-                batch.addBox(0.26f * s, 0.12f, -0.18f * s, 0.12f * s, 0.14f, 0.14f * s, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.SWATCH_SHADOW)
+                batch.addBox(0.26f * s, 0.12f, -0.18f * s, 0.12f * s, 0.14f, 0.14f * s, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH)
             }
         }
 

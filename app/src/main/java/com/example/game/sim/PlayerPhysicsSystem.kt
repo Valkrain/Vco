@@ -63,7 +63,9 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         val belowFeetBlock = sim.world.getBlock(floor(sim.playerX).toInt(), floor(sim.playerY - 0.12f).toInt(), floor(sim.playerZ).toInt())
         val isCdda = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
         if (isCdda && sim.isGrippingLadder) {
-            val reachable = com.example.game.core.CddaTraversalRules.findReachableLadder(sim.world, sim.playerX, sim.playerY, sim.playerZ)
+            val reachable = com.example.game.core.CddaTraversalRules.findReachableLadder(
+                sim.world, sim.playerX, sim.playerY, sim.playerZ, sim::isBlockSolidForMovement,
+            )
             if (reachable == null) {
                 sim.isGrippingLadder = false
                 sim.grippedLadderCoord = null
@@ -262,15 +264,38 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             sim.input.jumpQueued = false
         }
 
+        val grippedAnchor = if (isCdda && onLadder) sim.grippedLadderCoord else null
+        var cddaLadderTopExit: com.example.game.core.CddaTraversalRules.LadderTopExit? = null
+        var cddaLadderMaxClimbY = Float.POSITIVE_INFINITY
+        if (grippedAnchor != null) {
+            val topLadderY = com.example.game.core.CddaTraversalRules.findTopOfLadderColumn(
+                sim.world, grippedAnchor.x, grippedAnchor.y, grippedAnchor.z,
+            )
+            val preferDirX = if (stickMag > 0.15f) (fwdX * my + rightX * mx) else fwdX
+            val preferDirZ = if (stickMag > 0.15f) (fwdZ * my + rightZ * mx) else fwdZ
+            cddaLadderTopExit = com.example.game.core.CddaTraversalRules.findLadderTopExit(
+                world = sim.world,
+                isSolidForMovement = sim::isBlockSolidForMovement,
+                supportTopAt = ::supportTopForBlock,
+                collidesPlayerAt = { tx, ty, tz -> collidesPlayer(tx, ty, tz) },
+                ladderX = grippedAnchor.x,
+                topLadderY = topLadderY,
+                ladderZ = grippedAnchor.z,
+                preferDirX = preferDirX,
+                preferDirZ = preferDirZ,
+            )
+            cddaLadderMaxClimbY = cddaLadderTopExit?.destY ?: (topLadderY + 1.0f)
+        }
+
         if (onLadder) {
             fallStartY = null
             sim.jumpBuffer = 0f
             if (isCdda) {
                 val upHeld = sim.input.ladderClimbUpHeld
                 val downHeld = sim.input.ladderClimbDownHeld
-                val atTopOfLadder = feetBlock != BlockId.LADDER && bodyBlock != BlockId.LADDER && belowFeetBlock == BlockId.LADDER
+                val atClimbCeiling = sim.playerY >= cddaLadderMaxClimbY - 0.01f
                 sim.velY = when {
-                    upHeld && !atTopOfLadder -> 3.2f
+                    upHeld && !atClimbCeiling -> 3.2f
                     downHeld -> -3.0f
                     else -> 0f
                 }
@@ -278,6 +303,18 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                     val encMult = sim.cddaEncumbrance.staminaDrainMultiplier
                     sim.stamina = (sim.stamina - 2.4f * encMult * dt).coerceAtLeast(0f)
                     sim.recordAthleticsActivity(dt = dt * 0.65f, sprinting = false, swimming = false, jumped = false)
+                }
+                // Gently center onto the ladder column while climbing straight up so shaft/hatch rims don't snag
+                if (upHeld && stickMag <= 0.08f && grippedAnchor != null) {
+                    val cx = grippedAnchor.x + 0.5f
+                    val cz = grippedAnchor.z + 0.5f
+                    val blend = (dt * 6f).coerceAtMost(1f)
+                    val nx = sim.playerX + (cx - sim.playerX) * blend
+                    val nz = sim.playerZ + (cz - sim.playerZ) * blend
+                    if (!collidesPlayer(nx, sim.playerY, nz)) {
+                        sim.playerX = nx
+                        sim.playerZ = nz
+                    }
                 }
             } else {
                 sim.velY = when {
@@ -329,15 +366,20 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         val dx = if (sneakGuardActive) clampSneakAxis(sim.playerX, sim.playerZ, rawDx, moveX = true) else rawDx
         if (sneakGuardActive && dx != rawDx) sim.velX = 0f
         if (dx != 0f) {
-            sim.playerX += dx
-            if (collidesPlayer(sim.playerX, sim.playerY, sim.playerZ)) {
-                if (!trySmoothStepUp(sim.playerX, sim.playerZ)) {
-                    if (sim.autoJump && sim.onGround && !collidesPlayer(sim.playerX, sim.playerY + 1.05f, sim.playerZ)) {
-                        sim.velY = 6.2f
-                        sim.onGround = false
+            val nextX = sim.playerX + dx
+            if (grippedAnchor != null && !canStepWhileGrippingLadder(nextX, sim.playerZ, grippedAnchor)) {
+                sim.velX = 0f
+            } else {
+                sim.playerX = nextX
+                if (collidesPlayer(sim.playerX, sim.playerY, sim.playerZ)) {
+                    if (!trySmoothStepUp(sim.playerX, sim.playerZ, allowLadderStepUp = onLadder)) {
+                        if (sim.autoJump && sim.onGround && !collidesPlayer(sim.playerX, sim.playerY + 1.05f, sim.playerZ)) {
+                            sim.velY = 6.2f
+                            sim.onGround = false
+                        }
+                        sim.playerX = prevX
+                        sim.velX = 0f
                     }
-                    sim.playerX = prevX
-                    sim.velX = 0f
                 }
             }
         }
@@ -347,15 +389,20 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         val dz = if (sneakGuardActive) clampSneakAxis(sim.playerX, sim.playerZ, rawDz, moveX = false) else rawDz
         if (sneakGuardActive && dz != rawDz) sim.velZ = 0f
         if (dz != 0f) {
-            sim.playerZ += dz
-            if (collidesPlayer(sim.playerX, sim.playerY, sim.playerZ)) {
-                if (!trySmoothStepUp(sim.playerX, sim.playerZ)) {
-                    if (sim.autoJump && sim.onGround && !collidesPlayer(sim.playerX, sim.playerY + 1.05f, sim.playerZ)) {
-                        sim.velY = 6.2f
-                        sim.onGround = false
+            val nextZ = sim.playerZ + dz
+            if (grippedAnchor != null && !canStepWhileGrippingLadder(sim.playerX, nextZ, grippedAnchor)) {
+                sim.velZ = 0f
+            } else {
+                sim.playerZ = nextZ
+                if (collidesPlayer(sim.playerX, sim.playerY, sim.playerZ)) {
+                    if (!trySmoothStepUp(sim.playerX, sim.playerZ, allowLadderStepUp = onLadder)) {
+                        if (sim.autoJump && sim.onGround && !collidesPlayer(sim.playerX, sim.playerY + 1.05f, sim.playerZ)) {
+                            sim.velY = 6.2f
+                            sim.onGround = false
+                        }
+                        sim.playerZ = prevZ
+                        sim.velZ = 0f
                     }
-                    sim.playerZ = prevZ
-                    sim.velZ = 0f
                 }
             }
         }
@@ -377,6 +424,9 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             }
             val prevY = sim.playerY
             var nextY = prevY + sim.velY * dt
+            if (isCdda && onLadder && sim.velY > 0f && nextY > cddaLadderMaxClimbY) {
+                nextY = cddaLadderMaxClimbY
+            }
             if (!onLadder && !sim.inWaterNow && sim.velY < -3.0f &&
                 sweepsThroughWater(sim.playerX, prevY, nextY, sim.playerZ)
             ) {
@@ -453,6 +503,38 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
                 }
             } else {
                 sim.onGround = false
+            }
+        }
+
+        // Clean Cataclysm ladder dismount:
+        // 1. Holding Climb Up to the top of the ladder automatically steps off onto the top ledge/deck.
+        // 2. Stepping horizontally off the ladder column onto an adjacent solid landing automatically dismounts.
+        if (isCdda && sim.isGrippingLadder) {
+            if (sim.input.ladderClimbUpHeld &&
+                cddaLadderTopExit != null &&
+                sim.playerY >= cddaLadderTopExit.destY - 0.08f
+            ) {
+                fallStartY = null
+                sim.completeLadderClimbOff(cddaLadderTopExit, toastMessage = "Climbed off ladder")
+            } else if (grippedAnchor != null) {
+                val cellX = floor(sim.playerX).toInt()
+                val cellZ = floor(sim.playerZ).toInt()
+                if (cellX != grippedAnchor.x || cellZ != grippedAnchor.z) {
+                    val supportTop = findSupportingFloorTopY(sim.playerX, sim.playerY, sim.playerZ, maxGapBelow = 0.25f)
+                    if (supportTop != null && !collidesPlayer(sim.playerX, supportTop, sim.playerZ)) {
+                        sim.playerY = supportTop
+                        sim.velY = 0f
+                        sim.onGround = true
+                        fallStartY = null
+                        sim.isGrippingLadder = false
+                        sim.grippedLadderCoord = null
+                        sim.input.ladderClimbUpHeld = false
+                        sim.input.ladderClimbDownHeld = false
+                        sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+                        sim.showToast("Stepped off ladder", 0xFF34D399)
+                        sim.pushHudSnapshot()
+                    }
+                }
             }
         }
 
@@ -584,7 +666,26 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         return false
     }
 
-    private fun findSupportingFloorTopY(
+    internal fun supportTopForBlock(x: Int, y: Int, z: Int): Float? {
+        if (!sim.world.inBounds(x, y, z) || !sim.isBlockSolidForMovement(x, y, z)) return null
+        val b = sim.world.getBlock(x, y, z)
+        val state = if (BlockMechanics.isStairBlock(b)) sim.world.getBlockState(x, y, z) else 0
+        val tallFences = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
+        return BlockMechanics.blockSupportTopAt(
+            blockId = b,
+            bx = x,
+            by = y,
+            bz = z,
+            minX = x + 0.25f,
+            minZ = z + 0.25f,
+            maxX = x + 0.75f,
+            maxZ = z + 0.75f,
+            blockState = state,
+            tallFences = tallFences,
+        )
+    }
+
+    internal fun findSupportingFloorTopY(
         px: Float,
         py: Float,
         pz: Float,
@@ -611,14 +712,33 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         return if (bestTop.isFinite()) bestTop else null
     }
 
-    private fun trySmoothStepUp(px: Float, pz: Float): Boolean {
-        if (!sim.onGround) return false
+    private fun canStepWhileGrippingLadder(nx: Float, nz: Float, anchor: com.example.game.core.ContainerCoord): Boolean {
+        val cellX = floor(nx).toInt()
+        val cellZ = floor(nz).toInt()
+        if (cellX == anchor.x && cellZ == anchor.z) return true
+        // Always allow moving back closer to the gripped ladder center
+        val ax = anchor.x + 0.5f
+        val az = anchor.z + 0.5f
+        val curDistSq = (sim.playerX - ax) * (sim.playerX - ax) + (sim.playerZ - az) * (sim.playerZ - az)
+        val nextDistSq = (nx - ax) * (nx - ax) + (nz - az) * (nz - az)
+        if (nextDistSq <= curDistSq + 0.0001f) return true
+        // Allow stepping into an adjacent ladder block
+        val fy = floor(sim.playerY + 0.10f).toInt()
+        if (sim.world.inBounds(cellX, fy, cellZ) && sim.world.getBlock(cellX, fy, cellZ) == BlockId.LADDER) return true
+        // Allow stepping off onto a solid floor/landing (either level or within ladder lip step-up height)
+        val support = findSupportingFloorTopY(nx, sim.playerY, nz, maxGapBelow = 0.45f)
+        if (support != null && !collidesPlayer(nx, support, nz)) return true
+        val ledgeTop = findLadderStepUpTargetY(nx, nz, maxRise = 0.65f)
+        return ledgeTop != null && !collidesPlayer(nx, ledgeTop, nz)
+    }
+
+    private fun findLadderStepUpTargetY(px: Float, pz: Float, maxRise: Float): Float? {
         val tallFences = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
         val hw = GameSimulation.PLAYER_HALF_WIDTH
         val minX = floor(px - hw).toInt(); val maxX = floor(px + hw).toInt()
         val minZ = floor(pz - hw).toInt(); val maxZ = floor(pz + hw).toInt()
         val footY = floor(sim.playerY + 0.05f).toInt()
-        var stepBlockFound = false
+        var found = false
         var targetStepY = sim.playerY
         for (x in minX..maxX) for (z in minZ..maxZ) {
             if (!sim.isBlockSolidForMovement(x, footY, z)) continue
@@ -626,12 +746,19 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             val state = if (BlockMechanics.isStairBlock(b)) sim.world.getBlockState(x, footY, z) else 0
             val top = BlockMechanics.blockSupportTopAt(b, x, footY, z, px - hw, pz - hw, px + hw, pz + hw, state, tallFences) ?: continue
             val rise = top - sim.playerY
-            if (rise in 0.02f..BlockMechanics.STEP_HEIGHT) {
-                stepBlockFound = true
+            if (rise in 0.02f..maxRise) {
+                found = true
                 targetStepY = maxOf(targetStepY, top)
             }
         }
-        if (stepBlockFound && targetStepY - sim.playerY <= BlockMechanics.STEP_HEIGHT && !collidesPlayer(px, targetStepY, pz)) {
+        return if (found && targetStepY - sim.playerY <= maxRise) targetStepY else null
+    }
+
+    private fun trySmoothStepUp(px: Float, pz: Float, allowLadderStepUp: Boolean = false): Boolean {
+        if (!sim.onGround && !allowLadderStepUp) return false
+        val maxRise = if (allowLadderStepUp && !sim.onGround) 0.65f else BlockMechanics.STEP_HEIGHT
+        val targetStepY = findLadderStepUpTargetY(px, pz, maxRise) ?: return false
+        if (!collidesPlayer(px, targetStepY, pz)) {
             sim.playerY = targetStepY
             return true
         }

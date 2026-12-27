@@ -571,5 +571,6 @@ object ProceduralAtlasGenerator {
         ProceduralAtlasItemMaterials.paint(c)
         ProceduralAtlasMobTextures.paint(c)
         ProceduralAtlasCddaTiles.paint(c)
+        ProceduralAtlasZombieTextures.paint(c)
     }
 }
