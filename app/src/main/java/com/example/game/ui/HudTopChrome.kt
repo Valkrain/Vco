@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.game.HudDrawer
@@ -80,58 +81,118 @@ internal fun BoxScope.HudTopChrome(
     onToggleDrawer: (HudDrawer) -> Unit,
     onTogglePause: () -> Unit,
 ) {
-    // Top-left Phase Progress & Stats pill
+    // Top-left Phase Progress card (Classic/Traditional/Sky) or CDDA Zone Info card (Cataclysm)
+    val isCdda = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG
     Column(
         modifier = Modifier.align(Alignment.TopStart),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
-                .border(1.dp, SteelBorder, RoundedCornerShape(6.dp))
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                Icons.Rounded.Explore,
-                contentDescription = stringResource(R.string.hud_cd_phase),
-                tint = VoidEmerald,
-                modifier = Modifier.size(16.dp),
-            )
-            Column {
-                Text(
-                    text = stringResource(R.string.hud_phase_short, hud.phaseIndex + 1, hud.phaseName),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = CrispIvory,
+        if (!isCdda) {
+            Row(
+                modifier = Modifier
+                    .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
+                    .border(1.dp, SteelBorder, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .testTag("hud_phase_card"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.Explore,
+                    contentDescription = stringResource(R.string.hud_cd_phase),
+                    tint = VoidEmerald,
+                    modifier = Modifier.size(16.dp),
                 )
-                val span = (hud.nextPhaseBlocks - hud.phaseStartBlocks).coerceAtLeast(1)
-                val prog = ((hud.blocksMined - hud.phaseStartBlocks).toFloat() / span).coerceIn(0f, 1f)
-                Box(
-                    modifier = Modifier
-                        .width(116.dp)
-                        .height(4.dp)
-                        .background(ObsidianSlateDeep, RoundedCornerShape(2.dp)),
-                ) {
+                Column {
+                    Text(
+                        text = stringResource(R.string.hud_phase_short, hud.phaseIndex + 1, hud.phaseName),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = CrispIvory,
+                    )
+                    val span = (hud.nextPhaseBlocks - hud.phaseStartBlocks).coerceAtLeast(1)
+                    val prog = ((hud.blocksMined - hud.phaseStartBlocks).toFloat() / span).coerceIn(0f, 1f)
                     Box(
                         modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(prog)
-                            .background(VoidEmerald, RoundedCornerShape(2.dp)),
-                    )
+                            .width(116.dp)
+                            .height(4.dp)
+                            .background(ObsidianSlateDeep, RoundedCornerShape(2.dp)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(prog)
+                                .background(VoidEmerald, RoundedCornerShape(2.dp)),
+                        )
+                    }
                 }
+                Text(
+                    text = if (hud.phaseIndex < 7) {
+                        stringResource(R.string.hud_fraction, hud.blocksMined, hud.nextPhaseBlocks)
+                    } else {
+                        "${hud.blocksMined}"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SolarGold,
+                )
             }
-            Text(
-                text = if (hud.phaseIndex < 7) {
-                    stringResource(R.string.hud_fraction, hud.blocksMined, hud.nextPhaseBlocks)
-                } else {
-                    "${hud.blocksMined}"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = SolarGold,
-            )
+        } else {
+            val districtAccent = Color(hud.currentDistrict.accentHex)
+            val om = hud.overmap
+            val sectorTile = if (hud.worldSeed != 0L) {
+                com.example.game.core.OvermapBlueprint.tileAt(hud.worldSeed, om.currentOmX, om.currentOmZ)
+            } else null
+            val zoneHeadline = if (sectorTile != null && sectorTile.special != com.example.game.core.OvermapSpecialKind.NONE) {
+                stringResource(R.string.hud_cdda_zone_title_special, hud.currentDistrict.label, sectorTile.special.displayName)
+            } else {
+                hud.currentDistrict.label
+            }
+            val zShort = when (om.currentZTier) {
+                com.example.game.core.OvermapZTier.SURFACE -> "Z0"
+                com.example.game.core.OvermapZTier.SHALLOW_SUB -> "Z-1"
+                com.example.game.core.OvermapZTier.DEEP_SUB -> "Z-2"
+            }
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 260.dp)
+                    .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
+                    .border(1.dp, districtAccent.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .testTag("hud_cdda_zone_card"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.Explore,
+                    contentDescription = stringResource(R.string.hud_cd_cdda_zone),
+                    tint = districtAccent,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = zoneHeadline,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = districtAccent,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .testTag("hud_district_pill"),
+                )
+                Text(
+                    text = stringResource(
+                        R.string.hud_cdda_zone_meta,
+                        zShort,
+                        om.currentOmX,
+                        om.currentOmZ,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedMist,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.testTag("hud_cdda_zone_detail"),
+                )
+            }
         }
-        val isCdda = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -190,19 +251,6 @@ internal fun BoxScope.HudTopChrome(
                         softWrap = false,
                     )
                 }
-                val districtAccent = Color(hud.currentDistrict.accentHex)
-                Text(
-                    text = hud.currentDistrict.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = districtAccent,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .testTag("hud_district_pill")
-                        .background(ObsidianSlateDeep.copy(alpha = 0.78f), RoundedCornerShape(4.dp))
-                        .border(1.dp, districtAccent.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 1.dp),
-                )
                 Text(
                     text = stringResource(
                         R.string.hud_cdda_stats,

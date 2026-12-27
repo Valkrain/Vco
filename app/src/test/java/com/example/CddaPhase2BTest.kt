@@ -38,6 +38,7 @@ class CddaPhase2BTest {
             onRequestClearSave = {},
         )
         sim.worldPersistenceSystem.initNewWorld(WorldMode.TIME_FREEZE_DEBUG, worldSeed = 777123L, saveNow = false)
+        sim.rng = kotlin.random.Random(777123L)
         sim.input.inTitleDiorama = false
         sim.input.simPaused = false
         sim.input.sprintUsingJoystick = false

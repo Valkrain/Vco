@@ -2,7 +2,7 @@ package com.example
 
 import com.example.game.core.ArmorMaterial
 import com.example.game.core.ArmorSlot
-import com.example.game.core.CDDA_TIER3B_SAVE_VERSION
+import com.example.game.core.CDDA_TIER5_SAVE_VERSION
 import com.example.game.core.CddaCharacterBuild
 import com.example.game.core.CddaCharacterRuntimeCodec
 import com.example.game.core.CddaClothingAndArmor
@@ -126,7 +126,7 @@ class CddaTier3ASystemsTest {
             perception = 9,
             profession = CddaProfessionId.RESEARCHER,
             traits = setOf(CddaTraitId.QUICK_LEARNER, CddaTraitId.NIGHT_VISION, CddaTraitId.WEAK_STOMACH),
-            saveVersion = CDDA_TIER3B_SAVE_VERSION,
+            saveVersion = CDDA_TIER5_SAVE_VERSION,
         )
         val encoded = original.serialize()
         val decoded = CddaCharacterBuild.deserialize(encoded)
@@ -170,20 +170,22 @@ class CddaTier3ASystemsTest {
 
     @Test
     fun legacyCddaSaveDetectionAllowsV2AndTraditional() {
-        val v2Blob = CddaLockSystem.mergeSaveBlob(
+        val v5Blob = CddaLockSystem.mergeSaveBlob(
             skillsBlob = "MELEE:1:0",
             unlocked = emptySet(),
-            cddaSaveVersion = CDDA_TIER3B_SAVE_VERSION,
+            cddaSaveVersion = CDDA_TIER5_SAVE_VERSION,
             activeCharacterId = "char_v2",
             characterBuildBlob = CddaCharacterBuild.defaultSurvivor("char_v2").serialize(),
             characterAlive = true,
         )
-        assertFalse(CddaLockSystem.isLegacyCddaSave(WorldMode.TIME_FREEZE_DEBUG, v2Blob))
+        assertFalse(CddaLockSystem.isLegacyCddaSave(WorldMode.TIME_FREEZE_DEBUG, v5Blob))
 
-        // Pre-Tier-3B CDDA saves (no CVER, CVER=1, CVER=2) are invalidated
+        // Pre-v5 CDDA saves (no CVER, CVER=1..4) are invalidated
         assertTrue(CddaLockSystem.isLegacyCddaSave(WorldMode.TIME_FREEZE_DEBUG, "MELEE:1:0"))
         assertTrue(CddaLockSystem.isLegacyCddaSave(WorldMode.TIME_FREEZE_DEBUG, "MELEE:1:0;CVER=1"))
         assertTrue(CddaLockSystem.isLegacyCddaSave(WorldMode.TIME_FREEZE_DEBUG, "MELEE:1:0;CVER=2"))
+        assertTrue(CddaLockSystem.isLegacyCddaSave(WorldMode.TIME_FREEZE_DEBUG, "MELEE:1:0;CVER=3"))
+        assertTrue(CddaLockSystem.isLegacyCddaSave(WorldMode.TIME_FREEZE_DEBUG, "MELEE:1:0;CVER=4"))
 
         // Traditional and One-Block (Classic) saves are never flagged legacy
         assertFalse(CddaLockSystem.isLegacyCddaSave(WorldMode.TRADITIONAL, ""))
@@ -349,7 +351,7 @@ class CddaTier3ASystemsTest {
         val onBlob = CddaLockSystem.mergeSaveBlob(
             skillsBlob = "MELEE:1:0",
             unlocked = emptySet(),
-            cddaSaveVersion = CDDA_TIER3B_SAVE_VERSION,
+            cddaSaveVersion = CDDA_TIER5_SAVE_VERSION,
             characterFlashlightOn = true,
         )
         assertEquals("1", CddaLockSystem.extractMetaSection(onBlob, "CFL"))
@@ -357,7 +359,7 @@ class CddaTier3ASystemsTest {
         val offBlob = CddaLockSystem.mergeSaveBlob(
             skillsBlob = "MELEE:1:0",
             unlocked = emptySet(),
-            cddaSaveVersion = CDDA_TIER3B_SAVE_VERSION,
+            cddaSaveVersion = CDDA_TIER5_SAVE_VERSION,
             characterFlashlightOn = false,
         )
         assertEquals("0", CddaLockSystem.extractMetaSection(offBlob, "CFL"))
@@ -402,7 +404,7 @@ class CddaTier3ASystemsTest {
             unlocked = emptySet(),
             survivalBlob = sim.cddaSurvival.serialize(),
             clockSeconds = sim.worldElapsedSeconds,
-            cddaSaveVersion = CDDA_TIER3B_SAVE_VERSION,
+            cddaSaveVersion = CDDA_TIER5_SAVE_VERSION,
             activeCharacterId = glassJaw.characterId,
             characterBuildBlob = glassJaw.serialize(),
             characterAlive = true,

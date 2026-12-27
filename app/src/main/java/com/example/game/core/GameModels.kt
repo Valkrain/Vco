@@ -467,6 +467,35 @@ sealed interface GameCommand {
     data class RefuelPowerGenerator(val x: Int, val y: Int, val z: Int) : GameCommand
     data class ChargeFromStation(val x: Int, val y: Int, val z: Int) : GameCommand
     data object DismissPowerInspector : GameCommand
+    // v4 Survival Expansion: Water Preservation & Stations
+    data class InteractRainFunnel(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class InteractSmokingRack(val x: Int, val y: Int, val z: Int, val retrieve: Boolean) : GameCommand
+    data class DrinkFromJerrycan(val slotIndex: Int) : GameCommand
+    // v5 Disassembly, Tool/Weapon Repair & Batch Craft Queue
+    data class DisassembleSlot(val slotIndex: Int) : GameCommand
+    data class RepairToolSlot(val slotIndex: Int) : GameCommand
+    data class CraftBatch(
+        val recipeId: String,
+        val station: CraftStation = CraftStation.WORKBENCH,
+        val count: Int = 1,
+    ) : GameCommand
+    data object CancelCraftQueue : GameCommand
+    // v5 Corpse Butchery, Skinning & Dissection
+    data class FieldDressCorpse(val corpseId: Int) : GameCommand
+    data class ButcherCorpse(val corpseId: Int, val onRack: Boolean = false) : GameCommand
+    data class DissectZombieCorpse(val corpseId: Int) : GameCommand
+    data class InteractButcherRack(val x: Int, val y: Int, val z: Int, val hangNearest: Boolean = true) : GameCommand
+    // v5 Unified Liquid Handling & Heat Boil Stations
+    data object ScoopNaturalWater : GameCommand
+    data class DecantFluid(val fromSlot: Int, val toSlot: Int) : GameCommand
+    data class DrinkLiquidSlot(val slotIndex: Int) : GameCommand
+    data class InteractHeatStation(
+        val x: Int,
+        val y: Int,
+        val z: Int,
+        val recipeKind: HeatBoilRecipeKind = HeatBoilRecipeKind.BOIL_WATER,
+        val collect: Boolean = false,
+    ) : GameCommand
 }
 
 /** Compact HUD state for the contextual Trap Disarm / Reset prompt card in Cataclysm mode. */
@@ -669,6 +698,12 @@ data class HudSnapshot(
     val targetedTrap: TargetedTrapHudState? = null,
     val nearMinifridgePowered: Boolean = false,
     val worldUnlockLedger: CddaWorldUnlockLedger = CddaWorldUnlockLedger(),
+    val metabolismHud: CddaMetabolismHudState = CddaMetabolismHudState(),
+    val targetedPreservation: PreservationPromptState? = null,
+    val smokeCoughing: Boolean = false,
+    val craftQueue: List<CraftQueueHudEntry> = emptyList(),
+    val targetedButchery: ButcheryPromptState? = null,
+    val targetedHeatStation: HeatBoilPromptState? = null,
 ) {
     val discoveredBiomeCount: Int
         get() = BiomeRegistry.discoveredCount(discoveredBiomesMask)
@@ -762,17 +797,33 @@ object InventoryOps {
         count: Int,
         enchant: Int = ToolEnchant.NONE,
         spoilSeconds: Float = 0f,
+        durability: Int? = null,
     ): Int {
         if (itemId == 0 || count <= 0) return 0
-        val maxStack = ItemRegistry.get(itemId)?.maxStack ?: 64
+        val def = ItemRegistry.get(itemId)
+        val maxStack = def?.maxStack ?: 64
         val clampedSpoil = spoilSeconds.coerceAtLeast(0f)
+        val resolvedDur = when {
+            durability != null -> durability
+            def != null && def.scope == ContentScope.CDDA && (
+                CddaInventoryControls.loadedGearSpecFor(itemId) != null ||
+                    itemId == ItemId.COOKING_POT ||
+                    itemId == ItemId.WATER_JERRYCAN ||
+                    itemId == ItemId.METAL_CANTEEN ||
+                    itemId == ItemId.FUEL_CAN ||
+                    itemId == ItemId.LAMP_OIL
+                ) -> 0
+            def != null && def.scope == ContentScope.CDDA && CddaPrimitiveTools.isPrimitiveTool(itemId) ->
+                CddaPrimitiveTools.defaultCraftedDurability(itemId)
+            else -> def?.toolTier?.durability ?: 0
+        }
         var rem = count
-        if (enchant == ToolEnchant.NONE) {
-            // Stack into existing matching slots (hotbar then backpack) while blending freshness
+        if (enchant == ToolEnchant.NONE && resolvedDur == 0) {
+            // Stack into existing matching empty-durability slots (hotbar then backpack) while blending freshness
             for (i in 0 until 36) {
                 if (rem <= 0) break
                 val s = slots[i]
-                if (s.itemId == itemId && s.enchant == ToolEnchant.NONE && s.count < maxStack) {
+                if (s.itemId == itemId && s.enchant == ToolEnchant.NONE && s.durability == 0 && s.count < maxStack) {
                     val add = minOf(rem, maxStack - s.count)
                     val blended = FoodSpoilageEngine.blendSpoilSeconds(s.count, s.spoilSeconds, add, clampedSpoil)
                     slots[i] = s.copy(count = s.count + add, spoilSeconds = blended)
@@ -785,8 +836,7 @@ object InventoryOps {
             if (rem <= 0) break
             if (slots[i].isEmpty) {
                 val add = minOf(rem, maxStack)
-                val dur = ItemRegistry.get(itemId)?.toolTier?.durability ?: 0
-                slots[i] = InventorySlot(itemId, add, dur, enchant, clampedSpoil)
+                slots[i] = InventorySlot(itemId, add, resolvedDur, enchant, clampedSpoil)
                 rem -= add
             }
         }

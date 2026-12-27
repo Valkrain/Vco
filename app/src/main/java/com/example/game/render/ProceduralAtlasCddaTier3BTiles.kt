@@ -28,6 +28,10 @@ internal object ProceduralAtlasCddaTier3BTiles {
         paintMinifridge(c, CddaTileId.POWERED_MINIFRIDGE)
         paintChargingStation(c, CddaTileId.CHARGING_STATION)
         paintAutodocRig(c, CddaTileId.AUTODOC_RIG)
+        paintRainFunnel(c, CddaTileId.RAIN_FUNNEL)
+        paintSmokingRack(c, CddaTileId.SMOKING_RACK)
+        paintAshDebris(c, CddaTileId.ASH_DEBRIS)
+        paintButcherRack(c, CddaTileId.BUTCHER_RACK)
     }
 
     private fun paintBearTrap(c: AtlasCanvas, tid: Int) {
@@ -193,5 +197,59 @@ internal object ProceduralAtlasCddaTier3BTiles {
         c.paintRect64(tid, 26f, 26f, 38f, 52f, 1.0f, 0xFF34D399.toInt())
         c.paintRect64(tid, 19f, 33f, 45f, 45f, 1.0f, 0xFF34D399.toInt())
         c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF1A2029.toInt())
+    }
+
+    private fun paintRainFunnel(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF334155.toInt(), 0xFF475569.toInt(), 0xFF64748B.toInt(), 3391, period = 7)
+        c.clearHeightTile(tid, 0.56f)
+        c.paintCircle64(tid, 32f, 32f, 24f, 0xFF1E293B.toInt())
+        c.paintCircle64(tid, 32f, 32f, 19f, 0xFF0EA5E9.toInt())
+        c.paintCircle64(tid, 32f, 32f, 11f, 0xFF0369A1.toInt())
+        c.paintCircle64(tid, 32f, 32f, 5f, 0xFF0F172A.toInt())
+        c.paintLine64(tid, 20f, 22f, 30f, 22f, 1.8f, 0xFFBAE6FD.toInt())
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF1A2029.toInt())
+    }
+
+    private fun paintSmokingRack(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF4E341D.toInt(), 0xFF6F4B2C.toInt(), 0xFF8C6239.toInt(), 3401, period = 7)
+        c.clearHeightTile(tid, 0.54f)
+        // Crossed slats & hanging strip texture
+        for (x in listOf(14f, 28f, 42f, 54f)) {
+            c.paintLine64(tid, x, 6f, x, 58f, 2.2f, 0xFF3A2412.toInt())
+        }
+        for (y in listOf(16f, 32f, 48f)) {
+            c.paintLine64(tid, 6f, y, 58f, y, 1.8f, 0xFF94A3B8.toInt())
+        }
+        c.paintRect64(tid, 16f, 18f, 26f, 44f, 0.8f, 0xFF9A3412.toInt())
+        c.paintRect64(tid, 34f, 20f, 44f, 46f, 0.8f, 0xFFB45309.toInt())
+        c.paintBevel64(tid, 0xFF8C6239.toInt(), 0xFF281A0E.toInt())
+    }
+
+    private fun paintAshDebris(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF22252A.toInt(), 0xFF373C44.toInt(), 0xFF4E5560.toInt(), 3411, period = 5)
+        c.clearHeightTile(tid, 0.40f)
+        c.paintCircle64(tid, 18f, 24f, 8f, 0xFF1A1D21.toInt())
+        c.paintCircle64(tid, 44f, 38f, 10f, 0xFF2A2E35.toInt())
+        c.paintCircle64(tid, 30f, 46f, 5f, 0xFF64748B.toInt())
+        c.paintLine64(tid, 14f, 18f, 24f, 22f, 1.6f, 0xFF111317.toInt())
+        c.paintLine64(tid, 40f, 30f, 52f, 24f, 1.6f, 0xFF111317.toInt())
+        c.paintBevel64(tid, 0xFF475569.toInt(), 0xFF111317.toInt())
+    }
+
+    private fun paintButcherRack(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF472A18.toInt(), 0xFF6B3E24.toInt(), 0xFF8C5332.toInt(), 3421, period = 7)
+        c.clearHeightTile(tid, 0.58f)
+        // Heavy timber crossbar & vertical A-frame posts
+        c.paintRect64(tid, 8f, 6f, 16f, 58f, 1.0f, 0xFF3A2213.toInt())
+        c.paintRect64(tid, 48f, 6f, 56f, 58f, 1.0f, 0xFF3A2213.toInt())
+        c.paintRect64(tid, 6f, 12f, 58f, 20f, 1.0f, 0xFF94A3B8.toInt())
+        // Steel gambrel hooks & butchered crimson slab accents
+        for (hx in listOf(22f, 32f, 42f)) {
+            c.paintLine64(tid, hx, 16f, hx, 32f, 2.0f, 0xFFD9E3EE.toInt())
+            c.paintCircle64(tid, hx, 34f, 3.2f, 0xFF94A3B8.toInt())
+        }
+        c.paintRect64(tid, 19f, 34f, 29f, 52f, 0.8f, 0xFF991B1B.toInt())
+        c.paintRect64(tid, 36f, 36f, 45f, 50f, 0.8f, 0xFFB91C1C.toInt())
+        c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF281A0E.toInt())
     }
 }

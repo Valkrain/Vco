@@ -17,7 +17,7 @@ import com.example.game.core.BiomeRegistry
 import com.example.game.core.BlockId
 import com.example.game.core.BlockStateSave
 import com.example.game.core.BossProgressRecord
-import com.example.game.core.CDDA_TIER3B_SAVE_VERSION
+import com.example.game.core.CDDA_TIER5_SAVE_VERSION
 import com.example.game.core.CddaWorldUnlockLedger
 import com.example.game.core.CameraMode
 import com.example.game.core.CddaCharacterBuild
@@ -821,7 +821,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
 
     fun isLegacyIncompatibleSlot(entity: WorldSlotEntity): Boolean {
         val mode = runCatching { WorldMode.valueOf(entity.worldModeName) }.getOrDefault(WorldMode.FORGIVING)
-        return mode == WorldMode.TIME_FREEZE_DEBUG && entity.cddaSaveVersion < CDDA_TIER3B_SAVE_VERSION
+        return mode == WorldMode.TIME_FREEZE_DEBUG && entity.cddaSaveVersion < CDDA_TIER5_SAVE_VERSION
     }
 
     fun isLegacyIncompatiblePayload(payload: WorldLoadPayload): Boolean =
@@ -916,7 +916,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             createdAtMs = createdAt,
             lastSavedAtMs = lastSavedAt,
             worldSeed = worldSeed,
-            isLegacyIncompatible = (mode == WorldMode.TIME_FREEZE_DEBUG && cddaSaveVersion < CDDA_TIER3B_SAVE_VERSION),
+            isLegacyIncompatible = (mode == WorldMode.TIME_FREEZE_DEBUG && cddaSaveVersion < CDDA_TIER5_SAVE_VERSION),
             characterCount = characterCount,
             activeCharacterName = activeCharacterName,
             worldUnlockCount = worldUnlockCount,
@@ -1298,7 +1298,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             cddaSaveVersion = extractedCddaVer,
         )
 
-        if (isStreaming && extractedCddaVer >= CDDA_TIER3B_SAVE_VERSION) {
+        if (isStreaming && extractedCddaVer >= CDDA_TIER5_SAVE_VERSION) {
             dayNumberBySlot[slotId] = extractDayNumber(normalizedMeta.skillsBlob)
             worldUnlocksBySlot[slotId] = CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "WUNL").orEmpty()
             val charBuild = CddaCharacterBuild.deserialize(
@@ -1454,7 +1454,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             worldBoundsBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "WBND").orEmpty(),
             overmapBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "OMAP").orEmpty(),
             weatherBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "WTHR").orEmpty(),
-            cddaSaveVersion = CDDA_TIER3B_SAVE_VERSION,
+            cddaSaveVersion = CDDA_TIER5_SAVE_VERSION,
             activeCharacterId = build.characterId,
             characterBuildBlob = build.serialize(),
             characterAlive = runtime.isAlive,
@@ -1464,6 +1464,11 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             mutationsBlob = runtime.mutationsBlob,
             powerGridBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "GRID").orEmpty(),
             trapsBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "TRAP").orEmpty(),
+            metabolismBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "METB").orEmpty(),
+            preservationBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "PRES").orEmpty(),
+            fireBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "FIRE").orEmpty(),
+            corpsesBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "CORP").orEmpty(),
+            boilStationsBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "BOIL").orEmpty(),
         )
         val slotArray = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
         for ((idx, sl) in runtime.slots) {

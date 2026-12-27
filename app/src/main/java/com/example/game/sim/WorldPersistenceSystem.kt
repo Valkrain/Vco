@@ -118,8 +118,14 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.cddaMutations.reset()
         sim.cddaTraps.clear()
         sim.cddaPowerGrid.clear()
+        sim.cddaMetabolism.reset()
+        sim.cddaPreservation.reset()
+        sim.cddaFireAndSmoke.reset()
         sim.world.litWorklightCoords = emptySet()
         sim.worldUnlockLedger.clear()
+        sim.cddaCraftQueue.clear()
+        sim.cddaButchery.reset()
+        sim.cddaBoilStations.reset()
         sim.inspectedPowerNodeCoord = null
         sim.input.waitHeld = false
         sim.input.isRunning = false
@@ -464,9 +470,15 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.cddaMutations.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "MUTS"))
             sim.cddaTraps.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "TRAP"))
             sim.cddaPowerGrid.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "GRID"))
+            sim.cddaMetabolism.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "METB"))
+            sim.cddaPreservation.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "PRES"))
+            sim.cddaFireAndSmoke.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "FIRE"))
             sim.world.litWorklightCoords = emptySet()
             sim.syncWorklightLighting()
             sim.worldUnlockLedger.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "WUNL"))
+            sim.cddaCraftQueue.decode(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "QUEU"))
+            sim.cddaButchery.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "CORP"))
+            sim.cddaBoilStations.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "BOIL"))
             sim.inspectedPowerNodeCoord = null
             sim.refreshCddaMovementStats()
             sim.syncScalarHealthFromLimbs()
@@ -476,8 +488,14 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.cddaMutations.reset()
             sim.cddaTraps.clear()
             sim.cddaPowerGrid.clear()
+            sim.cddaMetabolism.reset()
+            sim.cddaPreservation.reset()
+            sim.cddaFireAndSmoke.reset()
             sim.world.litWorklightCoords = emptySet()
             sim.worldUnlockLedger.clear()
+            sim.cddaCraftQueue.clear()
+            sim.cddaButchery.reset()
+            sim.cddaBoilStations.reset()
             sim.inspectedPowerNodeCoord = null
         }
         sim.terminalLockouts.clear()
@@ -894,7 +912,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                     sim.weatherState.serialize()
                 } else "",
                 cddaSaveVersion = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
-                    com.example.game.core.CDDA_TIER3B_SAVE_VERSION
+                    com.example.game.core.CDDA_TIER5_SAVE_VERSION
                 } else null,
                 activeCharacterId = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.activeCharacterId else "",
                 characterBuildBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.characterBuild.serialize() else "",
@@ -905,6 +923,12 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 mutationsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaMutations.serialize() else "",
                 powerGridBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaPowerGrid.serialize() else "",
                 trapsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaTraps.serialize() else "",
+                metabolismBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaMetabolism.serialize() else "",
+                preservationBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaPreservation.serialize() else "",
+                fireBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaFireAndSmoke.serialize() else "",
+                craftQueueBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaCraftQueue.encode() else "",
+                corpsesBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaButchery.serialize() else "",
+                boilStationsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaBoilStations.serialize() else "",
             ),
         )
         sim.onRequestSave(
@@ -1134,8 +1158,12 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                         isPeeking = !sim.peekDirLabel.isNullOrEmpty(),
                         peekLabel = sim.peekDirLabel.orEmpty(),
                         canPeekHere = sim.furnitureSystem.canPeekHere(),
-                        smokeDensity = sim.farmingAndFireSystem.sampleSmokeDensityAt(sim.playerX, sim.playerY + 1.4f, sim.playerZ),
-                        gasMaskEquipped = sim.farmingAndFireSystem.hasGasMaskEquipped(),
+                        smokeDensity = maxOf(
+                            sim.farmingAndFireSystem.sampleSmokeDensityAt(sim.playerX, sim.playerY + 1.4f, sim.playerZ),
+                            sim.cddaFireAndSmoke.lastSmokeExposure.density,
+                        ),
+                        gasMaskEquipped = sim.farmingAndFireSystem.hasGasMaskEquipped() ||
+                            sim.cddaFireAndSmoke.lastSmokeExposure.isProtectedByMask,
                     )
                 } else {
                     com.example.game.core.CddaTacticalHudState()
@@ -1216,6 +1244,46 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                     sim.playerX, sim.playerY, sim.playerZ, sim.dayTime, sim.weatherState.solarMultiplier(),
                 ),
                 worldUnlockLedger = if (isCddaMode) sim.worldUnlockLedger.copy() else com.example.game.core.CddaWorldUnlockLedger(),
+                metabolismHud = if (isCddaMode) sim.cddaMetabolism.toHudState(sim.cddaSurvival) else com.example.game.core.CddaMetabolismHudState(),
+                targetedPreservation = if (isCddaMode) {
+                    val h = hit
+                    val bid = if (h != null && sim.world.inBounds(h.x, h.y, h.z)) sim.world.getBlock(h.x, h.y, h.z) else BlockId.AIR
+                    if (h != null && (bid == BlockId.RAIN_FUNNEL || bid == BlockId.SMOKING_RACK)) {
+                        val hasRoom = (0 until 36).any { idx ->
+                            val st = com.example.game.core.CddaLiquidSystem.inspectSlot(sim.slots[idx])
+                            st != null &&
+                                st.domain == com.example.game.core.FluidDomain.POTABLE_CLASS &&
+                                st.room > 0 &&
+                                (st.isEmpty || st.fluid == com.example.game.core.FluidKind.CLEAN_WATER)
+                        }
+                        val hasSmokable = (0 until 36).any {
+                            !sim.slots[it].isEmpty && com.example.game.core.CddaPreservationSystem.isSmokable(sim.slots[it].itemId)
+                        }
+                        val nearHeat = (-2..2).any { dx ->
+                            (-2..2).any { dz ->
+                                val bx = h.x + dx
+                                val bz = h.z + dz
+                                sim.world.inBounds(bx, h.y, bz) && (
+                                    sim.world.getBlock(bx, h.y, bz) == BlockId.CAMPFIRE ||
+                                        sim.world.getBlock(bx, h.y, bz) == BlockId.WOOD_STOVE
+                                    )
+                            }
+                        }
+                        sim.cddaPreservation.buildPrompt(
+                            blockId = bid,
+                            x = h.x,
+                            y = h.y,
+                            z = h.z,
+                            nearHeat = nearHeat,
+                            hasJerrycanRoom = hasRoom,
+                            hasSmokableInput = hasSmokable,
+                        )
+                    } else null
+                } else null,
+                smokeCoughing = isCddaMode && sim.cddaFireAndSmoke.lastSmokeExposure.isCoughing,
+                craftQueue = if (isCddaMode) sim.cddaCraftQueue.toHudList() else emptyList(),
+                targetedButchery = if (isCddaMode) sim.tier5Handler.buildButcheryPrompt() else null,
+                targetedHeatStation = if (isCddaMode) sim.tier5Handler.buildHeatStationPrompt() else null,
             ),
         )
     }

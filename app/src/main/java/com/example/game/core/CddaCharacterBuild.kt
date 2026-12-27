@@ -10,6 +10,8 @@ import kotlin.random.Random
  */
 const val CDDA_TIER3A_SAVE_VERSION = 2
 const val CDDA_TIER3B_SAVE_VERSION = 3
+const val CDDA_TIER4_SAVE_VERSION = 4
+const val CDDA_TIER5_SAVE_VERSION = 5
 
 enum class CharacterCreationMode(val label: String, val badge: String) {
     POINT_BUY("Point-Buy", "12 PTS"),
@@ -405,7 +407,7 @@ data class CddaCharacterBuild(
     val perception: Int = BASE_STAT,
     val profession: CddaProfessionId = CddaProfessionId.EVACUEE,
     val traits: Set<CddaTraitId> = emptySet(),
-    val saveVersion: Int = CDDA_TIER3B_SAVE_VERSION,
+    val saveVersion: Int = CDDA_TIER5_SAVE_VERSION,
     val selectedWorldUnlocks: Set<String> = emptySet(),
 ) {
     companion object {
@@ -434,7 +436,7 @@ data class CddaCharacterBuild(
             perception = profession.presetPer,
             profession = profession,
             traits = profession.presetTraits,
-            saveVersion = CDDA_TIER3B_SAVE_VERSION,
+            saveVersion = CDDA_TIER5_SAVE_VERSION,
         )
 
         fun defaultSurvivor(characterId: String = DEFAULT_CHARACTER_ID): CddaCharacterBuild =
@@ -448,7 +450,7 @@ data class CddaCharacterBuild(
                 perception = BASE_STAT,
                 profession = CddaProfessionId.EVACUEE,
                 traits = emptySet(),
-                saveVersion = CDDA_TIER3B_SAVE_VERSION,
+                saveVersion = CDDA_TIER5_SAVE_VERSION,
             )
 
         fun statPointCost(value: Int): Int {
@@ -476,7 +478,7 @@ data class CddaCharacterBuild(
                 .filter { it.isNotBlank() }
                 .mapNotNull { runCatching { CddaTraitId.valueOf(it) }.getOrNull() }
                 .toSet()
-            val ver = parts.getOrNull(10)?.toIntOrNull() ?: CDDA_TIER3B_SAVE_VERSION
+            val ver = parts.getOrNull(10)?.toIntOrNull() ?: CDDA_TIER5_SAVE_VERSION
             val unlocks = parts.getOrNull(11)?.split(',')
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() }

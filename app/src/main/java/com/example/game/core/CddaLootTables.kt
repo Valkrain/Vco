@@ -201,6 +201,8 @@ object CddaLootTables {
             PoolEntry(ItemId.ITEM_CALTROPS, 1, 2, 7),
             PoolEntry(ItemId.ITEM_SOLAR_PANEL, 1, 1, 4),
             PoolEntry(ItemId.ITEM_BATTERY_BANK, 1, 1, 4),
+            PoolEntry(ItemId.SCREWDRIVER, 1, 1, 11),
+            PoolEntry(ItemId.COOKING_POT, 1, 1, 5),
         )
         BlockId.STORE_SHELF -> listOf(
             PoolEntry(ItemId.CANNED_FOOD, 1, 3, 22),
@@ -232,6 +234,9 @@ object CddaLootTables {
             PoolEntry(ItemId.HIKING_PACK, 1, 1, 5),
             PoolEntry(ItemId.FUEL_CAN, 1, 1, 7),
             PoolEntry(ItemId.ANESTHETIC_KIT, 1, 1, 5),
+            PoolEntry(ItemId.COOKING_POT, 1, 1, 8),
+            PoolEntry(ItemId.METAL_CANTEEN, 1, 1, 7),
+            PoolEntry(ItemId.EMPTY_BOTTLE, 1, 3, 12),
         )
         BlockId.METAL_LOCKER -> listOf(
             PoolEntry(ItemId.AMMO_9MM, 6, 14, 16),
@@ -263,6 +268,8 @@ object CddaLootTables {
             PoolEntry(ItemId.LEATHER_JACKET, 1, 1, 7),
             PoolEntry(ItemId.KEVLAR_PLATE, 1, 2, 8),
             PoolEntry(ItemId.STEEL_HELMET, 1, 1, 6),
+            PoolEntry(ItemId.METAL_CANTEEN, 1, 1, 8),
+            PoolEntry(ItemId.SCREWDRIVER, 1, 1, 7),
         )
         else -> when (district) {
             UrbanDistrict.INDUSTRIAL -> listOf(
@@ -278,6 +285,7 @@ object CddaLootTables {
                 PoolEntry(ItemId.BATTERY, 1, 2, 12),
                 PoolEntry(ItemId.DUCT_TAPE, 1, 2, 10),
                 PoolEntry(ItemId.CASING_POWDER, 2, 4, 6),
+                PoolEntry(ItemId.SCREWDRIVER, 1, 1, 10),
             )
             UrbanDistrict.COMMERCIAL -> listOf(
                 PoolEntry(ItemId.CANNED_FOOD, 1, 3, 18),
@@ -288,6 +296,8 @@ object CddaLootTables {
                 PoolEntry(ItemId.BANDAGE, 1, 2, 14),
                 PoolEntry(ItemId.EMPTY_CAN, 1, 3, 10),
                 PoolEntry(ItemId.AMMO_9MM, 4, 10, 8),
+                PoolEntry(ItemId.EMPTY_BOTTLE, 1, 3, 12),
+                PoolEntry(ItemId.COOKING_POT, 1, 1, 5),
             )
             UrbanDistrict.RESIDENTIAL -> listOf(
                 PoolEntry(ItemId.CLOTH_RAG, 2, 5, 18),
@@ -312,6 +322,9 @@ object CddaLootTables {
                 PoolEntry(ItemId.THERMAL_UNDERSHIRT, 1, 1, 7),
                 PoolEntry(ItemId.LEATHER_JACKET, 1, 1, 5),
                 PoolEntry(ItemId.LEATHER_PATCH, 1, 2, 8),
+                PoolEntry(ItemId.COOKING_POT, 1, 1, 8),
+                PoolEntry(ItemId.EMPTY_BOTTLE, 1, 2, 10),
+                PoolEntry(ItemId.SCREWDRIVER, 1, 1, 7),
             )
             UrbanDistrict.SOCIAL -> listOf(
                 PoolEntry(ItemId.WOOD_PLANK, 2, 5, 18),
@@ -368,6 +381,8 @@ object CddaLootTables {
                 PoolEntry(ItemId.BANDAGE, 1, 2, 10),
                 PoolEntry(ItemId.SHOTGUN_SHELLS, 2, 5, 10),
                 PoolEntry(ItemId.CROWBAR, 1, 1, 4),
+                PoolEntry(ItemId.METAL_CANTEEN, 1, 1, 6),
+                PoolEntry(ItemId.COOKING_POT, 1, 1, 5),
             )
             UrbanDistrict.WOODS -> listOf(
                 PoolEntry(ItemId.KINDLING, 2, 5, 22),

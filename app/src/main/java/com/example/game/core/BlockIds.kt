@@ -608,7 +608,15 @@ object BlockId {
     const val CHARGING_STATION: Byte = (232).toByte()
     const val AUTODOC_RIG: Byte = (233).toByte()
 
-    const val MAX_ID: Int = 233
+    // v4 Preservation & Fire Debris (234..236)
+    const val RAIN_FUNNEL: Byte = (234).toByte()
+    const val SMOKING_RACK: Byte = (235).toByte()
+    const val ASH_DEBRIS: Byte = (236).toByte()
+
+    // v5 Field Butchery Station (237)
+    const val BUTCHER_RACK: Byte = (237).toByte()
+
+    const val MAX_ID: Int = 237
 
     fun isCddaContainer(id: Byte): Boolean =
         id == SUPPLY_CRATE || id == METAL_LOCKER || id == STORE_SHELF || id == TOOL_BIN || id == SECURITY_SAFE

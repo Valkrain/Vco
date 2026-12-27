@@ -314,6 +314,13 @@ object BlockRegistry {
         register(BlockDef(BlockId.POWERED_MINIFRIDGE, "Powered Minifridge", CddaTileId.CORRUGATED_STEEL, CddaTileId.POWERED_MINIFRIDGE, CddaTileId.CORRUGATED_STEEL, 1.6f, ToolType.PICKAXE, dropItemId = ItemId.ITEM_POWERED_MINIFRIDGE, dropMin = 1, dropMax = 1, xpDrop = 2, colorRgb = 0xFFCBD5E1.toInt(), sound = SoundKind.ORE, frontTile = CddaTileId.POWERED_MINIFRIDGE, scope = ContentScope.CDDA))
         register(BlockDef(BlockId.CHARGING_STATION, "Charging Station", CddaTileId.CHARGING_STATION, CddaTileId.CHARGING_STATION, CddaTileId.CORRUGATED_STEEL, 1.4f, ToolType.PICKAXE, emissive = 0.50f, dropItemId = ItemId.ITEM_CHARGING_STATION, dropMin = 1, dropMax = 1, xpDrop = 2, colorRgb = 0xFF38BDF8.toInt(), sound = SoundKind.ORE, scope = ContentScope.CDDA))
         register(BlockDef(BlockId.AUTODOC_RIG, "Autodoc Rig", CddaTileId.AUTODOC_RIG, CddaTileId.AUTODOC_RIG, CddaTileId.CORRUGATED_STEEL, 2.2f, ToolType.PICKAXE, emissive = 0.65f, dropItemId = ItemId.ITEM_AUTODOC_RIG, dropMin = 1, dropMax = 1, xpDrop = 4, colorRgb = 0xFF34D399.toInt(), sound = SoundKind.ORE, scope = ContentScope.CDDA))
+
+        // v4 Preservation & Fire Debris (234..236)
+        register(BlockDef(BlockId.RAIN_FUNNEL, "Rain Funnel", CddaTileId.RAIN_FUNNEL, CddaTileId.CORRUGATED_STEEL, CddaTileId.CORRUGATED_STEEL, 1.0f, ToolType.PICKAXE, dropItemId = ItemId.ITEM_RAIN_FUNNEL, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFF38BDF8.toInt(), sound = SoundKind.ORE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.SMOKING_RACK, "Smoking Rack", CddaTileId.SMOKING_RACK, CddaTileId.SMOKING_RACK, CddaTileId.BENCH_WOOD, 0.9f, ToolType.AXE, dropItemId = ItemId.ITEM_SMOKING_RACK, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFF9C6D46.toInt(), sound = SoundKind.WOOD, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.ASH_DEBRIS, "Ash Debris", CddaTileId.ASH_DEBRIS, CddaTileId.ASH_DEBRIS, CddaTileId.ASH_DEBRIS, 0.35f, ToolType.SHOVEL, translucent = true, solid = false, dropItemId = ItemId.COAL, dropMin = 1, dropMax = 1, xpDrop = 0, colorRgb = 0xFF475569.toInt(), sound = SoundKind.SAND, renderStyle = RenderStyle.CARPET, scope = ContentScope.CDDA))
+        // v5 Field Butchery Station (237)
+        register(BlockDef(BlockId.BUTCHER_RACK, "Butcher's Rack", CddaTileId.BUTCHER_RACK, CddaTileId.BUTCHER_RACK, CddaTileId.BENCH_WOOD, 0.95f, ToolType.AXE, dropItemId = ItemId.ITEM_BUTCHER_RACK, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFF8C4A32.toInt(), sound = SoundKind.WOOD, scope = ContentScope.CDDA))
     }
 
     private fun register(def: BlockDef) {

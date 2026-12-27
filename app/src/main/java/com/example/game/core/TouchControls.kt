@@ -105,6 +105,8 @@ enum class ContextActionKind {
     USE_STOVE,
     TOGGLE_MANHOLE,
     TOGGLE_CURTAIN,
+    BUTCHER_ANIMAL_CORPSE,
+    INTERACT_BUTCHER_RACK,
 }
 
 data class ContextActionPrompt(

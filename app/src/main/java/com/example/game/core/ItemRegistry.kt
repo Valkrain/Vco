@@ -40,6 +40,9 @@ enum class IconStyle {
     WORKLIGHT_ICON, MINIFRIDGE_ICON, CHARGER_ICON, AUTODOC_ICON,
     FUEL_CAN, ANESTHETIC_KIT, MUTAGEN_VIAL, SERUM_VIAL, PURIFIER_VIAL, CBM_CANISTER,
     STONE_KNIFE, PRIMITIVE_PRYBAR, STONE_HAMMER,
+    WATER_JERRYCAN, RAIN_FUNNEL_ICON, SMOKING_RACK_ICON,
+    SCREWDRIVER_TOOL, COOKING_POT, METAL_CANTEEN, EMPTY_BOTTLE_ICON,
+    RAW_HIDE, FAT_TALLOW, ANIMAL_BONE, SINEW_FIBER, LAMP_OIL, BUTCHER_RACK_ICON,
 }
 
 object ItemId {
@@ -400,6 +403,23 @@ object ItemId {
     const val STONE_KNIFE = 563
     const val PRIMITIVE_PRYBAR = 564
     const val STONE_HAMMER = 565
+
+    // v4 Renewable Water & Preservation (566..568)
+    const val WATER_JERRYCAN = 566
+    const val ITEM_RAIN_FUNNEL = 567
+    const val ITEM_SMOKING_RACK = 568
+
+    // v5 Disassembly, Butchery & Unified Liquids (569..578)
+    const val SCREWDRIVER = 569
+    const val COOKING_POT = 570
+    const val METAL_CANTEEN = 571
+    const val EMPTY_BOTTLE = 572
+    const val RAW_HIDE = 573
+    const val FAT_TALLOW = 574
+    const val ANIMAL_BONE = 575
+    const val SINEW = 576
+    const val LAMP_OIL = 577
+    const val ITEM_BUTCHER_RACK = 578
 }
 
 data class ItemDef(
@@ -489,6 +509,10 @@ object ItemRegistry {
             BlockId.REINFORCED_BARRICADE, BlockId.SOLAR_PANEL, BlockId.BATTERY_BANK,
             BlockId.FUEL_GENERATOR, BlockId.POWERED_WORKLIGHT, BlockId.POWERED_MINIFRIDGE,
             BlockId.CHARGING_STATION, BlockId.AUTODOC_RIG,
+            // v4 Preservation & Fire Debris blocks sit at 234..236
+            BlockId.RAIN_FUNNEL, BlockId.SMOKING_RACK, BlockId.ASH_DEBRIS,
+            // v5 Field Butchery Station sits at 237
+            BlockId.BUTCHER_RACK,
         )
         for (id in 1..BlockId.MAX_ID) {
             val b = BlockRegistry.get(id.toByte())

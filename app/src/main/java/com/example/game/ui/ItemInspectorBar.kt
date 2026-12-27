@@ -31,6 +31,8 @@ import com.example.R
 import com.example.game.core.CddaBookCatalog
 import com.example.game.core.CddaFirearmSystem
 import com.example.game.core.CddaInventoryControls
+import com.example.game.core.CddaLiquidSystem
+import com.example.game.core.CddaToolRepairCatalog
 import com.example.game.core.CddaWeightAndEncumbrance
 import com.example.game.core.FoodSpoilageEngine
 import com.example.game.core.FreshnessTier
@@ -80,12 +82,23 @@ internal fun ItemInspectorBar(
     onCleanGun: (() -> Unit)? = null,
     onRepairGarment: (() -> Unit)? = null,
     onReinforceGarment: (() -> Unit)? = null,
+    onDisassemble: (() -> Unit)? = null,
+    disassembleEnabled: Boolean = true,
+    disassembleHint: String? = null,
+    onRepairTool: (() -> Unit)? = null,
+    onDrinkLiquid: (() -> Unit)? = null,
+    onPourLiquid: (() -> Unit)? = null,
+    ambientTempC: Float = 18f,
+    nearHeatSource: Boolean = false,
 ) {
     val activeSlot = slot?.takeIf { !it.isEmpty }
     val def = activeSlot?.let { ItemRegistry.get(it.itemId) }
     val isFirearm = isCdda && activeSlot != null && CddaFirearmSystem.isFirearm(activeSlot.itemId)
     val isEnchanted = activeSlot != null && !isFirearm && activeSlot.enchant != ToolEnchant.NONE
-    val freshnessBadge = if (isCdda && activeSlot != null) FoodSpoilageEngine.badgeLabel(activeSlot) else null
+    val isFrozenItem = isCdda && activeSlot != null && FoodSpoilageEngine.isFrozen(activeSlot.itemId, ambientTempC, nearHeat = nearHeatSource)
+    val freshnessBadge = if (isCdda && activeSlot != null) {
+        FoodSpoilageEngine.badgeLabel(activeSlot, ambientTempC = ambientTempC, nearHeat = nearHeatSource)
+    } else null
     val freshnessTier = if (isCdda && activeSlot != null) FoodSpoilageEngine.tierFor(activeSlot) else FreshnessTier.STABLE
     val gunJammed = isFirearm && activeSlot != null && CddaFirearmSystem.isJammed(activeSlot)
     val gunFouling = if (isFirearm && activeSlot != null) CddaFirearmSystem.foulingOf(activeSlot) else 0
@@ -107,6 +120,8 @@ internal fun ItemInspectorBar(
     val hasCddaActions = isCdda && activeSlot != null && (
         onReadBook != null || onClearJam != null || onCleanGun != null ||
             onRepairGarment != null || onReinforceGarment != null ||
+            onDisassemble != null || onRepairTool != null ||
+            onDrinkLiquid != null || onPourLiquid != null ||
             onWear != null || onStow != null || onMove != null || showUnload || showReload ||
             (isWornSlot && onUnequip != null) || onDrop != null || showDiscard
         )
@@ -151,18 +166,18 @@ internal fun ItemInspectorBar(
                             modifier = Modifier.weight(1f, fill = false).testTag(nameTag),
                         )
                         if (freshnessBadge != null) {
-                            val badgeAccent = Color(freshnessTier.accentHex)
+                            val badgeAccent = if (isFrozenItem) Color(0xFF38BDF8) else Color(freshnessTier.accentHex)
                             Text(
                                 text = freshnessBadge,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (freshnessTier == FreshnessTier.ROTTEN) CrispIvory else ObsidianSlateDeep,
+                                color = if (!isFrozenItem && freshnessTier == FreshnessTier.ROTTEN) CrispIvory else ObsidianSlateDeep,
                                 maxLines = 1,
                                 softWrap = false,
                                 modifier = Modifier
                                     .background(badgeAccent, RoundedCornerShape(4.dp))
                                     .padding(horizontal = 5.dp, vertical = 1.dp)
-                                    .testTag("inspector_freshness_badge"),
+                                    .testTag(if (isFrozenItem) "inspector_frozen_badge" else "inspector_freshness_badge"),
                             )
                         }
                     }
@@ -266,6 +281,46 @@ internal fun ItemInspectorBar(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("inspector_garment_status"),
+                            )
+                        }
+                        val toolCondPair = CddaToolRepairCatalog.conditionPair(activeSlot)
+                        if (toolCondPair != null) {
+                            Text(
+                                text = stringResource(
+                                    R.string.cdda_inspector_tool_cond,
+                                    toolCondPair.first,
+                                    toolCondPair.second,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (toolCondPair.first < (toolCondPair.second / 3).coerceAtLeast(4)) SolarGold else VoidEmerald,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("inspector_tool_cond"),
+                            )
+                        }
+                        val liquidState = CddaLiquidSystem.inspectSlot(activeSlot)
+                        val liquidLine = CddaLiquidSystem.inspectorStatusLine(activeSlot)
+                        if (liquidState != null && liquidLine != null) {
+                            Text(
+                                text = liquidLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = liquidState.fluid?.let { Color(it.accentHex) } ?: MutedMist,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("inspector_liquid_status"),
+                            )
+                        }
+                        if (disassembleHint != null) {
+                            Text(
+                                text = disassembleHint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFF59E0B),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("inspector_disassemble_hint"),
                             )
                         }
                     }
@@ -379,6 +434,85 @@ internal fun ItemInspectorBar(
                     ) {
                         Text(
                             text = stringResource(R.string.cdda_inspector_reinforce_garment),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onDrinkLiquid != null) {
+                    Button(
+                        onClick = onDrinkLiquid,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF0284C7),
+                            contentColor = CrispIvory,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_drink_liquid_inspected"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_drink_vessel),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onPourLiquid != null) {
+                    Button(
+                        onClick = onPourLiquid,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF0C4A6E),
+                            contentColor = CrispIvory,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_pour_liquid_inspected"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_pour_vessel),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onRepairTool != null) {
+                    Button(
+                        onClick = onRepairTool,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SolarGold.copy(alpha = 0.26f),
+                            contentColor = SolarGold,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_repair_tool_inspected"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_repair_tool),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onDisassemble != null) {
+                    Button(
+                        onClick = onDisassemble,
+                        enabled = disassembleEnabled,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF334155),
+                            contentColor = CrispIvory,
+                            disabledContainerColor = SteelSurface,
+                            disabledContentColor = MutedMist,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_disassemble_inspected"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_disassemble),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                         )

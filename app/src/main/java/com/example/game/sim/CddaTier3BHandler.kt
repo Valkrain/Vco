@@ -267,15 +267,16 @@ internal class CddaTier3BHandler(private val sim: GameSimulation) {
             sim.showToast("Generator tank is already full.", 0xFF94A3B8)
             return
         }
-        if (InventoryOps.countOf(sim.slots, ItemId.FUEL_CAN) <= 0) {
-            sim.showToast("Need a Fuel Can to refuel generator.", 0xFFF59E0B)
+        val drawn = com.example.game.core.CddaLiquidSystem.drawFuelForGenerator(sim.slots, requestedCharges = 5)
+        if (!drawn.succeeded) {
+            sim.showToast("Need Gasoline in a Fuel Can to refuel generator.", 0xFFF59E0B)
             return
         }
-        if (sim.cddaPowerGrid.refuelGenerator(x, y, z, 50f)) {
-            consumeOneItem(ItemId.FUEL_CAN)
+        val addedFuel = (drawn.drawnCharges * 10f).coerceIn(10f, 50f)
+        if (sim.cddaPowerGrid.refuelGenerator(x, y, z, addedFuel)) {
             sim.syncWorklightLighting()
             sim.audio.playPlace()
-            sim.showToast("Refueled generator (${node.fuelPercent.roundToInt()}%).", 0xFF22D3EE)
+            sim.showToast("Refueled generator (+${drawn.drawnCharges} fuel · ${node.fuelPercent.roundToInt()}%).", 0xFF22D3EE)
             sim.saveDirty = true
             sim.pushHudSnapshot()
         }

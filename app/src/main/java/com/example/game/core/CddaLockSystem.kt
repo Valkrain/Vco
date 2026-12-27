@@ -190,14 +190,14 @@ object CddaLockSystem {
         return null
     }
 
-    /** Returns true when a CDDA world save lacks the Tier 3B save version tag (`CVER >= 3`). */
+    /** Returns true when a CDDA world save lacks the v5 Survival Expansion version tag (`CVER >= 5`). */
     fun isLegacyCddaSave(mode: WorldMode, skillsBlob: String): Boolean {
         if (mode != WorldMode.TIME_FREEZE_DEBUG) return false
         val ver = extractMetaSection(skillsBlob, "CVER")?.toIntOrNull() ?: 0
-        return ver < CDDA_TIER3B_SAVE_VERSION
+        return ver < CDDA_TIER5_SAVE_VERSION
     }
 
-    /** Combines encoded skill/proficiency CSV, unlocked containers, and optional CDDA survival/zombie/clock/character/Tier-3B blobs. */
+    /** Combines encoded skill/proficiency CSV, unlocked containers, and optional CDDA survival/zombie/clock/character/Tier-3B/v4 blobs. */
     fun mergeSaveBlob(
         skillsBlob: String,
         unlocked: Set<ContainerCoord>,
@@ -218,6 +218,12 @@ object CddaLockSystem {
         mutationsBlob: String = "",
         powerGridBlob: String = "",
         trapsBlob: String = "",
+        metabolismBlob: String = "",
+        preservationBlob: String = "",
+        fireBlob: String = "",
+        craftQueueBlob: String = "",
+        corpsesBlob: String = "",
+        boilStationsBlob: String = "",
     ): String {
         val unlockedPart = encodeUnlocked(unlocked)
         val base = when {
@@ -246,6 +252,12 @@ object CddaLockSystem {
         if (mutationsBlob.isNotBlank()) sb.append(";MUTS=").append(mutationsBlob)
         if (powerGridBlob.isNotBlank()) sb.append(";GRID=").append(powerGridBlob)
         if (trapsBlob.isNotBlank()) sb.append(";TRAP=").append(trapsBlob)
+        if (metabolismBlob.isNotBlank()) sb.append(";METB=").append(metabolismBlob)
+        if (preservationBlob.isNotBlank()) sb.append(";PRES=").append(preservationBlob)
+        if (fireBlob.isNotBlank()) sb.append(";FIRE=").append(fireBlob)
+        if (craftQueueBlob.isNotBlank()) sb.append(";QUEU=").append(craftQueueBlob)
+        if (corpsesBlob.isNotBlank()) sb.append(";CORP=").append(corpsesBlob)
+        if (boilStationsBlob.isNotBlank()) sb.append(";BOIL=").append(boilStationsBlob)
         return sb.toString()
     }
 

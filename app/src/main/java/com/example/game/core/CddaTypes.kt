@@ -86,8 +86,14 @@ object CddaTileId {
     const val POWERED_MINIFRIDGE = 336
     const val CHARGING_STATION = 337
     const val AUTODOC_RIG = 338
+    // v4 Preservation & Fire Debris (339..341)
+    const val RAIN_FUNNEL = 339
+    const val SMOKING_RACK = 340
+    const val ASH_DEBRIS = 341
+    // v5 Butchery Station (342)
+    const val BUTCHER_RACK = 342
     const val FIRST = 256
-    const val LAST = 338
+    const val LAST = 342
 }
 
 /** Content scope separates fantasy Skyblock/Survival content from grounded CDDA urban content. */

@@ -3,7 +3,7 @@ package com.example
 import com.example.game.audio.ProceduralAudioEngine
 import com.example.game.core.BlockId
 import com.example.game.core.BlockRegistry
-import com.example.game.core.CDDA_TIER3B_SAVE_VERSION
+import com.example.game.core.CDDA_TIER5_SAVE_VERSION
 import com.example.game.core.CddaBookCatalog
 import com.example.game.core.CddaCraftTab
 import com.example.game.core.CddaFurnitureCatalog
@@ -215,7 +215,7 @@ class CddaWiringAuditTest {
             worldBoundsBlob = "wbnd_data",
             overmapBlob = "omap_data",
             weatherBlob = "wthr_data",
-            cddaSaveVersion = CDDA_TIER3B_SAVE_VERSION,
+            cddaSaveVersion = CDDA_TIER5_SAVE_VERSION,
             activeCharacterId = "char_1",
             characterBuildBlob = "cbld_data",
             characterAlive = true,
@@ -225,6 +225,12 @@ class CddaWiringAuditTest {
             mutationsBlob = "muts_data",
             powerGridBlob = "grid_data",
             trapsBlob = "trap_data",
+            metabolismBlob = "metb_data",
+            preservationBlob = "pres_data",
+            fireBlob = "fire_data",
+            craftQueueBlob = "queu_data",
+            corpsesBlob = "corp_data",
+            boilStationsBlob = "boil_data",
         )
         assertEquals(unlocked, CddaLockSystem.decodeUnlocked(blob))
         assertEquals("surv_data", CddaLockSystem.extractMetaSection(blob, "SURV"))
@@ -234,7 +240,7 @@ class CddaWiringAuditTest {
         assertEquals("wbnd_data", CddaLockSystem.extractMetaSection(blob, "WBND"))
         assertEquals("omap_data", CddaLockSystem.extractMetaSection(blob, "OMAP"))
         assertEquals("wthr_data", CddaLockSystem.extractMetaSection(blob, "WTHR"))
-        assertEquals(CDDA_TIER3B_SAVE_VERSION.toString(), CddaLockSystem.extractMetaSection(blob, "CVER"))
+        assertEquals(CDDA_TIER5_SAVE_VERSION.toString(), CddaLockSystem.extractMetaSection(blob, "CVER"))
         assertEquals("char_1", CddaLockSystem.extractMetaSection(blob, "CHID"))
         assertEquals("cbld_data", CddaLockSystem.extractMetaSection(blob, "CBLD"))
         assertEquals("1", CddaLockSystem.extractMetaSection(blob, "CALV"))
@@ -244,6 +250,12 @@ class CddaWiringAuditTest {
         assertEquals("muts_data", CddaLockSystem.extractMetaSection(blob, "MUTS"))
         assertEquals("grid_data", CddaLockSystem.extractMetaSection(blob, "GRID"))
         assertEquals("trap_data", CddaLockSystem.extractMetaSection(blob, "TRAP"))
+        assertEquals("metb_data", CddaLockSystem.extractMetaSection(blob, "METB"))
+        assertEquals("pres_data", CddaLockSystem.extractMetaSection(blob, "PRES"))
+        assertEquals("fire_data", CddaLockSystem.extractMetaSection(blob, "FIRE"))
+        assertEquals("queu_data", CddaLockSystem.extractMetaSection(blob, "QUEU"))
+        assertEquals("corp_data", CddaLockSystem.extractMetaSection(blob, "CORP"))
+        assertEquals("boil_data", CddaLockSystem.extractMetaSection(blob, "BOIL"))
         assertFalse(CddaLockSystem.isLegacyCddaSave(WorldMode.TIME_FREEZE_DEBUG, blob))
     }
 

@@ -671,9 +671,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         }
         awardMeleeHitXp(profile, crit, a.x, a.y + animalHeight(a) * 0.6f, a.z)
         applyDamageToAnimal(a, dmg, hitZone = resolvedZone, isCrit = crit)
-        if (com.example.game.core.CddaPrimitiveTools.isPrimitiveTool(heldId)) {
-            sim.consumePrimitiveToolUse(sim.selectedHotbarIndex)
-        }
+        sim.tier5Handler.applyToolWearInSelectedSlot()
     }
 
     fun strikeZombie(
@@ -711,9 +709,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         sim.cddaSurvival.addExertion(1.8f)
         sim.zombieAndStealthSystem.emitNoise(sim.playerX, sim.playerY, sim.playerZ, 26f)
         awardMeleeHitXp(profile, crit, z.x, z.y + 1.15f * z.variant.bodyScale, z.z)
-        if (com.example.game.core.CddaPrimitiveTools.isPrimitiveTool(heldId)) {
-            sim.consumePrimitiveToolUse(sim.selectedHotbarIndex)
-        }
+        sim.tier5Handler.applyToolWearInSelectedSlot()
         sim.zombieAndStealthSystem.damageZombie(
             z = z,
             damage = dmg,
@@ -765,7 +761,14 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         a.hitFlash = 1f
         sim.spawnBlockParticles(a.x, a.y + animalHeight(a) * 0.6f, a.z, a.kind.primaryTile, 6, 0f)
         if (a.hp <= 0f) {
-            if (!a.isBaby) {
+            if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                if (!a.isBaby) {
+                    sim.cddaButchery.spawnCorpse(a.kind, a.x, a.y, a.z, a.yaw, a.sizeScale)
+                    sim.showToast("${a.kind.displayName} downed — Field Dress or hang on a Butcher's Rack!", 0xFF34D399)
+                } else if (a.kind.bodyType == BodyType.BIRD) {
+                    sim.spawnLootDrop(a.x, a.y + 0.5f, a.z, ItemId.FEATHER, 1)
+                }
+            } else if (!a.isBaby) {
                 if (!(a.kind == AnimalKind.SHEEP && a.isSheared)) {
                     sim.spawnLootDrop(a.x, a.y + 0.6f, a.z, a.kind.dropItemId, 1 + sim.rng.nextInt(2))
                 }

@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,13 +47,18 @@ import com.example.game.core.ArmorSlot
 import com.example.game.core.BlockId
 import com.example.game.core.CddaBookCatalog
 import com.example.game.core.CddaCraftTab
+import com.example.game.core.CddaDisassemblyCatalog
 import com.example.game.core.CddaEncumbranceHudState
 import com.example.game.core.CddaFirearmSystem
+import com.example.game.core.CddaLiquidSystem
 import com.example.game.core.CddaRecipeCatalog
 import com.example.game.core.CddaTimedInventoryActions
+import com.example.game.core.CddaToolRepairCatalog
 import com.example.game.core.CddaWeightAndEncumbrance
 import com.example.game.core.CraftStation
 import com.example.game.core.CraftTab
+import com.example.game.core.DisassemblyCheck
+import com.example.game.core.FluidDomain
 import com.example.game.core.FoodSpoilageEngine
 import com.example.game.core.FreshnessTier
 import com.example.game.core.FurnitureCategory
@@ -63,6 +70,7 @@ import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
 import com.example.game.core.PackSortMode
 import com.example.game.core.PlayerSkills
+import com.example.game.core.PooledGroundDrop
 import com.example.game.core.ProgressionRegistry
 import com.example.game.core.SkillActionResolver
 import com.example.game.core.ToolEnchant
@@ -96,6 +104,7 @@ internal fun CraftAndPackContent(
     var heldSlotIndex by remember { mutableStateOf<Int?>(null) }
     var showGroundPanel by remember { mutableStateOf(false) }
     var pendingDropSlotIndex by remember { mutableStateOf<Int?>(null) }
+    var pendingDecantFromSlot by remember { mutableStateOf<Int?>(null) }
     var inspectedSlotIndex by remember {
         mutableStateOf<Int?>(hud.selectedHotbarIndex)
     }
@@ -142,6 +151,26 @@ internal fun CraftAndPackContent(
                 pendingDropSlotIndex = null
             },
         )
+    }
+
+    val decantFromIdx = pendingDecantFromSlot
+    if (isCdda && decantFromIdx != null) {
+        LiquidDecantDialog(
+            fromSlotIndex = decantFromIdx,
+            slots = hud.slots,
+            onPourInto = { toIdx ->
+                onCommand(GameCommand.DecantFluid(decantFromIdx, toIdx))
+                pendingDecantFromSlot = null
+            },
+            onDismiss = { pendingDecantFromSlot = null },
+        )
+    }
+
+    val playerSkillsSnapshot = remember(hud.skills, hud.proficiencies) {
+        PlayerSkills().also { ps ->
+            hud.skills.forEach { s -> ps.adjustXp(s.id, s.xp) }
+            hud.proficiencies.forEach { p -> ps.adjustProficiencyXp(p.id, p.xp) }
+        }
     }
 
     Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -248,6 +277,45 @@ internal fun CraftAndPackContent(
                 )
             } else null
 
+            val inspectedLiquid = if (isCdda && !inspectingWorn && inspectedSlot != null) {
+                CddaLiquidSystem.inspectSlot(inspectedSlot)
+            } else null
+            val hasDisassemblySpec = isCdda && !inspectingWorn && inspectedSlot != null &&
+                inspectedIdx != null && inspectedIdx in 0 until 36 &&
+                CddaDisassemblyCatalog.specFor(inspectedSlot.itemId) != null
+            val nearbyDropsProxy = remember(hud.nearbyGroundDrops) {
+                hud.nearbyGroundDrops.map { d ->
+                    object : PooledGroundDrop {
+                        override val x: Float = 0f
+                        override val y: Float = 0.5f
+                        override val z: Float = 0f
+                        override val itemId: Int = d.itemId
+                        override var count: Int = d.count
+                    }
+                }
+            }
+            val disassembleCheck = if (hasDisassemblySpec && inspectedIdx != null) {
+                CddaDisassemblyCatalog.checkDisassembly(
+                    slots = slotArray,
+                    slotIndex = inspectedIdx,
+                    skills = playerSkillsSnapshot,
+                    cddaSpeed = hud.cddaSpeed,
+                    groundDrops = nearbyDropsProxy,
+                )
+            } else null
+            val nonEmptyLiquidBlockReason = if (hasDisassemblySpec && inspectedLiquid != null &&
+                !inspectedLiquid.isDiscreteBottle && !inspectedLiquid.isEmpty
+            ) {
+                "Empty ${inspectedLiquid.fluid?.label ?: "liquid"} before disassembling"
+            } else null
+            val disassembleEnabled = nonEmptyLiquidBlockReason == null && disassembleCheck is DisassemblyCheck.Ready
+            val disassembleHint = nonEmptyLiquidBlockReason
+                ?: (disassembleCheck as? DisassemblyCheck.Blocked)?.reason
+            val canRepairInspectedTool = isCdda && !inspectingWorn && inspectedSlot != null &&
+                inspectedIdx != null && inspectedIdx in 0 until 36 &&
+                CddaToolRepairCatalog.isRepairableToolOrWeapon(inspectedSlot.itemId) &&
+                (CddaToolRepairCatalog.conditionPair(inspectedSlot)?.let { it.first < it.second } == true)
+
             ItemInspectorBar(
                 slot = inspectedSlot,
                 emptyHint = stringResource(R.string.inspector_empty_pack),
@@ -255,6 +323,8 @@ internal fun CraftAndPackContent(
                 nameTag = "pack_item_inspector_name",
                 isCdda = isCdda,
                 isWornSlot = inspectingWorn,
+                ambientTempC = hud.weather.feelsLikeTempC.toFloat(),
+                nearHeatSource = hud.nearCampfire || hud.weather.nearHeatSource,
                 onWear = if (isCdda && inspectedSlot != null && !inspectingWorn && inspectedArmorDef != null && inspectedIdx != null) {
                     { onCommand(GameCommand.EquipOrUseSlot(inspectedIdx)) }
                 } else null,
@@ -326,6 +396,24 @@ internal fun CraftAndPackContent(
                     !com.example.game.core.CddaClothingAndArmor.isReinforced(inspectedSlot)
                 ) {
                     { onCommand(GameCommand.ReinforceGarment(inspectedIdx)) }
+                } else null,
+                onDisassemble = if (hasDisassemblySpec && inspectedIdx != null) {
+                    { onCommand(GameCommand.DisassembleSlot(inspectedIdx)) }
+                } else null,
+                disassembleEnabled = disassembleEnabled,
+                disassembleHint = disassembleHint,
+                onRepairTool = if (canRepairInspectedTool && inspectedIdx != null) {
+                    { onCommand(GameCommand.RepairToolSlot(inspectedIdx)) }
+                } else null,
+                onDrinkLiquid = if (isCdda && !inspectingWorn && inspectedIdx != null &&
+                    inspectedLiquid != null && inspectedLiquid.domain == FluidDomain.POTABLE_CLASS && !inspectedLiquid.isEmpty
+                ) {
+                    { onCommand(GameCommand.DrinkLiquidSlot(inspectedIdx)) }
+                } else null,
+                onPourLiquid = if (isCdda && !inspectingWorn && inspectedIdx != null && inspectedIdx in 0 until 36 &&
+                    inspectedLiquid != null && !inspectedLiquid.isEmpty
+                ) {
+                    { pendingDecantFromSlot = inspectedIdx }
                 } else null,
             )
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -487,6 +575,46 @@ internal fun CraftAndPackContent(
                         }
                     }
                 }
+                if (hud.craftQueue.isNotEmpty()) {
+                    val queueSummary = hud.craftQueue.joinToString(", ") { q ->
+                        "${q.remainingUnits}× ${q.recipeName}"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ObsidianSlateDeep, RoundedCornerShape(6.dp))
+                            .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.72f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("cdda_craft_queue_bar"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_craft_queue_header, queueSummary),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF38BDF8),
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            onClick = { onCommand(GameCommand.CancelCraftQueue) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SteelSurface,
+                                contentColor = CrispIvory,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("btn_cancel_craft_queue"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.cdda_craft_queue_clear),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val craftActive = !showGroundPanel
                     val groundCount = hud.nearbyGroundDrops.size
@@ -583,12 +711,6 @@ internal fun CraftAndPackContent(
                             )
                         }
                     }
-                }
-            }
-            val playerSkillsSnapshot = remember(hud.skills, hud.proficiencies) {
-                PlayerSkills().also { ps ->
-                    hud.skills.forEach { s -> ps.adjustXp(s.id, s.xp) }
-                    hud.proficiencies.forEach { p -> ps.adjustProficiencyXp(p.id, p.xp) }
                 }
             }
             val recipes = remember(isCdda, station, selectedTab, selectedCddaTab) {
@@ -885,18 +1007,116 @@ internal fun CraftAndPackContent(
                             }
                         }
                         val busyCrafting = isCdda && hud.activeCraft != null
-                        Button(
-                            onClick = { onCommand(GameCommand.Craft(recipe.id, station)) },
-                            enabled = canCraft && !busyCrafting,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = VoidEmerald,
-                                contentColor = ObsidianSlateDeep,
-                                disabledContainerColor = SteelSurface,
-                                disabledContentColor = MutedMist,
-                            ),
-                            modifier = Modifier.height(48.dp).testTag("craft_${recipe.id}"),
-                        ) {
-                            Text(stringResource(R.string.craft_action), style = MaterialTheme.typography.labelLarge)
+                        if (isCdda) {
+                            val maxAffordable = if (hasRequiredBook && effectiveIngredients.isNotEmpty()) {
+                                effectiveIngredients.minOf { ing ->
+                                    InventoryOps.countFor(slotArray, ing) / ing.count.coerceAtLeast(1)
+                                }.coerceIn(0, 20)
+                            } else {
+                                0
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Button(
+                                    onClick = { onCommand(GameCommand.Craft(recipe.id, station)) },
+                                    enabled = canCraft && !busyCrafting,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = VoidEmerald,
+                                        contentColor = ObsidianSlateDeep,
+                                        disabledContainerColor = SteelSurface,
+                                        disabledContentColor = MutedMist,
+                                    ),
+                                    modifier = Modifier.height(48.dp).testTag("craft_${recipe.id}"),
+                                ) {
+                                    Text(stringResource(R.string.craft_action), style = MaterialTheme.typography.labelLarge)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Button(
+                                        onClick = { onCommand(GameCommand.CraftBatch(recipe.id, station, 3)) },
+                                        enabled = canCraft,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFF0C4A6E),
+                                            contentColor = CrispIvory,
+                                            disabledContainerColor = SteelSurface,
+                                            disabledContentColor = MutedMist,
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("craft_batch_3_${recipe.id}"),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.cdda_batch_x3),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                    Button(
+                                        onClick = { onCommand(GameCommand.CraftBatch(recipe.id, station, 5)) },
+                                        enabled = canCraft,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFF0C4A6E),
+                                            contentColor = CrispIvory,
+                                            disabledContainerColor = SteelSurface,
+                                            disabledContentColor = MutedMist,
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("craft_batch_5_${recipe.id}"),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.cdda_batch_x5),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                    Button(
+                                        onClick = {
+                                            onCommand(
+                                                GameCommand.CraftBatch(
+                                                    recipe.id,
+                                                    station,
+                                                    maxAffordable.coerceAtLeast(1),
+                                                ),
+                                            )
+                                        },
+                                        enabled = canCraft && maxAffordable >= 1,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = SolarGold.copy(alpha = 0.25f),
+                                            contentColor = SolarGold,
+                                            disabledContainerColor = SteelSurface,
+                                            disabledContentColor = MutedMist,
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("craft_batch_max_${recipe.id}"),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.cdda_batch_max),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Button(
+                                onClick = { onCommand(GameCommand.Craft(recipe.id, station)) },
+                                enabled = canCraft && !busyCrafting,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = VoidEmerald,
+                                    contentColor = ObsidianSlateDeep,
+                                    disabledContainerColor = SteelSurface,
+                                    disabledContentColor = MutedMist,
+                                ),
+                                modifier = Modifier.height(48.dp).testTag("craft_${recipe.id}"),
+                            ) {
+                                Text(stringResource(R.string.craft_action), style = MaterialTheme.typography.labelLarge)
+                            }
                         }
                     }
                 }

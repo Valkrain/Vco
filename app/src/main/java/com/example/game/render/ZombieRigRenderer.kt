@@ -3,6 +3,10 @@ package com.example.game.render
 import android.opengl.GLES30
 import android.opengl.Matrix
 import com.example.game.core.AcidPoolNode
+import com.example.game.core.AnimalCorpseState
+import com.example.game.core.AnimalKind
+import com.example.game.core.BodyType
+import com.example.game.core.ButcheryStage
 import com.example.game.core.CddaTileId
 import com.example.game.core.LimbZone
 import com.example.game.core.TileId
@@ -36,13 +40,17 @@ internal object ZombieRigRenderer {
     fun drawZombiesAndCorpses(host: VoxelRenderer, sim: GameSimulation) {
         val sys = sim.zombieAndStealthSystem
         val clouds = sim.farmingAndFireSystem.smokeClouds
-        if (sys.zombies.isEmpty() && sys.corpses.isEmpty() && sys.acidPools.isEmpty() && clouds.isEmpty()) return
+        val animalCorpses = sim.cddaButchery.animalCorpses
+        if (sys.zombies.isEmpty() && sys.corpses.isEmpty() && animalCorpses.isEmpty() && sys.acidPools.isEmpty() && clouds.isEmpty()) return
 
         for (z in sys.zombies) {
             drawZombie(host, sim, z)
         }
         for (c in sys.corpses) {
             drawCorpse(host, sim, c)
+        }
+        for (ac in animalCorpses) {
+            drawAnimalCorpse(host, sim, ac)
         }
         for (pool in sys.acidPools) {
             drawAcidPool(host, sim, pool)
@@ -536,6 +544,67 @@ internal object ZombieRigRenderer {
         Matrix.setIdentityM(host.modelMatrix, 0)
         Matrix.translateM(host.modelMatrix, 0, c.x, c.y, c.z)
         Matrix.rotateM(host.modelMatrix, 0, -c.yaw, 0f, 1f, 0f)
+        Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
+        GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)
+        host.drawBatch(batch)
+        GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.vpMatrix, 0)
+    }
+
+    private fun drawAnimalCorpse(host: VoxelRenderer, sim: GameSimulation, ac: AnimalCorpseState) {
+        val batch = host.entityBatch
+        batch.reset()
+        val rack = ac.onRackCoord
+        val lightY = if (rack != null) rack.y + 0.6f else ac.y + 0.25f
+        val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, ac.x, lightY, ac.z)
+        batch.setLight(sl, bl)
+
+        val s = (ac.kind.scale * ac.sizeScale).coerceIn(0.55f, 1.35f)
+        val furTile = when {
+            ac.stage == ButcheryStage.SKINNED || ac.stage == ButcheryStage.QUARTERED -> TileId.NETHERRACK
+            ac.isRotten -> TileId.MOSS
+            else -> ac.kind.primaryTile
+        }
+        val trimTile = when {
+            ac.stage == ButcheryStage.QUARTERED -> TileId.MAT_TURNED_WOOD
+            ac.stage == ButcheryStage.SKINNED -> TileId.MAT_CRIMSON_LACQUER
+            else -> ac.kind.accentTile
+        }
+        val isSmall = ac.kind.bodyType == BodyType.BIRD || ac.kind.bodyType == BodyType.AMPHIBIAN
+        val bw = (if (isSmall) 0.28f else 0.48f) * s
+        val bh = (if (isSmall) 0.18f else 0.30f) * s
+        val blen = (if (isSmall) 0.34f else 0.66f) * s
+
+        if (rack != null) {
+            // Hanging inverted carcass beneath the Butcher's Rack crossbar
+            batch.addBox(0f, 0.92f, 0f, 0.06f, 0.22f, 0.06f, TileId.MAT_TURNED_WOOD, TileId.MAT_TURNED_WOOD, TileId.MAT_TURNED_WOOD)
+            batch.addBox(0f, 0.56f, 0f, bw * 0.92f, blen * 0.85f, bh * 0.95f, furTile, trimTile, furTile)
+            if (ac.stage != ButcheryStage.QUARTERED) {
+                batch.addBox(0f, 0.24f, -0.05f * s, bw * 0.64f, 0.22f * s, bw * 0.64f, trimTile, furTile, trimTile)
+            }
+            if (ac.stage == ButcheryStage.FIELD_DRESSED || ac.stage == ButcheryStage.SKINNED) {
+                batch.addBox(0f, 0.56f, -bh * 0.50f, 0.08f * s, blen * 0.65f, 0.05f, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER)
+            }
+            Matrix.setIdentityM(host.modelMatrix, 0)
+            Matrix.translateM(host.modelMatrix, 0, rack.x + 0.5f, rack.y.toFloat(), rack.z + 0.5f)
+        } else {
+            // Supine downed animal carcass on the ground
+            batch.addBox(0f, bh * 0.5f, 0f, bw, bh, blen, furTile, furTile, trimTile)
+            if (ac.stage != ButcheryStage.QUARTERED) {
+                batch.addBox(0f, bh * 0.52f, -blen * 0.56f, bw * 0.64f, bh * 0.78f, bw * 0.64f, furTile, trimTile, furTile)
+                if (!isSmall) {
+                    batch.addBox(-bw * 0.55f, bh * 0.28f, -blen * 0.26f, 0.10f * s, 0.10f * s, 0.28f * s, trimTile, trimTile, trimTile)
+                    batch.addBox(bw * 0.55f, bh * 0.28f, blen * 0.26f, 0.10f * s, 0.10f * s, 0.28f * s, trimTile, trimTile, trimTile)
+                }
+            }
+            if (ac.stage == ButcheryStage.FIELD_DRESSED) {
+                batch.addBox(0f, bh + 0.01f, 0f, 0.08f * s, 0.04f, blen * 0.68f, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_CRIMSON_LACQUER)
+            }
+            Matrix.setIdentityM(host.modelMatrix, 0)
+            Matrix.translateM(host.modelMatrix, 0, ac.x, ac.y, ac.z)
+            Matrix.rotateM(host.modelMatrix, 0, -ac.yaw, 0f, 1f, 0f)
+        }
+
         Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
         GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
         GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)

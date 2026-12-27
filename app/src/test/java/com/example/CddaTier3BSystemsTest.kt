@@ -3,6 +3,7 @@ package com.example
 import com.example.game.core.BionicId
 import com.example.game.core.CDDA_TIER3A_SAVE_VERSION
 import com.example.game.core.CDDA_TIER3B_SAVE_VERSION
+import com.example.game.core.CDDA_TIER5_SAVE_VERSION
 import com.example.game.core.CddaBionicState
 import com.example.game.core.CddaCharacterBuild
 import com.example.game.core.CddaCharacterRuntimeCodec
@@ -184,30 +185,36 @@ class CddaTier3BSystemsTest {
 
     @Test
     fun saveVersion_rejectsTier3ASaveAndAcceptsTier3B() {
-        val legacyV2 = CddaLockSystem.mergeSaveBlob(
-            skillsBlob = "MELEE:1:0",
-            unlocked = emptySet(),
-            cddaSaveVersion = CDDA_TIER3A_SAVE_VERSION,
-            characterBuildBlob = "",
-        )
-        val currentV3 = CddaLockSystem.mergeSaveBlob(
+        val legacyV3 = CddaLockSystem.mergeSaveBlob(
             skillsBlob = "MELEE:1:0",
             unlocked = emptySet(),
             cddaSaveVersion = CDDA_TIER3B_SAVE_VERSION,
+            characterBuildBlob = "",
+        )
+        val currentV4 = CddaLockSystem.mergeSaveBlob(
+            skillsBlob = "MELEE:1:0",
+            unlocked = emptySet(),
+            cddaSaveVersion = CDDA_TIER5_SAVE_VERSION,
             characterBuildBlob = "",
             worldUnlocksBlob = "POWER_STORAGE|ALPHA|SOLAR_STARTER",
             bionicsBlob = "1200|0|POWER_STORAGE|",
             mutationsBlob = "||ALPHA_FOCUS",
             powerGridBlob = "0:4:0:SOLAR_PANEL:0:0:1",
             trapsBlob = "2:4:2:BEAR_TRAP:1:1:1",
+            metabolismBlob = "0,820,0,0,0,0,0",
+            preservationBlob = "f:1:4:2:50",
+            fireBlob = "3:4:3:2:14",
         )
-        assertTrue(CddaLockSystem.isLegacyCddaSave(com.example.game.core.WorldMode.TIME_FREEZE_DEBUG, legacyV2))
-        assertFalse(CddaLockSystem.isLegacyCddaSave(com.example.game.core.WorldMode.TIME_FREEZE_DEBUG, currentV3))
-        assertEquals("POWER_STORAGE|ALPHA|SOLAR_STARTER", CddaLockSystem.extractMetaSection(currentV3, "WUNL"))
-        assertEquals("1200|0|POWER_STORAGE|", CddaLockSystem.extractMetaSection(currentV3, "BION"))
-        assertEquals("||ALPHA_FOCUS", CddaLockSystem.extractMetaSection(currentV3, "MUTS"))
-        assertEquals("0:4:0:SOLAR_PANEL:0:0:1", CddaLockSystem.extractMetaSection(currentV3, "GRID"))
-        assertEquals("2:4:2:BEAR_TRAP:1:1:1", CddaLockSystem.extractMetaSection(currentV3, "TRAP"))
+        assertTrue(CddaLockSystem.isLegacyCddaSave(com.example.game.core.WorldMode.TIME_FREEZE_DEBUG, legacyV3))
+        assertFalse(CddaLockSystem.isLegacyCddaSave(com.example.game.core.WorldMode.TIME_FREEZE_DEBUG, currentV4))
+        assertEquals("POWER_STORAGE|ALPHA|SOLAR_STARTER", CddaLockSystem.extractMetaSection(currentV4, "WUNL"))
+        assertEquals("1200|0|POWER_STORAGE|", CddaLockSystem.extractMetaSection(currentV4, "BION"))
+        assertEquals("||ALPHA_FOCUS", CddaLockSystem.extractMetaSection(currentV4, "MUTS"))
+        assertEquals("0:4:0:SOLAR_PANEL:0:0:1", CddaLockSystem.extractMetaSection(currentV4, "GRID"))
+        assertEquals("2:4:2:BEAR_TRAP:1:1:1", CddaLockSystem.extractMetaSection(currentV4, "TRAP"))
+        assertEquals("0,820,0,0,0,0,0", CddaLockSystem.extractMetaSection(currentV4, "METB"))
+        assertEquals("f:1:4:2:50", CddaLockSystem.extractMetaSection(currentV4, "PRES"))
+        assertEquals("3:4:3:2:14", CddaLockSystem.extractMetaSection(currentV4, "FIRE"))
     }
 
     @Test

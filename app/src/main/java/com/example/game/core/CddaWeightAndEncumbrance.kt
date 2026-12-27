@@ -644,5 +644,20 @@ object CddaWeightAndEncumbrance {
         ItemId.STONE_KNIFE to ItemPhysicalSpec(260, 220),
         ItemId.PRIMITIVE_PRYBAR to ItemPhysicalSpec(980, 820),
         ItemId.STONE_HAMMER to ItemPhysicalSpec(1_150, 960),
+        // v4 Renewable Water & Preservation
+        ItemId.WATER_JERRYCAN to ItemPhysicalSpec(1_450, 3_200),
+        ItemId.ITEM_RAIN_FUNNEL to ItemPhysicalSpec(2_800, 4_500),
+        ItemId.ITEM_SMOKING_RACK to ItemPhysicalSpec(3_400, 5_200),
+        // v5 Disassembly, Butchery & Unified Liquids
+        ItemId.SCREWDRIVER to ItemPhysicalSpec(240, 180),
+        ItemId.COOKING_POT to ItemPhysicalSpec(1_100, 2_400),
+        ItemId.METAL_CANTEEN to ItemPhysicalSpec(480, 950),
+        ItemId.EMPTY_BOTTLE to ItemPhysicalSpec(65, 450),
+        ItemId.RAW_HIDE to ItemPhysicalSpec(900, 1_100),
+        ItemId.FAT_TALLOW to ItemPhysicalSpec(250, 240),
+        ItemId.ANIMAL_BONE to ItemPhysicalSpec(320, 280),
+        ItemId.SINEW to ItemPhysicalSpec(70, 80),
+        ItemId.LAMP_OIL to ItemPhysicalSpec(620, 750),
+        ItemId.ITEM_BUTCHER_RACK to ItemPhysicalSpec(3_800, 5_600),
     )
 }

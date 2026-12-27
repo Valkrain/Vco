@@ -285,6 +285,7 @@ class ZombieCorpseState(
     var reviveTimerSeconds: Float = DEFAULT_REVIVE_SECONDS,
     var destroyedLimbMask: Int = 0,
     val appearanceSeed: Int = ((id * 2654435761L) and 0x7FFFL).toInt(),
+    var isDissected: Boolean = false,
 ) {
     companion object {
         /** ~6 in-game hours scaled to active CDDA simulation time (420 seconds). */
@@ -403,7 +404,8 @@ object ZombieEvolutionTable {
             sb.append(if (c.isPulped) 1 else 0).append(',')
             sb.append(c.reviveTimerSeconds.roundToInt()).append(',')
             sb.append(c.destroyedLimbMask).append(',')
-            sb.append(c.appearanceSeed)
+            sb.append(c.appearanceSeed).append(',')
+            sb.append(if (c.isDissected) 1 else 0)
         }
         return sb.toString()
     }
@@ -453,7 +455,8 @@ object ZombieEvolutionTable {
                 val newId = nextId()
                 val seed = if (p.size >= 9) (p[8].toIntOrNull() ?: ((newId * 2654435761L) and 0x7FFFL).toInt())
                 else ((newId * 2654435761L) and 0x7FFFL).toInt()
-                outCorpses.add(ZombieCorpseState(newId, variant, x, y, z, yaw, pulped, revive, destroyedMask, appearanceSeed = seed))
+                val dissected = p.size >= 10 && p[9] == "1"
+                outCorpses.add(ZombieCorpseState(newId, variant, x, y, z, yaw, pulped, revive, destroyedMask, appearanceSeed = seed, isDissected = dissected))
             }
         }
     }

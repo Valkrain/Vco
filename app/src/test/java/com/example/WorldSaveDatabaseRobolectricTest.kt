@@ -444,7 +444,7 @@ class WorldSaveDatabaseRobolectricTest {
             skillsBlob = "MELEE:1:0",
             unlocked = emptySet(),
             clockSeconds = 2.0 * 86_400.0 + 3600.0,
-            cddaSaveVersion = com.example.game.core.CDDA_TIER3B_SAVE_VERSION,
+            cddaSaveVersion = com.example.game.core.CDDA_TIER5_SAVE_VERSION,
             activeCharacterId = "char_imp",
             characterBuildBlob = com.example.game.core.CddaCharacterBuild.defaultSurvivor("char_imp").serialize(),
             characterAlive = true,

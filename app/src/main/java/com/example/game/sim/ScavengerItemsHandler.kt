@@ -366,6 +366,18 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                 // Do NOT set swingProgress so toggling light keeps Time Freeze at 0.00x
                 true
             }
+            ItemId.WATER_JERRYCAN,
+            ItemId.COOKING_POT,
+            ItemId.METAL_CANTEEN,
+            -> {
+                if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                    if (sim.tier5Handler.drinkLiquidSlot(sim.selectedHotbarIndex)) {
+                        sim.swingProgress = 1f
+                    }
+                    return true
+                }
+                false
+            }
             in com.example.game.core.CddaSurvivalState.MEDICAL_ITEM_ID_SET -> {
                 if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
                     val outcome = sim.applyCddaMedicalItem(itemId, targetLimb = null, consumeFromSlotIndex = sim.selectedHotbarIndex)

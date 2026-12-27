@@ -589,35 +589,24 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 sim.progressionAndLootSystem.startHackTerminal(it.x, it.y, it.z)
             }
             ContextActionKind.COLLECT_WATER -> {
-                if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG && sim.inWaterNow) {
-                    val added = sim.addCddaItem(ItemId.MURKY_WATER, 1)
-                    if (added > 0) {
-                        val elapsed = com.example.game.core.CddaMovementAndTime.actionSeconds(
-                            com.example.game.core.CddaMovementAndTime.COST_COLLECT_WATER,
-                            sim.cddaSpeed,
-                        )
-                        sim.advanceCddaTime(elapsed)
-                        sim.adjustSkillXp(com.example.game.core.SkillId.SURVIVAL, 6, announce = false)
-                        sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.FORAGING, 5, announce = false)
-                        sim.audio.playPickup()
-                        sim.showToast("Collected 1× Murky Water (+${"%.1f".format(elapsed)}s) — boil to purify!", 0xFF38BDF8)
-                        sim.saveDirty = true
-                        sim.pushHudSnapshot()
-                    } else {
-                        val state = sim.cddaEncumbrance
-                        val spec = com.example.game.core.CddaWeightAndEncumbrance.specFor(ItemId.MURKY_WATER)
-                        val msg = if (state.carriedWeightGrams + spec.weightGrams > state.maxPickupCapacityGrams) {
-                            "Too heavy to carry water!"
-                        } else {
-                            "Not enough pocket space for water!"
-                        }
-                        sim.showToast(msg, 0xFFF59E0B)
-                    }
-                }
+                sim.tier5Handler.scoopNaturalWater()
             }
             ContextActionKind.PULP_CORPSE -> {
                 val corpse = sim.zombieAndStealthSystem.findNearbyUnpulpedCorpse()
                 if (corpse != null) sim.progressionAndLootSystem.startPulpCorpse(corpse)
+            }
+            ContextActionKind.BUTCHER_ANIMAL_CORPSE -> {
+                val ac = sim.cddaButchery.findNearestGroundCorpse(sim.playerX, sim.playerY, sim.playerZ)
+                if (ac != null) {
+                    if (ac.stage == com.example.game.core.ButcheryStage.INTACT) {
+                        sim.tier5Handler.startFieldDressCorpse(ac.id)
+                    } else {
+                        sim.tier5Handler.startButcherCorpse(ac.id, onRack = false)
+                    }
+                }
+            }
+            ContextActionKind.INTERACT_BUTCHER_RACK -> hit?.let {
+                sim.tier5Handler.handleInteractButcherRack(it.x, it.y, it.z, hangNearest = true)
             }
             ContextActionKind.BUILD_GHOST -> {
                 sim.furnitureSystem.findTargetedGhost()?.let { g ->
@@ -748,6 +737,12 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     ContextActionKind.USE_STOVE,
                     "COOK / CRAFT",
                 )
+                BlockId.BUTCHER_RACK -> {
+                    val key = com.example.game.core.ContainerCoord(hit.x, hit.y, hit.z)
+                    val rack = sim.cddaButchery.butcherRacks[key]
+                    val label = if (rack?.hangingCorpseId != null) "BUTCHER CARCASS" else "HANG CARCASS"
+                    return ContextActionPrompt(ContextActionKind.INTERACT_BUTCHER_RACK, label)
+                }
                 BlockId.SIGN -> return ContextActionPrompt(
                     ContextActionKind.EDIT_SIGN,
                     UiText.Resource(R.string.prompt_edit_sign, fallback = "EDIT SIGN"),
@@ -953,6 +948,15 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             }
         }
         if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+            val animalCorpse = sim.cddaButchery.findNearestGroundCorpse(sim.playerX, sim.playerY, sim.playerZ)
+            if (animalCorpse != null) {
+                val actLabel = when (animalCorpse.stage) {
+                    com.example.game.core.ButcheryStage.INTACT -> "FIELD DRESS"
+                    com.example.game.core.ButcheryStage.FIELD_DRESSED -> "SKIN CARCASS"
+                    else -> "QUARTER MEAT"
+                }
+                return ContextActionPrompt(ContextActionKind.BUTCHER_ANIMAL_CORPSE, actLabel)
+            }
             val corpse = sim.zombieAndStealthSystem.findNearbyUnpulpedCorpse()
             if (corpse != null) {
                 return ContextActionPrompt(
@@ -1015,18 +1019,17 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             sim.cddaSurvival.addExertion(1.2f)
         }
 
-        if (heldDef != null && heldDef.toolTier != ToolTier.HAND && heldDef.toolType != ToolType.NONE) {
-            if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG &&
-                com.example.game.core.CddaPrimitiveTools.isPrimitiveTool(held.itemId)
-            ) {
-                sim.consumePrimitiveToolUse(sim.selectedHotbarIndex)
-            } else if (held.durability > 0) {
-                val nd = held.durability - 1
-                sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
-                    sim.showToast(R.string.toast_tool_broke, 0xFFEF4444, heldDef.name, fallback = "${heldDef.name} broke!")
-                    InventorySlot()
-                } else held.copy(durability = nd)
-            }
+        if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG &&
+            (com.example.game.core.CddaPrimitiveTools.isPrimitiveTool(held.itemId) ||
+                com.example.game.core.CddaToolRepairCatalog.isRepairableToolOrWeapon(held.itemId))
+        ) {
+            sim.tier5Handler.applyToolWearInSelectedSlot()
+        } else if (heldDef != null && heldDef.toolTier != ToolTier.HAND && heldDef.toolType != ToolType.NONE && held.durability > 0) {
+            val nd = held.durability - 1
+            sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
+                sim.showToast(R.string.toast_tool_broke, 0xFFEF4444, heldDef.name, fallback = "${heldDef.name} broke!")
+                InventorySlot()
+            } else held.copy(durability = nd)
         }
 
         val isCore = (bx == WorldGrid.CORE_X && by == WorldGrid.CORE_Y && bz == WorldGrid.CORE_Z)

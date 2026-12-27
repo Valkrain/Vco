@@ -347,24 +347,46 @@ fun GameHudOverlay(
 
             if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                 val inspector = hud.powerGridInspector
-                if (inspector != null) {
-                    PowerGridInspectorBar(
+                val trap = hud.targetedTrap
+                val preservation = hud.targetedPreservation
+                val butchery = hud.targetedButchery
+                val heatStation = hud.targetedHeatStation
+                when {
+                    inspector != null -> PowerGridInspectorBar(
                         inspector = inspector,
                         onCommand = onCommand,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 104.dp),
                     )
-                } else {
-                    hud.targetedTrap?.let { trap ->
-                        TrapPromptCard(
-                            trap = trap,
-                            onCommand = onCommand,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 104.dp),
-                        )
-                    }
+                    trap != null -> TrapPromptCard(
+                        trap = trap,
+                        onCommand = onCommand,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 104.dp),
+                    )
+                    preservation != null -> PreservationPromptCard(
+                        prompt = preservation,
+                        onCommand = onCommand,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 104.dp),
+                    )
+                    butchery != null -> ButcheryPromptCard(
+                        prompt = butchery,
+                        onCommand = onCommand,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 104.dp),
+                    )
+                    heatStation != null -> HeatBoilStationCard(
+                        prompt = heatStation,
+                        onCommand = onCommand,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 104.dp),
+                    )
                 }
             }
 

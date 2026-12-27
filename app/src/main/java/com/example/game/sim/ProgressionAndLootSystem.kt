@@ -49,6 +49,11 @@ enum class TimedActionKind {
     CLEAN_FIREARM,
     REPAIR_GARMENT,
     REINFORCE_GARMENT,
+    DISASSEMBLE_ITEM,
+    REPAIR_TOOL,
+    FIELD_DRESS_ANIMAL,
+    BUTCHER_ANIMAL,
+    DISSECT_ZOMBIE,
 }
 
 data class ActiveCraftState(
@@ -703,6 +708,26 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                     completeReinforceGarment(active)
                     return
                 }
+                TimedActionKind.DISASSEMBLE_ITEM -> {
+                    sim.tier5Handler.completeDisassembleSlot(active)
+                    return
+                }
+                TimedActionKind.REPAIR_TOOL -> {
+                    sim.tier5Handler.completeRepairToolSlot(active)
+                    return
+                }
+                TimedActionKind.FIELD_DRESS_ANIMAL -> {
+                    sim.tier5Handler.completeAnimalButchery(active, fieldDressOnly = true)
+                    return
+                }
+                TimedActionKind.BUTCHER_ANIMAL -> {
+                    sim.tier5Handler.completeAnimalButchery(active, fieldDressOnly = false)
+                    return
+                }
+                TimedActionKind.DISSECT_ZOMBIE -> {
+                    sim.tier5Handler.completeZombieDissect(active)
+                    return
+                }
                 TimedActionKind.PULP_CORPSE -> return
                 TimedActionKind.CRAFT -> {
                     val recipe = com.example.game.core.CddaRecipeCatalog.findById(active.recipeId)
@@ -865,6 +890,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         val active = sim.activeCraft ?: return
         sim.activeCraft = null
         if (active.actionKind == TimedActionKind.CRAFT) {
+            sim.cddaCraftQueue.clear()
             refundIngredients(active.ingredients)
             sim.showToast("Craft cancelled — ingredients returned", 0xFF94A3B8)
         } else if (active.actionKind == TimedActionKind.BUILD_FURNITURE) {
@@ -888,18 +914,22 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         }
     }
 
-    fun handleCraft(recipeId: String, station: CraftStation = CraftStation.WORKBENCH) {
+    fun handleCraft(
+        recipeId: String,
+        station: CraftStation = CraftStation.WORKBENCH,
+        fromQueue: Boolean = false,
+    ): Boolean {
         val isCdda = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
         val cddaEntry = if (isCdda) com.example.game.core.CddaRecipeCatalog.findEntryById(recipeId) else null
         val recipe = if (isCdda) {
             cddaEntry?.recipe
         } else {
             ProgressionRegistry.recipes.find { it.id == recipeId }
-        } ?: return
+        } ?: return false
         val baseOutName = ItemRegistry.nameOf(recipe.outputItemId)
         if (!isCdda && station == CraftStation.INVENTORY && recipe.requiredStation == CraftStation.WORKBENCH) {
             sim.showToast(R.string.toast_need_workbench, 0xFFF59E0B, baseOutName, fallback = "Use a placed Workbench to craft $baseOutName!")
-            return
+            return false
         }
         if (isCdda) {
             val availableBooks = availableBookIds()
@@ -907,7 +937,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 val req = com.example.game.core.CddaBookCatalog.requiredBooksForRecipe(recipeId)
                 val titles = req.joinToString(" or ") { it.title }
                 sim.showToast("Requires nearby reference: $titles", 0xFFF59E0B)
-                return
+                return false
             }
         }
         if (isCdda && sim.activeCraft != null) {
@@ -916,7 +946,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                     ?.let { "Crafting ${ItemRegistry.nameOf(it.outputItemId)}" }
                 ?: "action"
             sim.showToast("Busy: $curLabel — wait or cancel", 0xFFF59E0B)
-            return
+            return false
         }
         val nearCampfire = isCdda && cddaEntry?.requiresHeat == true && sim.isNearCampfire()
         val requiredIngredients = if (cddaEntry != null) {
@@ -933,7 +963,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             } else {
                 sim.showToast(R.string.toast_missing_ingredients, 0xFFEF4444, fallback = "Missing ingredients")
             }
-            return
+            return false
         }
         val recipeSpec = cddaEntry?.skillSpec
         val stationBonuses = if (isCdda) sim.furnitureSystem.computeStationBonuses() else com.example.game.core.FurnitureStationBonuses()
@@ -961,7 +991,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 val toolTag = if (multitoolMult < 0.99f) " · Multitool" else ""
                 sim.showToast("Crafting $baseOutName (${"%.1f".format(scaledDelay)}s$fireTag$stationTag$toolTag · missing $missLabel)", 0xFFF59E0B)
                 sim.pushHudSnapshot()
-                return
+                return true
             }
         }
         completeCraft(
@@ -972,7 +1002,9 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             successBonus = if (cddaEntry != null && recipeSpec != null) {
                 stationBonuses.craftSuccessBonus(cddaEntry.tab, recipeSpec.skill, sim.skills.getLevel(recipeSpec.skill)) + sim.effectiveStats.craftSuccessBonus
             } else 0f,
+            allowQueueAdvance = !fromQueue,
         )
+        return true
     }
 
     private fun completeCraft(
@@ -981,6 +1013,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         recipeSpec: SkillActionSpec?,
         consumedIngredients: List<RecipeIngredient>,
         successBonus: Float = 0f,
+        allowQueueAdvance: Boolean = true,
     ) {
         if (recipeSpec != null) {
             val outcome = SkillActionResolver.resolveCraft(recipeSpec, sim.skills, consumedIngredients, sim.rng, successBonus = successBonus)
@@ -1010,6 +1043,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 )
                 sim.saveDirty = true
                 sim.pushHudSnapshot()
+                if (isCdda && allowQueueAdvance) sim.tier5Handler.tryStartNextQueuedCraft()
                 return
             }
             val outName = ItemRegistry.nameOf(recipe.outputItemId)
@@ -1037,6 +1071,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             }
             sim.saveDirty = true
             sim.pushHudSnapshot()
+            if (isCdda && allowQueueAdvance) sim.tier5Handler.tryStartNextQueuedCraft()
             return
         }
 
@@ -1140,8 +1175,14 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             )
             sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
             sim.pushHudSnapshot()
-        } else if (def.category == ItemCategory.FOOD) {
-            if (isCdda && com.example.game.core.CddaSurvivalState.isMedicalItem(def.id)) {
+        } else if (def.category == ItemCategory.FOOD ||
+            (isCdda && com.example.game.core.CddaLiquidSystem.isMultiChargeVessel(def.id) &&
+                com.example.game.core.CddaLiquidSystem.specFor(def.id)?.domain == com.example.game.core.FluidDomain.POTABLE_CLASS)
+        ) {
+            if (isCdda && com.example.game.core.CddaLiquidSystem.isMultiChargeVessel(def.id)) {
+                sim.tier5Handler.drinkLiquidSlot(slotIndex)
+                return
+            } else if (isCdda && com.example.game.core.CddaSurvivalState.isMedicalItem(def.id)) {
                 sim.applyCddaMedicalItem(def.id, targetLimb = null, consumeFromSlotIndex = slotIndex)
                 return
             } else if (isCdda && com.example.game.core.CddaSurvivalState.isHydrationItem(def.id)) {

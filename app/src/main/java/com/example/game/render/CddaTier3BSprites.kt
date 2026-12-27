@@ -42,6 +42,19 @@ internal object CddaTier3BSprites {
             IconStyle.STONE_KNIFE -> paintStoneKnife(b)
             IconStyle.PRIMITIVE_PRYBAR -> paintPrimitivePrybar(b)
             IconStyle.STONE_HAMMER -> paintStoneHammer(b)
+            IconStyle.WATER_JERRYCAN -> paintWaterJerrycan(b)
+            IconStyle.RAIN_FUNNEL_ICON -> paintRainFunnel(b)
+            IconStyle.SMOKING_RACK_ICON -> paintSmokingRack(b)
+            IconStyle.SCREWDRIVER_TOOL -> paintScrewdriver(b)
+            IconStyle.COOKING_POT -> paintCookingPot(b)
+            IconStyle.METAL_CANTEEN -> paintMetalCanteen(b)
+            IconStyle.EMPTY_BOTTLE_ICON -> paintEmptyBottle(b)
+            IconStyle.RAW_HIDE -> paintRawHide(b)
+            IconStyle.FAT_TALLOW -> paintFatTallow(b)
+            IconStyle.ANIMAL_BONE -> paintAnimalBone(b)
+            IconStyle.SINEW_FIBER -> paintSinew(b)
+            IconStyle.LAMP_OIL -> paintLampOil(b)
+            IconStyle.BUTCHER_RACK_ICON -> paintButcherRack(b)
             else -> return false
         }
         return true
@@ -355,5 +368,242 @@ internal object CddaTier3BSprites {
         b.line(32f, 18f, 46f, 32f, 5.2f, INK)
         b.line(33f, 19f, 45f, 31f, 2.8f, cord)
         b.line(44f, 19f, 33f, 31f, 2.8f, cord)
+    }
+
+    private fun paintWaterJerrycan(b: ItemIconSprites.SpriteBuf) {
+        val blueDark = 0xFF075985.toInt()
+        val blueMid = 0xFF0EA5E9.toInt()
+        val blueHi = 0xFF7DD3FC.toInt()
+        b.fillRoundRect(13f, 16f, 51f, 54f, 5f, INK)
+        b.fillRoundRect(15f, 18f, 49f, 52f, 4f, blueDark)
+        b.fillRoundRect(17f, 20f, 46f, 50f, 3f, blueMid)
+        // Carry handle recess & spout cap
+        b.fillRoundRect(20f, 11f, 40f, 19f, 3f, INK)
+        b.fillRoundRect(22f, 13f, 38f, 17f, 2f, blueDark)
+        b.fillRect(42, 10, 50, 17, INK)
+        b.fillRect(43, 11, 49, 16, STEEL_HI)
+        // Molded X-ribs & water droplet badge
+        b.line(22f, 28f, 42f, 46f, 2.2f, blueDark)
+        b.line(42f, 28f, 22f, 46f, 2.2f, blueDark)
+        b.line(19f, 22f, 34f, 22f, 2.0f, blueHi)
+        b.fillCircle(32f, 39f, 5.5f, 0xFFE0F2FE.toInt())
+    }
+
+    private fun paintRainFunnel(b: ItemIconSprites.SpriteBuf) {
+        val rimHi = 0xFFBAE6FD.toInt()
+        val water = 0xFF0EA5E9.toInt()
+        // Funnel basin polygon
+        b.fillPoly(floatArrayOf(9f, 55f, 39f, 25f), floatArrayOf(14f, 14f, 40f, 40f), INK)
+        b.fillPoly(floatArrayOf(12f, 52f, 37f, 27f), floatArrayOf(16f, 16f, 38f, 38f), STEEL_MID)
+        b.fillPoly(floatArrayOf(15f, 49f, 35f, 29f), floatArrayOf(17f, 17f, 26f, 26f), water)
+        b.line(13f, 16f, 50f, 16f, 2.2f, rimHi)
+        // Collection drum & drop
+        b.fillRoundRect(23f, 38f, 41f, 54f, 3f, INK)
+        b.fillRoundRect(25f, 40f, 39f, 52f, 2f, STEEL_DARK)
+        b.fillRect(26, 44, 38, 51, water)
+        b.fillCircle(32f, 31f, 3.0f, 0xFFE0F2FE.toInt())
+    }
+
+    private fun paintSmokingRack(b: ItemIconSprites.SpriteBuf) {
+        val woodDark = 0xFF4F341D.toInt()
+        val woodMid = 0xFF8C5B32.toInt()
+        val woodHi = 0xFFBA8454.toInt()
+        val meat = 0xFFB45309.toInt()
+        // Wooden A-frame uprights & crossbars
+        b.line(14f, 54f, 20f, 14f, 5.5f, INK)
+        b.line(50f, 54f, 44f, 14f, 5.5f, INK)
+        b.line(14f, 54f, 20f, 14f, 3.0f, woodMid)
+        b.line(50f, 54f, 44f, 14f, 3.0f, woodMid)
+        b.line(12f, 20f, 52f, 20f, 5.5f, INK)
+        b.line(13f, 20f, 51f, 20f, 2.8f, woodHi)
+        b.line(14f, 36f, 50f, 36f, 4.0f, woodDark)
+        // Hanging smoked strips & gentle smoke wisps
+        for (x in listOf(23, 32, 41)) {
+            b.fillRoundRect((x - 3).toFloat(), 22f, (x + 3).toFloat(), 39f, 2f, INK)
+            b.fillRoundRect((x - 2).toFloat(), 23f, (x + 2).toFloat(), 38f, 1.5f, meat)
+        }
+        b.line(25f, 12f, 27f, 6f, 2.0f, STEEL_SPEC)
+        b.line(38f, 13f, 40f, 7f, 2.0f, STEEL_SPEC)
+    }
+
+    private fun paintScrewdriver(b: ItemIconSprites.SpriteBuf) {
+        val gripDark = 0xFFB45309.toInt()
+        val gripMid = 0xFFF59E0B.toInt()
+        val gripHi = 0xFFFDE68A.toInt()
+        // Steel shaft & flat tip
+        b.line(30f, 34f, 52f, 12f, 5.5f, INK)
+        b.line(30f, 34f, 52f, 12f, 3.0f, STEEL_HI)
+        b.line(48f, 16f, 54f, 10f, 3.8f, STEEL_SPEC)
+        // Ribbed amber cellulose-acetate handle
+        b.line(13f, 51f, 31f, 33f, 12.2f, INK)
+        b.line(14f, 50f, 30f, 34f, 8.6f, gripDark)
+        b.line(15f, 49f, 29f, 35f, 5.2f, gripMid)
+        b.line(17f, 46f, 27f, 36f, 1.8f, gripHi)
+        b.fillCircle(31f, 33f, 4.2f, INK)
+        b.fillCircle(31f, 33f, 2.6f, STEEL_MID)
+    }
+
+    private fun paintCookingPot(b: ItemIconSprites.SpriteBuf) {
+        // Long handle protruding left
+        b.line(6f, 29f, 20f, 29f, 6.2f, INK)
+        b.line(7f, 29f, 19f, 29f, 3.2f, STEEL_DARK)
+        // Right loop ear
+        b.fillCircle(50f, 31f, 6.2f, INK)
+        b.fillCircle(50f, 31f, 3.4f, 0)
+        // Brushed steel pot body
+        b.fillRoundRect(15f, 22f, 49f, 52f, 6f, INK)
+        b.fillRoundRect(17f, 24f, 47f, 50f, 5f, STEEL_MID)
+        b.fillRoundRect(19f, 25f, 34f, 48f, 3f, STEEL_HI)
+        b.line(21f, 27f, 21f, 46f, 2.0f, STEEL_SPEC)
+        // Rim & lid knob
+        b.fillRoundRect(14f, 19f, 50f, 26f, 3f, INK)
+        b.fillRoundRect(16f, 20.5f, 48f, 24.5f, 2f, STEEL_HI)
+        b.fillRoundRect(27f, 13f, 37f, 20f, 2f, INK)
+        b.fillRoundRect(29f, 15f, 35f, 18f, 1f, BRASS)
+    }
+
+    private fun paintMetalCanteen(b: ItemIconSprites.SpriteBuf) {
+        val oliveDark = 0xFF394226.toInt()
+        val oliveMid = 0xFF5E6D3E.toInt()
+        // Threaded brass neck & chain cap
+        b.fillRoundRect(27f, 10f, 37f, 18f, 2f, INK)
+        b.fillRoundRect(29f, 12f, 35f, 17f, 1.5f, BRASS)
+        b.line(37f, 14f, 44f, 21f, 2.2f, STEEL_HI)
+        // Kidney-shaped olive/steel military canteen
+        b.fillRoundRect(15f, 17f, 49f, 53f, 12f, INK)
+        b.fillRoundRect(17f, 19f, 47f, 51f, 11f, oliveDark)
+        b.fillRoundRect(19f, 21f, 45f, 49f, 10f, oliveMid)
+        // Steel cup bottom half
+        b.fillRoundRect(17f, 36f, 47f, 51f, 9f, STEEL_MID)
+        b.line(20f, 37f, 44f, 37f, 2.0f, STEEL_SPEC)
+        b.line(22f, 24f, 22f, 34f, 1.6f, 0xFF9FB574.toInt())
+    }
+
+    private fun paintEmptyBottle(b: ItemIconSprites.SpriteBuf) {
+        val glassDark = 0xFF3E6475.toInt()
+        val glassMid = 0xFF8FB8C9.toInt()
+        val glassHi = 0xFFE0F2FE.toInt()
+        // Bottle neck & screw ring
+        b.fillRoundRect(26f, 9f, 38f, 21f, 2.5f, INK)
+        b.fillRoundRect(28f, 11f, 36f, 20f, 2f, glassMid)
+        b.fillRoundRect(25f, 13f, 39f, 16f, 1f, STEEL_HI)
+        // Hollow translucent bottle body
+        b.fillRoundRect(18f, 20f, 46f, 54f, 7f, INK)
+        b.fillRoundRect(20f, 22f, 44f, 52f, 6f, glassDark)
+        b.fillRoundRect(22f, 24f, 42f, 50f, 5f, glassMid)
+        b.fillRoundRect(24f, 27f, 40f, 48f, 4f, 0xFF283C47.toInt())
+        b.line(24f, 26f, 24f, 47f, 2.2f, glassHi)
+        b.line(39f, 26f, 39f, 45f, 1.2f, glassHi)
+    }
+
+    private fun paintRawHide(b: ItemIconSprites.SpriteBuf) {
+        val hideDark = 0xFF5C3A21.toInt()
+        val hideMid = 0xFF9C6644.toInt()
+        val hideHi = 0xFFC8916A.toInt()
+        // Irregular splayed animal pelt silhouette
+        b.fillPoly(
+            floatArrayOf(14f, 26f, 38f, 50f, 46f, 52f, 38f, 26f, 12f, 18f),
+            floatArrayOf(16f, 12f, 12f, 16f, 32f, 48f, 53f, 53f, 48f, 32f),
+            INK,
+        )
+        b.fillPoly(
+            floatArrayOf(16f, 26f, 38f, 48f, 44f, 49f, 37f, 27f, 15f, 20f),
+            floatArrayOf(18f, 14f, 14f, 18f, 32f, 46f, 50f, 50f, 46f, 32f),
+            hideDark,
+        )
+        b.fillPoly(
+            floatArrayOf(19f, 27f, 37f, 45f, 42f, 46f, 36f, 28f, 18f, 22f),
+            floatArrayOf(20f, 17f, 17f, 20f, 32f, 44f, 47f, 47f, 44f, 32f),
+            hideMid,
+        )
+        b.line(25f, 22f, 39f, 22f, 2.0f, hideHi)
+        b.line(26f, 28f, 36f, 41f, 1.5f, hideDark)
+    }
+
+    private fun paintFatTallow(b: ItemIconSprites.SpriteBuf) {
+        val fatDark = 0xFFD97706.toInt()
+        val fatMid = 0xFFFDE68A.toInt()
+        val fatHi = 0xFFFFFBEB.toInt()
+        // Irregular stacked rendered tallow / fat chunks
+        b.fillCircle(26f, 36f, 13f, INK)
+        b.fillCircle(39f, 34f, 12f, INK)
+        b.fillCircle(33f, 25f, 11f, INK)
+        b.fillCircle(26f, 36f, 10.5f, fatDark)
+        b.fillCircle(39f, 34f, 9.5f, fatDark)
+        b.fillCircle(33f, 25f, 8.8f, fatMid)
+        b.fillCircle(26f, 35f, 8.2f, fatMid)
+        b.fillCircle(38f, 33f, 7.2f, fatMid)
+        b.fillCircle(31f, 22f, 3.6f, fatHi)
+        b.fillCircle(23f, 32f, 3.0f, fatHi)
+    }
+
+    private fun paintAnimalBone(b: ItemIconSprites.SpriteBuf) {
+        val boneDark = 0xFF94A3B8.toInt()
+        val boneMid = 0xFFF1F5F9.toInt()
+        val boneHi = 0xFFFFFFFF.toInt()
+        // Classic diagonal femur bone with double condyle ends
+        b.fillCircle(15f, 45f, 6.2f, INK)
+        b.fillCircle(19f, 49f, 6.2f, INK)
+        b.fillCircle(45f, 15f, 6.2f, INK)
+        b.fillCircle(49f, 19f, 6.2f, INK)
+        b.line(17f, 47f, 47f, 17f, 10.4f, INK)
+        b.fillCircle(15f, 45f, 4.4f, boneDark)
+        b.fillCircle(19f, 49f, 4.4f, boneDark)
+        b.fillCircle(45f, 15f, 4.4f, boneMid)
+        b.fillCircle(49f, 19f, 4.4f, boneMid)
+        b.line(17f, 47f, 47f, 17f, 6.4f, boneMid)
+        b.line(21f, 42f, 43f, 20f, 2.2f, boneHi)
+    }
+
+    private fun paintSinew(b: ItemIconSprites.SpriteBuf) {
+        val sinDark = 0xFF8C6B42.toInt()
+        val sinMid = 0xFFE2C49A.toInt()
+        val sinHi = 0xFFF7E7CE.toInt()
+        // Twisted pale fibrous tendon bundle
+        b.line(13f, 45f, 51f, 19f, 9.5f, INK)
+        b.line(14f, 48f, 50f, 24f, 8.2f, INK)
+        b.line(13f, 45f, 51f, 19f, 6.0f, sinDark)
+        b.line(14f, 48f, 50f, 24f, 5.0f, sinMid)
+        b.line(17f, 42f, 46f, 22f, 2.2f, sinHi)
+        b.fillRoundRect(27f, 25f, 37f, 41f, 2f, INK)
+        b.fillRoundRect(29f, 27f, 35f, 39f, 1.5f, sinDark)
+    }
+
+    private fun paintLampOil(b: ItemIconSprites.SpriteBuf) {
+        val oilDark = 0xFFB45309.toInt()
+        val oilMid = 0xFFF59E0B.toInt()
+        val oilHi = 0xFFFEF08A.toInt()
+        // Stoppered glass bottle filled with golden lamp oil
+        b.fillRoundRect(26f, 9f, 38f, 18f, 2f, INK)
+        b.fillRoundRect(28f, 11f, 36f, 17f, 1.5f, 0xFF9C6644.toInt())
+        b.fillRoundRect(18f, 17f, 46f, 54f, 6f, INK)
+        b.fillRoundRect(20f, 19f, 44f, 52f, 5f, 0xFFCBD5E1.toInt())
+        b.fillRoundRect(22f, 26f, 42f, 50f, 4f, oilDark)
+        b.fillRoundRect(23f, 27f, 39f, 47f, 3f, oilMid)
+        b.line(25f, 29f, 38f, 29f, 1.8f, oilHi)
+        b.fillCircle(32f, 38f, 3.2f, oilHi)
+    }
+
+    private fun paintButcherRack(b: ItemIconSprites.SpriteBuf) {
+        val woodDark = 0xFF4A2511.toInt()
+        val woodMid = 0xFF8C4A32.toInt()
+        val meat = 0xFFB91C1C.toInt()
+        // Heavy timber A-frame & steel gambrel crossbar
+        b.line(13f, 54f, 19f, 13f, 6.2f, INK)
+        b.line(51f, 54f, 45f, 13f, 6.2f, INK)
+        b.line(13f, 54f, 19f, 13f, 3.4f, woodMid)
+        b.line(51f, 54f, 45f, 13f, 3.4f, woodMid)
+        b.line(10f, 18f, 54f, 18f, 6.2f, INK)
+        b.line(11f, 18f, 53f, 18f, 3.2f, STEEL_HI)
+        // Gambrel hooks & hanging cut
+        for (hx in listOf(24f, 40f)) {
+            b.line(hx, 19f, hx, 28f, 3.4f, INK)
+            b.line(hx, 19f, hx, 28f, 1.6f, STEEL_SPEC)
+        }
+        b.fillRoundRect(20f, 26f, 30f, 45f, 3f, INK)
+        b.fillRoundRect(22f, 28f, 28f, 43f, 2f, meat)
+        b.fillRoundRect(35f, 27f, 45f, 43f, 3f, INK)
+        b.fillRoundRect(37f, 29f, 43f, 41f, 2f, woodDark)
+        b.fillCircle(40f, 34f, 2.5f, 0xFFFDE68A.toInt())
     }
 }

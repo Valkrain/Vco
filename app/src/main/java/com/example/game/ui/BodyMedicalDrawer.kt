@@ -196,6 +196,9 @@ fun BodyMedicalDrawerContent(
                                     body = body,
                                     weather = hud.weather,
                                 )
+                                MetabolismStatusCard(
+                                    metabolism = hud.metabolismHud,
+                                )
                                 SurvivalVitalsAndRestCard(
                                     hud = hud,
                                     itemCounts = itemCounts,
@@ -226,6 +229,9 @@ fun BodyMedicalDrawerContent(
                                 body = body,
                                 weather = hud.weather,
                             )
+                            MetabolismStatusCard(
+                                metabolism = hud.metabolismHud,
+                            )
                             SurvivalVitalsAndRestCard(
                                 hud = hud,
                                 itemCounts = itemCounts,
@@ -236,6 +242,95 @@ fun BodyMedicalDrawerContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MetabolismStatusCard(
+    metabolism: com.example.game.core.CddaMetabolismHudState,
+) {
+    val borderAccent = if (metabolism.hasActiveWarning) SolarGold else SteelBorder
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlatePanel, RoundedCornerShape(8.dp))
+            .border(1.dp, borderAccent, RoundedCornerShape(8.dp))
+            .padding(10.dp)
+            .testTag("metabolism_status_card"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = "Metabolism & Nutrition",
+            style = MaterialTheme.typography.titleSmall,
+            color = CrispIvory,
+            fontWeight = FontWeight.Bold,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            MetabolismBadge(
+                label = metabolism.weightTier.label,
+                color = Color(metabolism.weightTier.accentHex),
+                modifier = Modifier.weight(1f),
+                tag = "metabolism_weight_badge",
+            )
+            MetabolismBadge(
+                label = "Vit ${metabolism.vitamins.toInt()}%",
+                color = Color(metabolism.vitaminTier.accentHex),
+                modifier = Modifier.weight(1f),
+                tag = "metabolism_vitamin_badge",
+            )
+            MetabolismBadge(
+                label = metabolism.dependencyTier.label,
+                color = Color(metabolism.dependencyTier.accentHex),
+                modifier = Modifier.weight(1f),
+                tag = "metabolism_dependency_badge",
+            )
+        }
+        if (metabolism.infectionStage != com.example.game.core.InfectionStage.NONE) {
+            Text(
+                text = "Infection: ${metabolism.infectionStage.label}",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(metabolism.infectionStage.accentHex),
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.testTag("metabolism_infection_alert"),
+            )
+        }
+        if (metabolism.warningTip.isNotEmpty()) {
+            Text(
+                text = metabolism.warningTip,
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedMist,
+                modifier = Modifier.testTag("metabolism_warning_tip"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetabolismBadge(
+    label: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    tag: String,
+) {
+    Box(
+        modifier = modifier
+            .background(color.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+            .border(1.dp, color.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

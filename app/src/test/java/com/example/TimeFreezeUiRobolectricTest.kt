@@ -184,12 +184,19 @@ class TimeFreezeUiRobolectricTest {
             }
         }
 
-        // World mode, swimming, animal count, and controller badges are omitted from CDDA status bar
+        // Biome/phase card, world mode, swimming, animal count, and controller badges are omitted from CDDA HUD
+        composeTestRule.onNodeWithTag("hud_phase_card").assertDoesNotExist()
         composeTestRule.onNodeWithTag("hud_mode_pill").assertDoesNotExist()
         composeTestRule.onNodeWithTag("hud_swim_pill").assertDoesNotExist()
         composeTestRule.onNodeWithTag("hud_animal_count_pill").assertDoesNotExist()
         composeTestRule.onNodeWithTag("hud_gamepad_pill").assertDoesNotExist()
 
+        // CDDA Zone card occupies the top-left slot directly above the status bar
+        composeTestRule.onNodeWithTag("hud_cdda_zone_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_district_pill", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_cdda_zone_detail", useUnmergedTree = true).assertIsDisplayed()
+
+        val zoneCardBounds = composeTestRule.onNodeWithTag("hud_cdda_zone_card").getUnclippedBoundsInRoot()
         val statusBarBounds = composeTestRule.onNodeWithTag("hud_status_bar").getUnclippedBoundsInRoot()
         val timePillBounds = composeTestRule.onNodeWithTag("hud_time_scale_pill").getUnclippedBoundsInRoot()
         val stealthPillBounds = composeTestRule.onNodeWithTag("hud_stealth_pill").getUnclippedBoundsInRoot()
@@ -200,6 +207,10 @@ class TimeFreezeUiRobolectricTest {
         val stealthHeight = stealthPillBounds.bottom - stealthPillBounds.top
         val fpsBounds = composeTestRule.onNodeWithTag("hud_fps_pill").getUnclippedBoundsInRoot()
         val fpsHeight = fpsBounds.bottom - fpsBounds.top
+        assertTrue(
+            "Top-left CDDA zone card must sit above the status bar (zone=$zoneCardBounds, status=$statusBarBounds)",
+            zoneCardBounds.bottom <= statusBarBounds.top + 2.dp,
+        )
         assertTrue(
             "Status bar should stay near the top (status=$statusBarBounds, time=$timePillBounds, stealth=$stealthPillBounds, fps=$fpsBounds, sneak=$sneakBounds, run=$runBounds)",
             timePillBounds.top < 70.dp && statusBarBounds.bottom <= sneakBounds.top + 4.dp,
@@ -212,6 +223,30 @@ class TimeFreezeUiRobolectricTest {
             "Stealth & FPS pills must stay single-line like time pill (stealthH=$stealthHeight, fpsH=$fpsHeight, timeH=$timeHeight)",
             stealthHeight <= timeHeight + 4.dp && fpsHeight <= timeHeight + 4.dp,
         )
+    }
+
+    @Test
+    fun traditionalModeKeepsPhaseCardAndOmitsCddaZoneCard() {
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                GameHudOverlay(
+                    hud = HudSnapshot(
+                        loaded = true,
+                        worldMode = WorldMode.TRADITIONAL,
+                        phaseIndex = 0,
+                        phaseName = "Plains",
+                    ),
+                    input = InputState(),
+                    touchSettings = TouchSettings(),
+                    onCommand = {},
+                    onToggleDrawer = {},
+                    onTogglePause = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("hud_phase_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_cdda_zone_card").assertDoesNotExist()
     }
 
     @Test

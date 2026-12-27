@@ -113,10 +113,41 @@ object FoodSpoilageEngine {
         return ((maxLife - slot.spoilSeconds.coerceAtLeast(0f)) / maxLife).coerceIn(0f, 1f)
     }
 
-    /** Human-readable shelf status badge (e.g., "FRESH 38m", "OLD 9m", "ROTTEN"). */
-    fun badgeLabel(slot: InventorySlot): String? {
+    const val FREEZE_TEMP_C = 0f
+
+    /** True for foods and liquids that freeze solid below 0°C when unheated. */
+    fun isFreezable(itemId: Int): Boolean =
+        isPerishable(itemId) ||
+            itemId == ItemId.WATER_BOTTLE ||
+            itemId == ItemId.MURKY_WATER ||
+            itemId == ItemId.HERBAL_TEA ||
+            itemId == ItemId.WATER_JERRYCAN ||
+            itemId == ItemId.COOKING_POT ||
+            itemId == ItemId.METAL_CANTEEN ||
+            itemId == ItemId.MILK_BUCKET
+
+    /** True when the item freezes due to sub-zero ambient temperature and lacks nearby heat/fridge thaw. */
+    fun isFrozen(
+        itemId: Int,
+        ambientTempC: Float,
+        nearHeat: Boolean = false,
+        inPoweredFridge: Boolean = false,
+    ): Boolean {
+        if (!isFreezable(itemId)) return false
+        if (nearHeat || inPoweredFridge) return false
+        return ambientTempC < FREEZE_TEMP_C
+    }
+
+    /** Human-readable shelf status badge (e.g., "FROZEN", "FRESH 38m", "OLD 9m", "ROTTEN"). */
+    fun badgeLabel(
+        slot: InventorySlot,
+        ambientTempC: Float = 18f,
+        nearHeat: Boolean = false,
+    ): String? {
+        if (slot.isEmpty) return null
+        if (isFrozen(slot.itemId, ambientTempC, nearHeat = nearHeat)) return "FROZEN"
         val maxLife = maxShelfLifeSeconds(slot.itemId)
-        if (slot.isEmpty || maxLife <= 0f) return null
+        if (maxLife <= 0f) return null
         val tier = tierFor(slot)
         if (tier == FreshnessTier.ROTTEN) return "ROTTEN"
         val remSec = (maxLife - slot.spoilSeconds).coerceAtLeast(0f).roundToInt()
@@ -147,6 +178,8 @@ object FoodSpoilageEngine {
         dtSeconds: Float,
         ambientTempC: Float,
         isUnderground: Boolean,
+        nearHeat: Boolean = false,
+        inPoweredFridge: Boolean = false,
     ): Boolean {
         if (dtSeconds <= 0f) return false
         val rate = rotRateMultiplier(ambientTempC, isUnderground)
@@ -155,6 +188,7 @@ object FoodSpoilageEngine {
         for (i in slots.indices) {
             val s = slots[i]
             if (s.isEmpty) continue
+            if (isFrozen(s.itemId, ambientTempC, nearHeat = nearHeat, inPoweredFridge = inPoweredFridge)) continue
             val maxLife = maxShelfLifeSeconds(s.itemId)
             if (maxLife <= 0f) continue
             val cap = maxLife * 1.05f

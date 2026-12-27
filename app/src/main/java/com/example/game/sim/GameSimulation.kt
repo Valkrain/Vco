@@ -331,9 +331,16 @@ class GameSimulation(
     val cddaMutations = com.example.game.core.CddaMutationState()
     val cddaTraps = com.example.game.core.CddaTrapManager()
     val cddaPowerGrid = com.example.game.core.CddaPowerGridManager()
+    val cddaMetabolism = com.example.game.core.CddaMetabolismState()
+    val cddaPreservation = com.example.game.core.CddaPreservationSystem()
+    val cddaFireAndSmoke = com.example.game.core.CddaFireAndSmokeEngine()
     val worldUnlockLedger = com.example.game.core.CddaWorldUnlockLedger()
+    val cddaCraftQueue = com.example.game.core.CddaCraftQueueManager()
+    val cddaButchery = com.example.game.core.CddaAnimalButcheryManager()
+    val cddaBoilStations = com.example.game.core.HeatBoilStationManager()
     var inspectedPowerNodeCoord: com.example.game.core.ContainerCoord? = null
     internal val tier3BHandler = CddaTier3BHandler(this)
+    internal val tier5Handler = CddaTier5Handler(this)
     val weatherState = com.example.game.core.WeatherAndSeasonState()
     val overmapState = com.example.game.core.OvermapState()
     private var lastOvermapOmX: Int = Int.MIN_VALUE
@@ -436,6 +443,11 @@ class GameSimulation(
         } else if (needsScalarHeal && resolvedMed != null) {
             health = (health + resolvedMed.healedAmount).coerceAtMost(maxHealth)
         }
+        if (worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            cddaMetabolism.onTakeMedication(itemId)?.let { warn ->
+                showToast(warn, 0xFFF59E0B)
+            }
+        }
         refreshCddaMovementStats()
         audio.playPickup()
         showToast("${outcome.message} (+${"%.1f".format(medSec)}s)", outcome.accentHex)
@@ -476,6 +488,13 @@ class GameSimulation(
         } else {
             InventoryOps.deduct(slots, listOf(com.example.game.core.RecipeIngredient(itemId, 1)))
         }
+        if (worldMode == WorldMode.TIME_FREEZE_DEBUG &&
+            (itemId == com.example.game.core.ItemId.WATER_BOTTLE ||
+                itemId == com.example.game.core.ItemId.HERBAL_TEA ||
+                itemId == com.example.game.core.ItemId.MURKY_WATER)
+        ) {
+            InventoryOps.addItem(slots, com.example.game.core.ItemId.EMPTY_BOTTLE, 1)
+        }
         if (itemId == com.example.game.core.ItemId.WATER_BOTTLE) {
             burnTimer = 0f
             hunger = (hunger + 2.0f).coerceAtMost(20f)
@@ -514,6 +533,14 @@ class GameSimulation(
         val slot = slots[slotIndex]
         if (slot.isEmpty) return false
         val def = com.example.game.core.ItemRegistry.get(slot.itemId) ?: return false
+        if (worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            val isSheltered = zombieAndStealthSystem.isPlayerSheltered()
+            val carryTemp = weatherState.effectiveAirTempC(isSheltered, playerY < 0f, nearHeatSource = isNearCampfire())
+            if (com.example.game.core.FoodSpoilageEngine.isFrozen(slot.itemId, carryTemp, nearHeat = isNearCampfire())) {
+                showToast("${def.name} is FROZEN! Warm it near a Campfire or Stove first.", 0xFF38BDF8)
+                return false
+            }
+        }
         val tier = com.example.game.core.FoodSpoilageEngine.tierFor(slot)
         val eval = com.example.game.core.FoodSpoilageEngine.evaluateConsumption(slot.itemId, tier)
         if (hunger >= 20f && health >= maxHealth && eval.moraleBonus <= 0 && tier != com.example.game.core.FreshnessTier.ROTTEN) {
@@ -572,6 +599,11 @@ class GameSimulation(
             adjustSkillXp(com.example.game.core.SkillId.FOOD_HANDLING, 6, announce = false)
         }
 
+        if (worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            cddaMetabolism.onConsumeFood(slot.itemId, tier, hungerGain)?.let { warn ->
+                showToast(warn, 0xFFF59E0B)
+            }
+        }
         val nc = slot.count - 1
         slots[slotIndex] = if (nc <= 0) InventorySlot() else slot.copy(count = nc)
         val eatSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
@@ -660,6 +692,8 @@ class GameSimulation(
             dtSeconds = spoilageDt,
             ambientTempC = carryTemp,
             isUnderground = isUnderground,
+            nearHeat = nearFire,
+            inPoweredFridge = nearFridge,
         )
         if (newlyRotted) {
             showToast("Food in your pack has spoiled!", 0xFFEF4444)
@@ -670,6 +704,150 @@ class GameSimulation(
             ambientTempC = weatherState.ambientTempC,
             unpackY = { GrowthNode.unpackY(it) },
         )
+        tickCddaV4Systems(dt, isSheltered = isSheltered, nearFire = nearFire)
+    }
+
+    /** Advances v4 metabolism, rain funnels/smoking racks, bounded fire spread, and indoor smoke hazard. */
+    private fun tickCddaV4Systems(dt: Float, isSheltered: Boolean, nearFire: Boolean) {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG || dt <= 0f) return
+        val exertion = when (currentMoveMode) {
+            com.example.game.core.CddaMoveMode.SPRINT -> 1.65f
+            com.example.game.core.CddaMoveMode.RUN -> 1.25f
+            else -> 1.0f
+        }
+        cddaMetabolism.tick(dt, exertion)
+        cddaPreservation.tick(
+            dtSeconds = dt,
+            weather = weatherState.weather,
+            isSkyExposed = { x, y, z -> isSkyExposedAt(x, y, z) },
+            isNearHeatSource = { x, y, z -> hasHeatSourceNear(x, y, z) },
+        )
+        cddaButchery.tick(dt)
+        cddaBoilStations.tick(dt) { bx, by, bz ->
+            world.inBounds(bx, by, bz) && (world.getBlock(bx, by, bz) == BlockId.CAMPFIRE || world.getBlock(bx, by, bz) == BlockId.WOOD_STOVE)
+        }
+        val fireResult = cddaFireAndSmoke.tickFires(
+            dtSeconds = dt,
+            playerX = playerX,
+            playerY = playerY,
+            playerZ = playerZ,
+            getBlock = { x, y, z -> if (world.inBounds(x, y, z)) world.getBlock(x, y, z) else BlockId.STONE },
+            rng = rng,
+        )
+        if (fireResult.newlyIgnited.isNotEmpty()) {
+            showToast("Fire is spreading nearby!", 0xFFF59E0B)
+        }
+        for (burned in fireResult.burnedOut) {
+            if (world.inBounds(burned.x, burned.y, burned.z)) {
+                val below = if (world.inBounds(burned.x, burned.y - 1, burned.z)) world.getBlock(burned.x, burned.y - 1, burned.z) else BlockId.AIR
+                val next = if (BlockRegistry.isSolid(below)) BlockId.ASH_DEBRIS else BlockId.AIR
+                world.setBlock(burned.x, burned.y, burned.z, next)
+            }
+        }
+        val extraHeat = if (nearFire) {
+            listOf(com.example.game.core.ContainerCoord(playerX.toInt(), playerY.toInt(), playerZ.toInt()))
+        } else emptyList()
+        val wornFilter = run {
+            val head = slots[com.example.game.core.ArmorSlot.HELMET.slotIndex]
+            if (!head.isEmpty) com.example.game.core.ItemRegistry.get(head.itemId)?.filterDefense ?: 0f else 0f
+        }
+        val smoke = cddaFireAndSmoke.sampleSmokeExposure(
+            playerX = playerX,
+            playerY = playerY + 1.4f,
+            playerZ = playerZ,
+            isIndoors = isSheltered,
+            wornFilterDefense = wornFilter,
+            extraHeatSources = extraHeat,
+        )
+        val inhaleDmg = cddaFireAndSmoke.consumeInhalationTick(dt)
+        if (inhaleDmg > 0f && smoke.isCoughing) {
+            cddaSurvival.applyLimbDamage(
+                rawDamage = inhaleDmg,
+                rng = rng,
+                forcedLimb = com.example.game.core.LimbZone.TORSO,
+                bleedChance = 0f,
+                heavyBleedChance = 0f,
+                deepBiteChance = 0f,
+            )
+            cddaSurvival.pain = (cddaSurvival.pain + 2.0f).coerceAtMost(com.example.game.core.CddaSurvivalState.MAX_PAIN)
+            cddaSurvival.recordMoraleEvent("smoke_cough", "Smoke Inhalation", -10, 60f, com.example.game.core.MoraleCategory.DISGUST)
+            syncScalarHealthFromLimbs()
+            showToast("Coughing in thick smoke! Equip a Gas Mask.", 0xFFEF4444)
+        }
+    }
+
+    private fun isSkyExposedAt(x: Int, y: Int, z: Int): Boolean {
+        for (cy in (y + 1)..(y + 18)) {
+            if (!world.inBounds(x, cy, z)) return true
+            if (BlockRegistry.isOpaque(world.getBlock(x, cy, z))) return false
+        }
+        return true
+    }
+
+    private fun hasHeatSourceNear(x: Int, y: Int, z: Int): Boolean {
+        for (dx in -2..2) for (dy in -1..1) for (dz in -2..2) {
+            val bx = x + dx
+            val by = y + dy
+            val bz = z + dz
+            if (!world.inBounds(bx, by, bz)) continue
+            val b = world.getBlock(bx, by, bz)
+            if (b == BlockId.CAMPFIRE || b == BlockId.WOOD_STOVE || b == BlockId.FIRE) return true
+        }
+        return false
+    }
+
+    fun handleInteractRainFunnel(x: Int, y: Int, z: Int) {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        val outcome = com.example.game.core.CddaLiquidSystem.fillFromRainFunnel(slots) { req ->
+            cddaPreservation.drawWaterFromFunnel(x, y, z, req)
+        }
+        if (outcome.succeeded) {
+            audio.playPickup()
+            saveDirty = true
+        }
+        showToast(outcome.message, outcome.accentHex)
+        refreshCddaMovementStats()
+        pushHudSnapshot()
+    }
+
+    fun handleInteractSmokingRack(x: Int, y: Int, z: Int, retrieve: Boolean) {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        if (retrieve) {
+            val outItem = cddaPreservation.retrieveFromRack(x, y, z)
+            if (outItem != null) {
+                InventoryOps.addItem(slots, outItem, 1)
+                audio.playPickup()
+                showToast("Retrieved ${com.example.game.core.ItemRegistry.nameOf(outItem)}", 0xFF34D399)
+                adjustSkillXp(com.example.game.core.SkillId.FOOD_HANDLING, 10, announce = false)
+                saveDirty = true
+            } else {
+                showToast("Ration is still drying...", 0xFFF59E0B)
+            }
+        } else {
+            val slotIdx = (0 until 36).firstOrNull {
+                !slots[it].isEmpty && com.example.game.core.CddaPreservationSystem.isSmokable(slots[it].itemId)
+            }
+            if (slotIdx == null) {
+                showToast("Need raw meat, fish, berries, or apple to load.", 0xFFF59E0B)
+                pushHudSnapshot()
+                return
+            }
+            val s = slots[slotIdx]
+            if (cddaPreservation.loadRack(x, y, z, s.itemId)) {
+                val nc = s.count - 1
+                slots[slotIdx] = if (nc <= 0) InventorySlot() else s.copy(count = nc)
+                audio.playPlace()
+                showToast("Loaded ${com.example.game.core.ItemRegistry.nameOf(s.itemId)} onto Smoking Rack", 0xFF34D399)
+                saveDirty = true
+            } else {
+                showToast("Smoking Rack is already occupied.", 0xFFF59E0B)
+            }
+        }
+        pushHudSnapshot()
+    }
+
+    fun handleDrinkFromJerrycan(slotIndex: Int) {
+        tier5Handler.drinkLiquidSlot(slotIndex)
     }
 
     fun handleRestOrSleep(hours: Float) {
@@ -857,7 +1035,8 @@ class GameSimulation(
             slowActive = slowTimer > 0f,
             speedBonus = ath.speedBonus + mMod.speedBonus,
         )
-        cddaSpeed = (baseSpeed - cddaSurvival.speedPenaltyPoints())
+        val metabSpeed = (baseSpeed * cddaMetabolism.moveSpeedMultiplier).toInt()
+        cddaSpeed = (metabSpeed - cddaSurvival.speedPenaltyPoints())
             .coerceIn(com.example.game.core.CddaMovementAndTime.MIN_SPEED, com.example.game.core.CddaMovementAndTime.MAX_SPEED)
         currentMoveCost = com.example.game.core.CddaMovementAndTime.moveCost(
             terrainCost = terrainCost,
@@ -1195,6 +1374,25 @@ class GameSimulation(
                 val inspected = inspectedPowerNodeCoord
                 if (inspected != null && inspected.x == wx && inspected.y == wy && inspected.z == wz) {
                     inspectedPowerNodeCoord = null
+                }
+            }
+            if (oldId != newId) {
+                if (newId == BlockId.RAIN_FUNNEL) cddaPreservation.registerFunnel(wx, wy, wz)
+                if (newId == BlockId.SMOKING_RACK) cddaPreservation.registerRack(wx, wy, wz)
+                if (newId == BlockId.BUTCHER_RACK) cddaButchery.registerRack(wx, wy, wz)
+                if (oldId == BlockId.RAIN_FUNNEL || oldId == BlockId.SMOKING_RACK) {
+                    cddaPreservation.removeStation(wx, wy, wz)
+                }
+                if (oldId == BlockId.BUTCHER_RACK) {
+                    cddaButchery.removeRack(wx, wy, wz)
+                }
+                if (oldId == BlockId.CAMPFIRE || oldId == BlockId.WOOD_STOVE) {
+                    cddaBoilStations.removeAt(wx, wy, wz)
+                }
+                if (newId == BlockId.FIRE && worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    cddaFireAndSmoke.ignite(wx, wy, wz, oldId)
+                } else if (oldId != newId && !com.example.game.core.CddaFireAndSmokeEngine.isFlammable(newId)) {
+                    cddaFireAndSmoke.extinguish(wx, wy, wz)
                 }
             }
             com.example.game.core.VoxelLightEngine.onBlockChanged(
@@ -1779,6 +1977,9 @@ class GameSimulation(
                     inspectedPowerNodeCoord = null
                     pushHudSnapshot()
                 }
+                is GameCommand.InteractRainFunnel -> handleInteractRainFunnel(cmd.x, cmd.y, cmd.z)
+                is GameCommand.InteractSmokingRack -> handleInteractSmokingRack(cmd.x, cmd.y, cmd.z, cmd.retrieve)
+                is GameCommand.DrinkFromJerrycan -> handleDrinkFromJerrycan(cmd.slotIndex)
                 is GameCommand.AddOvermapNote -> {
                     overmapState.addNote(cmd.omX, cmd.omZ, cmd.zTier, cmd.label, cmd.accentHex)
                     saveDirty = true
@@ -1794,6 +1995,18 @@ class GameSimulation(
                         pushHudSnapshot()
                     }
                 }
+                is GameCommand.DisassembleSlot -> tier5Handler.startDisassembleSlot(cmd.slotIndex)
+                is GameCommand.RepairToolSlot -> tier5Handler.startRepairToolSlot(cmd.slotIndex)
+                is GameCommand.CraftBatch -> tier5Handler.handleCraftBatch(cmd.recipeId, cmd.station, cmd.count)
+                GameCommand.CancelCraftQueue -> tier5Handler.handleCancelCraftQueue()
+                is GameCommand.FieldDressCorpse -> tier5Handler.startFieldDressCorpse(cmd.corpseId)
+                is GameCommand.ButcherCorpse -> tier5Handler.startButcherCorpse(cmd.corpseId, cmd.onRack)
+                is GameCommand.DissectZombieCorpse -> tier5Handler.startDissectZombieCorpse(cmd.corpseId)
+                is GameCommand.InteractButcherRack -> tier5Handler.handleInteractButcherRack(cmd.x, cmd.y, cmd.z, cmd.hangNearest)
+                GameCommand.ScoopNaturalWater -> tier5Handler.scoopNaturalWater()
+                is GameCommand.DecantFluid -> tier5Handler.decantFluid(cmd.fromSlot, cmd.toSlot)
+                is GameCommand.DrinkLiquidSlot -> tier5Handler.drinkLiquidSlot(cmd.slotIndex)
+                is GameCommand.InteractHeatStation -> tier5Handler.handleInteractHeatStation(cmd.x, cmd.y, cmd.z, cmd.recipeKind, cmd.collect)
             }
         }
     }

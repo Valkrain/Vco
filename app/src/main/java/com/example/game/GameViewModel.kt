@@ -7,7 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.game.audio.ProceduralAudioEngine
 import com.example.game.core.BlockId
 import com.example.game.core.BossProgressRecord
-import com.example.game.core.CDDA_TIER3B_SAVE_VERSION
+import com.example.game.core.CDDA_TIER5_SAVE_VERSION
 import com.example.game.core.CddaCharacterBuild
 import com.example.game.core.CddaCharacterCreatorTarget
 import com.example.game.core.CddaCharacterSummary
@@ -151,7 +151,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 lastSavedAtMs = entity.lastSavedAt,
                 hasExternalBackup = entity.slotId in extSlotIds,
                 worldSeed = entity.worldSeed,
-                isLegacyIncompatible = (mode == WorldMode.TIME_FREEZE_DEBUG && entity.cddaSaveVersion < CDDA_TIER3B_SAVE_VERSION),
+                isLegacyIncompatible = (mode == WorldMode.TIME_FREEZE_DEBUG && entity.cddaSaveVersion < CDDA_TIER5_SAVE_VERSION),
                 characterCount = slotChars.size,
                 activeCharacterName = activeChar?.characterName.orEmpty(),
                 worldUnlockCount = if (mode == WorldMode.TIME_FREEZE_DEBUG) unlockCounts[entity.slotId] ?: 0 else 0,
@@ -356,7 +356,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun launchCddaCharacter(target: CddaCharacterCreatorTarget, rawBuild: CddaCharacterBuild) {
         val stampedBuild = rawBuild.copy(
             characterId = generateUniqueCharacterId(),
-            saveVersion = CDDA_TIER3B_SAVE_VERSION,
+            saveVersion = CDDA_TIER5_SAVE_VERSION,
         )
         _pendingCharacterCreator.value = null
         _legacySaveNotice.value = null
@@ -656,7 +656,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
             val resolvedBuild = if (mode == WorldMode.TIME_FREEZE_DEBUG) {
                 (characterBuild ?: CddaCharacterBuild.defaultSurvivor(characterId = generateUniqueCharacterId()))
-                    .copy(saveVersion = CDDA_TIER3B_SAVE_VERSION)
+                    .copy(saveVersion = CDDA_TIER5_SAVE_VERSION)
             } else null
             commands.post(
                 GameCommand.NewWorld(

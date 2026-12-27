@@ -232,6 +232,66 @@ object CddaItemCatalog {
             iconStyle = IconStyle.CAMP_FLARE,
             scope = ContentScope.CDDA,
         ),
+        ItemDef(
+            id = ItemId.EMPTY_BOTTLE,
+            name = "Empty Bottle",
+            category = ItemCategory.MATERIAL,
+            maxStack = 16,
+            primaryColor = 0xFF7DD3FC.toInt(),
+            secondaryColor = 0xFF334155.toInt(),
+            iconStyle = IconStyle.EMPTY_BOTTLE_ICON,
+            scope = ContentScope.CDDA,
+        ),
+        ItemDef(
+            id = ItemId.RAW_HIDE,
+            name = "Raw Hide",
+            category = ItemCategory.MATERIAL,
+            maxStack = 16,
+            primaryColor = 0xFF9C6644.toInt(),
+            secondaryColor = 0xFF5C3A21.toInt(),
+            iconStyle = IconStyle.RAW_HIDE,
+            scope = ContentScope.CDDA,
+        ),
+        ItemDef(
+            id = ItemId.FAT_TALLOW,
+            name = "Fat & Tallow",
+            category = ItemCategory.MATERIAL,
+            maxStack = 32,
+            primaryColor = 0xFFFDE68A.toInt(),
+            secondaryColor = 0xFFD97706.toInt(),
+            iconStyle = IconStyle.FAT_TALLOW,
+            scope = ContentScope.CDDA,
+        ),
+        ItemDef(
+            id = ItemId.ANIMAL_BONE,
+            name = "Animal Bone",
+            category = ItemCategory.MATERIAL,
+            maxStack = 32,
+            primaryColor = 0xFFF1F5F9.toInt(),
+            secondaryColor = 0xFF94A3B8.toInt(),
+            iconStyle = IconStyle.ANIMAL_BONE,
+            scope = ContentScope.CDDA,
+        ),
+        ItemDef(
+            id = ItemId.SINEW,
+            name = "Sinew",
+            category = ItemCategory.MATERIAL,
+            maxStack = 32,
+            primaryColor = 0xFFE2C49A.toInt(),
+            secondaryColor = 0xFF8C6B42.toInt(),
+            iconStyle = IconStyle.SINEW_FIBER,
+            scope = ContentScope.CDDA,
+        ),
+        ItemDef(
+            id = ItemId.LAMP_OIL,
+            name = "Lamp Oil",
+            category = ItemCategory.MATERIAL,
+            maxStack = 1,
+            primaryColor = 0xFFF59E0B.toInt(),
+            secondaryColor = 0xFF475569.toInt(),
+            iconStyle = IconStyle.LAMP_OIL,
+            scope = ContentScope.CDDA,
+        ),
     )
 
     val MEDICAL: List<ItemDef> = listOf(
@@ -761,6 +821,18 @@ object CddaItemCatalog {
             iconStyle = IconStyle.CANNED_STEW,
             scope = ContentScope.CDDA,
         ),
+        ItemDef(
+            id = ItemId.METAL_CANTEEN,
+            name = "Metal Canteen",
+            category = ItemCategory.FOOD,
+            maxStack = 1,
+            healAmount = 0f,
+            hungerAmount = 0f,
+            primaryColor = 0xFF64748B.toInt(),
+            secondaryColor = OLIVE_MID,
+            iconStyle = IconStyle.METAL_CANTEEN,
+            scope = ContentScope.CDDA,
+        ),
     )
 
     val TOOLS: List<ItemDef> = listOf(
@@ -1049,6 +1121,32 @@ object CddaItemCatalog {
             iconStyle = IconStyle.STONE_HAMMER,
             scope = ContentScope.CDDA,
         ),
+        ItemDef(
+            id = ItemId.SCREWDRIVER,
+            name = "Screwdriver",
+            category = ItemCategory.TOOL,
+            maxStack = 1,
+            toolType = ToolType.NONE,
+            toolTier = ToolTier.IRON,
+            attackDamage = 3.8f,
+            primaryColor = 0xFFF59E0B.toInt(),
+            secondaryColor = STEEL_MID,
+            iconStyle = IconStyle.SCREWDRIVER_TOOL,
+            scope = ContentScope.CDDA,
+        ),
+        ItemDef(
+            id = ItemId.COOKING_POT,
+            name = "Cooking Pot",
+            category = ItemCategory.TOOL,
+            maxStack = 1,
+            toolType = ToolType.NONE,
+            toolTier = ToolTier.IRON,
+            attackDamage = 3.5f,
+            primaryColor = 0xFF94A3B8.toInt(),
+            secondaryColor = STEEL_DARK,
+            iconStyle = IconStyle.COOKING_POT,
+            scope = ContentScope.CDDA,
+        ),
     )
 
     private val BOOKS_AND_FOLDERS: List<ItemDef> = CddaBookCatalog.ALL_BOOKS.map { spec ->
@@ -1089,6 +1187,12 @@ object CddaItemCatalog {
         ItemDef(ItemId.SERUM_MEDICAL, "Medical Serum", ItemCategory.FOOD, maxStack = 8, primaryColor = 0xFF34D399.toInt(), secondaryColor = 0xFF064E3B.toInt(), iconStyle = IconStyle.SERUM_VIAL, scope = ContentScope.CDDA),
         ItemDef(ItemId.SERUM_CHITIN, "Chitin Serum", ItemCategory.FOOD, maxStack = 8, primaryColor = 0xFFA78BFA.toInt(), secondaryColor = 0xFF4C1D95.toInt(), iconStyle = IconStyle.SERUM_VIAL, scope = ContentScope.CDDA),
         ItemDef(ItemId.PURIFIER_VIAL, "Purifier Serum", ItemCategory.FOOD, maxStack = 8, primaryColor = 0xFFE2E8F0.toInt(), secondaryColor = 0xFF0EA5E9.toInt(), iconStyle = IconStyle.PURIFIER_VIAL, scope = ContentScope.CDDA),
+        // v4 Renewable Water & Preservation (566..568)
+        ItemDef(ItemId.WATER_JERRYCAN, "Water Jerrycan", ItemCategory.FOOD, maxStack = 1, healAmount = 0f, hungerAmount = 0f, primaryColor = 0xFF0EA5E9.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.WATER_JERRYCAN, scope = ContentScope.CDDA),
+        ItemDef(ItemId.ITEM_RAIN_FUNNEL, "Rain Funnel", ItemCategory.BLOCK, maxStack = 4, placeBlockId = BlockId.RAIN_FUNNEL, primaryColor = 0xFF38BDF8.toInt(), secondaryColor = 0xFF475569.toInt(), iconStyle = IconStyle.RAIN_FUNNEL_ICON, scope = ContentScope.CDDA),
+        ItemDef(ItemId.ITEM_SMOKING_RACK, "Smoking Rack", ItemCategory.BLOCK, maxStack = 4, placeBlockId = BlockId.SMOKING_RACK, primaryColor = 0xFF9C6D46.toInt(), secondaryColor = 0xFF543820.toInt(), iconStyle = IconStyle.SMOKING_RACK_ICON, scope = ContentScope.CDDA),
+        // v5 Field Butchery Station (578)
+        ItemDef(ItemId.ITEM_BUTCHER_RACK, "Butcher's Rack", ItemCategory.BLOCK, maxStack = 4, placeBlockId = BlockId.BUTCHER_RACK, primaryColor = 0xFF8C4A32.toInt(), secondaryColor = 0xFF4A2511.toInt(), iconStyle = IconStyle.BUTCHER_RACK_ICON, scope = ContentScope.CDDA),
     ) + BionicId.entries.map { b ->
         ItemDef(
             id = b.itemId,

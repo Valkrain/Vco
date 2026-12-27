@@ -101,6 +101,9 @@
     <string name="hud_fps_coords">%1$d FPS · %2$s · %3$s</string>
     <string name="hud_dragon_name">ENDER VOID DRAGON</string>
     <string name="hud_cd_phase">Phase</string>
+    <string name="hud_cd_cdda_zone">Current Zone</string>
+    <string name="hud_cdda_zone_title_special">%1$s · %2$s</string>
+    <string name="hud_cdda_zone_meta">%1$s · (%2$d, %3$d)</string>
     <string name="hud_cd_swimming">Swimming</string>
     <string name="hud_cd_farm_animals">Farm Animals</string>
     <string name="hud_cd_controller_connected">Controller Connected</string>
@@ -670,4 +673,21 @@
     <string name="cdda_inspector_garment_status">%1$s %2$s · Cov %3$d%% · %4$d/%5$d</string>
     <string name="cdda_inspector_repair_garment">REPAIR</string>
     <string name="cdda_inspector_reinforce_garment">REINFORCE ++</string>
+
+    <!-- CDDA Tier 5: Disassembly, Tool Repair, Batch Queue, Butchery & Liquids -->
+    <string name="cdda_inspector_tool_cond">Tool Cond: %1$d/%2$d</string>
+    <string name="cdda_inspector_disassemble">DISASSEMBLE</string>
+    <string name="cdda_inspector_repair_tool">REPAIR TOOL</string>
+    <string name="cdda_inspector_drink_vessel">DRINK</string>
+    <string name="cdda_inspector_pour_vessel">POUR</string>
+    <string name="cdda_craft_queue_header">Batch Queue: %1$s</string>
+    <string name="cdda_craft_queue_clear">Clear Queue</string>
+    <string name="cdda_batch_x3">×3</string>
+    <string name="cdda_batch_x5">×5</string>
+    <string name="cdda_batch_max">MAX</string>
+    <string name="decant_dialog_title">Pour Liquid</string>
+    <string name="decant_dialog_from">From: %1$s (%2$s)</string>
+    <string name="decant_dialog_empty">No other liquid containers or bottles in pack.</string>
+    <string name="decant_dialog_transfer">Pour</string>
+    <string name="decant_dialog_close">Close</string>
 </resources>
