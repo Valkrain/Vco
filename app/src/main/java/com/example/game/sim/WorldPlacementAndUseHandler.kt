@@ -54,6 +54,10 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
         dx: Float, dy: Float, dz: Float,
         hitOverride: RaycastHit?,
     ) {
+        if (sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return
+        }
         val held = sim.slots[sim.selectedHotbarIndex]
         val heldDef = ItemRegistry.get(held.itemId)
         val holdingPlaceableBlock = heldDef != null && heldDef.placeBlockId != BlockId.AIR

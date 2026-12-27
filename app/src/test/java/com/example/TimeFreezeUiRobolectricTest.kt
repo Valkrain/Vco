@@ -19,6 +19,8 @@ import com.example.game.core.BlueprintPlacementHudState
 import com.example.game.core.BodyMedicalHudState
 import com.example.game.core.CddaEncumbranceHudState
 import com.example.game.core.ChestSessionHud
+import com.example.game.core.ContextActionKind
+import com.example.game.core.ContextActionPrompt
 import com.example.game.core.CraftStation
 import com.example.game.core.FurnitureStationBonuses
 import com.example.game.core.GameCommand
@@ -27,6 +29,7 @@ import com.example.game.core.InputState
 import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemId
+import com.example.game.core.LadderHudState
 import com.example.game.core.NearbyGroundDropHud
 import com.example.game.core.StealthAlertLevel
 import com.example.game.core.StealthHudState
@@ -569,4 +572,168 @@ class TimeFreezeUiRobolectricTest {
             .assertIsDisplayed()
             .assertTextEquals("2")
     }
+
+    @Test
+    fun cddaHudShowsBreakingStatusPillAndTimedWorldDismantleIndicators() {
+        val commands = mutableListOf<GameCommand>()
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                GameHudOverlay(
+                    hud = HudSnapshot(
+                        loaded = true,
+                        worldMode = WorldMode.TIME_FREEZE_DEBUG,
+                        breakProgress = 0.35f,
+                        breakingStatusText = "Breaking Urban Brick Wall • ~1m 22s • Heavy wear",
+                        breakingHintText = "Faster: Dismantle (~14s)",
+                        targetedFurnitureActions = TargetedFurnitureHudState(
+                            x = 12,
+                            y = 4,
+                            z = -6,
+                            name = "Urban Brick Wall",
+                            isGhost = false,
+                            canDeconstruct = true,
+                            canDrag = false,
+                            deconstructDurationLabel = "~14s",
+                            hasDeconstructTool = true,
+                        ),
+                    ),
+                    input = InputState(),
+                    touchSettings = TouchSettings(),
+                    onCommand = { commands.add(it) },
+                    onToggleDrawer = {},
+                    onTogglePause = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("cdda_breaking_status_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Breaking Urban Brick Wall • ~1m 22s • Heavy wear", substring = false).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Faster: Dismantle (~14s)", substring = false).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_furniture_deconstruct")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(GameCommand.DeconstructFurniture(12, 4, -6) in commands)
+    }
+
+    @Test
+    fun cddaHudDismantleStripShowsMissingToolPromptWhenToolAbsent() {
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                GameHudOverlay(
+                    hud = HudSnapshot(
+                        loaded = true,
+                        worldMode = WorldMode.TIME_FREEZE_DEBUG,
+                        targetedFurnitureActions = TargetedFurnitureHudState(
+                            x = 3,
+                            y = 2,
+                            z = 5,
+                            name = "Security Safe",
+                            isGhost = false,
+                            canDeconstruct = true,
+                            canDrag = false,
+                            deconstructDurationLabel = "~22s",
+                            hasDeconstructTool = false,
+                            deconstructBlockedReason = "Need Heavy Breaching Tool",
+                        ),
+                    ),
+                    input = InputState(),
+                    touchSettings = TouchSettings(),
+                    onCommand = {},
+                    onToggleDrawer = {},
+                    onTogglePause = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("btn_furniture_deconstruct")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        composeTestRule.onNodeWithText("Need Heavy Breaching Tool", substring = false).assertIsDisplayed()
+    }
+
+    @Test
+    fun cddaHudShowsGripLadderToggleAndClimbDescendControlsWithHandsOccupiedBadge() {
+        val commands = mutableListOf<GameCommand>()
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                GameHudOverlay(
+                    hud = HudSnapshot(
+                        loaded = true,
+                        worldMode = WorldMode.TIME_FREEZE_DEBUG,
+                        ladderHud = LadderHudState(
+                            nearLadder = true,
+                            isGripping = true,
+                            canClimbUp = true,
+                            canDescend = true,
+                            ladderX = 4,
+                            ladderY = 2,
+                            ladderZ = -3,
+                        ),
+                        isHandsOccupied = true,
+                        handsOccupiedLabel = "HANDS OCCUPIED · ON LADDER",
+                    ),
+                    input = InputState(),
+                    touchSettings = TouchSettings(),
+                    onCommand = { commands.add(it) },
+                    onToggleDrawer = {},
+                    onTogglePause = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("btn_ladder_grip")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(GameCommand.ToggleLadderGrip in commands)
+
+        composeTestRule.onNodeWithTag("btn_ladder_up")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        composeTestRule.onNodeWithTag("btn_ladder_down")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        composeTestRule.onNodeWithTag("hud_hands_occupied_badge").assertIsDisplayed()
+        composeTestRule.onNodeWithText("HANDS OCCUPIED · ON LADDER").assertIsDisplayed()
+    }
+
+    @Test
+    fun cddaHudShowsClimbFenceContextPromptAndDispatchesAction() {
+        val commands = mutableListOf<GameCommand>()
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                GameHudOverlay(
+                    hud = HudSnapshot(
+                        loaded = true,
+                        worldMode = WorldMode.TIME_FREEZE_DEBUG,
+                        contextPrompt = ContextActionPrompt(
+                            ContextActionKind.CLIMB_FENCE,
+                            "CLIMB FENCE (~2.2s · 84%)",
+                        ),
+                    ),
+                    input = InputState(),
+                    touchSettings = TouchSettings(),
+                    onCommand = { commands.add(it) },
+                    onToggleDrawer = {},
+                    onTogglePause = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("CLIMB FENCE (~2.2s · 84%)").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_context_action")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(GameCommand.TriggerContextAction in commands)
+    }
 }
+

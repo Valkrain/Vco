@@ -36,6 +36,14 @@ enum class FurnitureToolQuality(
         "Digging",
         setOf(ItemId.SCRAP_SHOVEL, ItemId.CROWBAR, ItemId.REINFORCED_CROWBAR, ItemId.PRIMITIVE_PRYBAR),
     ),
+    SCREWING(
+        "Screwdriver / Electronics",
+        setOf(ItemId.SCREWDRIVER, ItemId.WRENCH, ItemId.COMBAT_KNIFE),
+    ),
+    HEAVY_BREACH(
+        "Torch / Heavy Pry",
+        setOf(ItemId.WELDING_TORCH, ItemId.REINFORCED_CROWBAR),
+    ),
 }
 
 /** Placement support requirements for furniture ghosts. */
@@ -227,7 +235,7 @@ object CddaFurnitureCatalog {
                 failProfXp = 7,
             ),
             buildSeconds = 3.2f,
-            deconstructSeconds = 2.2f,
+            deconstructSeconds = 4.5f,
             dragSeconds = 1.6f,
             deconstructDrops = listOf(
                 FurnitureDrop(ItemId.WOOD_PLANK, 3),
@@ -264,7 +272,7 @@ object CddaFurnitureCatalog {
                 failProfXp = 6,
             ),
             buildSeconds = 2.8f,
-            deconstructSeconds = 2.0f,
+            deconstructSeconds = 4.8f,
             dragSeconds = 2.0f,
             deconstructDrops = listOf(
                 FurnitureDrop(ItemId.WOOD_PLANK, 5),
@@ -300,7 +308,7 @@ object CddaFurnitureCatalog {
                 failProfXp = 6,
             ),
             buildSeconds = 2.6f,
-            deconstructSeconds = 1.9f,
+            deconstructSeconds = 4.2f,
             dragSeconds = 1.7f,
             deconstructDrops = listOf(
                 FurnitureDrop(ItemId.WOOD_PLANK, 4),
@@ -336,7 +344,7 @@ object CddaFurnitureCatalog {
                 failProfXp = 8,
             ),
             buildSeconds = 4.2f,
-            deconstructSeconds = 3.0f,
+            deconstructSeconds = 8.5f,
             dragSeconds = 2.8f,
             deconstructDrops = listOf(
                 FurnitureDrop(ItemId.SCRAP_METAL, 5),
@@ -371,7 +379,7 @@ object CddaFurnitureCatalog {
                 failProfXp = 5,
             ),
             buildSeconds = 2.4f,
-            deconstructSeconds = 1.8f,
+            deconstructSeconds = 5.0f,
             dragSeconds = null,
             deconstructDrops = listOf(
                 FurnitureDrop(ItemId.WOOD_PLANK, 3),
@@ -409,7 +417,7 @@ object CddaFurnitureCatalog {
                 failProfXp = 8,
             ),
             buildSeconds = 4.4f,
-            deconstructSeconds = 3.2f,
+            deconstructSeconds = 9.5f,
             dragSeconds = 3.0f,
             deconstructDrops = listOf(
                 FurnitureDrop(ItemId.SCRAP_METAL, 6),
@@ -446,7 +454,7 @@ object CddaFurnitureCatalog {
                 failProfXp = 7,
             ),
             buildSeconds = 3.4f,
-            deconstructSeconds = 2.4f,
+            deconstructSeconds = 5.2f,
             dragSeconds = 2.2f,
             deconstructDrops = listOf(
                 FurnitureDrop(ItemId.WOOD_PLANK, 5),
@@ -484,7 +492,7 @@ object CddaFurnitureCatalog {
                 failProfXp = 9,
             ),
             buildSeconds = 4.6f,
-            deconstructSeconds = 3.2f,
+            deconstructSeconds = 8.0f,
             dragSeconds = 2.6f,
             deconstructDrops = listOf(
                 FurnitureDrop(ItemId.WOOD_PLANK, 6),
@@ -524,7 +532,7 @@ object CddaFurnitureCatalog {
                 failProfXp = 8,
             ),
             buildSeconds = 3.8f,
-            deconstructSeconds = 2.6f,
+            deconstructSeconds = 10.5f,
             dragSeconds = null,
             deconstructDrops = listOf(
                 FurnitureDrop(ItemId.WOOD_PLANK, 5),
@@ -562,7 +570,7 @@ object CddaFurnitureCatalog {
                 failProfXp = 7,
             ),
             buildSeconds = 3.4f,
-            deconstructSeconds = 2.0f,
+            deconstructSeconds = 4.2f,
             dragSeconds = null,
             deconstructDrops = listOf(
                 FurnitureDrop(ItemId.WOOD_PLANK, 3),
@@ -598,7 +606,7 @@ object CddaFurnitureCatalog {
                 failProfXp = 6,
             ),
             buildSeconds = 2.6f,
-            deconstructSeconds = 1.6f,
+            deconstructSeconds = 3.5f,
             dragSeconds = null,
             deconstructDrops = listOf(
                 FurnitureDrop(ItemId.CORDAGE, 2),
@@ -634,7 +642,7 @@ object CddaFurnitureCatalog {
                 failProfXp = 7,
             ),
             buildSeconds = 3.8f,
-            deconstructSeconds = 2.6f,
+            deconstructSeconds = 10.0f,
             dragSeconds = null,
             deconstructDrops = listOf(
                 FurnitureDrop(ItemId.CLOTH_RAG, 5),

@@ -369,35 +369,45 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         }
         if (!sim.world.inBounds(x, y, z)) return false
         val bid = sim.world.getBlock(x, y, z)
-        val bp = CddaFurnitureCatalog.blueprintForBlock(bid) ?: return false
-        if (distSqToBlock(x, y, z) > 32f) {
-            sim.showToast("Move closer to deconstruct ${bp.name}", 0xFFF59E0B)
+        val target = com.example.game.core.CddaBlockDestructionRules.unifiedDeconstructTargetFor(bid) ?: return false
+        if (BlockId.isCddaContainer(bid) &&
+            com.example.game.core.CddaLockSystem.isLocked(sim.world.worldSeed, x, y, z, bid, sim.unlockedContainers)
+        ) {
+            sim.showToast("${target.name} is locked — unlock or crack it before dismantling", 0xFFF59E0B)
             return false
         }
-        if (!CddaFurnitureCatalog.hasToolQuality(sim.slots, sim.drops, sim.playerX, sim.playerY, sim.playerZ, bp.toolQuality)) {
-            sim.showToast("Need ${bp.toolQuality.label} tool to deconstruct ${bp.name}", 0xFFEF4444)
+        if (distSqToBlock(x, y, z) > 32f) {
+            sim.showToast("Move closer to dismantle ${target.name}", 0xFFF59E0B)
+            return false
+        }
+        if (!CddaFurnitureCatalog.hasToolQuality(sim.slots, sim.drops, sim.playerX, sim.playerY, sim.playerZ, target.toolQuality)) {
+            sim.showToast("Need ${target.toolQuality.label} tool to dismantle ${target.name}", 0xFFEF4444)
             return false
         }
 
         sim.refreshCddaMovementStats()
-        val duration = CddaMovementAndTime.scaleDurationForSpeed(bp.deconstructSeconds, sim.cddaSpeed).coerceAtLeast(0.7f)
+        val duration = com.example.game.core.CddaBlockDestructionRules.resolvedDeconstructSeconds(
+            target = target,
+            skills = sim.skills,
+            cddaSpeed = sim.cddaSpeed,
+        )
         sim.activeCraft = ActiveCraftState(
-            recipeId = "decon_${bp.id}",
+            recipeId = "decon_${target.id}",
             station = CraftStation.WORKBENCH,
             ingredients = emptyList(),
             elapsed = 0f,
             duration = duration,
             actionKind = TimedActionKind.DECONSTRUCT_FURNITURE,
-            labelOverride = "Dismantling ${bp.name}",
+            labelOverride = "Dismantling ${target.name}",
             targetX = x,
             targetY = y,
             targetZ = z,
             targetBlockId = bid,
-            blueprintId = bp.id,
+            blueprintId = target.id,
             nextImpactElapsed = 0.55f,
         )
         sim.audio.playHit(BlockRegistry.get(bid).sound)
-        sim.zombieAndStealthSystem.emitNoise(x + 0.5f, y + 0.5f, z + 0.5f, bp.noiseDb * 0.75f)
+        sim.zombieAndStealthSystem.emitNoise(x + 0.5f, y + 0.5f, z + 0.5f, target.noiseDb * 0.75f)
         sim.pushHudSnapshot()
         return true
     }
@@ -407,33 +417,92 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         val by = active.targetY
         val bz = active.targetZ
         val bid = active.targetBlockId
-        val bp = CddaFurnitureCatalog.blueprintForBlock(bid) ?: CddaFurnitureCatalog.findById(active.blueprintId)
-        if (!sim.world.inBounds(bx, by, bz) || sim.world.getBlock(bx, by, bz) != bid || bp == null) {
+        val target = com.example.game.core.CddaBlockDestructionRules.unifiedDeconstructTargetFor(bid, active.blueprintId)
+        if (!sim.world.inBounds(bx, by, bz) || sim.world.getBlock(bx, by, bz) != bid || target == null) {
             sim.pushHudSnapshot()
             return
         }
         val packed = GrowthNode.packCoord(bx, by, bz)
-        if (BlockId.isPlayerStorageBlock(bid)) {
+        if (BlockId.isPlayerStorageBlock(bid) || bid == BlockId.CHEST) {
             sim.redstoneAndUtilitySystem.dropChestContentsOnBreak(packed, bx, by, bz)
         }
+        if (target.isLootContainer || BlockId.isCddaContainer(bid)) {
+            val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
+            val intactLoot = com.example.game.core.CddaLootTables.rollLoot(bid, district, sim.rng)
+            for (d in intactLoot) {
+                sim.spawnLootDrop(bx + 0.5f, by + 0.70f, bz + 0.5f, d.itemId, d.count)
+            }
+        }
+
         sim.world.setBlock(bx, by, bz, BlockId.AIR)
         sim.blockStates.remove(packed)
+        sim.growthNodes.remove(packed)
+        sim.signTexts.remove(packed)
         sim.blockDamageSystem.clearDamage(bx, by, bz)
         val def = BlockRegistry.get(bid)
         sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, def.sideTile, 10, def.emissive)
         sim.audio.playBreak(def.sound)
-        sim.cddaSurvival.addExertion(1.2f)
+        sim.zombieAndStealthSystem.emitNoise(bx + 0.5f, by + 0.5f, bz + 0.5f, target.noiseDb)
+        sim.cddaSurvival.addExertion(1.0f)
 
-        for (drop in bp.deconstructDrops) {
-            if (drop.count > 0) {
-                sim.spawnLootDrop(bx + 0.5f, by + 0.65f, bz + 0.5f, drop.itemId, drop.count)
+        // Apply light 1-durability tool wear on the matching tool in inventory (far gentler than brute-force bashing)
+        applyLightDeconstructToolWear(target.toolQuality)
+
+        // Recover intact structural materials
+        val fixedDrops = target.fixedDrops
+        if (fixedDrops != null) {
+            for (drop in fixedDrops) {
+                if (drop.count > 0) {
+                    sim.spawnLootDrop(bx + 0.5f, by + 0.65f, bz + 0.5f, drop.itemId, drop.count)
+                }
+            }
+        } else {
+            val intactMats = com.example.game.core.CddaLootTables.dismantleDropsFor(bid, sim.rng)
+            for (drop in intactMats) {
+                if (drop.count > 0) {
+                    sim.spawnLootDrop(bx + 0.5f, by + 0.65f, bz + 0.5f, drop.itemId, drop.count)
+                }
             }
         }
-        val xp = sim.adjustSkillXp(bp.skillSpec.skill, (bp.skillSpec.successSkillXp * 0.55f).toInt().coerceAtLeast(8), announce = false)
-        sim.showToast("Dismantled ${bp.name} — recovered materials (+${xp.delta} ${bp.skillSpec.skill.label} XP)", bp.accentHex)
+
+        sim.worldInteractionSystem.resolveSupportCascade(listOf(Triple(bx, by, bz)))
+        sim.reconcileWaterFlow(allowResumeExpand = true)
+
+        val xp = sim.adjustSkillXp(target.skill, target.skillXp.coerceAtLeast(8), announce = false)
+        val mastered = ArrayList<String>()
+        for (prof in target.proficiencies) {
+            val pRes = sim.adjustProficiencyXp(prof, target.profXp.coerceAtLeast(5), announce = false)
+            if (pRes.newlyMastered) mastered += prof.label
+        }
+        if (xp.leveledUp || mastered.isNotEmpty()) sim.audio.playLevelUp()
+        val extra = buildString {
+            if (xp.leveledUp) append(" · ${target.skill.label} Lv.${xp.newLevel}!")
+            if (mastered.isNotEmpty()) append(" · Mastered ${mastered.joinToString(", ")}!")
+        }
+        sim.showToast("Dismantled ${target.name} — recovered materials (+${xp.delta} ${target.skill.label} XP)$extra", target.accentHex)
         sim.refreshCddaMovementStats()
         sim.saveDirty = true
         sim.pushHudSnapshot()
+    }
+
+    private fun applyLightDeconstructToolWear(quality: com.example.game.core.FurnitureToolQuality) {
+        if (quality == com.example.game.core.FurnitureToolQuality.NONE) return
+        val accepted = quality.acceptedItemIds
+        val packLimit = CddaFurnitureCatalog.PACK_SLOT_COUNT.coerceAtMost(sim.slots.size)
+        val sel = sim.selectedHotbarIndex
+        val slotIdx = when {
+            sel in 0 until packLimit && sim.slots[sel].itemId in accepted -> sel
+            else -> {
+                val durableIdx = (0 until packLimit).firstOrNull { idx ->
+                    val id = sim.slots[idx].itemId
+                    id in accepted && !com.example.game.core.CddaPrimitiveTools.isPrimitiveTool(id)
+                }
+                durableIdx ?: (0 until packLimit).firstOrNull { idx -> sim.slots[idx].itemId in accepted } ?: -1
+            }
+        }
+        if (slotIdx >= 0) {
+            sim.tier5Handler.applyToolWearInSlot(slotIdx, ticks = 1)
+        }
     }
 
     fun findDragDestination(bx: Int, by: Int, bz: Int): Pair<Int, Int>? {
@@ -805,34 +874,51 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         val hit = sim.targetHit ?: return null
         val bid = sim.world.getBlock(hit.x, hit.y, hit.z)
         val bp = CddaFurnitureCatalog.blueprintForBlock(bid)
-        if (bp == null) {
-            val worldMovable = worldMovableFurnitureInfo(bid) ?: return null
-            return TargetedFurnitureHudState(
-                x = hit.x,
-                y = hit.y,
-                z = hit.z,
-                name = worldMovable.first,
-                isGhost = false,
-                canDeconstruct = false,
-                canDrag = findDragDestination(hit.x, hit.y, hit.z) != null,
-                isDoor = false,
-                isDoorLatched = false,
-                toolHint = "Drag",
-            )
-        }
+        val worldMovable = if (bp == null) worldMovableFurnitureInfo(bid) else null
+        val decon = com.example.game.core.CddaBlockDestructionRules.unifiedDeconstructTargetFor(bid)
+        if (bp == null && worldMovable == null && decon == null) return null
+
+        val isLockedContainer = BlockId.isCddaContainer(bid) &&
+            com.example.game.core.CddaLockSystem.isLocked(sim.world.worldSeed, hit.x, hit.y, hit.z, bid, sim.unlockedContainers)
+        val canDeconstruct = decon != null && !isLockedContainer
+        val canDrag = (bp?.isMovable == true || worldMovable != null) && findDragDestination(hit.x, hit.y, hit.z) != null
         val isDoor = BlockId.isDoorBlock(bid)
+        if (!canDeconstruct && !canDrag && !isDoor) return null
+
         val state = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)] ?: 0
+        val hasDeconTool = decon != null && CddaFurnitureCatalog.hasToolQuality(
+            sim.slots, sim.drops, sim.playerX, sim.playerY, sim.playerZ, decon.toolQuality,
+        )
+        val durationLabel = if (decon != null && canDeconstruct) {
+            val sec = com.example.game.core.CddaBlockDestructionRules.resolvedDeconstructSeconds(
+                target = decon,
+                skills = sim.skills,
+                cddaSpeed = sim.cddaSpeed,
+            )
+            com.example.game.core.CddaBlockDestructionRules.formatDurationShort(sec)
+        } else {
+            ""
+        }
+        val toolHint = decon?.toolQuality?.label ?: if (canDrag) "Drag" else ""
+        val blockedReason = if (canDeconstruct && !hasDeconTool && decon != null) {
+            "Need ${decon.toolQuality.label}"
+        } else {
+            ""
+        }
         return TargetedFurnitureHudState(
             x = hit.x,
             y = hit.y,
             z = hit.z,
-            name = bp.name,
+            name = bp?.name ?: decon?.name ?: worldMovable?.first ?: BlockRegistry.get(bid).name,
             isGhost = false,
-            canDeconstruct = true,
-            canDrag = bp.isMovable && findDragDestination(hit.x, hit.y, hit.z) != null,
+            canDeconstruct = canDeconstruct,
+            canDrag = canDrag,
             isDoor = isDoor,
             isDoorLatched = isDoor && BlockOrientation.isDoorLatchedBit(state),
-            toolHint = bp.toolQuality.label,
+            toolHint = toolHint,
+            deconstructDurationLabel = durationLabel,
+            hasDeconstructTool = hasDeconTool,
+            deconstructBlockedReason = blockedReason,
         )
     }
 

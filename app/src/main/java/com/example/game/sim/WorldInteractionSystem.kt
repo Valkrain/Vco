@@ -35,6 +35,8 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
     private var breakingZ = 0
     private var placeHoldTimer = 0f
     private var wrongToolToastTimer = 0f
+    private var miningWearAccumSeconds = 0f
+    private var miningNoiseAccumSeconds = 0f
 
     fun resetTimers() {
         breakingX = 0
@@ -42,6 +44,10 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         breakingZ = 0
         placeHoldTimer = 0f
         wrongToolToastTimer = 0f
+        miningWearAccumSeconds = 0f
+        miningNoiseAccumSeconds = 0f
+        sim.breakingStatusText = ""
+        sim.breakingHintText = ""
     }
 
     private fun dismantleSkillSpecFor(
@@ -169,10 +175,13 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         sim.biomePreview = computeBiomePreviewNow()
         sim.furnitureSystem.updatePlacementPreview()
 
+        val handsOccupied = sim.isHandsOccupiedForTraversal()
         val tapNdc = sim.input.pointerTapRay
         if (tapNdc != null) {
             sim.input.pointerTapRay = null
-            if (sim.activeBlueprintId != null) {
+            if (handsOccupied) {
+                sim.notifyHandsOccupied()
+            } else if (sim.activeBlueprintId != null) {
                 sim.furnitureSystem.placeGhostBlueprint()
             } else {
                 val (ro, rd) = TouchInputMath.unprojectNdcRay(sim.renderInvVp, tapNdc.first, tapNdc.second)
@@ -251,16 +260,23 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         if (sim.input.placeQueued) {
             sim.input.placeQueued = false
             placeHoldTimer = GameSimulation.PLACE_REPEAT_INTERVAL
-            if (sim.activeBlueprintId != null) {
+            if (handsOccupied) {
+                sim.notifyHandsOccupied()
+            } else if (sim.activeBlueprintId != null) {
                 sim.furnitureSystem.placeGhostBlueprint()
             } else {
                 handlePlaceOrUse(ox, oy, oz, dx, dy, dz, sim.targetHit)
             }
         } else if (sim.input.isPlacing && sim.activeBlueprintId == null) {
-            placeHoldTimer -= dt
-            if (placeHoldTimer <= 0f) {
-                placeHoldTimer = GameSimulation.PLACE_REPEAT_INTERVAL
-                handlePlaceOrUse(ox, oy, oz, dx, dy, dz, sim.targetHit)
+            if (handsOccupied) {
+                placeHoldTimer = 0f
+                sim.notifyHandsOccupied()
+            } else {
+                placeHoldTimer -= dt
+                if (placeHoldTimer <= 0f) {
+                    placeHoldTimer = GameSimulation.PLACE_REPEAT_INTERVAL
+                    handlePlaceOrUse(ox, oy, oz, dx, dy, dz, sim.targetHit)
+                }
             }
         } else {
             placeHoldTimer = 0f
@@ -364,7 +380,10 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
 
         if (sim.input.attackQueued) {
             sim.input.attackQueued = false
-            val heldId = sim.slots[sim.selectedHotbarIndex].itemId
+            if (handsOccupied) {
+                sim.notifyHandsOccupied()
+            } else {
+                val heldId = sim.slots[sim.selectedHotbarIndex].itemId
             when {
                 sim.scavengerItemsHandler.isFirearm(heldId) ->
                     sim.scavengerItemsHandler.tryFireGun(heldId, mox, moy, moz, mdx, mdy, mdz)
@@ -435,32 +454,55 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     }
                 }
             }
+            }
+        }
+
+        if (handsOccupied && (sim.input.isMining || ptrMining)) {
+            sim.breakProgress = 0f
+            sim.breakingStatusText = ""
+            sim.breakingHintText = ""
+            miningWearAccumSeconds = 0f
+            miningNoiseAccumSeconds = 0f
+            sim.notifyHandsOccupied()
+            return
         }
 
         if (sim.input.isMining || ptrMining) {
-            if (hitCrystal != null && sim.attackCooldown <= 0f) { sim.combatAndAiSystem.smashDragonCrystal(hitCrystal); sim.breakProgress = 0f; return }
-            if (hitBoss != null && sim.attackCooldown <= 0f) { sim.combatAndAiSystem.strikeBoss(hitBoss); sim.breakProgress = 0f; return }
-            if (hitDragon != null && sim.attackCooldown <= 0f) { sim.combatAndAiSystem.strikeDragon(hitDragon); sim.breakProgress = 0f; return }
-            if (hitZombie != null && sim.attackCooldown <= 0f) { sim.combatAndAiSystem.strikeZombie(hitZombie); sim.breakProgress = 0f; return }
+            if (hitCrystal != null && sim.attackCooldown <= 0f) { sim.combatAndAiSystem.smashDragonCrystal(hitCrystal); sim.breakProgress = 0f; sim.breakingStatusText = ""; sim.breakingHintText = ""; return }
+            if (hitBoss != null && sim.attackCooldown <= 0f) { sim.combatAndAiSystem.strikeBoss(hitBoss); sim.breakProgress = 0f; sim.breakingStatusText = ""; sim.breakingHintText = ""; return }
+            if (hitDragon != null && sim.attackCooldown <= 0f) { sim.combatAndAiSystem.strikeDragon(hitDragon); sim.breakProgress = 0f; sim.breakingStatusText = ""; sim.breakingHintText = ""; return }
+            if (hitZombie != null && sim.attackCooldown <= 0f) { sim.combatAndAiSystem.strikeZombie(hitZombie); sim.breakProgress = 0f; sim.breakingStatusText = ""; sim.breakingHintText = ""; return }
 
             val hit = sim.targetHit
             if (hit == null) {
                 sim.breakProgress = 0f
+                sim.breakingStatusText = ""
+                sim.breakingHintText = ""
+                miningWearAccumSeconds = 0f
+                miningNoiseAccumSeconds = 0f
                 return
             }
             val blockId = sim.world.getBlock(hit.x, hit.y, hit.z)
             if (sim.blockDamageSystem.isUnbreakable(blockId)) {
                 sim.breakProgress = 0f
+                sim.breakingStatusText = ""
+                sim.breakingHintText = ""
+                miningWearAccumSeconds = 0f
+                miningNoiseAccumSeconds = 0f
                 return
             }
             if (hit.x != breakingX || hit.y != breakingY || hit.z != breakingZ) {
                 breakingX = hit.x; breakingY = hit.y; breakingZ = hit.z
+                miningWearAccumSeconds = 0f
+                miningNoiseAccumSeconds = 0f
                 sim.breakProgress = sim.blockDamageSystem.getDamageFraction(hit.x, hit.y, hit.z)
             }
             if (sim.swingProgress <= 0.1f) sim.swingProgress = 1f
             val def = BlockRegistry.get(blockId)
             val maxHp = sim.blockDamageSystem.maxDurability(blockId)
-            val heldDef = ItemRegistry.get(sim.slots[sim.selectedHotbarIndex].itemId)
+            val heldSlot = sim.slots[sim.selectedHotbarIndex]
+            val heldId = heldSlot.itemId
+            val heldDef = ItemRegistry.get(heldId)
             val heldToolType = heldDef?.toolType ?: ToolType.NONE
             val heldToolTier = heldDef?.toolTier ?: ToolTier.HAND
             val isCdda = sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG
@@ -474,6 +516,8 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     allowBreak = false,
                 )
                 sim.breakProgress = res.fraction
+                sim.breakingStatusText = "${def.name} · Locked"
+                sim.breakingHintText = "Use CRACK SAFE first"
                 sim.miningHitSoundTimer -= dt
                 if (sim.miningHitSoundTimer <= 0f) {
                     sim.miningHitSoundTimer = 0.28f
@@ -499,6 +543,8 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     allowBreak = false,
                 )
                 sim.breakProgress = res.fraction
+                sim.breakingStatusText = "${def.name} · Blocked"
+                sim.breakingHintText = failureReason
                 sim.miningHitSoundTimer -= dt
                 if (sim.miningHitSoundTimer <= 0f) {
                     sim.miningHitSoundTimer = 0.28f
@@ -514,32 +560,99 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 return
             }
             wrongToolToastTimer = (wrongToolToastTimer - dt).coerceAtLeast(0f)
-            val sufficient = BlockMechanics.isToolSufficient(def, heldToolType, heldToolTier)
-            val speed = when {
-                BlockRegistry.isLeafBlock(blockId) && heldToolType == ToolType.SHEARS -> 12.0f
-                (blockId == BlockId.SHORT_GRASS || blockId == BlockId.FERN || blockId == BlockId.POPPY ||
-                    blockId == BlockId.DANDELION || blockId == BlockId.SEAGRASS) && heldToolType == ToolType.SHEARS -> 12.0f
-                blockId == BlockId.BAMBOO && (heldToolType == ToolType.AXE || heldToolType == ToolType.SWORD) -> heldToolTier.speedMult
-                !sufficient -> 0.42f
-                heldDef != null && heldToolType == def.preferredTool && heldToolType != ToolType.NONE -> heldToolTier.speedMult
-                heldDef != null && heldToolType == ToolType.PICKAXE && def.preferredTool == ToolType.NONE -> 1.3f
-                else -> 1.0f
-            }
-            val dmgDelta = dt * speed * BlockDamageSystem.HARDNESS_TO_HP_SCALE
-            val res = sim.blockDamageSystem.applyDamage(hit.x, hit.y, hit.z, dmgDelta)
-            sim.breakProgress = res.fraction
-            sim.miningHitSoundTimer -= dt
-            if (sim.miningHitSoundTimer <= 0f) {
-                sim.miningHitSoundTimer = 0.24f
-                sim.audio.playHit(def.sound)
-                sim.spawnBlockParticles(hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f, def.sideTile, 3, def.emissive)
-            }
-            if (res.destroyed) {
-                sim.breakProgress = 0f
-                finishBreakBlock(hit.x, hit.y, hit.z, blockId)
+
+            val dmgDelta: Float
+            if (isCdda) {
+                val profile = com.example.game.core.CddaBlockDestructionRules.profileFor(blockId)
+                val totalSec = com.example.game.core.CddaBlockDestructionRules.bruteForceSeconds(
+                    blockId = blockId,
+                    heldItemId = heldId,
+                    skills = sim.skills,
+                    cddaSpeed = sim.cddaSpeed,
+                )
+                dmgDelta = (dt / totalSec) * maxHp
+
+                // Periodic heavy tool durability wear while brute-forcing mid-to-high tier blocks
+                if (profile.heavyWear && !heldSlot.isEmpty) {
+                    miningWearAccumSeconds += dt
+                    val wearStep = profile.tier.wearIntervalSeconds
+                    while (miningWearAccumSeconds >= wearStep) {
+                        miningWearAccumSeconds -= wearStep
+                        sim.tier5Handler.applyToolWearInSelectedSlot(ticks = 1)
+                    }
+                }
+                // Loud periodic bashing noise and survivor exertion
+                miningNoiseAccumSeconds += dt
+                if (miningNoiseAccumSeconds >= 2.2f) {
+                    miningNoiseAccumSeconds -= 2.2f
+                    sim.zombieAndStealthSystem.emitNoise(hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f, profile.noiseDb * 0.85f)
+                    sim.cddaSurvival.addExertion(profile.tier.exertionPerPulse)
+                }
+
+                val res = sim.blockDamageSystem.applyDamage(hit.x, hit.y, hit.z, dmgDelta)
+                sim.breakProgress = res.fraction
+                val remainingSec = ((1f - res.fraction) * totalSec).coerceAtLeast(0.5f)
+                val etaStr = com.example.game.core.CddaBlockDestructionRules.formatDurationShort(remainingSec)
+                val wearSuffix = if (profile.heavyWear) " · Heavy Wear" else ""
+                sim.breakingStatusText = "${def.name} (${profile.tier.label}) · $etaStr$wearSuffix"
+                val deconTarget = com.example.game.core.CddaBlockDestructionRules.unifiedDeconstructTargetFor(blockId)
+                sim.breakingHintText = if (deconTarget != null) {
+                    val deconSec = com.example.game.core.CddaBlockDestructionRules.resolvedDeconstructSeconds(
+                        deconTarget, sim.skills, sim.cddaSpeed,
+                    )
+                    "Dismantle faster (${com.example.game.core.CddaBlockDestructionRules.formatDurationShort(deconSec)})"
+                } else {
+                    ""
+                }
+
+                sim.miningHitSoundTimer -= dt
+                if (sim.miningHitSoundTimer <= 0f) {
+                    sim.miningHitSoundTimer = 0.28f
+                    sim.audio.playHit(def.sound)
+                    sim.spawnBlockParticles(hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f, def.sideTile, 3, def.emissive)
+                }
+                if (res.destroyed) {
+                    sim.breakProgress = 0f
+                    sim.breakingStatusText = ""
+                    sim.breakingHintText = ""
+                    miningWearAccumSeconds = 0f
+                    miningNoiseAccumSeconds = 0f
+                    finishBreakBlock(hit.x, hit.y, hit.z, blockId)
+                }
+            } else {
+                val sufficient = BlockMechanics.isToolSufficient(def, heldToolType, heldToolTier)
+                val speed = when {
+                    BlockRegistry.isLeafBlock(blockId) && heldToolType == ToolType.SHEARS -> 12.0f
+                    (blockId == BlockId.SHORT_GRASS || blockId == BlockId.FERN || blockId == BlockId.POPPY ||
+                        blockId == BlockId.DANDELION || blockId == BlockId.SEAGRASS) && heldToolType == ToolType.SHEARS -> 12.0f
+                    blockId == BlockId.BAMBOO && (heldToolType == ToolType.AXE || heldToolType == ToolType.SWORD) -> heldToolTier.speedMult
+                    !sufficient -> 0.42f
+                    heldDef != null && heldToolType == def.preferredTool && heldToolType != ToolType.NONE -> heldToolTier.speedMult
+                    heldDef != null && heldToolType == ToolType.PICKAXE && def.preferredTool == ToolType.NONE -> 1.3f
+                    else -> 1.0f
+                }
+                dmgDelta = dt * speed * BlockDamageSystem.HARDNESS_TO_HP_SCALE
+                val res = sim.blockDamageSystem.applyDamage(hit.x, hit.y, hit.z, dmgDelta)
+                sim.breakProgress = res.fraction
+                sim.breakingStatusText = ""
+                sim.breakingHintText = ""
+                sim.miningHitSoundTimer -= dt
+                if (sim.miningHitSoundTimer <= 0f) {
+                    sim.miningHitSoundTimer = 0.24f
+                    sim.audio.playHit(def.sound)
+                    sim.spawnBlockParticles(hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f, def.sideTile, 3, def.emissive)
+                }
+                if (res.destroyed) {
+                    sim.breakProgress = 0f
+                    finishBreakBlock(hit.x, hit.y, hit.z, blockId)
+                }
             }
         } else {
             wrongToolToastTimer = 0f
+            miningWearAccumSeconds = 0f
+            miningNoiseAccumSeconds = 0f
+            sim.breakingStatusText = ""
+            sim.breakingHintText = ""
             val hit = sim.targetHit
             sim.breakProgress = if (hit != null) sim.blockDamageSystem.getDamageFraction(hit.x, hit.y, hit.z) else 0f
         }
@@ -616,8 +729,36 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             ContextActionKind.SLEEP_COT -> sim.handleRestOrSleep(4.0f)
             ContextActionKind.USE_WORKBENCH, ContextActionKind.USE_STOVE -> sim.onRequestOpenCraft()
             ContextActionKind.TOGGLE_CURTAIN -> hit?.let { sim.furnitureSystem.toggleWindowCurtain(it.x, it.y, it.z) }
+            ContextActionKind.CLIMB_FENCE -> findClimbableFenceAhead()?.let { p ->
+                sim.progressionAndLootSystem.startClimbFence(p.fenceX, p.fenceY, p.fenceZ)
+            }
             ContextActionKind.NONE -> Unit
         }
+    }
+
+    private fun findClimbableFenceAhead(): com.example.game.core.FenceClimbPreview? {
+        if (sim.worldMode != com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) return null
+        val hit = sim.targetHit
+        if (hit != null && sim.world.inBounds(hit.x, hit.y, hit.z) &&
+            com.example.game.core.CddaTraversalRules.isClimbableFence(sim.world.getBlock(hit.x, hit.y, hit.z))
+        ) {
+            sim.progressionAndLootSystem.evaluateFenceClimbAt(hit.x, hit.y, hit.z)?.let { return it }
+        }
+        val yawRad = Math.toRadians(sim.yaw.toDouble()).toFloat()
+        val fwdX = kotlin.math.sin(yawRad)
+        val fwdZ = -kotlin.math.cos(yawRad)
+        val footY = floor(sim.playerY + 0.05f).toInt()
+        for (dist in floatArrayOf(0.85f, 1.25f)) {
+            val fx = floor(sim.playerX + fwdX * dist).toInt()
+            val fz = floor(sim.playerZ + fwdZ * dist).toInt()
+            for (fy in intArrayOf(footY, footY + 1, footY - 1)) {
+                if (!sim.world.inBounds(fx, fy, fz)) continue
+                if (com.example.game.core.CddaTraversalRules.isClimbableFence(sim.world.getBlock(fx, fy, fz))) {
+                    sim.progressionAndLootSystem.evaluateFenceClimbAt(fx, fy, fz)?.let { return it }
+                }
+            }
+        }
+        return null
     }
 
     fun handleForageBush(bx: Int, by: Int, bz: Int): Boolean {
@@ -684,6 +825,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
 
     fun computeContextPrompt(): ContextActionPrompt? {
         if (sim.activeBlueprintId != null) return null
+        if (sim.isHandsOccupiedForTraversal()) return null
         val (ox, oy, oz) = sim.getEyePosition()
         val (dx, dy, dz) = sim.getLookDirection()
         val heldId = sim.slots[sim.selectedHotbarIndex].itemId
@@ -858,6 +1000,18 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     ContextActionKind.DISARM_TRAP,
                     UiText.Resource(R.string.prompt_disarm_trap, fallback = "DISARM TRAP"),
                 )
+                BlockId.FENCE, BlockId.CHAINLINK_FENCE -> {
+                    if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                        val preview = sim.progressionAndLootSystem.evaluateFenceClimbAt(hit.x, hit.y, hit.z)
+                        if (preview != null) {
+                            val secLabel = "%.1f".format(preview.durationSeconds)
+                            return ContextActionPrompt(
+                                ContextActionKind.CLIMB_FENCE,
+                                "CLIMB FENCE (~${secLabel}s · ${preview.successPercent}%)",
+                            )
+                        }
+                    }
+                }
                 BlockId.COMPUTER_TERMINAL -> {
                     val coord = com.example.game.core.ContainerCoord(hit.x, hit.y, hit.z)
                     val state = com.example.game.core.CddaTerminalSystem.stateAt(coord, sim.unlockedContainers, sim.terminalLockouts)
@@ -970,6 +1124,14 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     UiText.Resource(R.string.prompt_collect_water, fallback = "COLLECT WATER"),
                 )
             }
+            val fencePreview = findClimbableFenceAhead()
+            if (fencePreview != null) {
+                val secLabel = "%.1f".format(fencePreview.durationSeconds)
+                return ContextActionPrompt(
+                    ContextActionKind.CLIMB_FENCE,
+                    "CLIMB FENCE (~${secLabel}s · ${fencePreview.successPercent}%)",
+                )
+            }
         }
         return null
     }
@@ -1013,17 +1175,21 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         sim.audio.playBreak(def.sound)
         sim.screenShake = 0.22f
         sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, def.sideTile, 14, def.emissive)
-        if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
-            val noiseDb = if (BlockRegistry.isGlassBlock(blockId)) 56f else 34f
+        val isCddaMode = sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG
+        val cddaProfile = if (isCddaMode) com.example.game.core.CddaBlockDestructionRules.profileFor(blockId) else null
+        if (isCddaMode && cddaProfile != null) {
+            val noiseDb = if (BlockRegistry.isGlassBlock(blockId)) 58f else cddaProfile.noiseDb
             sim.zombieAndStealthSystem.emitNoise(bx + 0.5f, by + 0.5f, bz + 0.5f, noiseDb)
-            sim.cddaSurvival.addExertion(1.2f)
+            sim.cddaSurvival.addExertion(1.2f + cddaProfile.tier.exertionPerPulse)
         }
 
-        if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG &&
+        if (isCddaMode &&
             (com.example.game.core.CddaPrimitiveTools.isPrimitiveTool(held.itemId) ||
+                held.itemId == ItemId.WELDING_TORCH ||
                 com.example.game.core.CddaToolRepairCatalog.isRepairableToolOrWeapon(held.itemId))
         ) {
-            sim.tier5Handler.applyToolWearInSelectedSlot()
+            val finishTicks = cddaProfile?.tier?.finishingWearTicks ?: 1
+            sim.tier5Handler.applyToolWearInSelectedSlot(ticks = finishTicks)
         } else if (heldDef != null && heldDef.toolTier != ToolTier.HAND && heldDef.toolType != ToolType.NONE && held.durability > 0) {
             val nd = held.durability - 1
             sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
@@ -1052,11 +1218,20 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             sim.audio.playChest()
             val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
             val drops = com.example.game.core.CddaLootTables.rollLoot(blockId, district, sim.rng)
-            val keptDrops = if (wasLocked && drops.size > 1) drops.dropLast(1) else drops
+            // Brute-force smashing damages part of the container's contents compared to careful deconstruction
+            val keptDrops = when {
+                isCddaMode && wasLocked && drops.size > 2 -> drops.dropLast(2)
+                isCddaMode && drops.size > 1 -> drops.dropLast(1)
+                else -> drops
+            }
             for (d in keptDrops) {
                 sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, d.itemId, d.count)
             }
-            val matDrops = com.example.game.core.CddaLootTables.dismantleDropsFor(blockId, sim.rng)
+            val matDrops = if (isCddaMode) {
+                com.example.game.core.CddaBlockDestructionRules.smashedSalvageDropsFor(blockId, sim.rng)
+            } else {
+                com.example.game.core.CddaLootTables.dismantleDropsFor(blockId, sim.rng)
+            }
             for (d in matDrops) {
                 sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, d.itemId, d.count)
             }
@@ -1069,22 +1244,31 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     R.string.toast_cdda_looted,
                     district.accentHex,
                     BlockRegistry.get(blockId).name,
-                    fallback = "Scavenged ${BlockRegistry.get(blockId).name}",
+                    fallback = "Smashed ${BlockRegistry.get(blockId).name}",
                 )
             }
         } else if (blockId == BlockId.CHEST) {
             sim.redstoneAndUtilitySystem.dropChestContentsOnBreak(packed, bx, by, bz)
-            sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, BlockId.CHEST.toInt() and 0xFF, 1)
+            if (isCddaMode) {
+                for (d in com.example.game.core.CddaBlockDestructionRules.smashedSalvageDropsFor(blockId, sim.rng)) {
+                    sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, d.itemId, d.count)
+                }
+            } else {
+                sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, BlockId.CHEST.toInt() and 0xFF, 1)
+            }
         } else if (blockId == BlockId.PAINTING) {
             val variant = BlockOrientation.paintingVariant(sim.blockStates.remove(packed) ?: 0)
             sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, ItemRegistry.paintingItemIdForVariant(variant), 1)
-        } else if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+        } else if (isCddaMode) {
             if (com.example.game.core.CddaFurnitureCatalog.blueprintForBlock(blockId) != null) {
                 sim.furnitureSystem.spawnSmashedFurnitureDrops(bx, by, bz, blockId)
                 if (def.xpDrop > 0) sim.addXp(def.xpDrop)
                 awardDismantleXp(blockId, def, succeeded = true, announce = true)
             } else {
-                val matDrops = com.example.game.core.CddaLootTables.dismantleDropsFor(blockId, sim.rng)
+                if (BlockId.isPlayerStorageBlock(blockId)) {
+                    sim.redstoneAndUtilitySystem.dropChestContentsOnBreak(packed, bx, by, bz)
+                }
+                val matDrops = com.example.game.core.CddaBlockDestructionRules.smashedSalvageDropsFor(blockId, sim.rng)
                 for (d in matDrops) {
                     sim.spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, d.itemId, d.count)
                 }

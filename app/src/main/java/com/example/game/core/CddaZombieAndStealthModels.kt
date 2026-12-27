@@ -221,6 +221,8 @@ data class NoiseEvent(
     val z: Float,
     val decibels: Float,
     var ttl: Float = 2.6f,
+    val sourceZombieId: Int? = null,
+    val fromZombieBash: Boolean = false,
 )
 
 /** Wind-drifted player odor cell queried by zombies to track scent trails around cover. */
@@ -259,6 +261,7 @@ class ZombieEntityState(
     var wanderDirZ: Float = 0f,
     var attackCooldown: Float = 0.4f,
     var specialCooldown: Float = 1.6f,
+    var bashCooldown: Float = CddaZombieBashingRules.bashSwingIntervalSeconds(variant) * 0.5f,
     var swingAnim: Float = 0f,
     var hitFlash: Float = 0f,
     var animPhase: Float = 0f,

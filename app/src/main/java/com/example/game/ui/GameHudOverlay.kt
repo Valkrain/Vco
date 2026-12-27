@@ -43,6 +43,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -221,6 +222,8 @@ fun GameHudOverlay(
 
         // 3. Optional Center Crosshair (Crosshair mode or D-Pad Split Controls) & Break Arc
         Box(modifier = Modifier.align(Alignment.Center)) {
+            val isCddaBreaking = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG && hud.breakingStatusText.isNotEmpty()
+            val breakArcColor = if (isCddaBreaking) SolarGold else VoidEmerald
             if (showCrosshair) {
                 Canvas(modifier = Modifier.size(44.dp)) {
                     val c = Offset(size.width / 2f, size.height / 2f)
@@ -228,7 +231,7 @@ fun GameHudOverlay(
                     drawLine(Color.White.copy(alpha = 0.85f), Offset(c.x, c.y - 8.dp.toPx()), Offset(c.x, c.y + 8.dp.toPx()), strokeWidth = 2.dp.toPx())
                     if (hud.breakProgress > 0.01f) {
                         drawArc(
-                            color = VoidEmerald,
+                            color = breakArcColor,
                             startAngle = -90f,
                             sweepAngle = 360f * hud.breakProgress,
                             useCenter = false,
@@ -242,7 +245,7 @@ fun GameHudOverlay(
                 // Subtle break progress ring even in Tap-to-Interact mode
                 Canvas(modifier = Modifier.size(42.dp)) {
                     drawArc(
-                        color = VoidEmerald,
+                        color = breakArcColor,
                         startAngle = -90f,
                         sweepAngle = 360f * hud.breakProgress,
                         useCenter = false,
@@ -252,7 +255,34 @@ fun GameHudOverlay(
                     )
                 }
             }
-            if (hud.targetBlockName.isNotEmpty() && showCrosshair) {
+            if (isCddaBreaking) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(top = 50.dp)
+                        .background(ObsidianSlatePanel.copy(alpha = 0.94f), RoundedCornerShape(6.dp))
+                        .border(1.dp, SolarGold.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .testTag("cdda_breaking_status_pill"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = hud.breakingStatusText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = CrispIvory,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (hud.breakingHintText.isNotEmpty()) {
+                        val isBlockedHint = hud.breakingStatusText.contains("Blocked") || hud.breakingStatusText.contains("Locked")
+                        Text(
+                            text = hud.breakingHintText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = if (isBlockedHint) CrimsonHeart else VoidEmerald,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            } else if (hud.targetBlockName.isNotEmpty() && showCrosshair) {
                 Text(
                     text = hud.targetBlockName,
                     style = MaterialTheme.typography.labelSmall,
@@ -387,6 +417,29 @@ fun GameHudOverlay(
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 104.dp),
                     )
+                }
+                if (hud.isHandsOccupied) {
+                    val occupiedText = hud.handsOccupiedLabel.ifBlank {
+                        stringResource(R.string.hud_hands_occupied_ladder)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 104.dp)
+                            .background(ObsidianSlatePanel.copy(alpha = 0.94f), RoundedCornerShape(14.dp))
+                            .border(1.5.dp, SolarGold, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                            .testTag("hud_hands_occupied_badge"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = occupiedText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SolarGold,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
 

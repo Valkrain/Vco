@@ -220,10 +220,18 @@ internal fun CddaTargetedFurnitureStrip(
                 )
             }
             if (target.canDeconstruct) {
+                val dismantleLabel = when {
+                    !target.hasDeconstructTool && target.deconstructBlockedReason.isNotBlank() ->
+                        target.deconstructBlockedReason
+                    target.deconstructDurationLabel.isNotBlank() ->
+                        stringResource(R.string.furniture_dismantle_timed, target.deconstructDurationLabel)
+                    else ->
+                        stringResource(R.string.furniture_dismantle)
+                }
                 TargetedActionPill(
-                    label = stringResource(R.string.furniture_dismantle),
+                    label = dismantleLabel,
                     icon = Icons.Rounded.Construction,
-                    accent = SolarGold,
+                    accent = if (target.hasDeconstructTool) SolarGold else CrimsonHeart,
                     tag = "btn_furniture_deconstruct",
                     onClick = { onCommand(GameCommand.DeconstructFurniture(target.x, target.y, target.z)) },
                 )

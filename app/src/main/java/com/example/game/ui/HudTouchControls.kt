@@ -3,15 +3,20 @@ package com.example.game.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -259,8 +264,9 @@ internal fun BoxScope.HudTouchControls(
     }
 
     // Action Side Controls (individually offset/scaled/opacity-controlled)
+    val handsDimFactor = if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG && hud.isHandsOccupied) 0.38f else 1f
     val jumpScale = touchSettings.effectiveScale(HudElementId.JUMP)
-    val jumpAlpha = touchSettings.effectiveOpacity(HudElementId.JUMP)
+    val jumpAlpha = touchSettings.effectiveOpacity(HudElementId.JUMP) * handsDimFactor
     Box(
         modifier = Modifier
             .align(actionAlign)
@@ -295,7 +301,7 @@ internal fun BoxScope.HudTouchControls(
     // Dedicated Mine, Place, and Attack buttons (shown in Crosshair mode; Attack also shown during bosses)
     if (!tapToInteract) {
         val mineScale = touchSettings.effectiveScale(HudElementId.MINE)
-        val mineAlpha = touchSettings.effectiveOpacity(HudElementId.MINE)
+        val mineAlpha = touchSettings.effectiveOpacity(HudElementId.MINE) * handsDimFactor
         Box(
             modifier = Modifier
                 .align(actionAlign)
@@ -325,7 +331,7 @@ internal fun BoxScope.HudTouchControls(
         }
 
         val placeScale = touchSettings.effectiveScale(HudElementId.PLACE)
-        val placeAlpha = touchSettings.effectiveOpacity(HudElementId.PLACE)
+        val placeAlpha = touchSettings.effectiveOpacity(HudElementId.PLACE) * handsDimFactor
         Box(
             modifier = Modifier
                 .align(actionAlign)
@@ -362,7 +368,7 @@ internal fun BoxScope.HudTouchControls(
         (hud.activeBoss != null || hud.activeDragon != null)
     if (hasTraditionalBoss || !tapToInteract) {
         val atkScale = touchSettings.effectiveScale(HudElementId.ATTACK)
-        val atkAlpha = touchSettings.effectiveOpacity(HudElementId.ATTACK)
+        val atkAlpha = touchSettings.effectiveOpacity(HudElementId.ATTACK) * handsDimFactor
         Box(
             modifier = Modifier
                 .align(actionAlign)
@@ -389,6 +395,88 @@ internal fun BoxScope.HudTouchControls(
                 },
                 onPressChanged = { pressed -> if (pressed) input.attackQueued = true },
             )
+        }
+    }
+
+    // Situational Cataclysm Ladder Controls: Grip/Release toggle + dedicated Climb Up / Descend hold buttons
+    if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG && hud.ladderHud.nearLadder) {
+        val gripping = hud.ladderHud.isGripping
+        val gripAccent = if (gripping) SolarGold else Color(0xFF38BDF8)
+        Column(
+            modifier = Modifier
+                .align(actionAlign)
+                .padding(
+                    bottom = 166.dp,
+                    end = if (touchSettings.leftyMode) 0.dp else 14.dp,
+                    start = if (touchSettings.leftyMode) 14.dp else 0.dp,
+                )
+                .testTag("hud_ladder_controls"),
+            horizontalAlignment = if (touchSettings.leftyMode) Alignment.Start else Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (gripping) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HoldActionCircle(
+                        label = stringResource(R.string.hud_ladder_climb_up),
+                        accent = VoidEmerald,
+                        sizeDp = 54f,
+                        tag = "btn_ladder_up",
+                        icon = {
+                            Icon(
+                                Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = stringResource(R.string.hud_cd_ladder_up),
+                                tint = VoidEmerald,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
+                        onPressChanged = { pressed -> input.ladderClimbUpHeld = pressed },
+                    )
+                    HoldActionCircle(
+                        label = stringResource(R.string.hud_ladder_descend),
+                        accent = Color(0xFF38BDF8),
+                        sizeDp = 54f,
+                        tag = "btn_ladder_down",
+                        icon = {
+                            Icon(
+                                Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = stringResource(R.string.hud_cd_ladder_down),
+                                tint = Color(0xFF38BDF8),
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
+                        onPressChanged = { pressed -> input.ladderClimbDownHeld = pressed },
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .widthIn(min = 112.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (gripping) SolarGold.copy(alpha = 0.24f) else ObsidianSlatePanel.copy(alpha = 0.94f))
+                    .border(1.5.dp, gripAccent, RoundedCornerShape(10.dp))
+                    .clickable { onCommand(GameCommand.ToggleLadderGrip) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .testTag("btn_ladder_grip"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = if (gripping) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
+                        contentDescription = stringResource(R.string.hud_cd_ladder_grip),
+                        tint = gripAccent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(if (gripping) R.string.hud_ladder_release else R.string.hud_ladder_grip),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (gripping) SolarGold else CrispIvory,
+                    )
+                }
+            }
         }
     }
 }

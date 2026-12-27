@@ -166,6 +166,9 @@ data class TargetedFurnitureHudState(
     val isDoor: Boolean = false,
     val isDoorLatched: Boolean = false,
     val toolHint: String = "",
+    val deconstructDurationLabel: String = "",
+    val hasDeconstructTool: Boolean = true,
+    val deconstructBlockedReason: String = "",
 )
 
 data class SignEditorHud(
@@ -299,6 +302,8 @@ class InputState {
     @Volatile var waitHeld: Boolean = false
     @Volatile var jumpQueued: Boolean = false
     @Volatile var jumpHeld: Boolean = false
+    @Volatile var ladderClimbUpHeld: Boolean = false
+    @Volatile var ladderClimbDownHeld: Boolean = false
     @Volatile var placeQueued: Boolean = false
     @Volatile var isPlacing: Boolean = false
     @Volatile var attackQueued: Boolean = false
@@ -351,6 +356,8 @@ class InputState {
         waitHeld = false
         jumpQueued = false
         jumpHeld = false
+        ladderClimbUpHeld = false
+        ladderClimbDownHeld = false
         placeQueued = false
         isPlacing = false
         attackQueued = false
@@ -496,6 +503,9 @@ sealed interface GameCommand {
         val recipeKind: HeatBoilRecipeKind = HeatBoilRecipeKind.BOIL_WATER,
         val collect: Boolean = false,
     ) : GameCommand
+    // Cataclysm Traversal: Fence Climbing & Situational Ladder Grip
+    data object ToggleLadderGrip : GameCommand
+    data class ClimbFence(val x: Int, val y: Int, val z: Int) : GameCommand
 }
 
 /** Compact HUD state for the contextual Trap Disarm / Reset prompt card in Cataclysm mode. */
@@ -704,6 +714,11 @@ data class HudSnapshot(
     val craftQueue: List<CraftQueueHudEntry> = emptyList(),
     val targetedButchery: ButcheryPromptState? = null,
     val targetedHeatStation: HeatBoilPromptState? = null,
+    val breakingStatusText: String = "",
+    val breakingHintText: String = "",
+    val ladderHud: LadderHudState = LadderHudState(),
+    val isHandsOccupied: Boolean = false,
+    val handsOccupiedLabel: String = "",
 ) {
     val discoveredBiomeCount: Int
         get() = BiomeRegistry.discoveredCount(discoveredBiomesMask)

@@ -342,6 +342,30 @@ class WeatherAndSeasonState {
         return temp.coerceIn(-30f, 52f)
     }
 
+    /**
+     * Dry-bulb food/liquid storage temperature (excludes wind chill, which cools living skin
+     * but cannot freeze inanimate food or water above 0°C air temperature).
+     */
+    fun foodStorageTempC(
+        isSheltered: Boolean,
+        isUnderground: Boolean,
+        nearHeatSource: Boolean,
+    ): Float {
+        var temp = if (isUnderground) {
+            minOf(ambientTempC, 12f).coerceIn(7f, 13f)
+        } else if (isSheltered) {
+            val bufferedCold = if (ambientTempC < 14f) 3.5f else 0f
+            val bufferedHeat = if (ambientTempC > 26f) -2.5f else 0f
+            ambientTempC + bufferedCold + bufferedHeat
+        } else {
+            ambientTempC
+        }
+        if (nearHeatSource) {
+            temp += if (isSheltered || isUnderground) 18.0f else 13.5f
+        }
+        return temp.coerceIn(-30f, 52f)
+    }
+
     fun toHudState(
         isSheltered: Boolean,
         isUnderground: Boolean,

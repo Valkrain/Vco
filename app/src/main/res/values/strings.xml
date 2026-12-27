@@ -541,6 +541,7 @@
     <string name="bp_cd_exit">Exit Blueprint Placement</string>
     <string name="furniture_ghost_clear">CLEAR</string>
     <string name="furniture_dismantle">DISMANTLE</string>
+    <string name="furniture_dismantle_timed">DISMANTLE (%1$s)</string>
     <string name="furniture_drag">DRAG</string>
     <string name="furniture_latch">LATCH</string>
     <string name="furniture_unlatch">UNLATCH</string>
@@ -690,4 +691,15 @@
     <string name="decant_dialog_empty">No other liquid containers or bottles in pack.</string>
     <string name="decant_dialog_transfer">Pour</string>
     <string name="decant_dialog_close">Close</string>
+
+    <!-- CDDA Fence Climbing & Ladder Grip Controls -->
+    <string name="hud_ladder_grip">GRIP LADDER</string>
+    <string name="hud_ladder_release">RELEASE</string>
+    <string name="hud_ladder_climb_up">UP</string>
+    <string name="hud_ladder_descend">DOWN</string>
+    <string name="hud_cd_ladder_grip">Grip or release ladder</string>
+    <string name="hud_cd_ladder_up">Climb up ladder</string>
+    <string name="hud_cd_ladder_down">Descend ladder</string>
+    <string name="hud_hands_occupied_climbing">HANDS OCCUPIED · CLIMBING</string>
+    <string name="hud_hands_occupied_ladder">HANDS OCCUPIED · ON LADDER</string>
 </resources>

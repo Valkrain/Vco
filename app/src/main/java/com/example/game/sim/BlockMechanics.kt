@@ -59,16 +59,19 @@ object BlockMechanics {
         maxY: Float,
         maxZ: Float,
         blockState: Int = 0,
+        tallFences: Boolean = false,
     ): Boolean {
         if (maxX <= bx + 0.002f || minX >= bx + 0.998f || maxZ <= bz + 0.002f || minZ >= bz + 0.998f) return false
         return when {
+            tallFences && com.example.game.core.CddaTraversalRules.isClimbableFence(blockId) ->
+                minY < by + com.example.game.core.CddaTraversalRules.CDDA_FENCE_COLLISION_HEIGHT && maxY > by + 0.002f
             blockId == BlockId.STONE_SLAB -> minY < by + 0.498f && maxY > by + 0.002f
             isStairBlock(blockId) -> {
                 if (minY < by + 0.498f && maxY > by + 0.002f) return true
                 if (minY >= by + 0.998f || maxY <= by + 0.502f) return false
                 when (BlockOrientation.facingFromState(blockState)) {
                     BlockOrientation.FACING_WEST -> maxX > bx + 0.502f && minX < bx + 0.998f
-                    BlockOrientation.FACING_NORTH -> maxZ > bz + 0.502f && minZ < bz + 0.998f
+                    BlockOrientation.FACING_NORTH -> maxZ > bz + 0.502f && minX < bx + 0.998f && minZ < bz + 0.998f
                     BlockOrientation.FACING_EAST -> minX < bx + 0.498f && maxX > bx + 0.002f
                     else -> minZ < bz + 0.498f && maxZ > bz + 0.002f
                 }
@@ -91,8 +94,10 @@ object BlockMechanics {
         maxX: Float,
         maxZ: Float,
         blockState: Int = 0,
+        tallFences: Boolean = false,
     ): Float? {
         if (maxX <= bx + 0.001f || minX >= bx + 0.999f || maxZ <= bz + 0.001f || minZ >= bz + 0.999f) return null
+        if (tallFences && com.example.game.core.CddaTraversalRules.isClimbableFence(blockId)) return null
         return when {
             blockId == BlockId.STONE_SLAB -> by + 0.5f
             isStairBlock(blockId) -> {

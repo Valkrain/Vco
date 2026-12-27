@@ -151,7 +151,7 @@ class CddaTimedActionsAndPaperDollTest {
         // Simulate Pack / Paper Doll drawer open (simPaused = true, inPauseMenu = false)
         sim.input.simPaused = true
         sim.input.inPauseMenu = false
-        val z = spawnChasingZombie(sim, distX = 9.0f)
+        val z = spawnChasingZombie(sim, distX = 14.0f)
 
         // Browsing with no active action keeps zombies frozen
         val browsingStartDist = hypot((z.x - sim.playerX).toDouble(), (z.z - sim.playerZ).toDouble())

@@ -28,6 +28,10 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             itemId == ItemId.GRENADE_LAUNCHER
 
     fun tryFireGun(itemId: Int, ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Boolean {
+        if (sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return false
+        }
         if (!isFirearm(itemId)) return false
         if (sim.bowCooldown > 0f) return false
 
@@ -224,6 +228,10 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
     }
 
     fun tryThrowGrenade(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Boolean {
+        if (sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return false
+        }
         val held = sim.slots[sim.selectedHotbarIndex]
         if (held.itemId != ItemId.FRAG_GRENADE || held.count <= 0) return false
         val profile = com.example.game.core.CombatSkillResolver.rangedProfile(ItemId.FRAG_GRENADE, sim.skills)
@@ -349,6 +357,10 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
 
     /** Returns true if the held item was recognized and handled as a scavenger utility or ration. */
     fun tryUseUtilityOrSupply(itemId: Int): Boolean {
+        if (sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return false
+        }
         val held = sim.slots[sim.selectedHotbarIndex]
         return when (itemId) {
             ItemId.FLASHLIGHT -> {

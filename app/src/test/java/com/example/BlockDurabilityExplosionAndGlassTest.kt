@@ -113,7 +113,7 @@ class BlockDurabilityExplosionAndGlassTest {
         // Finishing mining destroys block and removes damage entry
         sim.world.setBlock(bx, by, bz, BlockId.OAK_PLANKS)
         sim.input.isMining = true
-        repeat(60) {
+        repeat(600) {
             if (sim.world.getBlock(bx, by, bz) == BlockId.AIR) return@repeat
             sim.worldInteractionSystem.updateRaycastAndActions(0.05f)
         }

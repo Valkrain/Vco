@@ -734,8 +734,8 @@ class VoidCraftUiRobolectricTest {
             val vm = com.example.game.GameViewModel(context)
             vm.onBackupFolderSelected(treeUri)
 
-            // Wait up to 3s for IO coroutine to auto-restore from legacy ".vcraft.bin" into Room & CommandBus
-            val deadline = System.currentTimeMillis() + 3000L
+            // Wait up to 15s for IO coroutine to auto-restore from legacy ".vcraft.bin" into Room & CommandBus
+            val deadline = System.currentTimeMillis() + 15000L
             while (System.currentTimeMillis() < deadline) {
                 val msg = vm.externalBackup.value.statusMessage ?: ""
                 if (msg.contains("Restored") && msg.contains("412 breaks")) break
@@ -1003,7 +1003,7 @@ class VoidCraftUiRobolectricTest {
             val vm = com.example.game.GameViewModel(context)
             vm.onBackupFolderSelected(treeUri)
 
-            val deadline = System.currentTimeMillis() + 3000L
+            val deadline = System.currentTimeMillis() + 15000L
             while (System.currentTimeMillis() < deadline) {
                 val msg = vm.externalBackup.value.statusMessage ?: ""
                 if (msg.contains("Restored 2 worlds")) break

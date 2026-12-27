@@ -339,6 +339,9 @@ class GameSimulation(
     val cddaButchery = com.example.game.core.CddaAnimalButcheryManager()
     val cddaBoilStations = com.example.game.core.HeatBoilStationManager()
     var inspectedPowerNodeCoord: com.example.game.core.ContainerCoord? = null
+    var isGrippingLadder: Boolean = false
+    var grippedLadderCoord: com.example.game.core.ContainerCoord? = null
+    private var lastHandsOccupiedToastTime: Float = -10f
     internal val tier3BHandler = CddaTier3BHandler(this)
     internal val tier5Handler = CddaTier5Handler(this)
     val weatherState = com.example.game.core.WeatherAndSeasonState()
@@ -347,6 +350,109 @@ class GameSimulation(
     private var lastOvermapOmZ: Int = Int.MIN_VALUE
     private var lastOvermapZTier: com.example.game.core.OvermapZTier? = null
     private var lastOvermapElevRadius: Int = 0
+
+    fun isClimbingFence(): Boolean =
+        worldMode == WorldMode.TIME_FREEZE_DEBUG && activeCraft?.actionKind == TimedActionKind.CLIMB_FENCE
+
+    fun isHandsOccupiedForTraversal(): Boolean =
+        worldMode == WorldMode.TIME_FREEZE_DEBUG && (isClimbingFence() || isGrippingLadder)
+
+    fun handsOccupiedReasonLabel(): String = when {
+        worldMode != WorldMode.TIME_FREEZE_DEBUG -> ""
+        isClimbingFence() -> "HANDS OCCUPIED · CLIMBING"
+        isGrippingLadder -> "HANDS OCCUPIED · ON LADDER"
+        else -> ""
+    }
+
+    internal fun notifyHandsOccupied() {
+        if (worldTime - lastHandsOccupiedToastTime >= 0.85f) {
+            lastHandsOccupiedToastTime = worldTime
+            val msg = if (isClimbingFence()) {
+                "Hands occupied climbing fence — items & weapons disabled"
+            } else {
+                "Hands gripping ladder — release ladder to use items or weapons"
+            }
+            showToast(msg, 0xFFF59E0B)
+            pushHudSnapshot()
+        }
+    }
+
+    fun computeLadderHudState(): com.example.game.core.LadderHudState {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return com.example.game.core.LadderHudState()
+        val reachable = com.example.game.core.CddaTraversalRules.findReachableLadder(world, playerX, playerY, playerZ)
+        val anchor = grippedLadderCoord?.let { Triple(it.x, it.y, it.z) } ?: reachable
+        val near = isGrippingLadder || reachable != null
+        if (!near || anchor == null) return com.example.game.core.LadderHudState()
+        val (lx, ly, lz) = anchor
+        val canUp = isGrippingLadder && !physicsSystem.collidesPlayer(playerX, playerY + 0.18f, playerZ)
+        val canDown = isGrippingLadder && (
+            !physicsSystem.collidesPlayer(playerX, playerY - 0.18f, playerZ) ||
+                (world.inBounds(lx, ly - 1, lz) && world.getBlock(lx, ly - 1, lz) == BlockId.LADDER)
+            )
+        return com.example.game.core.LadderHudState(
+            nearLadder = true,
+            isGripping = isGrippingLadder,
+            canClimbUp = canUp,
+            canDescend = canDown,
+            ladderX = lx,
+            ladderY = ly,
+            ladderZ = lz,
+        )
+    }
+
+    fun handleToggleLadderGrip() {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        if (isGrippingLadder) {
+            isGrippingLadder = false
+            grippedLadderCoord = null
+            input.ladderClimbUpHeld = false
+            input.ladderClimbDownHeld = false
+            velY = 0f
+            audio.playHit(com.example.game.core.SoundKind.WOOD)
+            showToast("Released ladder — hands free", 0xFF94A3B8)
+            pushHudSnapshot()
+            return
+        }
+        if (activeCraft != null) {
+            showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return
+        }
+        val found = com.example.game.core.CddaTraversalRules.findReachableLadder(world, playerX, playerY, playerZ)
+        if (found == null) {
+            showToast("Move next to a ladder to grip it", 0xFFF59E0B)
+            pushHudSnapshot()
+            return
+        }
+        val (lx, ly, lz) = found
+        val footY = kotlin.math.floor(playerY + 0.05f).toInt()
+        isGrippingLadder = true
+        grippedLadderCoord = com.example.game.core.ContainerCoord(lx, ly, lz)
+        input.isMining = false
+        input.pointerMineActive = false
+        input.attackQueued = false
+        input.placeQueued = false
+        input.isPlacing = false
+        input.jumpQueued = false
+        input.jumpHeld = false
+        input.isRunning = false
+        input.isSprinting = false
+        velX = 0f
+        velY = 0f
+        velZ = 0f
+        onGround = false
+        // Gently center onto the ladder cell if unobstructed (including top-edge shaft descent)
+        val targetX = lx + 0.5f
+        val targetZ = lz + 0.5f
+        val targetY = if (ly < footY) ly + 0.25f else playerY
+        if (!physicsSystem.collidesPlayer(targetX, targetY, targetZ)) {
+            playerX = targetX
+            playerY = targetY
+            playerZ = targetZ
+        }
+        audio.playHit(com.example.game.core.SoundKind.WOOD)
+        showToast("Gripped ladder — use Up / Descend (hands occupied)", 0xFF38BDF8)
+        pushHudSnapshot()
+    }
 
     fun syncScalarHealthFromLimbs() {
         if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
@@ -358,6 +464,10 @@ class GameSimulation(
         targetLimb: com.example.game.core.LimbZone? = null,
         consumeFromSlotIndex: Int? = null,
     ): com.example.game.core.MedicalActionOutcome {
+        if (isHandsOccupiedForTraversal()) {
+            notifyHandsOccupied()
+            return com.example.game.core.MedicalActionOutcome(false, handsOccupiedReasonLabel(), 0xFFF59E0B)
+        }
         val available = if (consumeFromSlotIndex != null && consumeFromSlotIndex in slots.indices) {
             slots[consumeFromSlotIndex].itemId == itemId && slots[consumeFromSlotIndex].count > 0
         } else {
@@ -460,6 +570,10 @@ class GameSimulation(
         itemId: Int,
         consumeFromSlotIndex: Int? = null,
     ): com.example.game.core.MedicalActionOutcome {
+        if (isHandsOccupiedForTraversal()) {
+            notifyHandsOccupied()
+            return com.example.game.core.MedicalActionOutcome(false, handsOccupiedReasonLabel(), 0xFFF59E0B)
+        }
         val available = if (consumeFromSlotIndex != null && consumeFromSlotIndex in slots.indices) {
             slots[consumeFromSlotIndex].itemId == itemId && slots[consumeFromSlotIndex].count > 0
         } else {
@@ -529,6 +643,10 @@ class GameSimulation(
      * applies rotten food nausea/pain/infection/morale crash or fresh hot-meal morale bonuses.
      */
     fun consumeCddaFoodSlot(slotIndex: Int): Boolean {
+        if (isHandsOccupiedForTraversal()) {
+            notifyHandsOccupied()
+            return false
+        }
         if (slotIndex !in slots.indices) return false
         val slot = slots[slotIndex]
         if (slot.isEmpty) return false
@@ -674,7 +792,7 @@ class GameSimulation(
         if (cddaSurvival.thermalStaminaDrainPerSec > 0f) {
             stamina = (stamina - cddaSurvival.thermalStaminaDrainPerSec * dt).coerceAtLeast(0f)
         }
-        val carryTemp = weatherState.effectiveAirTempC(
+        val carryTemp = weatherState.foodStorageTempC(
             isSheltered = isSheltered,
             isUnderground = isUnderground,
             nearHeatSource = false,
@@ -871,25 +989,52 @@ class GameSimulation(
         val safeHours = hours.coerceIn(0.5f, 12f)
         // Advance clock by real in-game hours (3600s/h) and scaled corpse revival timers
         worldElapsedSeconds += (safeHours * 3600.0)
-        val dayDelta = (safeHours / 24f)
-        val nextDayRaw = dayTime + dayDelta
-        if (nextDayRaw >= 1f) dayCount += nextDayRaw.toInt()
-        dayTime = nextDayRaw % 1f
-        // Align rest weather & spoilage progression to the 40-minute active day (2400s / 24h = 100s/h)
-        val restSimSeconds = safeHours * 100f
+        // Integrate rest weather & spoilage across hourly slices along the diurnal arc
+        // (2400s active day / 24h = 100s per in-game hour) using dry-bulb food storage temp.
         val isUnderground = playerY < 0f
-        weatherState.step(
-            dt = restSimSeconds,
-            dayCount = dayCount,
-            dayTime = dayTime,
-            rng = rng,
-            isUnderground = isUnderground,
-            isSheltered = sheltered,
-        )
-        val carryTemp = weatherState.effectiveAirTempC(sheltered, isUnderground, nearHeatSource = false)
-        com.example.game.core.FoodSpoilageEngine.advanceSlots(slots, restSimSeconds, carryTemp, isUnderground)
-        com.example.game.core.FoodSpoilageEngine.advanceContainers(chestInventories, restSimSeconds, weatherState.ambientTempC) {
-            GrowthNode.unpackY(it)
+        val slices = kotlin.math.ceil(safeHours.toDouble()).toInt().coerceAtLeast(1)
+        val sliceHours = safeHours / slices.toFloat()
+        val sliceDayDelta = sliceHours / 24f
+        val sliceSimSeconds = sliceHours * 100f
+        repeat(slices) {
+            val nextDayRaw = dayTime + sliceDayDelta
+            if (nextDayRaw >= 1f) dayCount += nextDayRaw.toInt()
+            dayTime = nextDayRaw % 1f
+            weatherState.step(
+                dt = sliceSimSeconds,
+                dayCount = dayCount,
+                dayTime = dayTime,
+                rng = rng,
+                isUnderground = isUnderground,
+                isSheltered = sheltered,
+            )
+            val carryTemp = weatherState.foodStorageTempC(
+                isSheltered = sheltered,
+                isUnderground = isUnderground,
+                nearHeatSource = nearFire,
+            )
+            val nearFridge = cddaPowerGrid.isMinifridgePoweredNear(
+                playerX, playerY, playerZ, dayTime, weatherState.solarMultiplier(),
+            )
+            val sliceSpoilDt = if (nearFridge) {
+                sliceSimSeconds * com.example.game.core.CddaPowerGridManager.MINIFRIDGE_SPOILAGE_MULTIPLIER
+            } else {
+                sliceSimSeconds
+            }
+            com.example.game.core.FoodSpoilageEngine.advanceSlots(
+                slots = slots,
+                dtSeconds = sliceSpoilDt,
+                ambientTempC = carryTemp,
+                isUnderground = isUnderground,
+                nearHeat = nearFire,
+                inPoweredFridge = nearFridge,
+            )
+            com.example.game.core.FoodSpoilageEngine.advanceContainers(
+                chestInventories = chestInventories,
+                dtSeconds = sliceSpoilDt,
+                ambientTempC = weatherState.ambientTempC,
+                unpackY = { GrowthNode.unpackY(it) },
+            )
         }
         zombieAndStealthSystem.updateCorpses(safeHours * 75f)
         updateBushRegrowth(safeHours * 60f)
@@ -1286,6 +1431,8 @@ class GameSimulation(
 
     // Interaction & renderer bridge state
     var breakProgress = 0f
+    var breakingStatusText = ""
+    var breakingHintText = ""
     var bridgePreviewTarget: Triple<Int, Int, Int>? = null
     internal val renderInvVp = FloatArray(16).also { it[0] = 1f; it[5] = 1f; it[10] = 1f; it[15] = 1f }
     internal var inWaterNow = false
@@ -1428,6 +1575,7 @@ class GameSimulation(
     }
 
     private fun isPlayerOnLadder(): Boolean {
+        if (worldMode == WorldMode.TIME_FREEZE_DEBUG) return isGrippingLadder
         val fx = kotlin.math.floor(playerX).toInt()
         val fz = kotlin.math.floor(playerZ).toInt()
         val fy = kotlin.math.floor(playerY + 0.05f).toInt()
@@ -1511,9 +1659,11 @@ class GameSimulation(
         var clampActionEndDt = false
         if (worldMode == WorldMode.TIME_FREEZE_DEBUG) {
             val moveMag = kotlin.math.sqrt(input.moveX * input.moveX + input.moveY * input.moveY).coerceIn(0f, 1f)
+            val handsOccupied = isHandsOccupiedForTraversal()
+            val ladderClimbActive = isGrippingLadder && (input.ladderClimbUpHeld || input.ladderClimbDownHeld)
             val airborne = !onGround && !inWaterNow && !isPlayerOnLadder()
-            val jumpTrigger = input.jumpQueued || input.jumpHeld
-            val mineHeld = input.isMining || input.pointerMineActive || input.pointerTapRay != null
+            val jumpTrigger = !handsOccupied && (input.jumpQueued || input.jumpHeld)
+            val mineHeld = !handsOccupied && (input.isMining || input.pointerMineActive || input.pointerTapRay != null)
             val hasQueuedAction = input.attackQueued || input.placeQueued
             when {
                 input.waitHeld -> {
@@ -1529,7 +1679,12 @@ class GameSimulation(
                     timeFreezeState = TimeFreezeState.AIR
                 }
                 activeCraft != null -> {
-                    // Timed tasks (crafting, lockpicking, safecracking, disarming) actively advance world time.
+                    // Timed tasks (crafting, lockpicking, fence climbing, etc.) actively advance world time.
+                    timeScale = 1f
+                    timeFreezeState = TimeFreezeState.ACTION
+                }
+                ladderClimbActive -> {
+                    // Actively ascending or descending a gripped ladder advances world time.
                     timeScale = 1f
                     timeFreezeState = TimeFreezeState.ACTION
                 }
@@ -1546,7 +1701,7 @@ class GameSimulation(
                     clampActionEndDt = !mineHeld
                 }
                 hasQueuedAction -> {
-                    // Run discrete tap immediately at dt=0 so failed taps (e.g. empty bow) don't burn world time.
+                    // Run discrete tap immediately at dt=0 so failed/blocked taps don't burn world time.
                     worldInteractionSystem.updateRaycastAndActions(0f)
                     actionsAlreadyUpdated = true
                     if (swingProgress > 0f || activeCraft != null) {
@@ -1577,7 +1732,10 @@ class GameSimulation(
         simTime += simDt
         if (worldMode == WorldMode.TIME_FREEZE_DEBUG && simDt > 0f) {
             worldElapsedSeconds += simDt.toDouble()
-            if (timeFreezeState == TimeFreezeState.WAIT || (timeFreezeState == TimeFreezeState.ACTION && activeCraft != null)) {
+            val regenDuringAction = timeFreezeState == TimeFreezeState.ACTION &&
+                activeCraft != null &&
+                activeCraft?.actionKind != TimedActionKind.CLIMB_FENCE
+            if (timeFreezeState == TimeFreezeState.WAIT || regenDuringAction) {
                 stamina = (stamina + com.example.game.core.CddaMovementAndTime.IDLE_STAMINA_REGEN_PER_SEC * effectiveStats.staminaRegenMultiplier * simDt)
                     .coerceAtMost(maxStamina)
                 refreshCddaMovementStats()
@@ -2007,6 +2165,8 @@ class GameSimulation(
                 is GameCommand.DecantFluid -> tier5Handler.decantFluid(cmd.fromSlot, cmd.toSlot)
                 is GameCommand.DrinkLiquidSlot -> tier5Handler.drinkLiquidSlot(cmd.slotIndex)
                 is GameCommand.InteractHeatStation -> tier5Handler.handleInteractHeatStation(cmd.x, cmd.y, cmd.z, cmd.recipeKind, cmd.collect)
+                GameCommand.ToggleLadderGrip -> handleToggleLadderGrip()
+                is GameCommand.ClimbFence -> progressionAndLootSystem.startClimbFence(cmd.x, cmd.y, cmd.z)
             }
         }
     }

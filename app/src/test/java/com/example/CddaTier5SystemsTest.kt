@@ -45,15 +45,17 @@ class CddaTier5SystemsTest {
 
     private fun newCddaSim(onSave: (SaveSnapshot) -> Unit = {}): GameSimulation {
         val bus = CommandBus()
+        val audio = ProceduralAudioEngine().also { it.enabled = false }
         val sim = GameSimulation(
             input = InputState(),
             commands = bus,
-            audio = ProceduralAudioEngine(),
+            audio = audio,
             onHudUpdate = {},
             onRequestSave = onSave,
             onRequestClearSave = {},
         )
         sim.worldPersistenceSystem.initNewWorld(WorldMode.TIME_FREEZE_DEBUG, worldSeed = 5150L, saveNow = false)
+        sim.rng = Random(5150L)
         for (i in 0 until 36) sim.slots[i] = InventorySlot()
         sim.slots[com.example.game.core.ArmorSlot.BACK.slotIndex] = InventorySlot(ItemId.HIKING_PACK, 1)
         sim.refreshCddaMovementStats()
@@ -142,7 +144,11 @@ class CddaTier5SystemsTest {
 
         // Simulation integration: queue 3 stone knives with only enough ingredients for 2.
         val sim = newCddaSim()
-        sim.adjustSkillXp(SkillId.SURVIVAL, 1500, announce = false)
+        sim.skills.setLevel(SkillId.SURVIVAL, 8)
+        sim.rng = object : Random() {
+            override fun nextBits(bitCount: Int): Int = 0
+            override fun nextFloat(): Float = 0.01f
+        }
         sim.world.setBlock(sim.playerX.toInt() + 1, sim.playerY.toInt(), sim.playerZ.toInt(), BlockId.CRAFT_TABLE)
         sim.slots[0] = InventorySlot(BlockId.RUBBLE.toInt() and 0xFF, 4)
         sim.slots[1] = InventorySlot(ItemId.CORDAGE, 2)

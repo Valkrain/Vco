@@ -276,7 +276,7 @@ class CddaFurnitureConstructionTest {
         sim.refreshCddaMovementStats()
         assertTrue(sim.furnitureSystem.startDeconstructFurniture(tx, py, pz))
         assertEquals(TimedActionKind.DECONSTRUCT_FURNITURE, sim.activeCraft?.actionKind)
-        repeat(60) { if (sim.activeCraft != null) sim.step(0.05f) }
+        repeat(160) { if (sim.activeCraft != null) sim.step(0.05f) }
         assertEquals(BlockId.AIR, sim.world.getBlock(tx, py, pz))
         val recoveredPlanks = InventoryOps.countOf(sim.slots, ItemId.WOOD_PLANK) +
             sim.drops.filter { it.itemId == ItemId.WOOD_PLANK }.sumOf { it.count }
@@ -446,8 +446,7 @@ class CddaFurnitureConstructionTest {
         repeat(4) { sim.step(0.05f) }
         assertTrue("Spike trap must damage stepping zombie (hp=${trapZombie.hp})", trapZombie.hp < 24f)
 
-        // Zombie directly behind framed Plywood Barricade (lintel at py+2 prevents stepping over) bashes through it
-        sim.world.setBlock(barX, py + 2, pz, BlockId.OAK_PLANKS)
+        // Zombie directly behind Plywood Barricade (no-step-up obstacle) bashes through it at standard timing
         trapZombie.x = barX - 0.55f
         trapZombie.y = py.toFloat()
         trapZombie.vy = 0f
@@ -456,12 +455,24 @@ class CddaFurnitureConstructionTest {
         sim.blockDamage.clear()
         sim.drops.clear()
         var steps = 0
-        while (sim.world.getBlock(barX, py, pz) == BlockId.PLYWOOD_BARRICADE && steps < 240) {
+        while (sim.world.getBlock(barX, py, pz) == BlockId.PLYWOOD_BARRICADE && steps < 1400) {
+            sim.zombieAndStealthSystem.zombies.retainAll { it.id == trapZombie.id }
             sim.step(0.05f)
             steps++
+            if (steps == 240) {
+                assertEquals(
+                    "Single shambler must not break Plywood Barricade in 12s under standard timing",
+                    BlockId.PLYWOOD_BARRICADE,
+                    sim.world.getBlock(barX, py, pz),
+                )
+                assertTrue(
+                    "Barricade should accumulate persistent crack damage by 12s",
+                    sim.blockDamageSystem.getDamageFraction(barX, py, pz) > 0.12f,
+                )
+            }
         }
         sim.input.waitHeld = false
-        assertEquals("Zombie must bash through plywood barricade", BlockId.AIR, sim.world.getBlock(barX, py, pz))
+        assertEquals("Zombie must bash through plywood barricade at standard timing", BlockId.AIR, sim.world.getBlock(barX, py, pz))
         assertTrue("Bashed barricade drops kindling scraps", sim.drops.any { it.itemId == ItemId.KINDLING })
     }
 }

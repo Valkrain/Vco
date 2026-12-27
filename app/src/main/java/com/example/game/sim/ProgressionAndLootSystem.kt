@@ -54,6 +54,7 @@ enum class TimedActionKind {
     FIELD_DRESS_ANIMAL,
     BUTCHER_ANIMAL,
     DISSECT_ZOMBIE,
+    CLIMB_FENCE,
 }
 
 data class ActiveCraftState(
@@ -70,6 +71,7 @@ data class ActiveCraftState(
     val targetBlockId: Byte = BlockId.AIR,
     val lockPreview: com.example.game.core.LockActionPreview? = null,
     val terminalPreview: com.example.game.core.TerminalHackPreview? = null,
+    val fenceClimbPreview: com.example.game.core.FenceClimbPreview? = null,
     val slotFrom: Int = -1,
     val slotTo: Int = -1,
     val actionCount: Int = -1,
@@ -325,9 +327,109 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         return true
     }
 
+    /** Evaluates whether the fence at `(fx, fy, fz)` can be climbed in Cataclysm mode. */
+    fun evaluateFenceClimbAt(fx: Int, fy: Int, fz: Int): com.example.game.core.FenceClimbPreview? {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return null
+        val enc = sim.cddaEncumbrance
+        val weightRatio = if (enc.weightCapacityGrams > 0) {
+            enc.carriedWeightGrams.toFloat() / enc.weightCapacityGrams.toFloat()
+        } else 0f
+        val limbEncRatio = ((enc.torso.total + enc.legs.total) / 140f).coerceIn(0f, 1.5f)
+        val encRatio = maxOf(weightRatio, limbEncRatio)
+        val staminaRatio = (sim.stamina / sim.maxStamina.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        val limbs = listOf(
+            sim.cddaSurvival.limb(com.example.game.core.LimbZone.LEFT_ARM),
+            sim.cddaSurvival.limb(com.example.game.core.LimbZone.RIGHT_ARM),
+            sim.cddaSurvival.limb(com.example.game.core.LimbZone.LEFT_LEG),
+            sim.cddaSurvival.limb(com.example.game.core.LimbZone.RIGHT_LEG),
+        )
+        var limbMult = 1.0f
+        for (l in limbs) {
+            if (l.isBroken) limbMult -= 0.22f
+            else if (l.ratio < 0.70f) limbMult -= (0.70f - l.ratio) * 0.25f
+        }
+        return com.example.game.core.CddaTraversalRules.evaluateFenceClimb(
+            world = sim.world,
+            isSolidForMovement = { x, y, z -> sim.isBlockSolidForMovement(x, y, z) },
+            px = sim.playerX,
+            py = sim.playerY,
+            pz = sim.playerZ,
+            fx = fx,
+            fy = fy,
+            fz = fz,
+            skills = sim.skills,
+            encumbranceRatio = encRatio,
+            staminaRatio = staminaRatio,
+            pain = sim.cddaSurvival.pain,
+            limbMoveMult = limbMult.coerceIn(0.25f, 1.0f),
+            hasParkourTrait = sim.characterBuild.hasTrait(com.example.game.core.CddaTraitId.PARKOUR_EXPERT),
+            cddaSpeed = sim.cddaSpeed,
+        )
+    }
+
+    /** Starts a live timed Cataclysm fence climb that advances world time and occupies both hands. */
+    fun startClimbFence(fx: Int, fy: Int, fz: Int): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (sim.isGrippingLadder) {
+            sim.showToast("Release ladder first", 0xFFF59E0B)
+            return false
+        }
+        if (sim.activeCraft != null) {
+            if (sim.activeCraft?.actionKind == TimedActionKind.CLIMB_FENCE) return true
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return false
+        }
+        sim.refreshCddaMovementStats()
+        val preview = evaluateFenceClimbAt(fx, fy, fz)
+        if (preview == null) {
+            sim.showToast("Cannot climb fence here — landing obstructed or out of reach", 0xFFF59E0B)
+            return false
+        }
+        // Cancel active weapon/tool/movement inputs so both hands commit to climbing
+        sim.input.isMining = false
+        sim.input.pointerMineActive = false
+        sim.input.attackQueued = false
+        sim.input.placeQueued = false
+        sim.input.isPlacing = false
+        sim.input.jumpQueued = false
+        sim.input.jumpHeld = false
+        sim.velX = 0f
+        sim.velZ = 0f
+
+        val label = "Climbing ${preview.fenceName} (${preview.successPercent}%)"
+        sim.activeCraft = ActiveCraftState(
+            recipeId = "climb_fence_${fx}_${fy}_$fz",
+            station = CraftStation.INVENTORY,
+            ingredients = emptyList(),
+            elapsed = 0f,
+            duration = preview.durationSeconds,
+            actionKind = TimedActionKind.CLIMB_FENCE,
+            labelOverride = label,
+            targetX = fx,
+            targetY = fy,
+            targetZ = fz,
+            targetBlockId = preview.fenceBlockId,
+            fenceClimbPreview = preview,
+            nextImpactElapsed = 0.75f,
+            destX = preview.destX,
+            destY = preview.destY,
+            destZ = preview.destZ,
+        )
+        val soundKind = BlockRegistry.get(preview.fenceBlockId).sound
+        sim.audio.playHit(soundKind)
+        sim.zombieAndStealthSystem.emitNoise(fx + 0.5f, fy + 0.5f, fz + 0.5f, preview.noiseDb * 0.7f)
+        sim.showToast("$label · Hands occupied", preview.risk.accentHex)
+        sim.pushHudSnapshot()
+        return true
+    }
+
     /** Switches active hotbar slot; takes timed world-moving action in CDDA mode for any item not already held. */
     fun handleSelectHotbar(targetIndex: Int, immediate: Boolean = false) {
         val clamped = targetIndex.coerceIn(0, 8)
+        if (!immediate && sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return
+        }
         if (immediate || sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
             sim.selectedHotbarIndex = clamped
             sim.saveDirty = true
@@ -381,6 +483,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
 
     /** Puts the currently held hotbar item back into the backpack grid (9..35), taking stow time in CDDA mode. */
     fun handleStowHeldItem(immediate: Boolean = false) {
+        if (!immediate && sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return
+        }
         val heldIdx = sim.selectedHotbarIndex
         val heldSlot = sim.slots[heldIdx]
         if (heldSlot.isEmpty) {
@@ -469,6 +575,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
 
     /** Swaps or stacks two inventory/equipment slots, taking specific gear-change time in CDDA mode. */
     fun handleSwapSlots(from: Int, to: Int, immediate: Boolean = false) {
+        if (!immediate && sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return
+        }
         if (from !in sim.slots.indices || to !in sim.slots.indices || from == to) return
         val src = sim.slots[from]
         val dst = sim.slots[to]
@@ -543,7 +653,8 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             active.actionKind == TimedActionKind.HACK_TERMINAL ||
             active.actionKind == TimedActionKind.BUILD_FURNITURE ||
             active.actionKind == TimedActionKind.DECONSTRUCT_FURNITURE ||
-            active.actionKind == TimedActionKind.DRAG_FURNITURE
+            active.actionKind == TimedActionKind.DRAG_FURNITURE ||
+            active.actionKind == TimedActionKind.CLIMB_FENCE
         if (isWorldTargetAction) {
             val dx = sim.playerX - (active.targetX + 0.5f)
             val dy = sim.playerY - active.targetY
@@ -559,6 +670,16 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 sim.pushHudSnapshot()
                 return
             }
+        }
+        if (active.actionKind == TimedActionKind.CLIMB_FENCE &&
+            active.elapsed + dt.coerceAtLeast(0f) >= active.nextImpactElapsed &&
+            active.elapsed < active.duration
+        ) {
+            active.nextImpactElapsed += 0.85f
+            val soundKind = BlockRegistry.get(active.targetBlockId).sound
+            sim.audio.playHit(soundKind)
+            val noiseDb = active.fenceClimbPreview?.noiseDb ?: 18f
+            sim.zombieAndStealthSystem.emitNoise(active.targetX + 0.5f, active.targetY + 0.5f, active.targetZ + 0.5f, noiseDb * 0.65f)
         }
         val isFurnitureTimedAction = active.actionKind == TimedActionKind.BUILD_FURNITURE ||
             active.actionKind == TimedActionKind.DECONSTRUCT_FURNITURE ||
@@ -728,6 +849,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                     sim.tier5Handler.completeZombieDissect(active)
                     return
                 }
+                TimedActionKind.CLIMB_FENCE -> {
+                    completeClimbFence(active)
+                    return
+                }
                 TimedActionKind.PULP_CORPSE -> return
                 TimedActionKind.CRAFT -> {
                     val recipe = com.example.game.core.CddaRecipeCatalog.findById(active.recipeId)
@@ -882,6 +1007,95 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         sim.spawnBlockParticles(bx + 0.5f, by + 0.65f, bz + 0.5f, com.example.game.core.CddaTileId.COMPUTER_TERMINAL, 14, 0.7f)
         if (skillRes.leveledUp || masteredLabels.isNotEmpty()) sim.audio.playLevelUp() else sim.audio.playChest()
         sim.showToast("Terminal breached! Cache dumped (+${skillRes.delta} Computers XP)$milestone", com.example.game.core.SkillId.COMPUTERS.accentHex)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    private fun completeClimbFence(active: ActiveCraftState) {
+        val preview = active.fenceClimbPreview ?: run {
+            sim.pushHudSnapshot()
+            return
+        }
+        val fx = preview.fenceX
+        val fy = preview.fenceY
+        val fz = preview.fenceZ
+        if (!sim.world.inBounds(fx, fy, fz) || !com.example.game.core.CddaTraversalRules.isClimbableFence(sim.world.getBlock(fx, fy, fz))) {
+            sim.showToast("Fence was destroyed mid-climb", 0xFF94A3B8)
+            sim.pushHudSnapshot()
+            return
+        }
+        val destX = preview.destX
+        val destY = preview.destY
+        val destZ = preview.destZ
+        val destBlocked = !sim.world.inBounds(destX, destY, destZ) ||
+            !sim.world.inBounds(destX, destY + 1, destZ) ||
+            sim.isBlockSolidForMovement(destX, destY, destZ) ||
+            sim.isBlockSolidForMovement(destX, destY + 1, destZ)
+        if (destBlocked) {
+            sim.showToast("Landing blocked on far side of ${preview.fenceName}", 0xFFF59E0B)
+            sim.pushHudSnapshot()
+            return
+        }
+        val nearX = floor(sim.playerX).toInt()
+        val nearY = floor(sim.playerY + 0.05f).toInt()
+        val nearZ = floor(sim.playerZ).toInt()
+        val nearDropBlocks = com.example.game.core.CddaTraversalRules.dropBlocksBelow(
+            world = sim.world,
+            isSolidForMovement = { x, y, z -> sim.isBlockSolidForMovement(x, y, z) },
+            x = nearX,
+            startY = nearY,
+            z = nearZ,
+        )
+        val outcome = com.example.game.core.CddaTraversalRules.resolveFenceClimb(preview, nearDropBlocks, sim.rng)
+        sim.stamina = (sim.stamina - outcome.staminaSpent).coerceAtLeast(0f)
+        sim.cddaSurvival.addExertion(if (outcome.succeeded) 0.14f else 0.22f)
+        sim.zombieAndStealthSystem.emitNoise(fx + 0.5f, fy + 0.5f, fz + 0.5f, outcome.noiseDb)
+        val athRes = sim.adjustSkillXp(com.example.game.core.SkillId.ATHLETICS, outcome.athleticsXp, announce = false)
+        sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.PARKOUR_EXPERT, outcome.parkourXp, announce = false)
+        val milestone = if (athRes.leveledUp) " · Athletics Lv.${athRes.newLevel}!" else ""
+
+        if (outcome.succeeded) {
+            sim.playerX = destX + 0.5f
+            sim.playerY = destY.toFloat()
+            sim.playerZ = destZ + 0.5f
+            sim.velX = 0f
+            sim.velY = 0f
+            sim.velZ = 0f
+            sim.onGround = true
+            sim.audio.playPlace()
+            sim.showToast("${outcome.summary}$milestone", outcome.accentHex)
+        } else {
+            // Stay on near side; only severe slips or long falls inflict HP/limb damage
+            if (outcome.limbDamage > 0f) {
+                val limbPool = if (outcome.longFall) {
+                    listOf(com.example.game.core.LimbZone.LEFT_LEG, com.example.game.core.LimbZone.RIGHT_LEG)
+                } else {
+                    listOf(
+                        com.example.game.core.LimbZone.LEFT_ARM,
+                        com.example.game.core.LimbZone.RIGHT_ARM,
+                        com.example.game.core.LimbZone.LEFT_LEG,
+                        com.example.game.core.LimbZone.RIGHT_LEG,
+                    )
+                }
+                val hitLimb = limbPool[sim.rng.nextInt(limbPool.size)]
+                sim.cddaSurvival.applyLimbDamage(
+                    rawDamage = outcome.limbDamage * 3.0f,
+                    rng = sim.rng,
+                    forcedLimb = hitLimb,
+                    bleedChance = outcome.bleedChance,
+                    heavyBleedChance = 0f,
+                    deepBiteChance = 0f,
+                    bluntFractureBonus = if (outcome.longFall) 1.25f else 0.5f,
+                )
+                sim.syncScalarHealthFromLimbs()
+                sim.hitFlashAlpha = 0.45f
+                sim.audio.playHurt()
+            } else {
+                sim.audio.playHit(BlockRegistry.get(preview.fenceBlockId).sound)
+            }
+            sim.showToast("${outcome.summary}$milestone", outcome.accentHex)
+        }
+        sim.refreshCddaMovementStats()
         sim.saveDirty = true
         sim.pushHudSnapshot()
     }
@@ -1138,6 +1352,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
     }
 
     fun handleEquipOrUseSlot(slotIndex: Int, immediate: Boolean = false) {
+        if (!immediate && sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return
+        }
         if (slotIndex !in 0 until 36) return
         val s = sim.slots[slotIndex]
         if (s.isEmpty) return
@@ -1329,6 +1547,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
     }
 
     fun handleDropSlot(slotIndex: Int, count: Int = -1, immediate: Boolean = false) {
+        if (!immediate && sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return
+        }
         if (slotIndex !in sim.slots.indices) return
         val s = sim.slots[slotIndex]
         if (s.isEmpty) return
@@ -1819,6 +2041,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
 
     fun startReadBook(slotIndex: Int): Boolean {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return false
+        }
         if (slotIndex !in 0 until 36) return false
         val slot = sim.slots[slotIndex]
         val spec = com.example.game.core.CddaBookCatalog.specFor(slot.itemId) ?: return false
@@ -1900,6 +2126,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
 
     fun startClearJam(slotIndex: Int = sim.selectedHotbarIndex): Boolean {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return false
+        }
         if (slotIndex !in 0 until 36) return false
         val slot = sim.slots[slotIndex]
         if (!com.example.game.core.CddaFirearmSystem.isJammed(slot)) {
@@ -1951,6 +2181,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
 
     fun startCleanFirearm(cleaningKitSlot: Int, targetGunSlot: Int = -1): Boolean {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return false
+        }
         if (cleaningKitSlot !in 0 until 36 || sim.slots[cleaningKitSlot].itemId != ItemId.GUN_CLEANING_KIT) {
             sim.showToast("Need a Gun Cleaning Kit!", 0xFFF59E0B)
             return false
@@ -2013,6 +2247,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
     }
 
     fun handleReloadSlot(slotIndex: Int) {
+        if (sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return
+        }
         if (slotIndex !in sim.slots.indices) return
         val s = sim.slots[slotIndex]
         if (s.isEmpty) return

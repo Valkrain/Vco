@@ -127,9 +127,13 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.cddaButchery.reset()
         sim.cddaBoilStations.reset()
         sim.inspectedPowerNodeCoord = null
+        sim.isGrippingLadder = false
+        sim.grippedLadderCoord = null
         sim.input.waitHeld = false
         sim.input.isRunning = false
         sim.input.isSprinting = false
+        sim.input.ladderClimbUpHeld = false
+        sim.input.ladderClimbDownHeld = false
         sim.nextAnimalId = 1
         sim.activeFurnaceRecipeId = null
         sim.furnaceElapsed = 0f
@@ -301,6 +305,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.cddaCharacterDead = false
         }
         sim.breakProgress = 0f
+        sim.breakingStatusText = ""
+        sim.breakingHintText = ""
         sim.hitFlashAlpha = 0f
         sim.voidRescueAlpha = 0f
 
@@ -363,9 +369,13 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 sim.worldTime.toDouble().coerceAtLeast(0.0)
             )
         sim.flashlightOn = false
+        sim.isGrippingLadder = false
+        sim.grippedLadderCoord = null
         sim.input.waitHeld = false
         sim.input.isRunning = false
         sim.input.isSprinting = false
+        sim.input.ladderClimbUpHeld = false
+        sim.input.ladderClimbDownHeld = false
         // Derive lunar/day cycle position smoothly from elapsed world time without a DB schema migration
         sim.dayCount = if (savedCddaClock != null) {
             ((savedCddaClock - com.example.game.core.CddaMovementAndTime.STARTING_CLOCK_SECONDS)
@@ -1029,6 +1039,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 dragonDefeatedCount = if (isCddaMode) 0 else sim.dragonDefeatedCount,
                 showVictoryBanner = !isCddaMode && sim.showVictoryBanner,
                 breakProgress = sim.breakProgress.coerceIn(0f, 1f),
+                breakingStatusText = if (isCddaMode) sim.breakingStatusText else "",
+                breakingHintText = if (isCddaMode) sim.breakingHintText else "",
                 health = sim.health,
                 maxHealth = sim.maxHealth,
                 hunger = sim.hunger,
@@ -1284,6 +1296,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 craftQueue = if (isCddaMode) sim.cddaCraftQueue.toHudList() else emptyList(),
                 targetedButchery = if (isCddaMode) sim.tier5Handler.buildButcheryPrompt() else null,
                 targetedHeatStation = if (isCddaMode) sim.tier5Handler.buildHeatStationPrompt() else null,
+                ladderHud = sim.computeLadderHudState(),
+                isHandsOccupied = sim.isHandsOccupiedForTraversal(),
+                handsOccupiedLabel = sim.handsOccupiedReasonLabel(),
             ),
         )
     }

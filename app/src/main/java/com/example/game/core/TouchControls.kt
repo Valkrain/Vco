@@ -107,6 +107,7 @@ enum class ContextActionKind {
     TOGGLE_CURTAIN,
     BUTCHER_ANIMAL_CORPSE,
     INTERACT_BUTCHER_RACK,
+    CLIMB_FENCE,
 }
 
 data class ContextActionPrompt(

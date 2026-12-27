@@ -260,31 +260,50 @@ internal class CddaTier5Handler(private val sim: GameSimulation) {
         sim.pushHudSnapshot()
     }
 
-    fun applyToolWearInSelectedSlot() {
-        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return
-        val idx = sim.selectedHotbarIndex
-        if (idx !in sim.slots.indices) return
-        val slot = sim.slots[idx]
-        if (slot.isEmpty) return
-        if (CddaPrimitiveTools.isPrimitiveTool(slot.itemId)) {
-            sim.consumePrimitiveToolUse(idx)
-            return
-        }
-        if (!CddaToolRepairCatalog.isRepairableToolOrWeapon(slot.itemId)) return
-        val outcome = CddaToolRepairCatalog.applyWear(slot, sim.rng)
-        val name = ItemRegistry.nameOf(slot.itemId)
-        if (outcome.destroyed) {
-            sim.slots[idx] = InventorySlot()
-            sim.audio.playBreak(SoundKind.ORE)
-            sim.showToast("$name broke!", 0xFFEF4444)
-            sim.refreshCddaMovementStats()
-        } else {
-            sim.slots[idx] = slot.copy(durability = outcome.nextDurability)
-            if (outcome.nextDurability <= 12 && outcome.nextDurability % 4 == 0) {
-                sim.showToast("$name is worn down (${outcome.nextDurability} left)", 0xFFF59E0B)
+    fun applyToolWearInSelectedSlot(ticks: Int = 1) {
+        applyToolWearInSlot(sim.selectedHotbarIndex, ticks)
+    }
+
+    fun applyToolWearInSlot(slotIndex: Int, ticks: Int = 1) {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG || ticks <= 0) return
+        if (slotIndex !in sim.slots.indices) return
+        repeat(ticks) {
+            val slot = sim.slots[slotIndex]
+            if (slot.isEmpty) return
+            if (CddaPrimitiveTools.isPrimitiveTool(slot.itemId)) {
+                sim.consumePrimitiveToolUse(slotIndex)
+                if (sim.slots[slotIndex].isEmpty) return
+                return@repeat
             }
+            if (slot.itemId == ItemId.WELDING_TORCH) {
+                if (slot.durability > 0) {
+                    val nextCharge = (slot.durability - 1).coerceAtLeast(0)
+                    sim.slots[slotIndex] = slot.copy(durability = nextCharge)
+                    if (nextCharge == 0) {
+                        sim.showToast("Welding Torch battery depleted", 0xFFF59E0B)
+                    }
+                    sim.saveDirty = true
+                }
+                return@repeat
+            }
+            if (!CddaToolRepairCatalog.isRepairableToolOrWeapon(slot.itemId)) return
+            val outcome = CddaToolRepairCatalog.applyWear(slot, sim.rng)
+            val name = ItemRegistry.nameOf(slot.itemId)
+            if (outcome.destroyed) {
+                sim.slots[slotIndex] = InventorySlot()
+                sim.audio.playBreak(SoundKind.ORE)
+                sim.showToast("$name broke!", 0xFFEF4444)
+                sim.refreshCddaMovementStats()
+                sim.saveDirty = true
+                return
+            } else {
+                sim.slots[slotIndex] = slot.copy(durability = outcome.nextDurability)
+                if (outcome.nextDurability <= 12 && outcome.nextDurability % 4 == 0) {
+                    sim.showToast("$name is worn down (${outcome.nextDurability} left)", 0xFFF59E0B)
+                }
+            }
+            sim.saveDirty = true
         }
-        sim.saveDirty = true
     }
 
     fun handleCraftBatch(recipeId: String, station: CraftStation, requestedCount: Int) {
@@ -811,6 +830,10 @@ internal class CddaTier5Handler(private val sim: GameSimulation) {
     }
 
     fun drinkLiquidSlot(slotIndex: Int): Boolean {
+        if (sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return false
+        }
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG || slotIndex !in sim.slots.indices) return false
         val slot = sim.slots[slotIndex]
         val st = com.example.game.core.CddaLiquidSystem.inspectSlot(slot) ?: return false
