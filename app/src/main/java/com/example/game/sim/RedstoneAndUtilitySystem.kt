@@ -65,7 +65,8 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
     fun isDoorOpen(x: Int, y: Int, z: Int): Boolean {
         val b = sim.world.getBlock(x, y, z)
         if (!BlockId.isDoorBlock(b)) return false
-        return ((sim.blockStates[GrowthNode.packCoord(x, y, z)] ?: 0) and 1) != 0
+        val st = sim.blockStates[GrowthNode.packCoord(x, y, z)] ?: sim.world.getBlockState(x, y, z)
+        return (st and 1) != 0
     }
 
     fun toggleWoodDoor(x: Int, y: Int, z: Int) {
@@ -79,7 +80,17 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             return
         }
         val packed = GrowthNode.packCoord(x, y, z)
-        val cur = sim.blockStates[packed] ?: 0
+        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, y, z)
+        if (BlockOrientation.isDoorBarricadedBit(cur)) {
+            sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+            sim.showToast("Door is barricaded — pry off planks first", 0xFFF59E0B)
+            return
+        }
+        if (BlockOrientation.isDoorLockedBit(cur)) {
+            sim.audio.playLeverClick()
+            sim.showToast("Door is locked — pick lock or smash", 0xFFF59E0B)
+            return
+        }
         val next = cur xor 1
         sim.blockStates[packed] = next
         sim.world.markCoordDirty(x, y, z)

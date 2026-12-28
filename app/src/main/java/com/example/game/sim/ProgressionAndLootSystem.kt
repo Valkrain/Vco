@@ -963,6 +963,19 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             return
         }
 
+        // Lock picked on a door! Clear DOOR_LOCKED_BIT in place without destroying the door.
+        if (BlockId.isDoorBlock(blockId)) {
+            sim.furnitureSystem.unlockDoor(bx, by, bz)
+            if (skillRes.leveledUp || masteredLabels.isNotEmpty()) sim.audio.playLevelUp() else sim.audio.playLeverClick()
+            sim.showToast(
+                "Unlocked ${BlockRegistry.get(blockId).name} (+${skillRes.delta} Devices XP)$milestone",
+                com.example.game.core.SkillId.DEVICES.accentHex,
+            )
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+            return
+        }
+
         // Lock picked or safe cracked! Mark coordinate permanently unlocked and drop loot onto the ground.
         sim.unlockedContainers.add(com.example.game.core.ContainerCoord(bx, by, bz))
         if (sim.world.inBounds(bx, by, bz) && sim.world.getBlock(bx, by, bz) == blockId) {
@@ -1135,6 +1148,74 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         sim.pushHudSnapshot()
     }
 
+    fun handlePauseActiveCraft() {
+        val active = sim.activeCraft ?: return
+        if (active.actionKind != TimedActionKind.CRAFT || sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            handleCancelCraft()
+            return
+        }
+        sim.cddaCraftQueue.pausedCraft = com.example.game.core.PausedCraftState(
+            recipeId = active.recipeId,
+            station = active.station,
+            elapsedSeconds = active.elapsed.coerceIn(0f, (active.duration - 0.05f).coerceAtLeast(0f)),
+            totalSeconds = active.duration.coerceAtLeast(0.5f),
+            ingredientsCommitted = true,
+        )
+        sim.activeCraft = null
+        val outName = com.example.game.core.CddaRecipeCatalog.findById(active.recipeId)
+            ?.let { ItemRegistry.nameOf(it.outputItemId) } ?: "item"
+        sim.showToast("Paused $outName (${(sim.cddaCraftQueue.pausedCraft!!.progressFraction * 100f).toInt()}%)", 0xFF38BDF8)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun handleResumePausedCraft() {
+        val paused = sim.cddaCraftQueue.pausedCraft ?: return
+        if (sim.activeCraft != null) {
+            sim.showToast("Finish or pause current action first", 0xFFF59E0B)
+            return
+        }
+        val entry = com.example.game.core.CddaRecipeCatalog.findEntryById(paused.recipeId)
+        if (entry == null) {
+            sim.cddaCraftQueue.pausedCraft = null
+            sim.pushHudSnapshot()
+            return
+        }
+        val ingredientsToPay = if (paused.ingredientsCommitted) emptyList() else entry.effectiveIngredients(entry.requiresHeat && sim.isNearCampfire())
+        if (ingredientsToPay.isNotEmpty() && !InventoryOps.deduct(sim.slots, ingredientsToPay)) {
+            sim.showToast("Missing ingredients to resume", 0xFFEF4444)
+            return
+        }
+        sim.cddaCraftQueue.pausedCraft = null
+        sim.activeCraft = ActiveCraftState(
+            recipeId = paused.recipeId,
+            station = paused.station,
+            ingredients = if (paused.ingredientsCommitted) entry.recipe.ingredients else ingredientsToPay,
+            elapsed = paused.elapsedSeconds.coerceIn(0f, (paused.totalSeconds - 0.05f).coerceAtLeast(0f)),
+            duration = paused.totalSeconds.coerceAtLeast(0.5f),
+        )
+        val outName = ItemRegistry.nameOf(entry.recipe.outputItemId)
+        sim.showToast("Resumed crafting $outName", 0xFF34D399)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun handleDiscardPausedCraft() {
+        val paused = sim.cddaCraftQueue.pausedCraft ?: return
+        sim.cddaCraftQueue.pausedCraft = null
+        if (paused.ingredientsCommitted) {
+            com.example.game.core.CddaRecipeCatalog.findEntryById(paused.recipeId)?.let { entry ->
+                refundIngredients(entry.recipe.ingredients)
+            }
+            sim.showToast("Discarded paused craft — ingredients returned", 0xFF94A3B8)
+        } else {
+            sim.showToast("Discarded paused craft", 0xFF94A3B8)
+        }
+        sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
     private fun refundIngredients(ingredients: List<RecipeIngredient>) {
         for (ing in ingredients) {
             if (ing.count <= 0 || ing.itemId == 0) continue
@@ -1215,7 +1296,9 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 val speedMult = stationBonuses.craftDurationMultiplier(cddaEntry.tab, recipeSpec.skill) * multitoolMult
                 val craftLightNow = sim.computeAmbientLightReading()
                 val lightMult = craftLightNow.durationMultiplier(com.example.game.core.CddaAmbientLight.taskKindForRecipe(cddaEntry))
-                val rawDelay = (if (nearCampfire) preview.delaySeconds * 0.75f else preview.delaySeconds) * speedMult * lightMult
+                val batchUnits = (sim.cddaCraftQueue.pendingBatchUnitsFor(recipe.id) + if (fromQueue) 1 else 0).coerceAtLeast(1)
+                val batchMult = com.example.game.core.CddaCraftQueueManager.batchDurationMultiplier(batchUnits)
+                val rawDelay = (if (nearCampfire) preview.delaySeconds * 0.75f else preview.delaySeconds) * speedMult * lightMult * batchMult
                 val scaledDelay = com.example.game.core.CddaMovementAndTime.scaleDurationForSpeed(rawDelay, sim.cddaSpeed)
                 sim.activeCraft = ActiveCraftState(
                     recipeId = recipe.id,
@@ -1229,7 +1312,8 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 val fireTag = if (nearCampfire) " · Stove/Campfire bonus" else ""
                 val stationTag = stationBonuses.stationBonusTag(cddaEntry.tab, recipeSpec.skill, skillLvl)
                 val toolTag = if (multitoolMult < 0.99f) " · Multitool" else ""
-                sim.showToast("Crafting $baseOutName (${"%.1f".format(scaledDelay)}s$fireTag$stationTag$toolTag · missing $missLabel)", 0xFFF59E0B)
+                val batchTag = if (batchMult < 0.99f) " · Batch -${((1f - batchMult) * 100f).toInt()}%" else ""
+                sim.showToast("Crafting $baseOutName (${"%.1f".format(scaledDelay)}s$fireTag$stationTag$toolTag$batchTag · missing $missLabel)", 0xFFF59E0B)
                 sim.pushHudSnapshot()
                 return true
             }

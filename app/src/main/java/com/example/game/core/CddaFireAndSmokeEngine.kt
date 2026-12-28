@@ -82,6 +82,9 @@ class CddaFireAndSmokeEngine {
         playerZ: Float,
         getBlock: (Int, Int, Int) -> Byte,
         rng: Random = Random.Default,
+        windDirX: Float = 0f,
+        windDirZ: Float = 0f,
+        windSpeedMps: Float = 0f,
     ): FireTickResult {
         if (dtSeconds <= 0f || activeFires.isEmpty()) return FireTickResult()
         val newlyIgnited = ArrayList<ContainerCoord>()
@@ -91,6 +94,11 @@ class CddaFireAndSmokeEngine {
         val allowSpread = spreadAccumSec >= SPREAD_INTERVAL_SECONDS
         if (allowSpread) spreadAccumSec = 0f
         var spreadsThisTick = 0
+
+        val windLen = kotlin.math.sqrt(windDirX * windDirX + windDirZ * windDirZ)
+        val wnx = if (windLen > 0.001f) windDirX / windLen else 0f
+        val wnz = if (windLen > 0.001f) windDirZ / windLen else 0f
+        val windBiasStrength = (windSpeedMps / 12f).coerceIn(0f, 0.85f)
 
         val snapshot = activeFires.values.toList()
         for (cell in snapshot) {
@@ -117,8 +125,10 @@ class CddaFireAndSmokeEngine {
                     if (nKey in activeFires || nKey in newlyIgnited) continue
                     val nBlock = getBlock(nx, ny, nz)
                     if (!isFlammable(nBlock)) continue
-                    val chance = spreadChanceFor(nBlock)
-                    if (rng.nextFloat() < chance) {
+                    val baseChance = spreadChanceFor(nBlock)
+                    val windDot = if (windLen > 0.001f) (offset[0] * wnx + offset[2] * wnz) else 0f
+                    val windMult = (1.0f + windDot * windBiasStrength * 1.15f).coerceIn(0.32f, 1.95f)
+                    if (rng.nextFloat() < (baseChance * windMult).coerceIn(0.04f, 0.92f)) {
                         newlyIgnited += nKey
                         spreadsThisTick++
                     }
@@ -152,24 +162,37 @@ class CddaFireAndSmokeEngine {
         isIndoors: Boolean,
         wornFilterDefense: Float,
         extraHeatSources: List<ContainerCoord> = emptyList(),
+        windDirX: Float = 0f,
+        windDirZ: Float = 0f,
+        windSpeedMps: Float = 0f,
     ): SmokeExposureState {
+        val windLen = kotlin.math.sqrt(windDirX * windDirX + windDirZ * windDirZ)
+        val wnx = if (windLen > 0.001f) windDirX / windLen else 0f
+        val wnz = if (windLen > 0.001f) windDirZ / windLen else 0f
+        val windFactor = if (isIndoors) 0.15f else (windSpeedMps / 10f).coerceIn(0f, 1.0f)
+
+        fun plumeContribution(srcX: Float, srcY: Float, srcZ: Float, baseRadius: Float, weight: Float): Float {
+            val rx = playerX - srcX
+            val ry = playerY - srcY
+            val rz = playerZ - srcZ
+            val dist = kotlin.math.sqrt(rx * rx + ry * ry + rz * rz)
+            val effectiveRadius = baseRadius * (1f + windFactor * 0.45f)
+            if (dist > effectiveRadius) return 0f
+            val hDist = kotlin.math.sqrt(rx * rx + rz * rz)
+            val windAlign = if (windLen > 0.001f && hDist > 0.35f) {
+                (rx * wnx + rz * wnz) / hDist
+            } else 0f
+            val dirMult = (1.0f + windAlign * windFactor * 0.72f).coerceIn(0.30f, 1.65f)
+            return (1f - dist / effectiveRadius) * weight * dirMult
+        }
+
         var raw = 0f
         for (cell in activeFires.values) {
-            val dx = abs(cell.x + 0.5f - playerX)
-            val dy = abs(cell.y + 0.5f - playerY)
-            val dz = abs(cell.z + 0.5f - playerZ)
-            val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
-            if (dist <= SMOKE_RADIUS_BLOCKS) {
-                raw += (1f - dist / SMOKE_RADIUS_BLOCKS) * 0.65f
-            }
+            raw += plumeContribution(cell.x + 0.5f, cell.y + 0.5f, cell.z + 0.5f, SMOKE_RADIUS_BLOCKS, 0.65f)
         }
         for (src in extraHeatSources) {
-            val dx = abs(src.x + 0.5f - playerX)
-            val dy = abs(src.y + 0.5f - playerY)
-            val dz = abs(src.z + 0.5f - playerZ)
-            val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
-            if (dist <= 4.5f && isIndoors) {
-                raw += (1f - dist / 4.5f) * 0.35f
+            if (isIndoors) {
+                raw += plumeContribution(src.x + 0.5f, src.y + 0.5f, src.z + 0.5f, 4.5f, 0.35f)
             }
         }
         val envFactor = if (isIndoors) 1.55f else 0.72f

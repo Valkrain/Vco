@@ -42,6 +42,14 @@ internal object VoxelCddaMachineMeshers {
             RenderStyle.SINK -> emitSink(wx, wy, wz, facing, sink)
             RenderStyle.FUEL_BARREL -> emitFuelBarrel(wx, wy, wz, sink)
             RenderStyle.GAS_PUMP -> emitGasPump(wx, wy, wz, facing, sink)
+            RenderStyle.CHAIR -> emitChair(wx, wy, wz, facing, sink)
+            RenderStyle.SOFA -> emitSofa(wx, wy, wz, facing, sink)
+            RenderStyle.BED_FRAME -> emitBedFrame(wx, wy, wz, facing, sink)
+            RenderStyle.COUNTER -> emitKitchenCounter(wx, wy, wz, facing, sink)
+            RenderStyle.DRESSER -> emitDresser(wx, wy, wz, facing, sink)
+            RenderStyle.BATHTUB -> emitBathtub(wx, wy, wz, facing, sink)
+            RenderStyle.DESK -> emitOfficeDesk(wx, wy, wz, facing, sink)
+            RenderStyle.CEILING_LAMP -> emitCeilingLamp(wx, wy, wz, def, sink)
             else -> Unit
         }
     }
@@ -363,5 +371,120 @@ internal object VoxelCddaMachineMeshers {
         // Amber fuel grade crown beacon + hanging hose bar
         box(sink, wx, wy, wz, 0.30f, 0.94f, 0.34f, 0.70f, 1.0f, 0.66f, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD, frame, TileId.SWATCH_GOLD, 0.22f, facing)
         box(sink, wx, wy, wz, 0.82f, 0.30f, 0.44f, 0.90f, 0.82f, 0.54f, frame, frame, frame, frame, 0f, facing)
+    }
+
+    /** Four-legged wooden dining/desk chair with slatted backrest. */
+    private fun emitChair(wx: Int, wy: Int, wz: Int, facing: Int, sink: VoxelMesher.QuadSink) {
+        val wood = CddaTileId.WOOD_FURNITURE_DARK
+        // Four corner legs
+        box(sink, wx, wy, wz, 0.20f, 0.0f, 0.20f, 0.30f, 0.42f, 0.30f, wood, wood, wood, wood, 0f, facing)
+        box(sink, wx, wy, wz, 0.70f, 0.0f, 0.20f, 0.80f, 0.42f, 0.30f, wood, wood, wood, wood, 0f, facing)
+        box(sink, wx, wy, wz, 0.20f, 0.0f, 0.70f, 0.30f, 0.42f, 0.80f, wood, wood, wood, wood, 0f, facing)
+        box(sink, wx, wy, wz, 0.70f, 0.0f, 0.70f, 0.80f, 0.42f, 0.80f, wood, wood, wood, wood, 0f, facing)
+        // Seat plank
+        box(sink, wx, wy, wz, 0.16f, 0.42f, 0.16f, 0.84f, 0.50f, 0.84f, wood, wood, wood, wood, 0f, facing)
+        // Backrest posts + horizontal top & mid slats (rear along z0=0.16)
+        box(sink, wx, wy, wz, 0.18f, 0.50f, 0.16f, 0.28f, 0.98f, 0.26f, wood, wood, wood, wood, 0f, facing)
+        box(sink, wx, wy, wz, 0.72f, 0.50f, 0.16f, 0.82f, 0.98f, 0.26f, wood, wood, wood, wood, 0f, facing)
+        box(sink, wx, wy, wz, 0.26f, 0.82f, 0.17f, 0.74f, 0.96f, 0.25f, wood, wood, wood, wood, 0f, facing)
+        box(sink, wx, wy, wz, 0.26f, 0.62f, 0.17f, 0.74f, 0.72f, 0.25f, wood, wood, wood, wood, 0f, facing)
+    }
+
+    /** Upholstered living-room sofa section with timber feet, cushioned seat, armrests, and backrest. */
+    private fun emitSofa(wx: Int, wy: Int, wz: Int, facing: Int, sink: VoxelMesher.QuadSink) {
+        val wood = CddaTileId.WOOD_FURNITURE_DARK
+        val fabric = CddaTileId.SOFA_FABRIC
+        // Base plinth + timber stub feet
+        box(sink, wx, wy, wz, 0.04f, 0.0f, 0.08f, 0.96f, 0.10f, 0.92f, wood, wood, wood, wood, 0f, facing)
+        // Lower upholstered skirt & seat cushion
+        box(sink, wx, wy, wz, 0.02f, 0.10f, 0.06f, 0.98f, 0.42f, 0.94f, fabric, fabric, wood, fabric, 0f, facing)
+        // Plush backrest
+        box(sink, wx, wy, wz, 0.02f, 0.42f, 0.06f, 0.98f, 0.88f, 0.30f, fabric, fabric, fabric, fabric, 0f, facing)
+        // Rounded side armrests
+        box(sink, wx, wy, wz, 0.00f, 0.42f, 0.28f, 0.14f, 0.66f, 0.94f, fabric, fabric, fabric, fabric, 0f, facing)
+        box(sink, wx, wy, wz, 0.86f, 0.42f, 0.28f, 1.00f, 0.66f, 0.94f, fabric, fabric, fabric, fabric, 0f, facing)
+    }
+
+    /** Cozy wooden bed frame with quilted blanket, headboard, and plump pillow. */
+    private fun emitBedFrame(wx: Int, wy: Int, wz: Int, facing: Int, sink: VoxelMesher.QuadSink) {
+        val wood = CddaTileId.WOOD_FURNITURE_DARK
+        val quilt = CddaTileId.BED_QUILT
+        val pillow = CddaTileId.BED_PILLOW
+        // Four stub legs + timber frame skirt
+        box(sink, wx, wy, wz, 0.04f, 0.0f, 0.04f, 0.16f, 0.16f, 0.16f, wood, wood, wood, wood, 0f, facing)
+        box(sink, wx, wy, wz, 0.84f, 0.0f, 0.04f, 0.96f, 0.16f, 0.16f, wood, wood, wood, wood, 0f, facing)
+        box(sink, wx, wy, wz, 0.04f, 0.0f, 0.84f, 0.16f, 0.16f, 0.96f, wood, wood, wood, wood, 0f, facing)
+        box(sink, wx, wy, wz, 0.84f, 0.0f, 0.84f, 0.96f, 0.16f, 0.96f, wood, wood, wood, wood, 0f, facing)
+        box(sink, wx, wy, wz, 0.02f, 0.14f, 0.02f, 0.98f, 0.30f, 0.98f, wood, wood, wood, wood, 0f, facing)
+        // Quilted mattress
+        box(sink, wx, wy, wz, 0.05f, 0.30f, 0.06f, 0.95f, 0.52f, 0.94f, quilt, quilt, wood, quilt, 0f, facing)
+        // Wooden headboard & raised pillow
+        box(sink, wx, wy, wz, 0.02f, 0.30f, 0.02f, 0.98f, 0.92f, 0.12f, wood, wood, wood, wood, 0f, facing)
+        box(sink, wx, wy, wz, 0.12f, 0.52f, 0.13f, 0.88f, 0.66f, 0.38f, pillow, pillow, quilt, pillow, 0f, facing)
+    }
+
+    /** Kitchen cabinet counter with recessed toe-kick, speckled laminate overhang, and backsplash. */
+    private fun emitKitchenCounter(wx: Int, wy: Int, wz: Int, facing: Int, sink: VoxelMesher.QuadSink) {
+        val wood = CddaTileId.WOOD_FURNITURE_DARK
+        val cab = CddaTileId.COUNTER_CABINET
+        val top = CddaTileId.COUNTER_TOP
+        // Recessed dark toe-kick plinth
+        box(sink, wx, wy, wz, 0.0f, 0.0f, 0.06f, 1.0f, 0.10f, 0.86f, wood, wood, wood, wood, 0f, facing)
+        // Main cabinet body with twin doors
+        box(sink, wx, wy, wz, 0.0f, 0.10f, 0.04f, 1.0f, 0.84f, 0.92f, top, wood, wood, cab, 0f, facing)
+        // Overhanging laminate countertop + low rear backsplash lip
+        box(sink, wx, wy, wz, 0.0f, 0.84f, 0.0f, 1.0f, 0.94f, 1.0f, top, top, wood, top, 0f, facing)
+        box(sink, wx, wy, wz, 0.0f, 0.94f, 0.0f, 1.0f, 1.0f, 0.10f, top, top, top, top, 0f, facing)
+    }
+
+    /** Chest of drawers with molded plinth, brass pulls, and beveled wood top. */
+    private fun emitDresser(wx: Int, wy: Int, wz: Int, facing: Int, sink: VoxelMesher.QuadSink) {
+        val wood = CddaTileId.WOOD_FURNITURE_DARK
+        val front = CddaTileId.DRESSER_FRONT
+        // Base trim & main drawer body
+        box(sink, wx, wy, wz, 0.08f, 0.0f, 0.10f, 0.92f, 0.10f, 0.88f, wood, wood, wood, wood, 0f, facing)
+        box(sink, wx, wy, wz, 0.06f, 0.10f, 0.08f, 0.94f, 0.90f, 0.90f, wood, wood, wood, front, 0f, facing)
+        // Overhanging top slab
+        box(sink, wx, wy, wz, 0.03f, 0.90f, 0.05f, 0.97f, 0.98f, 0.94f, wood, wood, wood, wood, 0f, facing)
+    }
+
+    /** Enameled porcelain bathtub with recessed basin walls and chrome faucet spout. */
+    private fun emitBathtub(wx: Int, wy: Int, wz: Int, facing: Int, sink: VoxelMesher.QuadSink) {
+        val tub = CddaTileId.BATHTUB_PORCELAIN
+        val steel = CddaTileId.CORRUGATED_STEEL
+        // Floor basin
+        box(sink, wx, wy, wz, 0.0f, 0.0f, 0.0f, 1.0f, 0.20f, 1.0f, tub, tub, tub, tub, 0f, facing)
+        // Four raised rim walls forming hollow tub interior
+        box(sink, wx, wy, wz, 0.0f, 0.20f, 0.0f, 1.0f, 0.68f, 0.14f, tub, tub, tub, tub, 0f, facing)
+        box(sink, wx, wy, wz, 0.0f, 0.20f, 0.86f, 1.0f, 0.68f, 1.0f, tub, tub, tub, tub, 0f, facing)
+        box(sink, wx, wy, wz, 0.0f, 0.20f, 0.14f, 0.14f, 0.68f, 0.86f, tub, tub, tub, tub, 0f, facing)
+        box(sink, wx, wy, wz, 0.86f, 0.20f, 0.14f, 1.0f, 0.68f, 0.86f, tub, tub, tub, tub, 0f, facing)
+        // Chrome faucet & handles on rear edge
+        box(sink, wx, wy, wz, 0.45f, 0.68f, 0.04f, 0.55f, 0.84f, 0.14f, steel, steel, steel, steel, 0f, facing)
+        box(sink, wx, wy, wz, 0.45f, 0.78f, 0.14f, 0.55f, 0.84f, 0.28f, steel, steel, steel, steel, 0f, facing)
+    }
+
+    /** Office writing desk with pedestal drawer cabinet, leg frame, and leather-blotter top. */
+    private fun emitOfficeDesk(wx: Int, wy: Int, wz: Int, facing: Int, sink: VoxelMesher.QuadSink) {
+        val wood = CddaTileId.WOOD_FURNITURE_DARK
+        val top = CddaTileId.DESK_TOP
+        val front = CddaTileId.DRESSER_FRONT
+        // Right pedestal drawer stack
+        box(sink, wx, wy, wz, 0.62f, 0.0f, 0.08f, 0.96f, 0.76f, 0.90f, wood, wood, wood, front, 0f, facing)
+        // Left end leg panel & rear modesty panel
+        box(sink, wx, wy, wz, 0.04f, 0.0f, 0.08f, 0.14f, 0.76f, 0.90f, wood, wood, wood, wood, 0f, facing)
+        box(sink, wx, wy, wz, 0.14f, 0.20f, 0.08f, 0.62f, 0.76f, 0.18f, wood, wood, wood, wood, 0f, facing)
+        // Desk surface slab with blotter top
+        box(sink, wx, wy, wz, 0.0f, 0.76f, 0.02f, 1.0f, 0.86f, 0.98f, top, wood, wood, wood, 0f, facing)
+    }
+
+    /** Flush-mounted warm brass-and-glass ceiling lamp dome hugging the top of its voxel cell. */
+    private fun emitCeilingLamp(wx: Int, wy: Int, wz: Int, def: BlockDef, sink: VoxelMesher.QuadSink) {
+        val frame = CddaTileId.WOOD_FURNITURE_DARK
+        val glow = CddaTileId.CEILING_LAMP_GLOW
+        // Mounting collar hugging y=1.0
+        box(sink, wx, wy, wz, 0.22f, 0.86f, 0.22f, 0.78f, 1.0f, 0.78f, frame, frame, glow, frame, 0.25f)
+        // Glowing frosted milk-glass dome
+        box(sink, wx, wy, wz, 0.28f, 0.72f, 0.28f, 0.72f, 0.86f, 0.72f, glow, glow, glow, glow, def.emissive)
     }
 }

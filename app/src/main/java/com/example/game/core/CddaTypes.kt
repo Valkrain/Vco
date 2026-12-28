@@ -144,8 +144,19 @@ object CddaTileId {
     const val GAS_PUMP_FRONT = 390
     const val BLOOD_DECAL = 391
     const val BRASS_CASING_DECAL = 392
+    // Interior furniture & warm ceiling lamp tiles (393..402)
+    const val WOOD_FURNITURE_DARK = 393
+    const val SOFA_FABRIC = 394
+    const val BED_QUILT = 395
+    const val BED_PILLOW = 396
+    const val COUNTER_TOP = 397
+    const val COUNTER_CABINET = 398
+    const val DRESSER_FRONT = 399
+    const val BATHTUB_PORCELAIN = 400
+    const val DESK_TOP = 401
+    const val CEILING_LAMP_GLOW = 402
     const val FIRST = 256
-    const val LAST = 392
+    const val LAST = 402
 }
 
 /** Content scope separates fantasy Skyblock/Survival content from grounded CDDA urban content. */

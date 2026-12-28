@@ -350,6 +350,16 @@ object BlockRegistry {
         register(BlockDef(BlockId.SINK, "Sink", CddaTileId.SINK_PORCELAIN, CddaTileId.SINK_PORCELAIN, CddaTileId.TOILET_PORCELAIN, 1.0f, ToolType.PICKAXE, dropItemId = ItemId.SCRAP_METAL, dropMin = 1, dropMax = 2, xpDrop = 1, colorRgb = 0xFFD8E2E9.toInt(), sound = SoundKind.STONE, renderStyle = RenderStyle.SINK, scope = ContentScope.CDDA))
         register(BlockDef(BlockId.FUEL_BARREL, "Fuel Barrel", CddaTileId.FUEL_BARREL_TOP, CddaTileId.FUEL_BARREL_SIDE, CddaTileId.FUEL_BARREL_TOP, 1.4f, ToolType.PICKAXE, dropItemId = ItemId.ITEM_FUEL_BARREL, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFFB91C1C.toInt(), sound = SoundKind.ORE, renderStyle = RenderStyle.FUEL_BARREL, scope = ContentScope.CDDA))
         register(BlockDef(BlockId.GAS_PUMP, "Gas Pump", CddaTileId.GAS_PUMP_FRONT, CddaTileId.GAS_PUMP_FRONT, CddaTileId.CORRUGATED_STEEL, 2.5f, ToolType.PICKAXE, dropItemId = ItemId.SCRAP_METAL, dropMin = 2, dropMax = 4, xpDrop = 2, colorRgb = 0xFFDC2626.toInt(), sound = SoundKind.ORE, renderStyle = RenderStyle.GAS_PUMP, scope = ContentScope.CDDA))
+
+        // Interior room furniture & warm ceiling lighting (247..254)
+        register(BlockDef(BlockId.WOODEN_CHAIR, "Wooden Chair", CddaTileId.WOOD_FURNITURE_DARK, CddaTileId.WOOD_FURNITURE_DARK, CddaTileId.WOOD_FURNITURE_DARK, 0.55f, ToolType.AXE, translucent = true, dropItemId = ItemId.WOOD_PLANK, dropMin = 1, dropMax = 2, xpDrop = 1, colorRgb = 0xFF7D5333.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.CHAIR, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.SOFA_COUCH, "Sofa Couch", CddaTileId.SOFA_FABRIC, CddaTileId.SOFA_FABRIC, CddaTileId.WOOD_FURNITURE_DARK, 0.9f, ToolType.AXE, translucent = true, dropItemId = ItemId.CLOTH_RAG, dropMin = 2, dropMax = 3, xpDrop = 1, colorRgb = 0xFF5A6D7C.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.SOFA, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.BED_FRAME, "Bed", CddaTileId.BED_QUILT, CddaTileId.WOOD_FURNITURE_DARK, CddaTileId.WOOD_FURNITURE_DARK, 0.95f, ToolType.AXE, translucent = true, dropItemId = ItemId.CLOTH_RAG, dropMin = 2, dropMax = 3, xpDrop = 1, colorRgb = 0xFF8C534E.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.BED_FRAME, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.KITCHEN_COUNTER, "Kitchen Counter", CddaTileId.COUNTER_TOP, CddaTileId.COUNTER_CABINET, CddaTileId.WOOD_FURNITURE_DARK, 1.0f, ToolType.AXE, translucent = true, dropItemId = ItemId.WOOD_PLANK, dropMin = 2, dropMax = 3, xpDrop = 1, colorRgb = 0xFFD0CCC4.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.COUNTER, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.DRESSER_CABINET, "Dresser", CddaTileId.WOOD_FURNITURE_DARK, CddaTileId.DRESSER_FRONT, CddaTileId.WOOD_FURNITURE_DARK, 0.9f, ToolType.AXE, translucent = true, dropItemId = ItemId.WOOD_PLANK, dropMin = 2, dropMax = 3, xpDrop = 1, colorRgb = 0xFF6B472C.toInt(), sound = SoundKind.WOOD, frontTile = CddaTileId.DRESSER_FRONT, renderStyle = RenderStyle.DRESSER, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.BATHTUB, "Bathtub", CddaTileId.BATHTUB_PORCELAIN, CddaTileId.BATHTUB_PORCELAIN, CddaTileId.BATHTUB_PORCELAIN, 1.6f, ToolType.PICKAXE, translucent = true, dropItemId = ItemId.SCRAP_METAL, dropMin = 2, dropMax = 4, xpDrop = 1, colorRgb = 0xFFE2ECF0.toInt(), sound = SoundKind.STONE, renderStyle = RenderStyle.BATHTUB, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.OFFICE_DESK, "Office Desk", CddaTileId.DESK_TOP, CddaTileId.WOOD_FURNITURE_DARK, CddaTileId.WOOD_FURNITURE_DARK, 0.95f, ToolType.AXE, translucent = true, dropItemId = ItemId.WOOD_PLANK, dropMin = 2, dropMax = 3, xpDrop = 1, colorRgb = 0xFF6E513A.toInt(), sound = SoundKind.WOOD, renderStyle = RenderStyle.DESK, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.CEILING_LAMP, "Ceiling Lamp", CddaTileId.CEILING_LAMP_GLOW, CddaTileId.CEILING_LAMP_GLOW, CddaTileId.CEILING_LAMP_GLOW, 0.45f, ToolType.PICKAXE, emissive = 0.92f, translucent = true, solid = false, dropItemId = ItemId.BROKEN_ELECTRONICS, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFFFFE4A8.toInt(), sound = SoundKind.GLASS, renderStyle = RenderStyle.CEILING_LAMP, scope = ContentScope.CDDA))
     }
 
     private fun register(def: BlockDef) {
@@ -505,6 +515,12 @@ object BlockRegistry {
             id == BlockId.CANVAS_COT ||
             id == BlockId.STORAGE_CRATE ||
             id == BlockId.WOODEN_TABLE ||
+            id == BlockId.WOODEN_CHAIR ||
+            id == BlockId.SOFA_COUCH ||
+            id == BlockId.BED_FRAME ||
+            id == BlockId.KITCHEN_COUNTER ||
+            id == BlockId.DRESSER_CABINET ||
+            id == BlockId.OFFICE_DESK ||
             id == BlockId.CDDA_BOOKSHELF ||
             id == BlockId.IMPROVISED_WORKBENCH ||
             id == BlockId.WOOD_DOOR ||

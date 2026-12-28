@@ -488,11 +488,17 @@ sealed interface GameCommand {
         val count: Int = 1,
     ) : GameCommand
     data object CancelCraftQueue : GameCommand
+    data object PauseActiveCraft : GameCommand
+    data object ResumePausedCraft : GameCommand
+    data object DiscardPausedCraft : GameCommand
+    data class AutoQueueSubCrafts(val recipeId: String, val station: CraftStation = CraftStation.WORKBENCH) : GameCommand
     // v5 Corpse Butchery, Skinning & Dissection
     data class FieldDressCorpse(val corpseId: Int) : GameCommand
     data class ButcherCorpse(val corpseId: Int, val onRack: Boolean = false) : GameCommand
     data class DissectZombieCorpse(val corpseId: Int) : GameCommand
     data class InteractButcherRack(val x: Int, val y: Int, val z: Int, val hangNearest: Boolean = true) : GameCommand
+    data class ToggleDragCorpse(val corpseId: Int) : GameCommand
+    data class HangCorpseOnTree(val corpseId: Int) : GameCommand
     // v5 Unified Liquid Handling & Heat Boil Stations
     data object ScoopNaturalWater : GameCommand
     data class DecantFluid(val fromSlot: Int, val toSlot: Int) : GameCommand
@@ -753,6 +759,7 @@ data class HudSnapshot(
     val targetedPreservation: PreservationPromptState? = null,
     val smokeCoughing: Boolean = false,
     val craftQueue: List<CraftQueueHudEntry> = emptyList(),
+    val pausedCraft: PausedCraftHudState? = null,
     val targetedButchery: ButcheryPromptState? = null,
     val targetedHeatStation: HeatBoilPromptState? = null,
     val breakingStatusText: String = "",
@@ -763,6 +770,10 @@ data class HudSnapshot(
     val activeTerminal: TerminalHudState? = null,
     val ambientLight: AmbientLightReading = AmbientLightReading(),
     val targetedCrop: CropInspectionSummary? = null,
+    val isHaulingCorpse: Boolean = false,
+    val hauledCorpseLabel: String = "",
+    val spottedTrapWarning: String = "",
+    val spottedTrapDistanceM: Float = 0f,
 ) {
     val discoveredBiomeCount: Int
         get() = BiomeRegistry.discoveredCount(discoveredBiomesMask)

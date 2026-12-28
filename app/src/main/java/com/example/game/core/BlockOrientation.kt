@@ -22,13 +22,25 @@ object BlockOrientation {
     const val PAINTING_VARIANT_MASK = 0x0F
     const val DOOR_OPEN_BIT = 0x01
     const val DOOR_LATCH_BIT = 0x02
+    const val DOOR_LOCKED_BIT = 0x04
+    const val DOOR_BARRICADED_BIT = 0x08
 
     fun isDoorOpenBit(state: Int): Boolean = (state and DOOR_OPEN_BIT) != 0
 
     fun isDoorLatchedBit(state: Int): Boolean = (state and DOOR_LATCH_BIT) != 0
 
+    fun isDoorLockedBit(state: Int): Boolean = (state and DOOR_LOCKED_BIT) != 0
+
+    fun isDoorBarricadedBit(state: Int): Boolean = (state and DOOR_BARRICADED_BIT) != 0
+
     fun withDoorLatched(state: Int, latched: Boolean): Int =
         if (latched) (state or DOOR_LATCH_BIT) and DOOR_OPEN_BIT.inv() else state and DOOR_LATCH_BIT.inv()
+
+    fun withDoorLocked(state: Int, locked: Boolean): Int =
+        if (locked) (state or DOOR_LOCKED_BIT) and DOOR_OPEN_BIT.inv() else state and DOOR_LOCKED_BIT.inv()
+
+    fun withDoorBarricaded(state: Int, barricaded: Boolean): Int =
+        if (barricaded) (state or DOOR_BARRICADED_BIT) and DOOR_OPEN_BIT.inv() else state and DOOR_BARRICADED_BIT.inv()
 
     /** Extracts cardinal facing (0..3) from a packed block state integer. */
     fun facingFromState(state: Int): Int = (state ushr FACING_SHIFT) and 0x3
@@ -137,7 +149,14 @@ object BlockOrientation {
             RenderStyle.WALL_PANEL,
             RenderStyle.COT,
             RenderStyle.STOVE,
-            RenderStyle.WORKBENCH -> true
+            RenderStyle.WORKBENCH,
+            RenderStyle.CHAIR,
+            RenderStyle.SOFA,
+            RenderStyle.BED_FRAME,
+            RenderStyle.COUNTER,
+            RenderStyle.DRESSER,
+            RenderStyle.BATHTUB,
+            RenderStyle.DESK -> true
             else -> false
         }
     }

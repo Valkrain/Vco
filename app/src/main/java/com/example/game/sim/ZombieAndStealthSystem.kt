@@ -343,10 +343,11 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     fun update(dt: Float) {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG || dt <= 0f) return
 
-        // Rotate world wind very gently and decay/drift scent cells downwind
-        windAngleRad = (windAngleRad + dt * 0.012f) % (2f * PI.toFloat())
-        val windX = cos(windAngleRad) * 0.35f
-        val windZ = sin(windAngleRad) * 0.35f
+        // Sync shared world wind from WeatherAndSeasonState and decay/drift scent cells downwind
+        windAngleRad = sim.weatherState.windAngleRad
+        val windSpeedScale = (sim.weatherState.windSpeedMps / 4.5f).coerceIn(0.35f, 2.8f)
+        val windX = cos(windAngleRad) * 0.35f * windSpeedScale
+        val windZ = sin(windAngleRad) * 0.35f * windSpeedScale
 
         val rainIntensity = sim.weatherState.weather.rainIntensity
         val nearFire = sim.isNearCampfire()
@@ -371,6 +372,18 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             val baseScent = 55f + (if (sim.cddaSurvival.hasActiveBleeding) 35f else 0f) + (if (sim.input.isSprinting) 15f else 0f)
             if (scentCells.size >= MAX_SCENT_CELLS) scentCells.removeAt(0)
             scentCells.add(ScentCell(sim.playerX, sim.playerZ, baseScent.coerceAtMost(100f)))
+        }
+        // Blood pools from downed/butchered carcasses emit strong downwind scent until washed by rain
+        sim.bloodScentAccum += dt
+        if (sim.bloodScentAccum >= 2.2f) {
+            sim.bloodScentAccum = 0f
+            var emitted = 0
+            for (bp in sim.cddaButchery.bloodPools) {
+                if (emitted >= 6 || bp.strength < 12f) continue
+                if (scentCells.size >= MAX_SCENT_CELLS) scentCells.removeAt(0)
+                scentCells.add(ScentCell(bp.x, bp.z, (bp.strength * 0.85f).coerceIn(12f, 95f)))
+                emitted++
+            }
         }
 
         // Decay noise events & HUD noise indicator

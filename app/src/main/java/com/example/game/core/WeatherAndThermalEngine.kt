@@ -75,6 +75,7 @@ enum class WeatherKind(
     val fogDensity: Float,
     val skyDarken: Float,
     val accentHex: Long,
+    val baseWindMps: Float = 2.8f,
 ) {
     CLEAR(
         label = "Clear",
@@ -86,6 +87,7 @@ enum class WeatherKind(
         fogDensity = 0f,
         skyDarken = 0f,
         accentHex = 0xFF38BDF8,
+        baseWindMps = 2.6f,
     ),
     OVERCAST(
         label = "Overcast",
@@ -97,6 +99,7 @@ enum class WeatherKind(
         fogDensity = 0.16f,
         skyDarken = 0.35f,
         accentHex = 0xFF94A3B8,
+        baseWindMps = 4.2f,
     ),
     FOG(
         label = "Dense Fog",
@@ -108,6 +111,7 @@ enum class WeatherKind(
         fogDensity = 0.68f,
         skyDarken = 0.22f,
         accentHex = 0xFFCBD5E1,
+        baseWindMps = 1.1f,
     ),
     RAIN(
         label = "Rain",
@@ -119,6 +123,7 @@ enum class WeatherKind(
         fogDensity = 0.34f,
         skyDarken = 0.48f,
         accentHex = 0xFF38BDF8,
+        baseWindMps = 6.2f,
     ),
     THUNDERSTORM(
         label = "Thunderstorm",
@@ -130,6 +135,7 @@ enum class WeatherKind(
         fogDensity = 0.46f,
         skyDarken = 0.68f,
         accentHex = 0xFF60A5FA,
+        baseWindMps = 11.4f,
     ),
     SNOW(
         label = "Snowfall",
@@ -141,6 +147,7 @@ enum class WeatherKind(
         fogDensity = 0.32f,
         skyDarken = 0.32f,
         accentHex = 0xFFBAE6FD,
+        baseWindMps = 5.4f,
     ),
     BLIZZARD(
         label = "Blizzard",
@@ -152,6 +159,7 @@ enum class WeatherKind(
         fogDensity = 0.78f,
         skyDarken = 0.56f,
         accentHex = 0xFF93C5FD,
+        baseWindMps = 13.8f,
     ),
     HEATWAVE(
         label = "Heatwave",
@@ -163,6 +171,7 @@ enum class WeatherKind(
         fogDensity = 0.08f,
         skyDarken = 0f,
         accentHex = 0xFFF59E0B,
+        baseWindMps = 1.8f,
     );
 
     val isWetPrecipitation: Boolean get() = rainIntensity > 0f || snowIntensity > 0f
@@ -185,6 +194,16 @@ enum class BodyThermalTier(
     HEATSTROKE("Heatstroke", "HEATSTROKE", 0xFFEF4444, true),
 }
 
+/** Delayed acoustic thunder boom spawned when an outdoor thunderstorm lightning bolt strikes. */
+data class PendingThunderEvent(
+    var delaySeconds: Float,
+    val strikeX: Float,
+    val strikeY: Float,
+    val strikeZ: Float,
+    val noiseDb: Float,
+    val isCloseStrike: Boolean,
+)
+
 /** Immutable weather & thermal HUD projection carried inside [HudSnapshot]. */
 data class WeatherHudState(
     val season: CddaSeason = CddaSeason.SPRING,
@@ -205,6 +224,8 @@ data class WeatherHudState(
     val minLimbTempC: Float = 37.0f,
     val maxLimbTempC: Float = 37.0f,
     val thunderFlashAlpha: Float = 0f,
+    val windDirectionLabel: String = "E",
+    val windSpeedKmh: Int = 9,
 )
 
 /**
@@ -226,6 +247,15 @@ class WeatherAndSeasonState {
     var thunderCooldownSec: Float = 18f
     var thunderFlashAlpha: Float = 0f
         private set
+    /** Shared world wind direction in radians (0 = +X East, PI/2 = +Z South). */
+    var windAngleRad: Float = 0.45f
+    /** Shared world wind speed in meters per second, scaled smoothly by active weather. */
+    var windSpeedMps: Float = WeatherKind.CLEAR.baseWindMps
+        private set
+    /** True on the single tick a thunderstorm lightning flash triggered (consumed by simulation). */
+    var lastLightningTriggered: Boolean = false
+        private set
+    private val pendingThunders = ArrayList<PendingThunderEvent>(4)
 
     fun reset(dayCount: Int = 0, dayTime: Float = 0.22f) {
         val (s, d) = CddaSeason.forDayCount(dayCount)
@@ -235,7 +265,48 @@ class WeatherAndSeasonState {
         frontRemainingSeconds = 720f
         thunderCooldownSec = 18f
         thunderFlashAlpha = 0f
+        windAngleRad = 0.45f
+        windSpeedMps = WeatherKind.CLEAR.baseWindMps
+        lastLightningTriggered = false
+        pendingThunders.clear()
         recomputeTemperature(dayTime)
+    }
+
+    fun windDirX(): Float = cos(windAngleRad)
+    fun windDirZ(): Float = kotlin.math.sin(windAngleRad)
+    fun windSpeedKmh(): Int = (windSpeedMps * 3.6f).roundToInt().coerceAtLeast(0)
+    fun windCardinalLabel(): String = cardinalFromRadians(windAngleRad)
+
+    fun queueThunder(event: PendingThunderEvent) {
+        if (pendingThunders.size >= 6) pendingThunders.removeAt(0)
+        pendingThunders.add(event)
+    }
+
+    fun clearPendingThunder() {
+        pendingThunders.clear()
+    }
+
+    fun consumeLightningTriggered(): Boolean {
+        val triggered = lastLightningTriggered
+        lastLightningTriggered = false
+        return triggered
+    }
+
+    /** Advances queued delayed thunder events and returns those that arrive on this tick. */
+    fun pollDueThunderEvents(dt: Float): List<PendingThunderEvent> {
+        if (dt <= 0f || pendingThunders.isEmpty()) return emptyList()
+        var due: MutableList<PendingThunderEvent>? = null
+        val it = pendingThunders.iterator()
+        while (it.hasNext()) {
+            val ev = it.next()
+            ev.delaySeconds -= dt
+            if (ev.delaySeconds <= 0f) {
+                if (due == null) due = ArrayList(2)
+                due.add(ev)
+                it.remove()
+            }
+        }
+        return due ?: emptyList()
     }
 
     /** Forces a specific weather & season (used for deterministic tests and edge transitions). */
@@ -273,6 +344,17 @@ class WeatherAndSeasonState {
 
         if (dt > 0f) {
             frontRemainingSeconds -= dt
+            // Gently rotate shared wind direction (faster shifts during storms/blizzards)
+            val turnRate = when (weather) {
+                WeatherKind.THUNDERSTORM, WeatherKind.BLIZZARD -> 0.028f
+                WeatherKind.RAIN, WeatherKind.SNOW -> 0.016f
+                else -> 0.010f
+            }
+            val twoPi = (2.0 * PI).toFloat()
+            windAngleRad = ((windAngleRad + dt * turnRate) % twoPi + twoPi) % twoPi
+            val targetWind = weather.baseWindMps
+            val blend = (dt * 0.45f).coerceIn(0f, 1f)
+            windSpeedMps += (targetWind - windSpeedMps) * blend
         }
 
         var weatherChanged = false
@@ -294,6 +376,7 @@ class WeatherAndSeasonState {
                 }
             }
         }
+        lastLightningTriggered = lightningTriggered
 
         recomputeTemperature(dayTime)
         return weatherChanged || lightningTriggered
@@ -396,11 +479,13 @@ class WeatherAndSeasonState {
             minLimbTempC = minTemp,
             maxLimbTempC = maxTemp,
             thunderFlashAlpha = thunderFlashAlpha,
+            windDirectionLabel = windCardinalLabel(),
+            windSpeedKmh = windSpeedKmh(),
         )
     }
 
     fun serialize(): String =
-        "${season.ordinal}:$seasonDay:${weather.ordinal}:${frontRemainingSeconds.roundToInt()}"
+        "${season.ordinal}:$seasonDay:${weather.ordinal}:${frontRemainingSeconds.roundToInt()}:${(windAngleRad * 100f).roundToInt()}"
 
     fun deserialize(encoded: String?, dayTime: Float) {
         if (encoded.isNullOrBlank()) return
@@ -414,10 +499,24 @@ class WeatherAndSeasonState {
         seasonDay = dInS
         weather = WeatherKind.entries[wIdx]
         frontRemainingSeconds = rem
+        windSpeedMps = weather.baseWindMps
+        val rawWind = parts.getOrNull(4)?.toIntOrNull()
+        if (rawWind != null) {
+            val twoPi = (2.0 * PI).toFloat()
+            windAngleRad = ((rawWind / 100f) % twoPi + twoPi) % twoPi
+        }
         recomputeTemperature(dayTime)
     }
 
     companion object {
+        private val CARDINAL_8 = arrayOf("E", "SE", "S", "SW", "W", "NW", "N", "NE")
+
+        fun cardinalFromRadians(angleRad: Float): String {
+            val twoPi = (2.0 * PI).toFloat()
+            val norm = ((angleRad % twoPi) + twoPi) % twoPi
+            val idx = ((norm / twoPi) * 8f + 0.5f).toInt() and 7
+            return CARDINAL_8[idx]
+        }
         /**
          * Smooth diurnal warmth curve mapped to the 40-min sky arc:
          * `dayTime 0.00..0.12` dawn, `0.12..0.48` daylight (warmest around `0.33`),

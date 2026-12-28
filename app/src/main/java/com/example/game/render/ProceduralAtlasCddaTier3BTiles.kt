@@ -40,6 +40,16 @@ internal object ProceduralAtlasCddaTier3BTiles {
         paintGasPumpFront(c, CddaTileId.GAS_PUMP_FRONT)
         paintBloodDecal(c, CddaTileId.BLOOD_DECAL)
         paintBrassCasingDecal(c, CddaTileId.BRASS_CASING_DECAL)
+        paintWoodFurnitureDark(c, CddaTileId.WOOD_FURNITURE_DARK)
+        paintSofaFabric(c, CddaTileId.SOFA_FABRIC)
+        paintBedQuilt(c, CddaTileId.BED_QUILT)
+        paintBedPillow(c, CddaTileId.BED_PILLOW)
+        paintCounterTop(c, CddaTileId.COUNTER_TOP)
+        paintCounterCabinet(c, CddaTileId.COUNTER_CABINET)
+        paintDresserFront(c, CddaTileId.DRESSER_FRONT)
+        paintBathtubPorcelain(c, CddaTileId.BATHTUB_PORCELAIN)
+        paintDeskTop(c, CddaTileId.DESK_TOP)
+        paintCeilingLampGlow(c, CddaTileId.CEILING_LAMP_GLOW)
     }
 
     private fun paintBearTrap(c: AtlasCanvas, tid: Int) {
@@ -366,5 +376,122 @@ internal object ProceduralAtlasCddaTier3BTiles {
             c.paintLine64(tid, s[0], s[1], s[2], s[3], 2.5f, 0xFFC89E44.toInt())
             c.paintLine64(tid, s[0], s[1] - 0.8f, (s[0] + s[2]) * 0.5f, (s[1] + s[3]) * 0.5f - 0.8f, 1.0f, 0xFFF2D680.toInt())
         }
+    }
+
+    private fun paintWoodFurnitureDark(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF472E1B.toInt(), 0xFF634128.toInt(), 0xFF7D5436.toInt(), 3931, period = 6)
+        c.clearHeightTile(tid, 0.52f)
+        for (y in listOf(16f, 32f, 48f)) {
+            c.paintLine64(tid, 0f, y, 63f, y, 1.2f, 0xFF331F12.toInt())
+        }
+        c.paintBevel64(tid, 0xFF9E6E4A.toInt(), 0xFF26160C.toInt())
+    }
+
+    private fun paintSofaFabric(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF3B4A58.toInt(), 0xFF4E6274.toInt(), 0xFF647B90.toInt(), 3941, period = 5)
+        c.clearHeightTile(tid, 0.56f)
+        // Subtle woven cushion seam lines & button tufts
+        c.paintLine64(tid, 32f, 4f, 32f, 60f, 1.5f, 0xFF293540.toInt())
+        c.paintLine64(tid, 4f, 32f, 60f, 32f, 1.2f, 0xFF293540.toInt())
+        for (cx in listOf(16f, 48f)) {
+            c.paintCircle64(tid, cx, 18f, 2.2f, 0xFF293540.toInt())
+            c.paintCircle64(tid, cx, 46f, 2.2f, 0xFF293540.toInt())
+        }
+        c.paintBevel64(tid, 0xFF839BB0.toInt(), 0xFF222D38.toInt())
+    }
+
+    private fun paintBedQuilt(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF6E3B36.toInt(), 0xFF8E504A.toInt(), 0xFFAB6760.toInt(), 3951, period = 6)
+        c.clearHeightTile(tid, 0.54f)
+        // Quilted diamond/grid stitching and folded cream sheet trim
+        for (x in listOf(16f, 32f, 48f)) {
+            c.paintLine64(tid, x, 14f, x, 62f, 1.2f, 0xFF532824.toInt())
+        }
+        for (y in listOf(28f, 46f)) {
+            c.paintLine64(tid, 2f, y, 62f, y, 1.2f, 0xFF532824.toInt())
+        }
+        c.paintRect64(tid, 2f, 2f, 62f, 14f, 0f, 0xFFE6DFCF.toInt())
+        c.paintLine64(tid, 2f, 14f, 62f, 14f, 1.6f, 0xFF3E2220.toInt())
+        c.paintBevel64(tid, 0xFFC88880.toInt(), 0xFF3E201D.toInt())
+    }
+
+    private fun paintBedPillow(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFFD0C9BA.toInt(), 0xFFE3DDD0.toInt(), 0xFFF2ECE0.toInt(), 3961, period = 6)
+        c.clearHeightTile(tid, 0.58f)
+        c.paintRect64(tid, 6f, 6f, 58f, 58f, 3f, 0xFFEBE6D9.toInt())
+        c.paintLine64(tid, 14f, 32f, 50f, 32f, 1.2f, 0xFFB8B0A0.toInt())
+        c.paintBevel64(tid, 0xFFFFFFFF.toInt(), 0xFF8C8577.toInt())
+    }
+
+    private fun paintCounterTop(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFFAFA99E.toInt(), 0xFFC7C2B7.toInt(), 0xFFDDD8CE.toInt(), 3971, period = 5)
+        c.clearHeightTile(tid, 0.62f)
+        // Subtle speckled laminate flecks
+        for (i in 0 until 22) {
+            val px = ((i * 37 + 11) % 56 + 4).toFloat()
+            val py = ((i * 53 + 7) % 56 + 4).toFloat()
+            c.paintCircle64(tid, px, py, 1.3f, if (i % 2 == 0) 0xFF8A857C.toInt() else 0xFFEAE6DE.toInt())
+        }
+        c.paintBevel64(tid, 0xFFF4F1EA.toInt(), 0xFF6B665D.toInt())
+    }
+
+    private fun paintCounterCabinet(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF5D4632.toInt(), 0xFF7A5D44.toInt(), 0xFF947355.toInt(), 3981, period = 7)
+        c.clearHeightTile(tid, 0.54f)
+        // Twin recessed cabinet doors & brass knobs
+        c.paintRect64(tid, 5f, 8f, 29f, 56f, 2f, 0xFF6B513B.toInt())
+        c.paintRect64(tid, 35f, 8f, 59f, 56f, 2f, 0xFF6B513B.toInt())
+        c.paintRect64(tid, 8f, 12f, 26f, 52f, 1f, 0xFF7F6248.toInt())
+        c.paintRect64(tid, 38f, 12f, 56f, 52f, 1f, 0xFF7F6248.toInt())
+        c.paintCircle64(tid, 24f, 30f, 2.3f, 0xFFD4A64A.toInt())
+        c.paintCircle64(tid, 40f, 30f, 2.3f, 0xFFD4A64A.toInt())
+        c.paintBevel64(tid, 0xFFB08C68.toInt(), 0xFF2E2115.toInt())
+    }
+
+    private fun paintDresserFront(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF472F1C.toInt(), 0xFF634229.toInt(), 0xFF7E5537.toInt(), 3991, period = 6)
+        c.clearHeightTile(tid, 0.54f)
+        // Three stacked drawers with antique brass pulls
+        for (i in 0 until 3) {
+            val y0 = 6f + i * 18f
+            val y1 = y0 + 15f
+            c.paintRect64(tid, 5f, y0, 59f, y1, 2f, 0xFF724D30.toInt())
+            c.paintLine64(tid, 5f, y1, 59f, y1, 1.5f, 0xFF2B1B0F.toInt())
+            c.paintRect64(tid, 24f, y0 + 6f, 40f, y0 + 9f, 0f, 0xFFD4A64A.toInt())
+        }
+        c.paintBevel64(tid, 0xFFA3744F.toInt(), 0xFF26160C.toInt())
+    }
+
+    private fun paintBathtubPorcelain(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFFC5D5DC.toInt(), 0xFFDCE7EC.toInt(), 0xFFF0F6F9.toInt(), 4001, period = 7)
+        c.clearHeightTile(tid, 0.66f)
+        // Recessed enameled basin sheen & chrome drain
+        c.paintRect64(tid, 8f, 8f, 56f, 56f, 4f, 0xFFB8C9D1.toInt())
+        c.paintRect64(tid, 12f, 12f, 52f, 52f, 3f, 0xFFD1DFE5.toInt())
+        c.paintCircle64(tid, 32f, 19f, 3.2f, 0xFF5D6A75.toInt())
+        c.paintCircle64(tid, 32f, 19f, 1.8f, 0xFF282F38.toInt())
+        c.paintBevel64(tid, 0xFFFFFFFF.toInt(), 0xFF788B96.toInt())
+    }
+
+    private fun paintDeskTop(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF543C29.toInt(), 0xFF6E513A.toInt(), 0xFF886548.toInt(), 4011, period = 6)
+        c.clearHeightTile(tid, 0.56f)
+        // Dark green leather blotter pad & paper sheet stack
+        c.paintRect64(tid, 14f, 14f, 50f, 50f, 1.5f, 0xFF2E4D3E.toInt())
+        c.paintRect64(tid, 22f, 20f, 40f, 44f, 0f, 0xFFEAE3D2.toInt())
+        c.paintLine64(tid, 25f, 26f, 37f, 26f, 1.0f, 0xFF64748B.toInt())
+        c.paintLine64(tid, 25f, 31f, 37f, 31f, 1.0f, 0xFF64748B.toInt())
+        c.paintLine64(tid, 25f, 36f, 34f, 36f, 1.0f, 0xFF64748B.toInt())
+        c.paintBevel64(tid, 0xFFAA8260.toInt(), 0xFF2D1E13.toInt())
+    }
+
+    private fun paintCeilingLampGlow(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFFD99E44.toInt(), 0xFFF7D47A.toInt(), 0xFFFFF2C4.toInt(), 4021, period = 5)
+        c.clearHeightTile(tid, 0.48f)
+        // Warm brushed-brass bezel rim & glowing milk-glass dome
+        c.paintCircle64(tid, 32f, 32f, 25f, 0xFF6B4F24.toInt())
+        c.paintCircle64(tid, 32f, 32f, 21f, 0xFFFFE59E.toInt())
+        c.paintCircle64(tid, 32f, 32f, 14f, 0xFFFFF7D9.toInt())
+        c.paintBevel64(tid, 0xFFFFFBEB.toInt(), 0xFF5A401B.toInt())
     }
 }

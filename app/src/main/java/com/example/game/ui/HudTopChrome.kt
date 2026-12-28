@@ -306,6 +306,47 @@ internal fun BoxScope.HudTopChrome(
                         .border(1.dp, weatherAccent.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 6.dp, vertical = 1.dp),
                 )
+                Text(
+                    text = "${w.windDirectionLabel} ${w.windSpeedKmh} km/h",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFBAE6FD),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .testTag("hud_wind_pill")
+                        .background(ObsidianSlateDeep.copy(alpha = 0.84f), RoundedCornerShape(4.dp))
+                        .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+                if (hud.isHaulingCorpse) {
+                    Text(
+                        text = if (hud.hauledCorpseLabel.isNotBlank()) "HAULING ${hud.hauledCorpseLabel.uppercase()}" else "HAULING",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ObsidianSlateDeep,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .testTag("hud_hauling_pill")
+                            .background(Color(0xFF38BDF8), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+                if (hud.spottedTrapWarning.isNotBlank()) {
+                    val distStr = "%.1fm".format(hud.spottedTrapDistanceM)
+                    Text(
+                        text = "TRAP: ${hud.spottedTrapWarning} ($distStr)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ObsidianSlateDeep,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .testTag("hud_trap_spotted_pill")
+                            .background(SolarGold, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
                 if (w.bodyThermalTier.isHazard || w.maxWetnessPercent >= 55) {
                     val thermalAccent = if (w.bodyThermalTier.isHazard) {
                         Color(w.bodyThermalTier.accentHex)

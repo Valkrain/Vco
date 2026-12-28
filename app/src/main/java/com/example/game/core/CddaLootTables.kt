@@ -88,6 +88,14 @@ object CddaLootTables {
             BlockId.MANHOLE_HATCH -> { add(ItemId.SCRAP_METAL, 2, 4); add(ItemId.STEEL_HARDWARE, 1, 2) }
             BlockId.EMERGENCY_LIGHT_RED -> { add(ItemId.BROKEN_ELECTRONICS, 1, 2); add(ItemId.GLASS_SHARD, 1, 1); add(ItemId.BATTERY, 0, 1) }
             BlockId.LAB_FLUORESCENT -> { add(ItemId.CIRCUIT_BOARD, 1, 1); add(ItemId.GLASS_SHARD, 1, 2); add(ItemId.COPPER_WIRE, 1, 2) }
+            BlockId.CEILING_LAMP -> { add(ItemId.CIRCUIT_BOARD, 1, 1); add(ItemId.GLASS_SHARD, 1, 1); add(ItemId.COPPER_WIRE, 0, 1) }
+            BlockId.WOODEN_CHAIR -> { add(ItemId.WOOD_PLANK, 1, 2); add(ItemId.NAILS, 2, 3) }
+            BlockId.SOFA_COUCH -> { add(ItemId.WOOD_PLANK, 2, 3); add(ItemId.CLOTH_RAG, 2, 4); add(ItemId.NAILS, 1, 2) }
+            BlockId.BED_FRAME -> { add(ItemId.WOOD_PLANK, 2, 3); add(ItemId.CLOTH_RAG, 2, 3); add(ItemId.NAILS, 2, 4) }
+            BlockId.KITCHEN_COUNTER -> { add(ItemId.WOOD_PLANK, 2, 3); add(ItemId.NAILS, 2, 4); add(ItemId.PLASTIC_SCRAP, 1, 1) }
+            BlockId.DRESSER_CABINET -> { add(ItemId.WOOD_PLANK, 2, 3); add(ItemId.NAILS, 2, 4) }
+            BlockId.OFFICE_DESK -> { add(ItemId.WOOD_PLANK, 2, 3); add(ItemId.NAILS, 2, 3); add(ItemId.STEEL_HARDWARE, 0, 1) }
+            BlockId.BATHTUB -> { add(ItemId.SCRAP_METAL, 2, 4); add(ItemId.STEEL_HARDWARE, 1, 2) }
             BlockId.METAL_GRATE -> { add(ItemId.SCRAP_METAL, 1, 3); add(ItemId.NAILS, 1, 2) }
             BlockId.BUNKER_DOOR -> { add(ItemId.REFINED_ALLOY, 2, 3); add(ItemId.STEEL_HARDWARE, 2, 4) }
             BlockId.GLOWSTICK_TORCH -> add(ItemId.GLOWSTICK, 1, 1)

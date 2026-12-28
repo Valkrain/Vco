@@ -48,14 +48,16 @@ data class TrapTriggerResult(
     val logMessage: String,
 )
 
-/** Manages armed/sprung traps, remaining uses, player ownership, disarm/reset, and persistence. */
+/** Manages armed/sprung traps, remaining uses, player ownership, perception spotting, disarm/reset, and persistence. */
 class CddaTrapManager {
     private val traps = LinkedHashMap<ContainerCoord, PlacedTrapRecord>()
+    val spottedWorldTraps: MutableSet<ContainerCoord> = LinkedHashSet()
 
     fun all(): Collection<PlacedTrapRecord> = traps.values
 
     fun recordPlaced(x: Int, y: Int, z: Int, kind: CddaTrapKind, playerPlaced: Boolean = true) {
-        traps[ContainerCoord(x, y, z)] = PlacedTrapRecord(
+        val c = ContainerCoord(x, y, z)
+        traps[c] = PlacedTrapRecord(
             x = x,
             y = y,
             z = z,
@@ -64,9 +66,14 @@ class CddaTrapManager {
             usesLeft = kind.defaultUses,
             playerPlaced = playerPlaced,
         )
+        if (playerPlaced) spottedWorldTraps.remove(c)
     }
 
-    fun removeAt(x: Int, y: Int, z: Int): PlacedTrapRecord? = traps.remove(ContainerCoord(x, y, z))
+    fun removeAt(x: Int, y: Int, z: Int): PlacedTrapRecord? {
+        val c = ContainerCoord(x, y, z)
+        spottedWorldTraps.remove(c)
+        return traps.remove(c)
+    }
 
     fun trapAt(x: Int, y: Int, z: Int): PlacedTrapRecord? = traps[ContainerCoord(x, y, z)]
 
@@ -79,6 +86,7 @@ class CddaTrapManager {
 
     fun disarmTrap(x: Int, y: Int, z: Int): PlacedTrapRecord? {
         val c = ContainerCoord(x, y, z)
+        spottedWorldTraps.remove(c)
         val existing = traps[c] ?: return null
         traps.remove(c)
         return existing
@@ -93,6 +101,7 @@ class CddaTrapManager {
         val nextArmed = nextUses > 0 && (existing.kind == CddaTrapKind.CALTROPS || existing.kind == CddaTrapKind.NAILBOARD || existing.kind == CddaTrapKind.SPIKE)
         if (nextUses <= 0) {
             traps.remove(c)
+            spottedWorldTraps.remove(c)
         } else {
             traps[c] = existing.copy(armed = nextArmed, usesLeft = nextUses)
         }
@@ -112,7 +121,7 @@ class CddaTrapManager {
     }
 
     /**
-     * Evaluates a trap collision against the player. Player-placed traps never harm the player;
+     * Evaluates a trap collision against the player. Player-placed traps NEVER harm the player;
      * world-generated (unregistered or playerPlaced=false) traps trigger normally.
      */
     fun triggerHostileForPlayer(x: Int, y: Int, z: Int, blockId: Byte): TrapTriggerResult? {
@@ -126,7 +135,88 @@ class CddaTrapManager {
         return triggerAt(x, y, z)
     }
 
-    fun clear() = traps.clear()
+    /**
+     * Passive Perception scan revealing nearby hidden/world-generated traps before stepping on them.
+     * Player-placed traps are skipped (always safe and known).
+     */
+    fun scanHiddenTraps(
+        px: Float,
+        py: Float,
+        pz: Float,
+        perceptionStat: Int,
+        lightFactor: Float,
+        isSneaking: Boolean,
+        getBlock: (Int, Int, Int) -> Byte,
+    ): List<Pair<ContainerCoord, CddaTrapKind>> {
+        val radius = spotRadiusFor(perceptionStat, lightFactor, isSneaking)
+        val rInt = kotlin.math.ceil(radius).toInt().coerceIn(2, 7)
+        val baseX = kotlin.math.floor(px).toInt()
+        val baseY = kotlin.math.floor(py).toInt()
+        val baseZ = kotlin.math.floor(pz).toInt()
+        val rSq = radius * radius
+        var newlySpotted: MutableList<Pair<ContainerCoord, CddaTrapKind>>? = null
+        for (dy in -1..1) {
+            for (dz in -rInt..rInt) {
+                for (dx in -rInt..rInt) {
+                    val wx = baseX + dx
+                    val wy = baseY + dy
+                    val wz = baseZ + dz
+                    val ddx = (wx + 0.5f) - px
+                    val ddz = (wz + 0.5f) - pz
+                    if (ddx * ddx + ddz * ddz > rSq) continue
+                    val bid = getBlock(wx, wy, wz)
+                    val kind = CddaTrapKind.fromBlockId(bid) ?: continue
+                    val coord = ContainerCoord(wx, wy, wz)
+                    val existing = traps[coord]
+                    if (existing != null && existing.playerPlaced) continue
+                    if (existing != null && !existing.armed) continue
+                    if (coord !in spottedWorldTraps) {
+                        spottedWorldTraps.add(coord)
+                        if (newlySpotted == null) newlySpotted = ArrayList(2)
+                        newlySpotted.add(coord to kind)
+                    }
+                }
+            }
+        }
+        return newlySpotted ?: emptyList()
+    }
+
+    /** Returns the closest currently spotted armed world trap within [maxDist], or null. */
+    fun nearestSpottedTrap(
+        px: Float,
+        py: Float,
+        pz: Float,
+        maxDist: Float,
+        getBlock: (Int, Int, Int) -> Byte,
+    ): Pair<CddaTrapKind, Float>? {
+        var bestKind: CddaTrapKind? = null
+        var bestDist = maxDist
+        val it = spottedWorldTraps.iterator()
+        while (it.hasNext()) {
+            val c = it.next()
+            val bid = getBlock(c.x, c.y, c.z)
+            val kind = CddaTrapKind.fromBlockId(bid)
+            val rec = traps[c]
+            if (kind == null || (rec != null && (rec.playerPlaced || !rec.armed))) {
+                it.remove()
+                continue
+            }
+            val dx = (c.x + 0.5f) - px
+            val dy = (c.y + 0.5f) - py
+            val dz = (c.z + 0.5f) - pz
+            val d = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+            if (d < bestDist) {
+                bestDist = d
+                bestKind = kind
+            }
+        }
+        return bestKind?.let { it to bestDist }
+    }
+
+    fun clear() {
+        traps.clear()
+        spottedWorldTraps.clear()
+    }
 
     /** Serializes into a compact `;`-safe string for `;TRAP=` sections. */
     fun serialize(): String =
@@ -135,7 +225,7 @@ class CddaTrapManager {
         }
 
     fun deserialize(encoded: String?) {
-        traps.clear()
+        clear()
         if (encoded.isNullOrBlank()) return
         for (entry in encoded.split(',')) {
             val t = entry.split(':')
@@ -148,6 +238,16 @@ class CddaTrapManager {
             val uses = t[5].toIntOrNull()?.coerceIn(0, 20) ?: kind.defaultUses
             val playerPlaced = t[6] == "1"
             traps[ContainerCoord(x, y, z)] = PlacedTrapRecord(x, y, z, kind, armed, uses, playerPlaced)
+        }
+    }
+
+    companion object {
+        /** Computes Perception-scaled world trap detection radius in blocks. */
+        fun spotRadiusFor(perceptionStat: Int, lightFactor: Float, isSneaking: Boolean): Float {
+            val base = 2.0f + ((perceptionStat.coerceIn(4, 20) - 6) * 0.25f)
+            val sneakBonus = if (isSneaking) 1.4f else 0f
+            val lightMult = (0.45f + lightFactor.coerceIn(0f, 1f) * 0.65f)
+            return ((base + sneakBonus) * lightMult).coerceIn(1.6f, 6.8f)
         }
     }
 }

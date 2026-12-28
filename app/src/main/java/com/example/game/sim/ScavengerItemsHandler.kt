@@ -110,6 +110,10 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
         var finalFouling = if (isCdda && held.itemId == itemId) com.example.game.core.CddaFirearmSystem.foulingOf(held) else 0
         val maxShots = fireMode.roundsPerTrigger.coerceIn(1, 3)
 
+        val penBudget = com.example.game.core.CddaFirearmSystem.initialPenetrationBudget(itemId, ammoVariant)
+        val ricochetBudget = if (itemId == ItemId.SHOTGUN && ammoVariant != com.example.game.core.AmmoVariant.AP) 0 else 1
+        val recoilProg = sim.skills.getProficiencyProgress(com.example.game.core.ProficiencyId.RECOIL_CONTROL).progress
+
         for (shotIdx in 0 until maxShots) {
             if (isCdda && updatedHeld.itemId == itemId && com.example.game.core.CddaFirearmSystem.isJammed(updatedHeld)) {
                 break
@@ -123,6 +127,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                 if (!InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(preferredAmmoId, 1)))) break
             }
             shotsFired++
+            val climbOffset = (sim.firearmRecoilClimbDeg * 0.017453292f).coerceIn(0f, 0.24f)
 
             when (itemId) {
                 ItemId.PISTOL -> {
@@ -131,9 +136,9 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                         7.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
                     )
                     val jitter = 0.018f * effSpreadMult
-                    val sx = ndx + rx * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter) + ux * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
-                    val sy = ndy + uy * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
-                    val sz = ndz + rz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter) + uz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
+                    val sx = ndx + rx * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter) + ux * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter + climbOffset)
+                    val sy = ndy + uy * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter + climbOffset)
+                    val sz = ndz + rz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter) + uz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter + climbOffset)
                     val sl = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.001f)
                     val p = Projectile(
                         x = spawnX, y = spawnY, z = spawnZ,
@@ -141,6 +146,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                         damage = dmg, life = 2.5f, tileId = TileId.MAT_BRASS,
                         fromPlayer = true, gravity = 2.5f, kind = ProjectileKind.BULLET,
                         sourceItemId = itemId, isCrit = crit, ammoVariant = ammoVariant,
+                        remainingPenetrations = penBudget, ricochetsLeft = ricochetBudget,
                     )
                     p.recordTrailPoint(spawnX, spawnY, spawnZ)
                     sim.projectiles.add(p)
@@ -154,7 +160,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                         5.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
                     )
                     val jx = (sim.rng.nextFloat() - 0.5f) * 2f * spread
-                    val jy = (sim.rng.nextFloat() - 0.5f) * 2f * spread
+                    val jy = (sim.rng.nextFloat() - 0.5f) * 2f * spread + climbOffset
                     val sx = ndx + rx * jx + ux * jy
                     val sy = ndy + uy * jy
                     val sz = ndz + rz * jx + uz * jy
@@ -165,6 +171,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                         damage = dmg, life = 2.2f, tileId = TileId.MAT_BRASS,
                         fromPlayer = true, gravity = 2.8f, kind = ProjectileKind.BULLET,
                         sourceItemId = itemId, isCrit = crit, ammoVariant = ammoVariant,
+                        remainingPenetrations = penBudget, ricochetsLeft = ricochetBudget,
                     )
                     p.recordTrailPoint(spawnX, spawnY, spawnZ)
                     sim.projectiles.add(p)
@@ -181,10 +188,11 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                         )
                         val p = Projectile(
                             x = spawnX, y = spawnY, z = spawnZ,
-                            vx = ndx * speed, vy = ndy * speed + 0.2f, vz = ndz * speed,
+                            vx = ndx * speed, vy = (ndy + climbOffset * 0.8f) * speed + 0.2f, vz = ndz * speed,
                             damage = dmg, life = 2.2f, tileId = TileId.MAT_WORN_STEEL,
                             fromPlayer = true, gravity = 2.2f, kind = ProjectileKind.BULLET,
                             sourceItemId = itemId, isCrit = crit, ammoVariant = ammoVariant,
+                            remainingPenetrations = penBudget, ricochetsLeft = ricochetBudget,
                         )
                         p.recordTrailPoint(spawnX, spawnY, spawnZ)
                         sim.projectiles.add(p)
@@ -199,9 +207,9 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                             -0.025f to -0.050f,
                         )
                         for ((oxs, oys) in offsets) {
-                            val sx = ndx + rx * (oxs * spreadScale) + ux * (oys * spreadScale)
-                            val sy = ndy + uy * (oys * spreadScale)
-                            val sz = ndz + rz * (oxs * spreadScale) + uz * (oys * spreadScale)
+                            val sx = ndx + rx * (oxs * spreadScale) + ux * (oys * spreadScale + climbOffset * 0.7f)
+                            val sy = ndy + uy * (oys * spreadScale + climbOffset * 0.7f)
+                            val sz = ndz + rz * (oxs * spreadScale) + uz * (oys * spreadScale + climbOffset * 0.7f)
                             val sl = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.001f)
                             val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
                                 3.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
@@ -212,6 +220,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                                 damage = dmg, life = 1.8f, tileId = TileId.MAT_WORN_STEEL,
                                 fromPlayer = true, gravity = 4.0f, kind = ProjectileKind.PELLET,
                                 sourceItemId = itemId, isCrit = crit, ammoVariant = ammoVariant,
+                                remainingPenetrations = 0, ricochetsLeft = 0,
                             )
                             p.recordTrailPoint(spawnX, spawnY, spawnZ)
                             sim.projectiles.add(p)
@@ -243,7 +252,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                     val speed = 52f * profile.velocityMultiplier
                     val jitter = if (shotIdx > 0) 0.018f * effSpreadMult else 0f
                     val sx = ndx + rx * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
-                    val sy = ndy + uy * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
+                    val sy = ndy + uy * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter + climbOffset)
                     val sz = ndz + rz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
                     val sl = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.001f)
                     val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
@@ -255,12 +264,22 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                         damage = dmg, life = 3.0f, tileId = TileId.MAT_BRASS,
                         fromPlayer = true, gravity = 1.5f, kind = ProjectileKind.BULLET,
                         sourceItemId = itemId, isCrit = crit, ammoVariant = ammoVariant,
+                        remainingPenetrations = penBudget, ricochetsLeft = ricochetBudget,
                     )
                     p.recordTrailPoint(spawnX, spawnY, spawnZ)
                     sim.projectiles.add(p)
                     sim.bowCooldown = 0.40f * effCooldownMult
                     sim.screenShake = maxOf(sim.screenShake, 0.22f + shotIdx * 0.04f)
                 }
+            }
+            if (isCdda && itemId != ItemId.GRENADE_LAUNCHER) {
+                val kick = com.example.game.core.CddaFirearmSystem.recoilClimbKickDeg(
+                    itemId = itemId,
+                    fireMode = fireMode,
+                    recoilControlProgress = recoilProg,
+                    modCooldownMult = modStats.cooldownMult,
+                )
+                sim.firearmRecoilClimbDeg = (sim.firearmRecoilClimbDeg + kick).coerceAtMost(12f)
             }
 
             if (isCdda && updatedHeld.itemId == itemId) {

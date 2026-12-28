@@ -218,8 +218,8 @@ internal object CddaFieldUtilities {
 
     fun tickCampFlares(sim: GameSimulation, dt: Float) {
         if (dt <= 0f || sim.activeCampFlares.isEmpty()) return
-        val windX = cos(sim.zombieAndStealthSystem.windAngleRad)
-        val windZ = sin(sim.zombieAndStealthSystem.windAngleRad)
+        val windX = sim.weatherState.windDirX()
+        val windZ = sim.weatherState.windDirZ()
         var i = sim.activeCampFlares.size - 1
         while (i >= 0) {
             val f = sim.activeCampFlares[i]

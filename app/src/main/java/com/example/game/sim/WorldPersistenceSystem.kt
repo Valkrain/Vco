@@ -499,6 +499,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.syncWorklightLighting()
             sim.worldUnlockLedger.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "WUNL"))
             sim.cddaCraftQueue.decode(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "QUEU"))
+            sim.cddaCraftQueue.decodePaused(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "PCRF"))
             sim.cddaButchery.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "CORP"))
             sim.cddaBoilStations.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "BOIL"))
             CddaFieldUtilities.clearCampFlares(sim)
@@ -540,7 +541,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.world.litWorklightCoords = emptySet()
             sim.world.darkenedLightCoords = emptySet()
             sim.worldUnlockLedger.clear()
-            sim.cddaCraftQueue.clear()
+            sim.cddaCraftQueue.clearAll()
             sim.cddaButchery.reset()
             sim.cddaBoilStations.reset()
             CddaFieldUtilities.clearCampFlares(sim)
@@ -980,6 +981,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 preservationBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaPreservation.serialize() else "",
                 fireBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaFireAndSmoke.serialize() else "",
                 craftQueueBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaCraftQueue.encode() else "",
+                pausedCraftBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaCraftQueue.encodePaused() else "",
                 corpsesBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaButchery.serialize() else "",
                 boilStationsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaBoilStations.serialize() else "",
                 terminalFlagsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
@@ -1352,6 +1354,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 } else null,
                 smokeCoughing = isCddaMode && sim.cddaFireAndSmoke.lastSmokeExposure.isCoughing,
                 craftQueue = if (isCddaMode) sim.cddaCraftQueue.toHudList() else emptyList(),
+                pausedCraft = if (isCddaMode) sim.cddaCraftQueue.toPausedHud() else null,
                 targetedButchery = if (isCddaMode) sim.tier5Handler.buildButcheryPrompt() else null,
                 targetedHeatStation = if (isCddaMode) sim.tier5Handler.buildHeatStationPrompt() else null,
                 ladderHud = sim.computeLadderHudState(),
@@ -1360,6 +1363,24 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 activeTerminal = if (isCddaMode) sim.terminalHandler.buildHudState() else null,
                 ambientLight = if (isCddaMode) sim.computeAmbientLightReading() else com.example.game.core.AmbientLightReading(),
                 targetedCrop = if (isCddaMode && hit != null) sim.farmingAndFireSystem.inspectCropAt(hit.x, hit.y, hit.z) else null,
+                isHaulingCorpse = isCddaMode && sim.cddaButchery.isDragging(),
+                hauledCorpseLabel = if (isCddaMode && sim.cddaButchery.isDragging()) {
+                    sim.cddaButchery.draggedCorpseId?.let { sim.cddaButchery.findCorpseById(it)?.kind?.displayName }.orEmpty()
+                } else "",
+                spottedTrapWarning = if (isCddaMode) {
+                    val found = sim.cddaTraps.nearestSpottedTrap(
+                        sim.playerX, sim.playerY, sim.playerZ, maxDist = 7.5f,
+                        getBlock = { bx, by, bz -> if (sim.world.inBounds(bx, by, bz)) sim.world.getBlock(bx, by, bz) else BlockId.AIR },
+                    )
+                    found?.first?.label.orEmpty()
+                } else "",
+                spottedTrapDistanceM = if (isCddaMode) {
+                    val found = sim.cddaTraps.nearestSpottedTrap(
+                        sim.playerX, sim.playerY, sim.playerZ, maxDist = 7.5f,
+                        getBlock = { bx, by, bz -> if (sim.world.inBounds(bx, by, bz)) sim.world.getBlock(bx, by, bz) else BlockId.AIR },
+                    )
+                    found?.second ?: 0f
+                } else 0f,
             ),
         )
     }

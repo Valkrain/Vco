@@ -309,4 +309,96 @@ object CddaFirearmSystem {
         }
         return bestIdx
     }
+
+    // ---- Cover penetration, ricochet, and burst/auto recoil climb ----
+
+    enum class CoverBallisticOutcome { STOP, PENETRATE_THIN, RICOCHET }
+
+    /**
+     * Classifies how a firearm bullet/pellet interacts with a solid voxel [blockId].
+     * Fragile/thin materials allow AP/standard pass-through; hard stone/metal deflects oblique shots.
+     */
+    fun classifyCoverImpact(
+        blockId: Byte,
+        ammoVariant: AmmoVariant,
+        remainingPenetrations: Int,
+        ricochetsLeft: Int,
+        obliqueFactor: Float,
+    ): CoverBallisticOutcome {
+        val isFragile = blockId == BlockId.CRACKED_GLASS ||
+            blockId == BlockId.WINDOW_CURTAIN_CLOSED ||
+            BlockRegistry.isLeavesBlock(blockId) ||
+            blockId == BlockId.SHORT_GRASS ||
+            blockId == BlockId.WILD_GRASS_TUFT ||
+            blockId == BlockId.SWAMP_REEDS
+        if (isFragile && remainingPenetrations > 0) return CoverBallisticOutcome.PENETRATE_THIN
+
+        val isThinWood = blockId == BlockId.OAK_PLANKS ||
+            blockId == BlockId.BARN_PLANK ||
+            blockId == BlockId.PLYWOOD_BARRICADE ||
+            blockId == BlockId.WOOD_DOOR ||
+            blockId == BlockId.SUPPLY_CRATE ||
+            blockId == BlockId.STORAGE_CRATE
+        if (isThinWood && remainingPenetrations > 0 && ammoVariant != AmmoVariant.HOLLOW_POINT) {
+            return CoverBallisticOutcome.PENETRATE_THIN
+        }
+
+        val isHardSurface = blockId == BlockId.STONE ||
+            blockId == BlockId.COBBLESTONE ||
+            blockId == BlockId.CONCRETE_BRICK ||
+            blockId == BlockId.BRICK_BLOCK ||
+            blockId == BlockId.URBAN_BRICK ||
+            blockId == BlockId.CORRUGATED_STEEL ||
+            blockId == BlockId.REINFORCED_FRAME ||
+            blockId == BlockId.BUNKER_DOOR ||
+            blockId == BlockId.METAL_LOCKER ||
+            blockId == BlockId.BUILT_LOCKER ||
+            blockId == BlockId.SECURITY_SAFE
+        if (isHardSurface && ricochetsLeft > 0 && obliqueFactor >= 0.48f) {
+            return CoverBallisticOutcome.RICOCHET
+        }
+        return CoverBallisticOutcome.STOP
+    }
+
+    /** Starting penetration budget based on firearm & ammo type (AP pierces light cover). */
+    fun initialPenetrationBudget(itemId: Int, variant: AmmoVariant): Int = when {
+        variant == AmmoVariant.AP && itemId == ItemId.RIFLE -> 2
+        variant == AmmoVariant.AP -> 1
+        itemId == ItemId.RIFLE || itemId == ItemId.PISTOL || itemId == ItemId.SMG -> 1
+        else -> 0
+    }
+
+    /** Damage retention after passing through a thin cover voxel. */
+    fun penetrationDamageRetention(blockId: Byte, variant: AmmoVariant): Float {
+        val base = when {
+            blockId == BlockId.CRACKED_GLASS || blockId == BlockId.WINDOW_CURTAIN_CLOSED -> 0.88f
+            BlockRegistry.isLeavesBlock(blockId) -> 0.90f
+            else -> 0.62f
+        }
+        return if (variant == AmmoVariant.AP) (base + 0.10f).coerceAtMost(0.95f) else base
+    }
+
+    /** Pitch climb kick (degrees) added per fired shot in burst/auto chains. */
+    fun recoilClimbKickDeg(itemId: Int, fireMode: FirearmFireMode, recoilControlProgress: Float, modCooldownMult: Float): Float {
+        val base = when (itemId) {
+            ItemId.RIFLE -> 1.85f
+            ItemId.SHOTGUN -> 3.1f
+            ItemId.SMG -> 1.05f
+            ItemId.PISTOL -> 1.25f
+            else -> 0.9f
+        }
+        val modeMult = when (fireMode) {
+            FirearmFireMode.AUTO -> 1.22f
+            FirearmFireMode.BURST -> 1.08f
+            FirearmFireMode.SEMI -> 0.72f
+        }
+        val skillMitigation = (1f - recoilControlProgress.coerceIn(0f, 1f) * 0.42f)
+        return (base * modeMult * skillMitigation * modCooldownMult.coerceIn(0.5f, 1.3f)).coerceIn(0.25f, 4.5f)
+    }
+
+    /** Decays accumulated recoil climb smoothly back toward 0 when not firing. */
+    fun decayRecoilClimbDeg(currentDeg: Float, dt: Float): Float {
+        if (currentDeg <= 0f || dt <= 0f) return 0f
+        return (currentDeg - dt * 6.5f).coerceAtLeast(0f)
+    }
 }

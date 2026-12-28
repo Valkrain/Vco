@@ -134,9 +134,12 @@ internal class CddaTerminalHandler(private val sim: GameSimulation) {
                         }
                         BlockId.BUNKER_DOOR, BlockId.REINFORCED_DOOR, BlockId.WOOD_DOOR -> {
                             val packed = GrowthNode.packCoord(wx, wy, wz)
-                            val cur = sim.blockStates[packed] ?: 0
-                            if (!BlockOrientation.isDoorOpenBit(cur) || BlockOrientation.isDoorLatchedBit(cur)) {
-                                sim.blockStates[packed] = (cur and BlockOrientation.DOOR_LATCH_BIT.inv()) or BlockOrientation.DOOR_OPEN_BIT
+                            val cur = sim.blockStates[packed] ?: sim.world.getBlockState(wx, wy, wz)
+                            val isBarricaded = BlockOrientation.isDoorBarricadedBit(cur)
+                            val isLocked = BlockOrientation.isDoorLockedBit(cur)
+                            if (isLocked || (!isBarricaded && (!BlockOrientation.isDoorOpenBit(cur) || BlockOrientation.isDoorLatchedBit(cur)))) {
+                                val unlocked = cur and (BlockOrientation.DOOR_LATCH_BIT or BlockOrientation.DOOR_LOCKED_BIT).inv()
+                                sim.blockStates[packed] = if (isBarricaded) unlocked else (unlocked or BlockOrientation.DOOR_OPEN_BIT)
                                 sim.world.markCoordDirty(wx, wy, wz)
                                 unlockedDoors++
                             }
@@ -206,6 +209,7 @@ internal class CddaTerminalHandler(private val sim: GameSimulation) {
 
     private fun isBuildingLightBlock(bid: Byte): Boolean =
         bid == BlockId.LAB_FLUORESCENT ||
+            bid == BlockId.CEILING_LAMP ||
             bid == BlockId.EMERGENCY_LIGHT_RED ||
             bid == BlockId.GLOWSTONE ||
             bid == BlockId.LANTERN ||

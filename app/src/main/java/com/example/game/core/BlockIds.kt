@@ -26,6 +26,7 @@ enum class RenderStyle {
     TERMINAL, CURTAIN_WINDOW, SOLAR_PANEL, BATTERY_BANK, FUEL_GENERATOR, WORKLIGHT,
     MINIFRIDGE, CHARGING_STATION, AUTODOC_RIG, RAIN_FUNNEL, SMOKING_RACK, BUTCHER_RACK, GRID_CONTROL,
     RAIN_PUDDLE, TOILET, SINK, FUEL_BARREL, GAS_PUMP,
+    CHAIR, SOFA, BED_FRAME, COUNTER, DRESSER, BATHTUB, DESK, CEILING_LAMP,
 }
 
 /** Fixed 16x16 grid indices inside the 1024x1024 procedural RGBA texture atlas (64x64 per tile, 0..255). */
@@ -632,7 +633,17 @@ object BlockId {
     const val FUEL_BARREL: Byte = (245).toByte()
     const val GAS_PUMP: Byte = (246).toByte()
 
-    const val MAX_ID: Int = 246
+    // Interior furniture & warm room lighting (247..254; 255 kept reserved)
+    const val WOODEN_CHAIR: Byte = (247).toByte()
+    const val SOFA_COUCH: Byte = (248).toByte()
+    const val BED_FRAME: Byte = (249).toByte()
+    const val KITCHEN_COUNTER: Byte = (250).toByte()
+    const val DRESSER_CABINET: Byte = (251).toByte()
+    const val BATHTUB: Byte = (252).toByte()
+    const val OFFICE_DESK: Byte = (253).toByte()
+    const val CEILING_LAMP: Byte = (254).toByte()
+
+    const val MAX_ID: Int = 254
 
     fun isCddaContainer(id: Byte): Boolean =
         id == SUPPLY_CRATE || id == METAL_LOCKER || id == STORE_SHELF || id == TOOL_BIN || id == SECURITY_SAFE
@@ -746,4 +757,12 @@ object CddaBlockId {
     const val SINK: Byte = BlockId.SINK
     const val FUEL_BARREL: Byte = BlockId.FUEL_BARREL
     const val GAS_PUMP: Byte = BlockId.GAS_PUMP
+    const val WOODEN_CHAIR: Byte = BlockId.WOODEN_CHAIR
+    const val SOFA_COUCH: Byte = BlockId.SOFA_COUCH
+    const val BED_FRAME: Byte = BlockId.BED_FRAME
+    const val KITCHEN_COUNTER: Byte = BlockId.KITCHEN_COUNTER
+    const val DRESSER_CABINET: Byte = BlockId.DRESSER_CABINET
+    const val BATHTUB: Byte = BlockId.BATHTUB
+    const val OFFICE_DESK: Byte = BlockId.OFFICE_DESK
+    const val CEILING_LAMP: Byte = BlockId.CEILING_LAMP
 }

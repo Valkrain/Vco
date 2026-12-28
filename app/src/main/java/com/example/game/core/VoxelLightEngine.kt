@@ -34,6 +34,7 @@ object VoxelLightProps {
         -> 14
         BlockId.ALTAR_PEDESTAL,
         BlockId.CAMPFIRE,
+        BlockId.CEILING_LAMP,
         -> 13
         BlockId.EMERGENCY_LIGHT_RED,
         BlockId.GLOWSTICK_TORCH,

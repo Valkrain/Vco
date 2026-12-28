@@ -4,6 +4,7 @@ import com.example.game.core.BlockDef
 import com.example.game.core.BlockId
 import com.example.game.core.BlockOrientation
 import com.example.game.core.BlockRegistry
+import com.example.game.core.CddaTileId
 import com.example.game.core.ComposterMechanics
 import com.example.game.core.RenderStyle
 import com.example.game.core.TileId
@@ -82,7 +83,15 @@ internal object VoxelShapeMeshers {
             RenderStyle.TOILET,
             RenderStyle.SINK,
             RenderStyle.FUEL_BARREL,
-            RenderStyle.GAS_PUMP -> VoxelCddaMachineMeshers.emit(world, wx, wy, wz, def, sink)
+            RenderStyle.GAS_PUMP,
+            RenderStyle.CHAIR,
+            RenderStyle.SOFA,
+            RenderStyle.BED_FRAME,
+            RenderStyle.COUNTER,
+            RenderStyle.DRESSER,
+            RenderStyle.BATHTUB,
+            RenderStyle.DESK,
+            RenderStyle.CEILING_LAMP -> VoxelCddaMachineMeshers.emit(world, wx, wy, wz, def, sink)
             else -> Unit
         }
     }
@@ -318,6 +327,60 @@ internal object VoxelShapeMeshers {
                     fullFaceUv = false,
                     facing = facing,
                 )
+            }
+            // Brass padlock plate visible on both faces when locked
+            if (BlockOrientation.isDoorLockedBit(state)) {
+                emitRotatedBox(
+                    sink = sink,
+                    wx = wx, wy = wy, wz = wz,
+                    x0 = 0.72f, y0 = 0.36f, z0 = -0.05f,
+                    x1 = 0.87f, y1 = 0.52f, z1 = 0.24f,
+                    topTile = TileId.MAT_BRASS, sideTile = TileId.MAT_BRASS, bottomTile = TileId.MAT_WORN_STEEL, frontTile = TileId.MAT_BRASS,
+                    emissive = 0.12f,
+                    fullFaceUv = false,
+                    facing = facing,
+                )
+                emitRotatedBox(
+                    sink = sink,
+                    wx = wx, wy = wy, wz = wz,
+                    x0 = 0.75f, y0 = 0.52f, z0 = -0.03f,
+                    x1 = 0.84f, y1 = 0.59f, z1 = 0.22f,
+                    topTile = TileId.MAT_WORN_STEEL, sideTile = TileId.MAT_WORN_STEEL, bottomTile = TileId.MAT_WORN_STEEL, frontTile = TileId.MAT_WORN_STEEL,
+                    emissive = 0.05f,
+                    fullFaceUv = false,
+                    facing = facing,
+                )
+            }
+            // Heavy nailed timber cross-planks across both sides when barricaded
+            if (BlockOrientation.isDoorBarricadedBit(state)) {
+                val plankTile = CddaTileId.BENCH_WOOD
+                val nailTile = TileId.MAT_FORGED_IRON
+                emitRotatedBox(
+                    sink = sink, wx = wx, wy = wy, wz = wz,
+                    x0 = -0.02f, y0 = 0.62f, z0 = -0.07f,
+                    x1 = 1.02f, y1 = 0.76f, z1 = 0.26f,
+                    topTile = plankTile, sideTile = plankTile, bottomTile = plankTile, frontTile = plankTile,
+                    emissive = 0f, fullFaceUv = false, facing = facing,
+                )
+                emitRotatedBox(
+                    sink = sink, wx = wx, wy = wy, wz = wz,
+                    x0 = -0.02f, y0 = 0.24f, z0 = -0.07f,
+                    x1 = 1.02f, y1 = 0.38f, z1 = 0.26f,
+                    topTile = plankTile, sideTile = plankTile, bottomTile = plankTile, frontTile = plankTile,
+                    emissive = 0f, fullFaceUv = false, facing = facing,
+                )
+                // Steel nail heads on outer plank ends
+                for (nx in listOf(0.06f, 0.88f)) {
+                    for (ny in listOf(0.28f, 0.66f)) {
+                        emitRotatedBox(
+                            sink = sink, wx = wx, wy = wy, wz = wz,
+                            x0 = nx, y0 = ny, z0 = -0.09f,
+                            x1 = nx + 0.06f, y1 = ny + 0.06f, z1 = 0.28f,
+                            topTile = nailTile, sideTile = nailTile, bottomTile = nailTile, frontTile = nailTile,
+                            emissive = 0f, fullFaceUv = false, facing = facing,
+                        )
+                    }
+                }
             }
         }
     }

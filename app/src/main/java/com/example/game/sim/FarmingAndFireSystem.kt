@@ -440,8 +440,9 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
         if (dt <= 0f) return
         if (smokeCoughCooldown > 0f) smokeCoughCooldown = (smokeCoughCooldown - dt).coerceAtLeast(0f)
         if (smokeClouds.isEmpty()) return
-        val windX = kotlin.math.cos(sim.zombieAndStealthSystem.windAngleRad) * 0.28f
-        val windZ = kotlin.math.sin(sim.zombieAndStealthSystem.windAngleRad) * 0.28f
+        val windSpeedScale = (sim.weatherState.windSpeedMps / 4.5f).coerceIn(0.35f, 2.6f)
+        val windX = sim.weatherState.windDirX() * 0.28f * windSpeedScale
+        val windZ = sim.weatherState.windDirZ() * 0.28f * windSpeedScale
         val it = smokeClouds.iterator()
         while (it.hasNext()) {
             val c = it.next()

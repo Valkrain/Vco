@@ -63,6 +63,25 @@ object CddaLockSystem {
             successProfXp = 28,
             failProfXp = 9,
         )
+        BlockId.BUNKER_DOOR -> SkillActionSpec(
+            skill = SkillId.DEVICES,
+            difficulty = 3,
+            requiredProficiencies = listOf(ProficiencyId.LOCKPICKING, ProficiencyId.SAFECRACKING),
+            successSkillXp = 38,
+            failSkillXp = 9,
+            successProfXp = 26,
+            failProfXp = 8,
+        )
+        BlockId.REINFORCED_DOOR,
+        BlockId.IRON_DOOR -> SkillActionSpec(
+            skill = SkillId.DEVICES,
+            difficulty = 2,
+            requiredProficiencies = listOf(ProficiencyId.LOCKPICKING),
+            successSkillXp = 30,
+            failSkillXp = 8,
+            successProfXp = 24,
+            failProfXp = 7,
+        )
         BlockId.SNARE_TRAP,
         BlockId.SPIKE_TRAP,
         BlockId.BEAR_TRAP,
@@ -110,6 +129,8 @@ object CddaLockSystem {
         val chance = (base.successChance + toolBonus).coerceIn(0.20f, 0.98f)
         val baseDuration = when {
             blockId == BlockId.SECURITY_SAFE -> 3.6f
+            blockId == BlockId.BUNKER_DOOR -> 3.2f
+            blockId == BlockId.REINFORCED_DOOR || blockId == BlockId.IRON_DOOR -> 2.8f
             BlockId.isCddaTrap(blockId) -> 1.8f
             else -> 2.4f
         }
@@ -222,6 +243,7 @@ object CddaLockSystem {
         preservationBlob: String = "",
         fireBlob: String = "",
         craftQueueBlob: String = "",
+        pausedCraftBlob: String = "",
         corpsesBlob: String = "",
         boilStationsBlob: String = "",
         terminalFlagsBlob: String = "",
@@ -265,6 +287,7 @@ object CddaLockSystem {
         if (preservationBlob.isNotBlank()) sb.append(";PRES=").append(preservationBlob)
         if (fireBlob.isNotBlank()) sb.append(";FIRE=").append(fireBlob)
         if (craftQueueBlob.isNotBlank()) sb.append(";QUEU=").append(craftQueueBlob)
+        if (pausedCraftBlob.isNotBlank()) sb.append(";PCRF=").append(pausedCraftBlob)
         if (corpsesBlob.isNotBlank()) sb.append(";CORP=").append(corpsesBlob)
         if (boilStationsBlob.isNotBlank()) sb.append(";BOIL=").append(boilStationsBlob)
         if (terminalFlagsBlob.isNotBlank()) sb.append(";TERM=").append(terminalFlagsBlob)

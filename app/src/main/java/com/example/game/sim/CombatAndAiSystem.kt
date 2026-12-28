@@ -804,7 +804,8 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
                 if (!a.isBaby) {
                     sim.cddaButchery.spawnCorpse(a.kind, a.x, a.y, a.z, a.yaw, a.sizeScale)
-                    sim.showToast("${a.kind.displayName} downed — Field Dress or hang on a Butcher's Rack!", 0xFF34D399)
+                    sim.cddaButchery.spawnBloodPool(a.x, a.y, a.z, strength = 85f)
+                    sim.showToast("${a.kind.displayName} downed — Field Dress, Drag, or hang on a Rack!", 0xFF34D399)
                 } else if (a.kind.bodyType == BodyType.BIRD) {
                     sim.spawnLootDrop(a.x, a.y + 0.5f, a.z, ItemId.FEATHER, 1)
                 }
@@ -1273,8 +1274,64 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 val by = floor(p.y).toInt()
                 val bz = floor(p.z).toInt()
                 if (sim.world.inBounds(bx, by, bz) && BlockRegistry.isSolid(sim.world.getBlock(bx, by, bz))) {
+                    val hitBlock = sim.world.getBlock(bx, by, bz)
                     val isFirearmShot = p.kind == ProjectileKind.BULLET || p.kind == ProjectileKind.PELLET
-                    if (!isFirearmShot || !sim.blockDamageSystem.applyProjectileHitToGlass(bx, by, bz, p.damage)) {
+                    if (isFirearmShot) {
+                        val fracX = p.x - (bx + 0.5f)
+                        val fracY = p.y - (by + 0.5f)
+                        val fracZ = p.z - (bz + 0.5f)
+                        val ax = abs(fracX)
+                        val ay = abs(fracY)
+                        val az = abs(fracZ)
+                        val speed = sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz).coerceAtLeast(0.01f)
+                        val (nx, ny, nz) = when {
+                            ax >= ay && ax >= az -> Triple(if (fracX >= 0f) 1f else -1f, 0f, 0f)
+                            ay >= az -> Triple(0f, if (fracY >= 0f) 1f else -1f, 0f)
+                            else -> Triple(0f, 0f, if (fracZ >= 0f) 1f else -1f)
+                        }
+                        val dotN = abs((p.vx * nx + p.vy * ny + p.vz * nz) / speed)
+                        val obliqueFactor = (1f - dotN).coerceIn(0f, 1f)
+                        val outcome = com.example.game.core.CddaFirearmSystem.classifyCoverImpact(
+                            blockId = hitBlock,
+                            ammoVariant = p.ammoVariant,
+                            remainingPenetrations = p.remainingPenetrations,
+                            ricochetsLeft = p.ricochetsLeft,
+                            obliqueFactor = obliqueFactor,
+                        )
+                        val brokeGlass = sim.blockDamageSystem.applyProjectileHitToGlass(bx, by, bz, p.damage)
+                        when (outcome) {
+                            com.example.game.core.CddaFirearmSystem.CoverBallisticOutcome.PENETRATE_THIN -> {
+                                val retention = com.example.game.core.CddaFirearmSystem.penetrationDamageRetention(hitBlock, p.ammoVariant)
+                                p.damage *= retention
+                                p.vx *= 0.82f
+                                p.vy *= 0.82f
+                                p.vz *= 0.82f
+                                p.remainingPenetrations = (p.remainingPenetrations - 1).coerceAtLeast(0)
+                                p.x += (p.vx / speed) * 0.42f
+                                p.y += (p.vy / speed) * 0.42f
+                                p.z += (p.vz / speed) * 0.42f
+                                if (!brokeGlass) sim.spawnBlockParticles(p.x, p.y, p.z, p.tileId, 3, 0.4f)
+                                continue
+                            }
+                            com.example.game.core.CddaFirearmSystem.CoverBallisticOutcome.RICOCHET -> {
+                                val dot = p.vx * nx + p.vy * ny + p.vz * nz
+                                p.vx = (p.vx - 2f * dot * nx) * 0.62f
+                                p.vy = (p.vy - 2f * dot * ny) * 0.62f
+                                p.vz = (p.vz - 2f * dot * nz) * 0.62f
+                                p.damage *= 0.58f
+                                p.ricochetsLeft = (p.ricochetsLeft - 1).coerceAtLeast(0)
+                                p.x += nx * 0.14f
+                                p.y += ny * 0.14f
+                                p.z += nz * 0.14f
+                                sim.spawnBlockParticles(p.x, p.y, p.z, TileId.SWATCH_GOLD, 4, 0.85f)
+                                sim.zombieAndStealthSystem.emitNoise(p.x, p.y, p.z, 26f)
+                                continue
+                            }
+                            com.example.game.core.CddaFirearmSystem.CoverBallisticOutcome.STOP -> {
+                                if (!brokeGlass) sim.spawnBlockParticles(p.x, p.y, p.z, p.tileId, 4, 0f)
+                            }
+                        }
+                    } else {
                         sim.spawnBlockParticles(p.x, p.y, p.z, p.tileId, 4, 0f)
                     }
                     pit.remove()

@@ -355,6 +355,103 @@ internal class CddaTier5Handler(private val sim: GameSimulation) {
         sim.pushHudSnapshot()
     }
 
+    fun handleAutoQueueSubCrafts(recipeId: String, station: CraftStation) {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        val availableBooks = sim.progressionAndLootSystem.availableBookIds()
+        val entry = CddaRecipeCatalog.findEntryById(recipeId) ?: return
+        val nearCampfire = entry.requiresHeat && sim.isNearCampfire()
+        val plan = com.example.game.core.CddaCraftQueueManager.resolveSubCraftPlan(
+            targetRecipeId = recipeId,
+            slots = sim.slots,
+            availableBookIds = availableBooks,
+            nearCampfire = nearCampfire,
+        )
+        if (plan == null || plan.isEmpty()) {
+            sim.showToast("No craftable missing sub-parts found", 0xFFF59E0B)
+            return
+        }
+        var totalSubUnits = 0
+        // Enqueue target last, then prepend dependencies in reverse so leaf parts craft first
+        sim.cddaCraftQueue.enqueueFront(recipeId, station, 1)
+        for (step in plan.asReversed()) {
+            totalSubUnits += sim.cddaCraftQueue.enqueueFront(step.recipeId, step.station, step.units)
+        }
+        val outName = ItemRegistry.nameOf(entry.recipe.outputItemId)
+        sim.showToast("Queued $totalSubUnits sub-part(s) before $outName", 0xFF38BDF8)
+        if (sim.activeCraft == null) {
+            tryStartNextQueuedCraft()
+        } else {
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+        }
+    }
+
+    fun handleToggleDragCorpse(corpseId: Int) {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        if (sim.cddaButchery.draggedCorpseId == corpseId) {
+            sim.cddaButchery.stopDragging()
+            sim.showToast("Dropped carcass", 0xFF94A3B8)
+        } else {
+            val corpse = sim.cddaButchery.findCorpseById(corpseId) ?: return
+            if (corpse.onRackCoord != null || corpse.hungOnTree) {
+                sim.showToast("Unhang carcass before dragging", 0xFFF59E0B)
+                return
+            }
+            if (sim.cddaButchery.startDragging(corpseId)) {
+                sim.showToast("Hauling ${corpse.kind.displayName} (slower movement)", 0xFF38BDF8)
+            }
+        }
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun handleHangCorpseOnTree(corpseId: Int) {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        val corpse = sim.cddaButchery.findCorpseById(corpseId) ?: return
+        if (corpse.hungOnTree) {
+            sim.cddaButchery.unhangFromTree(corpseId)
+            sim.showToast("Lowered ${corpse.kind.displayName} from tree", 0xFF94A3B8)
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+            return
+        }
+        if (!hasAdjacentTreeLog(corpse.x, corpse.y, corpse.z)) {
+            sim.showToast("Drag carcass beside a tree trunk first", 0xFFF59E0B)
+            return
+        }
+        if (InventoryOps.countOf(sim.slots, ItemId.CORDAGE) <= 0) {
+            sim.showToast("Need 1× Cordage to tie carcass to a tree!", 0xFFF59E0B)
+            return
+        }
+        if (sim.cddaButchery.hangOnTree(corpseId)) {
+            InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(ItemId.CORDAGE, 1)))
+            sim.audio.playPlace()
+            sim.showToast("Hung ${corpse.kind.displayName} from tree (+30% yield bonus!)", 0xFF34D399)
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+        }
+    }
+
+    private fun hasAdjacentTreeLog(cx: Float, cy: Float, cz: Float): Boolean {
+        val bx = kotlin.math.floor(cx.toDouble()).toInt()
+        val by = kotlin.math.floor(cy.toDouble()).toInt()
+        val bz = kotlin.math.floor(cz.toDouble()).toInt()
+        for (dx in -2..2) for (dy in 0..2) for (dz in -2..2) {
+            val tx = bx + dx
+            val ty = by + dy
+            val tz = bz + dz
+            if (!sim.world.inBounds(tx, ty, tz)) continue
+            val b = sim.world.getBlock(tx, ty, tz)
+            if (b == com.example.game.core.BlockId.OAK_LOG ||
+                b == com.example.game.core.BlockId.BIRCH_LOG ||
+                b == com.example.game.core.BlockId.SPRUCE_LOG ||
+                b == com.example.game.core.BlockId.DARK_OAK_LOG ||
+                b == com.example.game.core.BlockId.PALE_OAK_LOG
+            ) return true
+        }
+        return false
+    }
+
     fun tryStartNextQueuedCraft() {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return
         if (drainingCraftQueue) return
@@ -501,6 +598,7 @@ internal class CddaTier5Handler(private val sim: GameSimulation) {
             0f,
         )
         sim.cddaBloodDecals.addDecal(corpse.x, corpse.y, corpse.z, intensity = if (fieldDressOnly) 0.78f else 1.0f, variant = corpse.id and 3)
+        sim.cddaButchery.spawnBloodPool(corpse.x, corpse.y, corpse.z, strength = if (fieldDressOnly) 75f else 95f)
 
         val parts = ArrayList<String>(outcome.drops.size)
         for (d in outcome.drops) {
@@ -750,15 +848,27 @@ internal class CddaTier5Handler(private val sim: GameSimulation) {
         if (groundCorpse != null) {
             val (prim, sec) = stageActionLabels(groundCorpse)
             val rotWarn = if (groundCorpse.isRotten) " (ROTTEN — reduced yield)" else ""
+            val isDraggingThis = sim.cddaButchery.draggedCorpseId == groundCorpse.id
+            val nearTree = hasAdjacentTreeLog(groundCorpse.x, groundCorpse.y, groundCorpse.z)
+            val hasCordage = InventoryOps.countOf(sim.slots, ItemId.CORDAGE) > 0
+            val suspendedTag = if (groundCorpse.hungOnTree) " · Hung (+30% yield)" else ""
             return com.example.game.core.ButcheryPromptState(
                 title = "${groundCorpse.kind.displayName} Carcass",
-                subtitle = "Stage: ${groundCorpse.stage.label}$rotWarn${if (tool != null) " · ${tool.label}" else ""}",
+                subtitle = "Stage: ${groundCorpse.stage.label}$rotWarn$suspendedTag${if (tool != null) " · ${tool.label}" else ""}",
                 progressFraction = groundCorpse.stage.code / 3f,
                 animalCorpseId = groundCorpse.id,
                 primaryLabel = prim,
                 primaryEnabled = tool != null,
                 secondaryLabel = sec,
                 secondaryEnabled = tool != null,
+                dragOrDropLabel = if (groundCorpse.hungOnTree) null else if (isDraggingThis) "Drop Carcass" else "Drag Carcass",
+                isDraggingThis = isDraggingThis,
+                treeHangLabel = when {
+                    groundCorpse.hungOnTree -> "Lower from Tree"
+                    nearTree -> "Hang w/ Cordage"
+                    else -> null
+                },
+                treeHangEnabled = groundCorpse.hungOnTree || (nearTree && hasCordage),
                 missingToolHint = missingHint,
             )
         }

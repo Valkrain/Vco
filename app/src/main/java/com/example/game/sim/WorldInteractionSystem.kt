@@ -683,10 +683,13 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             ContextActionKind.OPEN_CHEST -> hit?.let { sim.redstoneAndUtilitySystem.openChest(it.x, it.y, it.z) }
             ContextActionKind.EDIT_SIGN -> hit?.let { sim.redstoneAndUtilitySystem.openSign(it.x, it.y, it.z) }
             ContextActionKind.TOGGLE_DOOR -> hit?.let {
-                if (sim.world.getBlock(it.x, it.y, it.z) == BlockId.REINFORCED_DOOR) {
-                    sim.furnitureSystem.toggleReinforcedDoor(it.x, it.y, it.z)
-                } else {
-                    sim.redstoneAndUtilitySystem.toggleWoodDoor(it.x, it.y, it.z)
+                val bid = sim.world.getBlock(it.x, it.y, it.z)
+                val packed = GrowthNode.packCoord(it.x, it.y, it.z)
+                val st = sim.blockStates[packed] ?: sim.world.getBlockState(it.x, it.y, it.z)
+                when {
+                    BlockOrientation.isDoorBarricadedBit(st) -> sim.furnitureSystem.pryDoorBarricade(it.x, it.y, it.z)
+                    bid == BlockId.REINFORCED_DOOR -> sim.furnitureSystem.toggleReinforcedDoor(it.x, it.y, it.z)
+                    else -> sim.redstoneAndUtilitySystem.toggleWoodDoor(it.x, it.y, it.z)
                 }
             }
             ContextActionKind.TOGGLE_MANHOLE -> hit?.let {
@@ -968,36 +971,84 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     UiText.Resource(R.string.prompt_edit_sign, fallback = "EDIT SIGN"),
                 )
                 BlockId.WOOD_DOOR -> {
-                    val isOpen = sim.redstoneAndUtilitySystem.isDoorOpen(hit.x, hit.y, hit.z)
-                    return ContextActionPrompt(
-                        ContextActionKind.TOGGLE_DOOR,
-                        if (isOpen) {
-                            UiText.Resource(R.string.prompt_close_door, fallback = "CLOSE DOOR")
-                        } else {
-                            UiText.Resource(R.string.prompt_open_door, fallback = "OPEN DOOR")
-                        },
-                    )
+                    val state = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)]
+                        ?: sim.world.getBlockState(hit.x, hit.y, hit.z)
+                    return when {
+                        BlockOrientation.isDoorBarricadedBit(state) -> ContextActionPrompt(
+                            ContextActionKind.TOGGLE_DOOR,
+                            "PRY BARRICADE",
+                        )
+                        BlockOrientation.isDoorLockedBit(state) -> ContextActionPrompt(
+                            ContextActionKind.PICK_LOCK,
+                            "PICK LOCK",
+                        )
+                        BlockOrientation.isDoorOpenBit(state) -> ContextActionPrompt(
+                            ContextActionKind.TOGGLE_DOOR,
+                            UiText.Resource(R.string.prompt_close_door, fallback = "CLOSE DOOR"),
+                        )
+                        else -> ContextActionPrompt(
+                            ContextActionKind.TOGGLE_DOOR,
+                            UiText.Resource(R.string.prompt_open_door, fallback = "OPEN DOOR"),
+                        )
+                    }
                 }
                 BlockId.REINFORCED_DOOR -> {
-                    val packed = GrowthNode.packCoord(hit.x, hit.y, hit.z)
-                    val state = sim.blockStates[packed] ?: 0
-                    val isOpen = BlockOrientation.isDoorOpenBit(state)
-                    val isLatched = BlockOrientation.isDoorLatchedBit(state)
-                    return ContextActionPrompt(
-                        ContextActionKind.TOGGLE_DOOR,
-                        when {
-                            isOpen -> "CLOSE DOOR"
-                            isLatched -> "UNLATCH & OPEN"
-                            else -> "OPEN DOOR"
-                        },
-                    )
+                    val state = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)]
+                        ?: sim.world.getBlockState(hit.x, hit.y, hit.z)
+                    return when {
+                        BlockOrientation.isDoorBarricadedBit(state) -> ContextActionPrompt(
+                            ContextActionKind.TOGGLE_DOOR,
+                            "PRY BARRICADE",
+                        )
+                        BlockOrientation.isDoorLockedBit(state) -> ContextActionPrompt(
+                            ContextActionKind.PICK_LOCK,
+                            "PICK LOCK",
+                        )
+                        BlockOrientation.isDoorOpenBit(state) -> ContextActionPrompt(
+                            ContextActionKind.TOGGLE_DOOR,
+                            "CLOSE DOOR",
+                        )
+                        BlockOrientation.isDoorLatchedBit(state) -> ContextActionPrompt(
+                            ContextActionKind.TOGGLE_DOOR,
+                            "UNLATCH & OPEN",
+                        )
+                        else -> ContextActionPrompt(
+                            ContextActionKind.TOGGLE_DOOR,
+                            "OPEN DOOR",
+                        )
+                    }
                 }
                 BlockId.BUNKER_DOOR -> {
-                    val isOpen = sim.redstoneAndUtilitySystem.isDoorOpen(hit.x, hit.y, hit.z)
-                    return ContextActionPrompt(
-                        ContextActionKind.TOGGLE_DOOR,
-                        if (isOpen) "CLOSE VAULT DOOR" else "OPEN VAULT DOOR",
-                    )
+                    val state = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)]
+                        ?: sim.world.getBlockState(hit.x, hit.y, hit.z)
+                    return when {
+                        BlockOrientation.isDoorBarricadedBit(state) -> ContextActionPrompt(
+                            ContextActionKind.TOGGLE_DOOR,
+                            "PRY BARRICADE",
+                        )
+                        BlockOrientation.isDoorLockedBit(state) -> ContextActionPrompt(
+                            ContextActionKind.PICK_LOCK,
+                            "PICK LOCK",
+                        )
+                        BlockOrientation.isDoorOpenBit(state) -> ContextActionPrompt(
+                            ContextActionKind.TOGGLE_DOOR,
+                            "CLOSE VAULT DOOR",
+                        )
+                        else -> ContextActionPrompt(
+                            ContextActionKind.TOGGLE_DOOR,
+                            "OPEN VAULT DOOR",
+                        )
+                    }
+                }
+                BlockId.IRON_DOOR -> {
+                    val state = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)]
+                        ?: sim.world.getBlockState(hit.x, hit.y, hit.z)
+                    if (BlockOrientation.isDoorBarricadedBit(state)) {
+                        return ContextActionPrompt(ContextActionKind.TOGGLE_DOOR, "PRY BARRICADE")
+                    }
+                    if (BlockOrientation.isDoorLockedBit(state)) {
+                        return ContextActionPrompt(ContextActionKind.PICK_LOCK, "PICK LOCK")
+                    }
                 }
                 BlockId.MANHOLE_HATCH -> {
                     val isOpen = sim.redstoneAndUtilitySystem.isManholeOpen(hit.x, hit.y, hit.z)

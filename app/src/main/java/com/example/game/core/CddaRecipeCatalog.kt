@@ -1354,6 +1354,7 @@ object CddaRecipeCatalog {
         cdda("cdda_antiparasitic_meds", CddaCraftTab.MEDICAL, ItemId.ANTIPARASITIC_MEDS, 1, listOf(RecipeIngredient(ItemId.WILD_HERBS, 2), RecipeIngredient(ItemId.ANTISEPTIC_VIAL, 1), RecipeIngredient(ItemId.CHEMICAL_REAGENT, 1)), SkillActionSpec(SkillId.APPLIED_SCIENCE, 2, listOf(ProficiencyId.PHARMACEUTICALS, ProficiencyId.PRINCIPLES_OF_CHEMISTRY), 28, 7, 22, 7)),
     )
 
+    val allEntries: List<CddaCraftRecipe> get() = entries
     val allRecipes: List<CraftRecipe> get() = entries.map { it.recipe }
 
     fun findById(id: String): CraftRecipe? = entries.firstOrNull { it.recipe.id == id }?.recipe

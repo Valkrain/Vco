@@ -472,15 +472,25 @@ object CddaDistrictGenerator {
                     BlockId.AIR
                 }
             },
-        ) { wx, wy, wz, id ->
-            val cy = (wy - minY) shr 4
-            if (cy in 0 until chunksY) {
-                val lx = wx - ox
-                val ly = (wy - minY) and 15
-                val lz = wz - oz
-                col.voxels[cy][WorldGrid.voxelIndex(lx, ly, lz)] = id
-            }
-        }
+            put = { wx, wy, wz, id ->
+                val cy = (wy - minY) shr 4
+                if (cy in 0 until chunksY) {
+                    val lx = wx - ox
+                    val ly = (wy - minY) and 15
+                    val lz = wz - oz
+                    col.voxels[cy][WorldGrid.voxelIndex(lx, ly, lz)] = id
+                }
+            },
+            putState = { wx, wy, wz, state ->
+                val cy = (wy - minY) shr 4
+                if (cy in 0 until chunksY) {
+                    val lx = wx - ox
+                    val ly = (wy - minY) and 15
+                    val lz = wz - oz
+                    col.setInitialBlockState(cy, lx, ly, lz, state)
+                }
+            },
+        )
         col.hasGenerated = true
         col.needsSave = true
         return col
@@ -507,11 +517,24 @@ object CddaDistrictGenerator {
                 maxY = world.maxY,
                 worldSeed = worldSeed,
                 getBlock = { wx, wy, wz -> if (world.inBounds(wx, wy, wz)) world.getBlock(wx, wy, wz) else BlockId.AIR },
-            ) { wx, wy, wz, id ->
-                if (world.inBounds(wx, wy, wz)) {
-                    world.setBlock(wx, wy, wz, id)
-                }
-            }
+                put = { wx, wy, wz, id ->
+                    if (world.inBounds(wx, wy, wz)) {
+                        world.setBlock(wx, wy, wz, id)
+                    }
+                },
+                putState = { wx, wy, wz, state ->
+                    if (world.inBounds(wx, wy, wz)) {
+                        if (world.isStreaming) {
+                            val col = world.getColumnOrNull(world.toChunkX(wx), world.toChunkZ(wz))
+                            val cy = world.toChunkY(wy)
+                            if (col != null && cy in 0 until world.chunksY) {
+                                col.setInitialBlockState(cy, world.toLocalX(wx), world.toLocalY(wy), world.toLocalZ(wz), state)
+                            }
+                        }
+                        world.onBlockStateGenerated?.invoke(wx, wy, wz, state)
+                    }
+                },
+            )
 
             if (world.isStreaming) {
                 world.markColumnDirty(cx, cz)
@@ -536,6 +559,7 @@ object CddaDistrictGenerator {
         worldSeed: Long,
         crossinline getBlock: (wx: Int, wy: Int, wz: Int) -> Byte,
         crossinline put: (wx: Int, wy: Int, wz: Int, id: Byte) -> Unit,
+        crossinline putState: (wx: Int, wy: Int, wz: Int, state: Int) -> Unit,
     ) {
         // 1. Subsurface strata (Stone bottom -> Dirt cap), water basins, organic roads, lanes & auto-bridges
         for (wz in oz..zEnd) {
@@ -663,6 +687,11 @@ object CddaDistrictGenerator {
                         put(wx, wy, wz, id)
                     }
                 }
+                val lotPutState: (Int, Int, Int, Int) -> Unit = { wx, wy, wz, state ->
+                    if (wx in ox..xEnd && wz in oz..zEnd && wy in minY..maxY) {
+                        putState(wx, wy, wz, state)
+                    }
+                }
                 if (omTile.special != OvermapSpecialKind.NONE && omTile.special != OvermapSpecialKind.BRIDGE) {
                     CddaBuildingVariants.stampSpecialStructure(
                         worldSeed = worldSeed,
@@ -672,6 +701,7 @@ object CddaDistrictGenerator {
                         lotMinZ = lotMinZ,
                         lotMaxZ = lotMaxZ,
                         clipPut = lotPut,
+                        clipState = lotPutState,
                     )
                 } else {
                     CddaBuildingVariants.stampLot(
@@ -684,6 +714,7 @@ object CddaDistrictGenerator {
                         lotMinZ = lotMinZ,
                         lotMaxZ = lotMaxZ,
                         clipPut = lotPut,
+                        clipState = lotPutState,
                     )
                 }
             }

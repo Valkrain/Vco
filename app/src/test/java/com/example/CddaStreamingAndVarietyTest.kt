@@ -297,14 +297,14 @@ class CddaStreamingAndVarietyTest {
         for (cellZ in -8..8) {
             for (cellX in -8..8) {
                 if (maxResY == 0 && CddaBuildingVariants.archetypeFor(seed, UrbanDistrict.RESIDENTIAL, cellX, cellZ) == 0) {
-                    CddaBuildingVariants.stampLot(seed, UrbanDistrict.RESIDENTIAL, cellX, cellZ, 0, 15, 0, 15) { _, y, _, id ->
+                    CddaBuildingVariants.stampLot(seed, UrbanDistrict.RESIDENTIAL, cellX, cellZ, 0, 15, 0, 15, clipPut = { _, y, _, id ->
                         if (id != BlockId.AIR && y > maxResY) maxResY = y
-                    }
+                    })
                 }
                 if (maxIndY == 0 && CddaBuildingVariants.archetypeFor(seed, UrbanDistrict.INDUSTRIAL, cellX, cellZ) == 0) {
-                    CddaBuildingVariants.stampLot(seed, UrbanDistrict.INDUSTRIAL, cellX, cellZ, 0, 15, 0, 15) { _, y, _, id ->
+                    CddaBuildingVariants.stampLot(seed, UrbanDistrict.INDUSTRIAL, cellX, cellZ, 0, 15, 0, 15, clipPut = { _, y, _, id ->
                         if (id != BlockId.AIR && y > maxIndY) maxIndY = y
-                    }
+                    })
                 }
             }
         }

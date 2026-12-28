@@ -24,6 +24,45 @@ class StreamedColumn(
     val dirty: BooleanArray = BooleanArray(chunksY) { true }
     @Volatile var needsSave: Boolean = false
     @Volatile var hasGenerated: Boolean = false
+    /** Optional sparse per-voxel block states generated with this column (e.g. rotated stair facing). */
+    var initialBlockStates: HashMap<Int, Int>? = null
+
+    fun setInitialBlockState(cy: Int, lx: Int, ly: Int, lz: Int, state: Int) {
+        val key = (cy shl 12) or WorldGrid.voxelIndex(lx, ly, lz)
+        if (state == 0) {
+            initialBlockStates?.remove(key)
+        } else {
+            val map = initialBlockStates ?: HashMap<Int, Int>().also { initialBlockStates = it }
+            map[key] = state
+        }
+    }
+
+    fun getInitialBlockState(cy: Int, lx: Int, ly: Int, lz: Int): Int {
+        val map = initialBlockStates ?: return 0
+        return map[(cy shl 12) or WorldGrid.voxelIndex(lx, ly, lz)] ?: 0
+    }
+
+    fun clearInitialBlockState(cy: Int, lx: Int, ly: Int, lz: Int) {
+        initialBlockStates?.remove((cy shl 12) or WorldGrid.voxelIndex(lx, ly, lz))
+    }
+
+    inline fun forEachInitialBlockState(
+        originX: Int,
+        minY: Int,
+        originZ: Int,
+        action: (wx: Int, wy: Int, wz: Int, state: Int) -> Unit,
+    ) {
+        val map = initialBlockStates ?: return
+        for ((key, state) in map) {
+            if (state == 0) continue
+            val cy = key ushr 12
+            val vi = key and 0xFFF
+            val lx = vi and 15
+            val lz = (vi ushr 4) and 15
+            val ly = (vi ushr 8) and 15
+            action(originX + lx, minY + (cy shl 4) + ly, originZ + lz, state)
+        }
+    }
 }
 
 /**
@@ -207,6 +246,7 @@ class WorldGrid {
     var suppressBlockEvents: Boolean = false
     var onCleared: (() -> Unit)? = null
     var blockStateLookup: ((wx: Int, wy: Int, wz: Int) -> Int)? = null
+    var onBlockStateGenerated: ((wx: Int, wy: Int, wz: Int, state: Int) -> Unit)? = null
 
     fun streamedColumnCount(): Int = synchronized(streamingLock) { streamedColumns.size }
 
@@ -239,11 +279,21 @@ class WorldGrid {
     }
 
     /** Atomically attaches a pre-built detached column and returns true if it was not already resident. */
-    fun attachColumn(col: StreamedColumn): Boolean = synchronized(streamingLock) {
-        val key = packColumnKey(col.cx, col.cz)
-        if (streamedColumns.containsKey(key)) return false
-        streamedColumns[key] = col
-        true
+    fun attachColumn(col: StreamedColumn): Boolean {
+        val attached = synchronized(streamingLock) {
+            val key = packColumnKey(col.cx, col.cz)
+            if (streamedColumns.containsKey(key)) return false
+            streamedColumns[key] = col
+            true
+        }
+        if (attached) {
+            val ox = originX(col.cx)
+            val oz = originZ(col.cz)
+            col.forEachInitialBlockState(ox, minY, oz) { wx, wy, wz, state ->
+                onBlockStateGenerated?.invoke(wx, wy, wz, state)
+            }
+        }
+        return attached
     }
 
     /**
@@ -417,7 +467,18 @@ class WorldGrid {
     fun originY(cy: Int): Int = minY + cy * CHUNK_SIZE
     fun originZ(cz: Int): Int = if (isStreaming) cz * CHUNK_SIZE else minZ + cz * CHUNK_SIZE
 
-    fun getBlockState(wx: Int, wy: Int, wz: Int): Int = blockStateLookup?.invoke(wx, wy, wz) ?: 0
+    fun getBlockState(wx: Int, wy: Int, wz: Int): Int {
+        val lookedUp = blockStateLookup?.invoke(wx, wy, wz) ?: 0
+        if (lookedUp != 0) return lookedUp
+        if (isStreaming) {
+            val col = getColumnOrNull(toChunkX(wx), toChunkZ(wz)) ?: return 0
+            val cy = toChunkY(wy)
+            if (cy in 0 until chunksY) {
+                return col.getInitialBlockState(cy, toLocalX(wx), toLocalY(wy), toLocalZ(wz))
+            }
+        }
+        return 0
+    }
 
     fun getSkyLightRaw(wx: Int, wy: Int, wz: Int): Int {
         if (!inBounds(wx, wy, wz)) return if (wy > maxY) 15 else 0
@@ -571,6 +632,7 @@ class WorldGrid {
             val oldId = col.voxels[cy][vi]
             if (oldId == blockId) return false
             col.voxels[cy][vi] = blockId
+            col.clearInitialBlockState(cy, lx, ly, lz)
             col.dirty[cy] = true
             col.needsSave = true
             if (lx == 0) getColumnOrNull(cx - 1, cz)?.dirty?.set(cy, true)

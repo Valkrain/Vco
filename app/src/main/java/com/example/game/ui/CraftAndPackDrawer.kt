@@ -633,6 +633,25 @@ internal fun CraftAndPackContent(
                                 )
                             }
                         }
+                        if (isCdda) {
+                            Button(
+                                onClick = { onCommand(GameCommand.PauseActiveCraft) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF0C4A6E),
+                                    contentColor = CrispIvory,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("btn_pause_craft"),
+                            ) {
+                                Text(
+                                    text = "Pause",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
                         Button(
                             onClick = { onCommand(GameCommand.CancelCraft) },
                             colors = ButtonDefaults.buttonColors(
@@ -650,9 +669,62 @@ internal fun CraftAndPackContent(
                         }
                     }
                 }
+                hud.pausedCraft?.let { paused ->
+                    if (isCdda) {
+                        val pct = (paused.progressFraction * 100f).toInt()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(ObsidianSlateDeep, RoundedCornerShape(6.dp))
+                                .border(1.dp, SolarGold.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("cdda_paused_craft_bar"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "Paused: ${paused.recipeName} ($pct%)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SolarGold,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(
+                                onClick = { onCommand(GameCommand.ResumePausedCraft) },
+                                enabled = hud.activeCraft == null,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = VoidEmerald,
+                                    contentColor = ObsidianSlateDeep,
+                                    disabledContainerColor = SteelSurface,
+                                    disabledContentColor = MutedMist,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("btn_resume_paused_craft"),
+                            ) {
+                                Text("Resume", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
+                            Button(
+                                onClick = { onCommand(GameCommand.DiscardPausedCraft) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SteelSurface,
+                                    contentColor = CrispIvory,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("btn_discard_paused_craft"),
+                            ) {
+                                Text("Discard", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
                 if (hud.craftQueue.isNotEmpty()) {
                     val queueSummary = hud.craftQueue.joinToString(", ") { q ->
-                        "${q.remainingUnits}× ${q.recipeName}"
+                        val disc = if (q.batchDiscountPercent > 0) " -${q.batchDiscountPercent}%" else ""
+                        "${q.remainingUnits}× ${q.recipeName}$disc"
                     }
                     Row(
                         modifier = Modifier
@@ -1218,6 +1290,35 @@ internal fun CraftAndPackContent(
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                         )
+                                    }
+                                }
+                                if (!canCraft && hasRequiredBook) {
+                                    val subPlan = remember(recipe.id, slotArray, hud.tacticalHud.availableBookIds, hud.nearCampfire) {
+                                        com.example.game.core.CddaCraftQueueManager.resolveSubCraftPlan(
+                                            targetRecipeId = recipe.id,
+                                            slots = slotArray,
+                                            availableBookIds = hud.tacticalHud.availableBookIds,
+                                            nearCampfire = hud.nearCampfire,
+                                        )
+                                    }
+                                    if (!subPlan.isNullOrEmpty()) {
+                                        Button(
+                                            onClick = { onCommand(GameCommand.AutoQueueSubCrafts(recipe.id, station)) },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFF0284C7),
+                                                contentColor = CrispIvory,
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("btn_auto_queue_parts_${recipe.id}"),
+                                        ) {
+                                            Text(
+                                                text = "Auto-Queue Parts",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
                                     }
                                 }
                             }

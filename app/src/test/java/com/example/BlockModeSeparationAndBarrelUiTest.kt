@@ -35,7 +35,7 @@ class BlockModeSeparationAndBarrelUiTest {
         val classicFree = BlockRegistry.freeIdsIn(WorldMode.CLASSIC)
         val cddaFree = BlockRegistry.freeIdsIn(WorldMode.TIME_FREEZE_DEBUG)
 
-        // Classic keeps 164..255 completely free (92 slots); CDDA owns 164..246 and has 247..255 free (9 slots).
+        // Classic keeps 164..255 completely free (92 slots); CDDA owns 164..254 and keeps 255 free.
         assertTrue(classicFree.containsAll((ClassicBlockId.EXPANSION_START..ClassicBlockId.EXPANSION_MAX).toList()))
         assertFalse(BlockRegistry.isRegistered(CddaBlockId.ASPHALT, WorldMode.CLASSIC))
         assertTrue(BlockRegistry.isRegistered(CddaBlockId.ASPHALT, WorldMode.TIME_FREEZE_DEBUG))
@@ -44,7 +44,9 @@ class BlockModeSeparationAndBarrelUiTest {
 
         assertFalse(BlockRegistry.isRegistered(ClassicBlockId.COMPOSTER, WorldMode.TIME_FREEZE_DEBUG))
         assertTrue(BlockRegistry.isRegistered(ClassicBlockId.COMPOSTER, WorldMode.CLASSIC))
-        assertTrue(cddaFree.contains(247))
+        assertTrue(BlockRegistry.isRegistered(CddaBlockId.WOODEN_CHAIR, WorldMode.TIME_FREEZE_DEBUG))
+        assertFalse(BlockRegistry.isRegistered(CddaBlockId.WOODEN_CHAIR, WorldMode.CLASSIC))
+        assertTrue(BlockRegistry.isRegistered(CddaBlockId.CEILING_LAMP, WorldMode.TIME_FREEZE_DEBUG))
         assertTrue(cddaFree.contains(255))
         assertTrue(cddaFree.contains(BlockId.COMPOSTER.toInt() and 0xFF))
 

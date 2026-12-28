@@ -14,6 +14,7 @@ import com.example.game.core.FurnitureBlueprint
 import com.example.game.core.FurnitureStationBonuses
 import com.example.game.core.FurnitureSupportRule
 import com.example.game.core.InventorySlot
+import com.example.game.core.ItemId
 import com.example.game.core.ItemRegistry
 import com.example.game.core.PlacedGhostBlueprint
 import com.example.game.core.SkillActionResolver
@@ -645,7 +646,17 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             sim.showToast("Door sealed by terminal lockdown", 0xFFEF4444)
             return
         }
-        val cur = sim.blockStates[packed] ?: 0
+        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, y, z)
+        if (BlockOrientation.isDoorBarricadedBit(cur)) {
+            sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+            sim.showToast("Door is barricaded — pry off planks first", 0xFFF59E0B)
+            return
+        }
+        if (BlockOrientation.isDoorLockedBit(cur)) {
+            sim.audio.playLeverClick()
+            sim.showToast("Door is locked — pick lock or smash", 0xFFF59E0B)
+            return
+        }
         val wasLatched = BlockOrientation.isDoorLatchedBit(cur)
         val next = if (wasLatched) {
             // Unlatch and swing open
@@ -659,6 +670,60 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         if (wasLatched) sim.showToast("Unlatched & opened Reinforced Door", 0xFFEA8C55)
         sim.saveDirty = true
         sim.pushHudSnapshot()
+    }
+
+    /** Pries timber barricade planks off a door, yielding planks/nails with a tool or kindling by hand. */
+    fun pryDoorBarricade(x: Int, y: Int, z: Int): Boolean {
+        if (!sim.world.inBounds(x, y, z)) return false
+        if (!sim.isBlockInteractable(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to pry barricade")
+            return false
+        }
+        val bid = sim.world.getBlock(x, y, z)
+        if (!BlockId.isDoorBlock(bid)) return false
+        val packed = GrowthNode.packCoord(x, y, z)
+        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, y, z)
+        if (!BlockOrientation.isDoorBarricadedBit(cur)) return false
+        val next = BlockOrientation.withDoorBarricaded(cur, false)
+        sim.blockStates[packed] = next
+        sim.world.markCoordDirty(x, y, z)
+        val heldId = sim.slots.getOrNull(sim.selectedHotbarIndex)?.itemId ?: 0
+        val hasPryTool = heldId == ItemId.CROWBAR ||
+            heldId == ItemId.REINFORCED_CROWBAR ||
+            heldId == ItemId.SCRAP_AXE ||
+            heldId == ItemId.WRENCH ||
+            com.example.game.core.ItemRegistry.get(heldId)?.toolType == com.example.game.core.ToolType.AXE
+        if (hasPryTool) {
+            sim.spawnLootDrop(x + 0.5f, y + 0.55f, z + 0.5f, ItemId.WOOD_PLANK, 2)
+            sim.spawnLootDrop(x + 0.5f, y + 0.55f, z + 0.5f, ItemId.NAILS, 2)
+        } else {
+            sim.spawnLootDrop(x + 0.5f, y + 0.55f, z + 0.5f, ItemId.KINDLING, 2)
+        }
+        sim.spawnBlockParticles(x + 0.5f, y + 0.5f, z + 0.5f, com.example.game.core.CddaTileId.BENCH_WOOD, 10, 0f)
+        sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+        sim.zombieAndStealthSystem.emitNoise(x + 0.5f, y + 0.5f, z + 0.5f, 32f)
+        val stillLocked = BlockOrientation.isDoorLockedBit(next)
+        sim.showToast(
+            if (stillLocked) "Pried off barricade — door is still locked" else "Pried off barricade planks",
+            if (stillLocked) 0xFFF59E0B else 0xFF34D399,
+        )
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+        return true
+    }
+
+    /** Clears a door's lock bit while preserving facing, open, latch, and barricade flags. */
+    fun unlockDoor(x: Int, y: Int, z: Int): Boolean {
+        if (!sim.world.inBounds(x, y, z)) return false
+        val bid = sim.world.getBlock(x, y, z)
+        if (!BlockId.isDoorBlock(bid)) return false
+        val packed = GrowthNode.packCoord(x, y, z)
+        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, y, z)
+        if (!BlockOrientation.isDoorLockedBit(cur)) return false
+        sim.blockStates[packed] = BlockOrientation.withDoorLocked(cur, false)
+        sim.world.markCoordDirty(x, y, z)
+        sim.saveDirty = true
+        return true
     }
 
     fun toggleDoorLatch(x: Int, y: Int, z: Int) {
@@ -675,7 +740,12 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             return
         }
         val packed = GrowthNode.packCoord(x, y, z)
-        val cur = sim.blockStates[packed] ?: 0
+        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, y, z)
+        if (BlockOrientation.isDoorBarricadedBit(cur) || BlockOrientation.isDoorLockedBit(cur)) {
+            sim.audio.playLeverClick()
+            sim.showToast("Door is already secured", 0xFFF59E0B)
+            return
+        }
         val nextLatched = !BlockOrientation.isDoorLatchedBit(cur)
         sim.blockStates[packed] = BlockOrientation.withDoorLatched(cur, nextLatched)
         sim.world.markCoordDirty(x, y, z)

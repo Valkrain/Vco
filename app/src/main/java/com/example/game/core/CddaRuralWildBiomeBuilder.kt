@@ -71,12 +71,44 @@ internal object CddaRuralWildBiomeBuilder {
             1 -> {
                 // Weathered farmhouse & fenced garden plot
                 c.fillRect(0, w - 1, 0, 0, d - 1, BlockId.PASTURE_TURF)
+                val fDoorU = (w / 2) - 1
                 c.room(1, w - 3, 1, 7, height = 4, outerWall = BlockId.OAK_PLANKS, innerWall = BlockId.DRYWALL,
                     floor = BlockId.OAK_PLANKS, window = BlockId.CRACKED_GLASS, roof = BlockId.AIR,
-                    doorU = (w / 2) - 1, doorWidth = 2, skylight = false)
+                    doorU = fDoorU, doorWidth = 2, skylight = false)
                 c.gabledRoof(1, w - 3, 1, 7, baseY = 5, roofMat = BlockId.BARN_PLANK, gableMat = BlockId.OAK_PLANKS)
-                c.put(2, 1, 2, BlockId.STORE_SHELF)
-                c.put(w - 4, 1, 2, BlockId.SUPPLY_CRATE)
+                // Exterior front doors & curtains on farmhouse windows
+                c.placeDoorInOpening(fDoorU, 1, 7, BlockId.WOOD_DOOR, BlockOrientation.FACING_SOUTH, salt = 7100, isExterior = true)
+                c.placeDoorInOpening(fDoorU + 1, 1, 7, BlockId.WOOD_DOOR, BlockOrientation.FACING_SOUTH, salt = 7101, isExterior = true)
+                for (u in listOf(4, 7, 10)) {
+                    c.putCurtainOrGlass(u, 2, 1, BlockOrientation.FACING_SOUTH, salt = 7102 + u, curtainChance = 55)
+                }
+                for (u in listOf(4, 10)) {
+                    c.putCurtainOrGlass(u, 2, 7, BlockOrientation.FACING_NORTH, salt = 7112 + u, curtainChance = 50)
+                }
+                c.putCurtainOrGlass(1, 2, 4, BlockOrientation.FACING_EAST, salt = 7118, curtainChance = 55)
+                c.putCurtainOrGlass(w - 3, 2, 4, BlockOrientation.FACING_WEST, salt = 7119, curtainChance = 55)
+                // Interior room partitions: West Bedroom | Center Kitchen/Living | East Bathroom
+                c.partitionWallU(5, 2, 6, 1, 4, BlockId.DRYWALL, doorVs = listOf(4), saltBase = 7120)
+                c.partitionWallU(10, 2, 6, 1, 4, BlockId.DRYWALL, doorVs = listOf(4), saltBase = 7140)
+                // West Bedroom
+                c.putOriented(2, 1, 2, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                c.putOriented(2, 1, 5, BlockId.DRESSER_CABINET, BlockOrientation.FACING_EAST)
+                c.put(3, 4, 4, BlockId.CEILING_LAMP)
+                // Center Kitchen / Living
+                c.putOriented(6, 1, 2, BlockId.KITCHEN_COUNTER, BlockOrientation.FACING_SOUTH)
+                c.putOriented(7, 1, 2, BlockId.WOOD_STOVE, BlockOrientation.FACING_SOUTH)
+                c.putOriented(8, 1, 2, BlockId.KITCHEN_COUNTER, BlockOrientation.FACING_SOUTH)
+                c.put(9, 1, 2, BlockId.STORE_SHELF)
+                c.putOriented(6, 1, 5, BlockId.SOFA_COUCH, BlockOrientation.FACING_EAST)
+                c.put(8, 1, 5, BlockId.WOODEN_TABLE)
+                c.putOriented(9, 1, 5, BlockId.WOODEN_CHAIR, BlockOrientation.FACING_WEST)
+                c.put(8, 4, 4, BlockId.CEILING_LAMP)
+                // East Bathroom
+                c.putOriented(w - 4, 1, 2, BlockId.BATHTUB, BlockOrientation.FACING_WEST)
+                c.putOriented(w - 4, 1, 6, BlockId.TOILET, BlockOrientation.FACING_WEST)
+                c.putOriented(w - 5, 1, 6, BlockId.SINK, BlockOrientation.FACING_NORTH)
+                c.put(w - 4, 1, 4, BlockId.SUPPLY_CRATE)
+                c.put(w - 5, 4, 3, BlockId.CEILING_LAMP)
                 // Fenced crop garden
                 for (v in 9..(d - 2)) {
                     for (u in 2..(w - 3)) {
@@ -192,19 +224,49 @@ internal object CddaRuralWildBiomeBuilder {
             }
             1 -> {
                 // Timber ranch bunkhouse & covered front porch
-                c.room(2, w - 3, 2, d - 6, height = 4, outerWall = BlockId.OAK_PLANKS, innerWall = BlockId.DRYWALL,
+                val bDoorU = w / 2
+                val bV1 = d - 6
+                c.room(2, w - 3, 2, bV1, height = 4, outerWall = BlockId.OAK_PLANKS, innerWall = BlockId.DRYWALL,
                     floor = BlockId.OAK_PLANKS, window = BlockId.CRACKED_GLASS, roof = BlockId.AIR,
-                    doorU = w / 2, doorWidth = 2, skylight = false)
-                c.gabledRoof(2, w - 3, 2, d - 6, baseY = 5, roofMat = BlockId.CINDER_BLOCK, gableMat = BlockId.OAK_PLANKS)
+                    doorU = bDoorU, doorWidth = 2, skylight = false)
+                c.gabledRoof(2, w - 3, 2, bV1, baseY = 5, roofMat = BlockId.CINDER_BLOCK, gableMat = BlockId.OAK_PLANKS)
+                // Exterior front doors & curtains on bunkhouse windows
+                c.placeDoorInOpening(bDoorU, 1, bV1, BlockId.WOOD_DOOR, BlockOrientation.FACING_SOUTH, salt = 7200, isExterior = true)
+                c.placeDoorInOpening(bDoorU + 1, 1, bV1, BlockId.WOOD_DOOR, BlockOrientation.FACING_SOUTH, salt = 7201, isExterior = true)
+                for (u in listOf(4, 7, 10)) {
+                    c.putCurtainOrGlass(u, 2, 2, BlockOrientation.FACING_SOUTH, salt = 7202 + u, curtainChance = 50)
+                }
+                for (u in listOf(4, 10)) {
+                    c.putCurtainOrGlass(u, 2, bV1, BlockOrientation.FACING_NORTH, salt = 7210 + u, curtainChance = 45)
+                }
+                c.putCurtainOrGlass(2, 2, 6, BlockOrientation.FACING_EAST, salt = 7216, curtainChance = 50)
+                c.putCurtainOrGlass(w - 3, 2, 6, BlockOrientation.FACING_WEST, salt = 7217, curtainChance = 50)
+                // Interior partitions: West Bunk Room | NE Locked Safe Closet | SE Common Room
+                c.partitionWallU(7, 3, bV1 - 1, 1, 4, BlockId.DRYWALL, doorVs = listOf(6), saltBase = 7220)
+                c.partitionWallU(9, 3, 5, 1, 4, BlockId.DRYWALL, doorVs = emptyList(), saltBase = 7240)
+                c.partitionWallV(6, 10, w - 4, 1, 4, BlockId.DRYWALL, doorUs = listOf(11), doorBlock = BlockId.REINFORCED_DOOR, saltBase = 7260, isSecurity = true)
+                // West Bunk Room
+                c.putOriented(3, 1, 3, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                c.putOriented(5, 1, 3, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                c.putOriented(3, 1, bV1 - 1, BlockId.METAL_LOCKER, BlockOrientation.FACING_NORTH)
+                c.putOriented(4, 1, bV1 - 1, BlockId.DRESSER_CABINET, BlockOrientation.FACING_NORTH)
+                c.put(5, 4, 6, BlockId.CEILING_LAMP)
+                // NE Locked Safe Closet
+                c.put(w - 4, 1, 3, BlockId.SECURITY_SAFE)
+                c.put(10, 1, 3, BlockId.STORE_SHELF)
+                c.put(11, 4, 4, BlockId.LAB_FLUORESCENT)
+                // Common Room
+                c.putOriented(11, 1, bV1 - 1, BlockId.SOFA_COUCH, BlockOrientation.FACING_NORTH)
+                c.put(10, 1, bV1 - 2, BlockId.WOODEN_TABLE)
+                c.putOriented(11, 1, bV1 - 2, BlockId.WOODEN_CHAIR, BlockOrientation.FACING_WEST)
+                c.put(9, 4, bV1 - 2, BlockId.CEILING_LAMP)
+                // Covered front porch
                 c.fillRect(2, w - 3, 0, d - 5, d - 3, BlockId.OAK_PLANKS)
                 c.fillRect(2, w - 3, 3, d - 5, d - 4, BlockId.PLYWOOD_BARRICADE)
                 c.put(2, 1, d - 3, BlockId.FENCE)
                 c.put(2, 2, d - 3, BlockId.FENCE)
                 c.put(w - 3, 1, d - 3, BlockId.FENCE)
                 c.put(w - 3, 2, d - 3, BlockId.FENCE)
-                c.put(3, 1, 3, BlockId.METAL_LOCKER)
-                c.put(w - 4, 1, 3, BlockId.STORE_SHELF)
-                c.put(w - 4, 1, 5, BlockId.SECURITY_SAFE)
                 c.put(1, 1, d - 2, BlockId.FORAGE_BUSH_FULL)
                 c.put(w - 2, 1, d - 2, BlockId.SNARE_TRAP)
             }
@@ -281,8 +343,21 @@ internal object CddaRuralWildBiomeBuilder {
                     floor = BlockId.OAK_PLANKS, window = BlockId.CRACKED_GLASS, roof = BlockId.AIR,
                     doorU = 6, doorWidth = 1, skylight = false)
                 c.gabledRoof(3, 9, 3, 8, baseY = 5, roofMat = BlockId.SPRUCE_PLANKS, gableMat = BlockId.SPRUCE_LOG)
-                c.put(4, 1, 4, BlockId.SUPPLY_CRATE)
-                c.put(8, 1, 4, BlockId.METAL_LOCKER)
+                c.placeDoorInOpening(6, 1, 8, BlockId.WOOD_DOOR, BlockOrientation.FACING_SOUTH, salt = 7300, isExterior = true)
+                c.putCurtainOrGlass(6, 2, 3, BlockOrientation.FACING_SOUTH, salt = 7302, curtainChance = 55)
+                c.putCurtainOrGlass(3, 2, 5, BlockOrientation.FACING_EAST, salt = 7303, curtainChance = 55)
+                c.putCurtainOrGlass(9, 2, 5, BlockOrientation.FACING_WEST, salt = 7304, curtainChance = 55)
+                // Partition: West sleeping nook | East stove & dining room
+                c.partitionWallU(5, 4, 7, 1, 4, BlockId.OAK_PLANKS, doorVs = listOf(6), saltBase = 7310)
+                c.putOriented(4, 1, 4, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                c.putOriented(4, 1, 7, BlockId.DRESSER_CABINET, BlockOrientation.FACING_NORTH)
+                c.put(4, 4, 5, BlockId.CEILING_LAMP)
+                c.putOriented(8, 1, 4, BlockId.WOOD_STOVE, BlockOrientation.FACING_SOUTH)
+                c.put(7, 1, 4, BlockId.SUPPLY_CRATE)
+                c.putOriented(8, 1, 5, BlockId.METAL_LOCKER, BlockOrientation.FACING_WEST)
+                c.put(8, 1, 7, BlockId.WOODEN_TABLE)
+                c.putOriented(7, 1, 7, BlockId.WOODEN_CHAIR, BlockOrientation.FACING_EAST)
+                c.put(7, 4, 6, BlockId.CEILING_LAMP)
                 c.put(2, 1, 9, BlockId.FORAGE_BUSH_FULL)
                 c.put(10, 1, 5, BlockId.FORAGE_BUSH_FULL)
             }
@@ -304,8 +379,15 @@ internal object CddaRuralWildBiomeBuilder {
                 c.room(4, 8, 4, 8, height = 6, outerWall = BlockId.DARK_OAK_LOG, innerWall = BlockId.PLYWOOD_BARRICADE,
                     floor = BlockId.OAK_PLANKS, window = BlockId.CRACKED_GLASS, roof = BlockId.CORRUGATED_STEEL,
                     doorU = 6, doorWidth = 1, skylight = false)
-                c.put(5, 1, 5, BlockId.TOOL_BIN)
-                c.put(7, 1, 5, BlockId.STORE_SHELF)
+                c.placeDoorInOpening(6, 1, 8, BlockId.REINFORCED_DOOR, BlockOrientation.FACING_SOUTH, salt = 7350, isExterior = true, isSecurity = true)
+                c.putCurtainOrGlass(6, 2, 4, BlockOrientation.FACING_SOUTH, salt = 7352, curtainChance = 40)
+                c.putCurtainOrGlass(4, 2, 6, BlockOrientation.FACING_EAST, salt = 7353, curtainChance = 40)
+                c.putCurtainOrGlass(8, 2, 6, BlockOrientation.FACING_WEST, salt = 7354, curtainChance = 40)
+                c.putOriented(5, 1, 5, BlockId.OFFICE_DESK, BlockOrientation.FACING_SOUTH)
+                c.putOriented(5, 1, 6, BlockId.WOODEN_CHAIR, BlockOrientation.FACING_NORTH)
+                c.put(7, 1, 5, BlockId.TOOL_BIN)
+                c.put(7, 1, 6, BlockId.STORE_SHELF)
+                c.put(6, 5, 6, BlockId.LAB_FLUORESCENT)
                 if (rDet % 2 == 0) c.put(3, 1, 6, BlockId.FORAGE_BUSH_FULL)
                 c.put(w - 3, 1, d - 3, BlockId.FORAGE_BUSH_FULL)
             }
@@ -324,8 +406,19 @@ internal object CddaRuralWildBiomeBuilder {
                 c.room(3, 8, 3, 7, height = 4, outerWall = BlockId.MANGROVE_PLANKS, innerWall = BlockId.PLYWOOD_BARRICADE,
                     floor = BlockId.BRIDGE_DECK, window = BlockId.CRACKED_GLASS, roof = BlockId.CORRUGATED_STEEL,
                     doorU = 5, doorWidth = 1, skylight = false)
-                c.put(4, 1, 4, BlockId.SUPPLY_CRATE)
-                c.put(7, 1, 4, BlockId.TOOL_BIN)
+                c.placeDoorInOpening(5, 1, 7, BlockId.WOOD_DOOR, BlockOrientation.FACING_SOUTH, salt = 7400, isExterior = true)
+                c.putCurtainOrGlass(5, 2, 3, BlockOrientation.FACING_SOUTH, salt = 7402, curtainChance = 45)
+                c.putCurtainOrGlass(3, 2, 5, BlockOrientation.FACING_EAST, salt = 7403, curtainChance = 45)
+                c.putCurtainOrGlass(8, 2, 5, BlockOrientation.FACING_WEST, salt = 7404, curtainChance = 45)
+                // Partition: West gear & table entry | East bunk nook
+                c.partitionWallU(6, 4, 6, 1, 4, BlockId.PLYWOOD_BARRICADE, doorVs = listOf(5), saltBase = 7410)
+                c.put(4, 1, 4, BlockId.WOODEN_TABLE)
+                c.putOriented(4, 1, 5, BlockId.WOODEN_CHAIR, BlockOrientation.FACING_NORTH)
+                c.put(4, 1, 6, BlockId.SUPPLY_CRATE)
+                c.put(5, 4, 5, BlockId.CEILING_LAMP)
+                c.putOriented(7, 1, 4, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                c.put(7, 1, 6, BlockId.TOOL_BIN)
+                c.put(7, 4, 5, BlockId.CEILING_LAMP)
                 c.put(2, 1, 2, BlockId.SWAMP_REEDS)
                 c.put(w - 3, 1, 3, BlockId.SWAMP_REEDS)
                 c.put(1, 1, d - 2, BlockId.FORAGE_BUSH_FULL)

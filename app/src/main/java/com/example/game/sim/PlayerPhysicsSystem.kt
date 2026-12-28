@@ -287,8 +287,9 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         }
         val climbingFenceNow = sim.isClimbingFence()
         val ladderMoveScale = if (isCdda && onLadder) 0.52f else 1.0f
-        val targetVx = if (climbingFenceNow) 0f else (fwdX * my + rightX * mx) * moveSpeed * ladderMoveScale
-        val targetVz = if (climbingFenceNow) 0f else (fwdZ * my + rightZ * mx) * moveSpeed * ladderMoveScale
+        val haulingScale = if (isCdda && sim.cddaButchery.isDragging()) 0.56f else 1.0f
+        val targetVx = if (climbingFenceNow) 0f else (fwdX * my + rightX * mx) * moveSpeed * ladderMoveScale * haulingScale
+        val targetVz = if (climbingFenceNow) 0f else (fwdZ * my + rightZ * mx) * moveSpeed * ladderMoveScale * haulingScale
         val accel = when {
             sim.inWaterNow -> 6.5f
             onLadder -> 14f
@@ -1064,6 +1065,9 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         val armor = InventoryOps.totalArmorDefense(sim.slots)
         val reduced = (effectiveRaw * (1f - (armor / 28f).coerceIn(0f, 0.68f))).coerceAtLeast(1f)
         if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            if (sim.activeCraft?.actionKind == TimedActionKind.CRAFT) {
+                sim.progressionAndLootSystem.handlePauseActiveCraft()
+            }
             val hit = sim.applyCddaArmorMitigatedHit(
                 rawDamage = effectiveRaw * 3.0f,
                 damageKind = com.example.game.core.DamageKind.BASH,

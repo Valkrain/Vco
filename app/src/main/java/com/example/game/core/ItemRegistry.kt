@@ -552,6 +552,9 @@ object ItemRegistry {
             // Smart Power-Grid Controls & Water/Fuel fixtures live at 238..246 (explicitly registered at 585..593 or non-placeable world fixtures)
             BlockId.MASTER_SWITCH, BlockId.DARKNESS_SENSOR, BlockId.MOTION_SENSOR, BlockId.TIMER_RELAY,
             BlockId.RAIN_PUDDLE, BlockId.TOILET, BlockId.SINK, BlockId.FUEL_BARREL, BlockId.GAS_PUMP,
+            // Interior furniture & ceiling lamps (247..254) are world fixtures with material salvage drops
+            BlockId.WOODEN_CHAIR, BlockId.SOFA_COUCH, BlockId.BED_FRAME, BlockId.KITCHEN_COUNTER,
+            BlockId.DRESSER_CABINET, BlockId.BATHTUB, BlockId.OFFICE_DESK, BlockId.CEILING_LAMP,
         )
         for (id in 1..BlockId.MAX_ID) {
             val b = if (id <= ClassicBlockId.SHARED_CORE_MAX) {

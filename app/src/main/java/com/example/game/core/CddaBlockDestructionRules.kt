@@ -251,6 +251,102 @@ object CddaBlockDestructionRules {
             noiseDb = 18f,
         ),
         WorldDeconstructSpec(
+            id = "world_ceiling_lamp",
+            blockId = BlockId.CEILING_LAMP,
+            name = "Ceiling Lamp",
+            toolQuality = FurnitureToolQuality.SCREWING,
+            deconstructSeconds = 3.6f,
+            skill = SkillId.ELECTRONICS,
+            proficiency = ProficiencyId.WIRING,
+            skillXp = 14,
+            profXp = 10,
+            noiseDb = 16f,
+        ),
+        WorldDeconstructSpec(
+            id = "world_wooden_chair",
+            blockId = BlockId.WOODEN_CHAIR,
+            name = "Wooden Chair",
+            toolQuality = FurnitureToolQuality.HAMMERING,
+            deconstructSeconds = 3.4f,
+            skill = SkillId.FABRICATION,
+            proficiency = ProficiencyId.BASIC_CARPENTRY,
+            skillXp = 12,
+            profXp = 9,
+            noiseDb = 20f,
+        ),
+        WorldDeconstructSpec(
+            id = "world_sofa_couch",
+            blockId = BlockId.SOFA_COUCH,
+            name = "Sofa Couch",
+            toolQuality = FurnitureToolQuality.HAMMERING,
+            deconstructSeconds = 4.6f,
+            skill = SkillId.FABRICATION,
+            proficiency = ProficiencyId.BASIC_CARPENTRY,
+            skillXp = 16,
+            profXp = 12,
+            noiseDb = 22f,
+        ),
+        WorldDeconstructSpec(
+            id = "world_bed_frame",
+            blockId = BlockId.BED_FRAME,
+            name = "Bed Frame",
+            toolQuality = FurnitureToolQuality.HAMMERING,
+            deconstructSeconds = 4.8f,
+            skill = SkillId.FABRICATION,
+            proficiency = ProficiencyId.BASIC_CARPENTRY,
+            skillXp = 16,
+            profXp = 12,
+            noiseDb = 24f,
+        ),
+        WorldDeconstructSpec(
+            id = "world_kitchen_counter",
+            blockId = BlockId.KITCHEN_COUNTER,
+            name = "Kitchen Counter",
+            toolQuality = FurnitureToolQuality.HAMMERING,
+            deconstructSeconds = 5.0f,
+            skill = SkillId.FABRICATION,
+            proficiency = ProficiencyId.BASIC_CARPENTRY,
+            skillXp = 18,
+            profXp = 14,
+            noiseDb = 24f,
+        ),
+        WorldDeconstructSpec(
+            id = "world_dresser_cabinet",
+            blockId = BlockId.DRESSER_CABINET,
+            name = "Dresser",
+            toolQuality = FurnitureToolQuality.HAMMERING,
+            deconstructSeconds = 4.6f,
+            skill = SkillId.FABRICATION,
+            proficiency = ProficiencyId.BASIC_CARPENTRY,
+            skillXp = 16,
+            profXp = 12,
+            noiseDb = 22f,
+        ),
+        WorldDeconstructSpec(
+            id = "world_office_desk",
+            blockId = BlockId.OFFICE_DESK,
+            name = "Office Desk",
+            toolQuality = FurnitureToolQuality.HAMMERING,
+            deconstructSeconds = 4.8f,
+            skill = SkillId.FABRICATION,
+            proficiency = ProficiencyId.BASIC_CARPENTRY,
+            skillXp = 16,
+            profXp = 12,
+            noiseDb = 24f,
+        ),
+        WorldDeconstructSpec(
+            id = "world_bathtub",
+            blockId = BlockId.BATHTUB,
+            name = "Bathtub",
+            toolQuality = FurnitureToolQuality.WRENCHING,
+            deconstructSeconds = 6.2f,
+            skill = SkillId.MECHANICS,
+            proficiency = ProficiencyId.BASIC_MECHANICS,
+            skillXp = 20,
+            profXp = 15,
+            noiseDb = 30f,
+        ),
+        WorldDeconstructSpec(
             id = "world_park_bench",
             blockId = BlockId.PARK_BENCH,
             name = "Park Bench",
@@ -964,7 +1060,8 @@ object CddaBlockDestructionRules {
         BlockId.SPIKE_TRAP,
         BlockId.NAILBOARD_TRAP,
         BlockId.CANVAS_COT,
-        BlockId.WOODEN_TABLE -> BlockDestructionProfile(DestructionTier.TIER_1_LIGHT, 26.0f)
+        BlockId.WOODEN_TABLE,
+        BlockId.WOODEN_CHAIR -> BlockDestructionProfile(DestructionTier.TIER_1_LIGHT, 26.0f)
 
         BlockId.SUPPLY_CRATE,
         BlockId.STORE_SHELF,
@@ -973,8 +1070,14 @@ object CddaBlockDestructionRules {
         BlockId.BEAR_TRAP,
         BlockId.SMOKING_RACK,
         BlockId.BUTCHER_RACK,
+        BlockId.SOFA_COUCH,
+        BlockId.BED_FRAME,
+        BlockId.KITCHEN_COUNTER,
+        BlockId.DRESSER_CABINET,
+        BlockId.OFFICE_DESK,
         BlockId.EMERGENCY_LIGHT_RED,
         BlockId.LAB_FLUORESCENT,
+        BlockId.CEILING_LAMP,
         BlockId.POWERED_WORKLIGHT -> BlockDestructionProfile(DestructionTier.TIER_1_LIGHT, 29.0f)
 
         BlockId.DRYWALL,
@@ -1023,6 +1126,7 @@ object CddaBlockDestructionRules {
         BlockId.METAL_LOCKER,
         BlockId.METAL_GRATE,
         BlockId.SUBWAY_RAIL,
+        BlockId.BATHTUB,
         BlockId.POWERED_MINIFRIDGE -> BlockDestructionProfile(DestructionTier.TIER_2_HEAVY, 64.0f)
 
         BlockId.BUILT_LOCKER,
@@ -1248,6 +1352,10 @@ object CddaBlockDestructionRules {
             BlockId.REINFORCED_BARRICADE,
             BlockId.SMOKING_RACK,
             BlockId.BUTCHER_RACK,
+            BlockId.WOODEN_CHAIR,
+            BlockId.KITCHEN_COUNTER,
+            BlockId.DRESSER_CABINET,
+            BlockId.OFFICE_DESK,
             BlockId.FENCE,
             BlockId.WOOD_STAIRS,
             BlockId.BOOKSHELF,
@@ -1265,6 +1373,13 @@ object CddaBlockDestructionRules {
             BlockId.PALE_OAK_PLANKS,
             BlockId.BAMBOO_PLANKS -> listOf(CddaLootTables.Drop(ItemId.KINDLING, rng.nextInt(1, 3)))
 
+            // Upholstered wooden furniture -> splintered Kindling + single torn rag
+            BlockId.SOFA_COUCH,
+            BlockId.BED_FRAME -> listOf(
+                CddaLootTables.Drop(ItemId.KINDLING, 1),
+                CddaLootTables.Drop(ItemId.CLOTH_RAG, 1),
+            )
+
             // Metal walls, lockers, rails, grates -> mangled Scrap Metal only (no steel hardware / wire)
             BlockId.CORRUGATED_STEEL,
             BlockId.SCRAP_PANEL,
@@ -1280,6 +1395,12 @@ object CddaBlockDestructionRules {
             BlockId.RAIN_FUNNEL,
             BlockId.BEAR_TRAP,
             BlockId.CALTROPS -> listOf(CddaLootTables.Drop(ItemId.SCRAP_METAL, 1))
+
+            // Cast-iron / enameled porcelain bathtub -> rubble + scrap
+            BlockId.BATHTUB -> listOf(
+                CddaLootTables.Drop(BlockId.RUBBLE.toInt() and 0xFF, 1),
+                CddaLootTables.Drop(ItemId.SCRAP_METAL, 1),
+            )
 
             // Fortified Alloy & Safes -> battered Scrap Metal (no intact Refined Alloy or Steel Hardware)
             BlockId.SECURITY_SAFE,
@@ -1300,6 +1421,7 @@ object CddaBlockDestructionRules {
 
             BlockId.EMERGENCY_LIGHT_RED,
             BlockId.LAB_FLUORESCENT,
+            BlockId.CEILING_LAMP,
             BlockId.POWERED_WORKLIGHT,
             BlockId.TRIPWIRE_ALARM -> listOf(
                 CddaLootTables.Drop(ItemId.BROKEN_ELECTRONICS, 1),

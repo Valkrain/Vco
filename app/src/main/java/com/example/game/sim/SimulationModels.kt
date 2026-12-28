@@ -51,6 +51,8 @@ class Projectile(
     val sourceItemId: Int = 0,
     val isCrit: Boolean = false,
     val ammoVariant: com.example.game.core.AmmoVariant = com.example.game.core.AmmoVariant.STANDARD,
+    var remainingPenetrations: Int = 0,
+    var ricochetsLeft: Int = 0,
 ) {
     companion object {
         const val TRAIL_MAX_POINTS = 14

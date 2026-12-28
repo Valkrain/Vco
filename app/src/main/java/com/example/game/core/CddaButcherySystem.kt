@@ -42,8 +42,10 @@ class AnimalCorpseState(
     var decaySeconds: Float = DEFAULT_DECAY_SECONDS,
     var onRackCoord: ContainerCoord? = null,
     val appearanceSeed: Int = ((id * 2654435761L) and 0x7FFFL).toInt(),
+    var hungOnTree: Boolean = false,
 ) {
     val isRotten: Boolean get() = decaySeconds <= 0f
+    val isSuspendedForFullYield: Boolean get() = onRackCoord != null || hungOnTree
 
     companion object {
         const val DEFAULT_DECAY_SECONDS = 900f
@@ -57,6 +59,15 @@ data class ButcherRackState(
     val y: Int,
     val z: Int,
     val hangingCorpseId: Int? = null,
+)
+
+/** Persistent kill/butchery blood pool that emits scent and washes away faster during rain. */
+data class BloodPoolState(
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    var strength: Float = 85f,
+    var decaySeconds: Float = 240f,
 )
 
 /** Unified HUD prompt snapshot for nearby animal carcasses, Butcher's Racks, and Zombie Dissection. */
@@ -75,6 +86,10 @@ data class ButcheryPromptState(
     val hangOrUnhangEnabled: Boolean = false,
     val isRackHanging: Boolean = false,
     val missingToolHint: String? = null,
+    val dragOrDropLabel: String? = null,
+    val isDraggingThis: Boolean = false,
+    val treeHangLabel: String? = null,
+    val treeHangEnabled: Boolean = false,
 )
 
 data class ButcheryDrop(val itemId: Int, val count: Int)
@@ -167,7 +182,7 @@ object ButcheryResolver {
             else -> 3.1f
         }
         val skillFactor = (1.0f - survivalLevel * 0.045f).coerceIn(0.55f, 1.0f)
-        val rackFactor = if (corpse.onRackCoord != null) 0.85f else 1.0f
+        val rackFactor = if (corpse.isSuspendedForFullYield) 0.85f else 1.0f
         val raw = (baseSec * sizeFactor * skillFactor * rackFactor / tool.speedMultiplier).coerceIn(1.0f, 6.2f)
         return CddaMovementAndTime.scaleDurationForSpeed(raw, cddaSpeed)
     }
@@ -194,7 +209,7 @@ object ButcheryResolver {
         carvingProgress: Float,
         rng: Random,
     ): ButcheryOutcome {
-        val rackBonus = if (corpse.onRackCoord != null) RACK_YIELD_BONUS else 0f
+        val rackBonus = if (corpse.isSuspendedForFullYield) RACK_YIELD_BONUS else 0f
         val rottenPenalty = if (corpse.isRotten) 0.35f else 1.0f
         val skillMult = 1.0f + survivalLevel * 0.055f + foodHandlingLevel * 0.04f + carvingProgress * 0.14f
         val mult = (tool.yieldMultiplier + rackBonus) * skillMult * rottenPenalty
@@ -213,7 +228,7 @@ object ButcheryResolver {
                 if (!corpse.isRotten) {
                     drops += ButcheryDrop(ItemId.ANIMAL_HEART, 1)
                     drops += ButcheryDrop(ItemId.ANIMAL_LIVER, 1)
-                    drops += ButcheryDrop(ItemId.ANIMAL_KIDNEY, if (corpse.onRackCoord != null) 2 else 1)
+                    drops += ButcheryDrop(ItemId.ANIMAL_KIDNEY, if (corpse.isSuspendedForFullYield) 2 else 1)
                 }
             } else if (!corpse.isRotten && corpse.kind != AnimalKind.FROG) {
                 drops += ButcheryDrop(ItemId.ANIMAL_HEART, 1)
@@ -236,12 +251,12 @@ object ButcheryResolver {
 
         if (corpse.stage == ButcheryStage.INTACT || corpse.stage == ButcheryStage.FIELD_DRESSED) {
             // Skin / pluck stage
-            val groundSkipPenalty = if (corpse.stage == ButcheryStage.INTACT && corpse.onRackCoord == null) 0.72f else 1.0f
+            val groundSkipPenalty = if (corpse.stage == ButcheryStage.INTACT && !corpse.isSuspendedForFullYield) 0.72f else 1.0f
             when (corpse.kind) {
                 AnimalKind.COW, AnimalKind.POLAR_BEAR, AnimalKind.PANDA -> {
                     val hides = (scaledCount(2, 3) * groundSkipPenalty).roundToInt().coerceAtLeast(1)
                     drops += ButcheryDrop(ItemId.RAW_HIDE, hides)
-                    if (survivalLevel >= 2 || corpse.onRackCoord != null) {
+                    if (survivalLevel >= 2 || corpse.isSuspendedForFullYield) {
                         drops += ButcheryDrop(ItemId.LEATHER, 1)
                     }
                 }
@@ -296,7 +311,11 @@ object ButcheryResolver {
         }.let { arr ->
             Septet(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5], arr[6])
         }
-        val rackText = if (corpse.onRackCoord != null) " (Butcher's Rack +30%)" else ""
+        val rackText = when {
+            corpse.onRackCoord != null -> " (Butcher's Rack +30%)"
+            corpse.hungOnTree -> " (Cordage Tree-Hang +30%)"
+            else -> ""
+        }
         if (!corpse.isRotten) {
             drops += ButcheryDrop(meatId, scaledCount(meatMin, meatMax).coerceAtLeast(1))
         } else {
@@ -312,7 +331,7 @@ object ButcheryResolver {
             when (corpse.kind) {
                 AnimalKind.COW, AnimalKind.POLAR_BEAR, AnimalKind.PANDA, AnimalKind.PIG -> {
                     drops += ButcheryDrop(ItemId.ANIMAL_KIDNEY, 1)
-                    if (corpse.onRackCoord != null || survivalLevel >= 2) {
+                    if (corpse.isSuspendedForFullYield || survivalLevel >= 2) {
                         drops += ButcheryDrop(ItemId.ANIMAL_LIVER, 1)
                     }
                 }
@@ -430,16 +449,83 @@ object ButcheryResolver {
     }
 }
 
-/** Runtime manager for animal carcasses, Butcher's Racks, and `;CORP=` persistence. */
+/** Runtime manager for animal carcasses, Butcher's Racks, hauling, blood pools, and `;CORP=` persistence. */
 class CddaAnimalButcheryManager {
     val animalCorpses: MutableList<AnimalCorpseState> = ArrayList()
     val butcherRacks: LinkedHashMap<ContainerCoord, ButcherRackState> = LinkedHashMap()
+    val bloodPools: MutableList<BloodPoolState> = ArrayList()
+    var draggedCorpseId: Int? = null
     var nextCorpseId: Int = 1
 
     fun reset() {
         animalCorpses.clear()
         butcherRacks.clear()
+        bloodPools.clear()
+        draggedCorpseId = null
         nextCorpseId = 1
+    }
+
+    fun isDragging(): Boolean = draggedCorpseId != null && findCorpseById(draggedCorpseId!!) != null
+
+    fun startDragging(corpseId: Int): Boolean {
+        val c = findCorpseById(corpseId) ?: return false
+        if (c.onRackCoord != null) return false
+        c.hungOnTree = false
+        draggedCorpseId = c.id
+        return true
+    }
+
+    fun stopDragging() {
+        draggedCorpseId = null
+    }
+
+    /** Moves the currently dragged carcass smoothly behind the player. */
+    fun updateDraggedCorpse(playerX: Float, playerY: Float, playerZ: Float, playerYawRad: Float) {
+        val id = draggedCorpseId ?: return
+        val c = findCorpseById(id)
+        if (c == null || c.onRackCoord != null || c.hungOnTree) {
+            draggedCorpseId = null
+            return
+        }
+        val pullDist = 1.05f
+        val tx = playerX - kotlin.math.sin(playerYawRad) * pullDist
+        val tz = playerZ + kotlin.math.cos(playerYawRad) * pullDist
+        c.x += (tx - c.x) * 0.25f
+        c.z += (tz - c.z) * 0.25f
+        c.y = playerY
+        c.yaw = Math.toDegrees(playerYawRad.toDouble()).toFloat()
+    }
+
+    /** Hangs a carcass on a nearby tree using Cordage for full +30% yield without a Butcher's Rack. */
+    fun hangOnTree(corpseId: Int): Boolean {
+        val c = findCorpseById(corpseId) ?: return false
+        if (c.onRackCoord != null) return false
+        c.hungOnTree = true
+        if (draggedCorpseId == corpseId) draggedCorpseId = null
+        return true
+    }
+
+    /** Lowers a tree-hung carcass back onto the ground. */
+    fun unhangFromTree(corpseId: Int): Boolean {
+        val c = findCorpseById(corpseId) ?: return false
+        if (!c.hungOnTree) return false
+        c.hungOnTree = false
+        return true
+    }
+
+    fun spawnBloodPool(x: Float, y: Float, z: Float, strength: Float = 85f) {
+        if (bloodPools.size >= MAX_BLOOD_POOLS) {
+            bloodPools.removeAt(0)
+        }
+        bloodPools.add(
+            BloodPoolState(
+                x = x,
+                y = y,
+                z = z,
+                strength = strength.coerceIn(10f, 100f),
+                decaySeconds = DEFAULT_BLOOD_DECAY_SECONDS,
+            )
+        )
     }
 
     fun registerRack(x: Int, y: Int, z: Int) {
@@ -467,7 +553,7 @@ class CddaAnimalButcheryManager {
         sizeScale: Float,
     ): AnimalCorpseState {
         if (animalCorpses.size >= AnimalCorpseState.MAX_CARCASSES) {
-            val dropIdx = animalCorpses.indexOfFirst { it.onRackCoord == null }
+            val dropIdx = animalCorpses.indexOfFirst { it.onRackCoord == null && it.id != draggedCorpseId }
             if (dropIdx >= 0) animalCorpses.removeAt(dropIdx)
         }
         val state = AnimalCorpseState(
@@ -508,13 +594,17 @@ class CddaAnimalButcheryManager {
         val key = ContainerCoord(x, y, z)
         val rack = butcherRacks[key] ?: return null
         if (rack.hangingCorpseId != null) return null
-        val nearest = findNearestGroundCorpse(x + 0.5f, y.toFloat(), z + 0.5f, maxDist = 4.5f)
+        val dragged = draggedCorpseId?.let { findCorpseById(it) }?.takeIf { it.onRackCoord == null }
+        val nearest = dragged
+            ?: findNearestGroundCorpse(x + 0.5f, y.toFloat(), z + 0.5f, maxDist = 4.5f)
             ?: findNearestGroundCorpse(px, py, pz, maxDist = 4.0f)
             ?: return null
         nearest.onRackCoord = key
+        nearest.hungOnTree = false
         nearest.x = x + 0.5f
         nearest.y = y.toFloat()
         nearest.z = z + 0.5f
+        if (draggedCorpseId == nearest.id) draggedCorpseId = null
         butcherRacks[key] = rack.copy(hangingCorpseId = nearest.id)
         return nearest
     }
@@ -531,6 +621,7 @@ class CddaAnimalButcheryManager {
 
     fun removeCorpse(corpseId: Int) {
         val c = findCorpseById(corpseId) ?: return
+        if (draggedCorpseId == corpseId) draggedCorpseId = null
         c.onRackCoord?.let { rc ->
             butcherRacks[rc]?.let { r ->
                 if (r.hangingCorpseId == corpseId) butcherRacks[rc] = r.copy(hangingCorpseId = null)
@@ -539,25 +630,41 @@ class CddaAnimalButcheryManager {
         animalCorpses.removeAll { it.id == corpseId }
     }
 
-    fun tick(dtSeconds: Float) {
-        if (dtSeconds <= 0f || animalCorpses.isEmpty()) return
-        val it = animalCorpses.iterator()
-        while (it.hasNext()) {
-            val c = it.next()
-            c.decaySeconds -= dtSeconds
-            if (c.decaySeconds <= -240f) {
-                c.onRackCoord?.let { rc ->
-                    butcherRacks[rc]?.let { r ->
-                        if (r.hangingCorpseId == c.id) butcherRacks[rc] = r.copy(hangingCorpseId = null)
+    fun tick(dtSeconds: Float, rainIntensity: Float = 0f, isShelteredAt: ((Int, Int, Int) -> Boolean)? = null) {
+        if (dtSeconds <= 0f) return
+        if (animalCorpses.isNotEmpty()) {
+            val it = animalCorpses.iterator()
+            while (it.hasNext()) {
+                val c = it.next()
+                c.decaySeconds -= dtSeconds
+                if (c.decaySeconds <= -240f) {
+                    if (draggedCorpseId == c.id) draggedCorpseId = null
+                    c.onRackCoord?.let { rc ->
+                        butcherRacks[rc]?.let { r ->
+                            if (r.hangingCorpseId == c.id) butcherRacks[rc] = r.copy(hangingCorpseId = null)
+                        }
                     }
+                    it.remove()
                 }
-                it.remove()
+            }
+        }
+        if (bloodPools.isNotEmpty()) {
+            val bIt = bloodPools.iterator()
+            while (bIt.hasNext()) {
+                val b = bIt.next()
+                val sheltered = isShelteredAt?.invoke(b.x.toInt(), b.y.toInt(), b.z.toInt()) ?: false
+                val rainMult = if (!sheltered && rainIntensity > 0.05f) 1f + rainIntensity * 5.0f else 1f
+                b.decaySeconds -= dtSeconds * rainMult
+                b.strength = (b.strength - dtSeconds * 0.35f * rainMult).coerceAtLeast(0f)
+                if (b.decaySeconds <= 0f || b.strength <= 1f) {
+                    bIt.remove()
+                }
             }
         }
     }
 
     fun serialize(): String {
-        if (animalCorpses.isEmpty() && butcherRacks.isEmpty()) return ""
+        if (animalCorpses.isEmpty() && butcherRacks.isEmpty() && bloodPools.isEmpty()) return ""
         val sb = StringBuilder(128)
         sb.append("c1")
         for (c in animalCorpses.take(32)) {
@@ -578,6 +685,7 @@ class CddaAnimalButcheryManager {
                 sb.append("none")
             }
             sb.append(',').append(c.appearanceSeed)
+            sb.append(',').append(if (c.hungOnTree) 1 else 0)
         }
         for (r in butcherRacks.values.take(24)) {
             sb.append("|R:")
@@ -585,6 +693,14 @@ class CddaAnimalButcheryManager {
             sb.append(r.y).append(',')
             sb.append(r.z).append(',')
             sb.append(r.hangingCorpseId ?: -1)
+        }
+        for (b in bloodPools.take(MAX_BLOOD_POOLS)) {
+            sb.append("|B:")
+            sb.append((b.x * 10f).roundToInt()).append(',')
+            sb.append((b.y * 10f).roundToInt()).append(',')
+            sb.append((b.z * 10f).roundToInt()).append(',')
+            sb.append(b.strength.roundToInt()).append(',')
+            sb.append(b.decaySeconds.roundToInt())
         }
         return sb.toString()
     }
@@ -617,6 +733,7 @@ class CddaAnimalButcheryManager {
                     if (rx != null && ry != null && rz != null) ContainerCoord(rx, ry, rz) else null
                 } else null
                 val seed = p.getOrNull(10)?.toIntOrNull() ?: ((id * 2654435761L) and 0x7FFFL).toInt()
+                val hungTree = p.getOrNull(11) == "1"
                 if (id > maxId) maxId = id
                 animalCorpses.add(
                     AnimalCorpseState(
@@ -631,6 +748,7 @@ class CddaAnimalButcheryManager {
                         decaySeconds = decay,
                         onRackCoord = rackCoord,
                         appearanceSeed = seed,
+                        hungOnTree = hungTree,
                     ),
                 )
             } else if (tok.startsWith("R:")) {
@@ -641,8 +759,24 @@ class CddaAnimalButcheryManager {
                 val z = p[2].toIntOrNull() ?: continue
                 val cid = p[3].toIntOrNull()?.takeIf { it > 0 }
                 butcherRacks[ContainerCoord(x, y, z)] = ButcherRackState(x, y, z, cid)
+            } else if (tok.startsWith("B:")) {
+                val p = tok.substring(2).split(',')
+                if (p.size < 5) continue
+                val x = (p[0].toIntOrNull() ?: 0) / 10f
+                val y = (p[1].toIntOrNull() ?: 0) / 10f
+                val z = (p[2].toIntOrNull() ?: 0) / 10f
+                val str = (p[3].toIntOrNull() ?: 70).toFloat().coerceIn(10f, 100f)
+                val dec = (p[4].toIntOrNull() ?: 120).toFloat().coerceIn(5f, 360f)
+                if (bloodPools.size < MAX_BLOOD_POOLS) {
+                    bloodPools.add(BloodPoolState(x, y, z, str, dec))
+                }
             }
         }
         nextCorpseId = maxId + 1
+    }
+
+    companion object {
+        const val MAX_BLOOD_POOLS = 48
+        const val DEFAULT_BLOOD_DECAY_SECONDS = 240f
     }
 }

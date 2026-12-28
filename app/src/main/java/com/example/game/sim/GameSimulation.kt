@@ -354,6 +354,10 @@ class GameSimulation(
     private var rainPuddleAccum: Float = 0f
     val activeCampFlares = ArrayList<ActiveCampFlare>()
     private var smokeParticleAccum: Float = 0f
+    var firearmRecoilClimbDeg: Float = 0f
+    var trapScanAccum: Float = 0f
+    var bloodScentAccum: Float = 0f
+    var lastSpottedTrapToastCoord: com.example.game.core.ContainerCoord? = null
     var activeTerminalCoord: com.example.game.core.ContainerCoord? = null
     var activeTerminalShowLogs: Boolean = false
     val terminalFlags = HashMap<com.example.game.core.ContainerCoord, Int>()
@@ -993,13 +997,21 @@ class GameSimulation(
             isSkyExposed = { x, y, z -> isSkyExposedAt(x, y, z) },
             isNearHeatSource = { x, y, z -> hasHeatSourceNear(x, y, z) },
         )
-        cddaButchery.tick(dt)
+        cddaButchery.tick(
+            dtSeconds = dt,
+            rainIntensity = weatherState.weather.rainIntensity,
+            isShelteredAt = { bx, by, bz -> !isSkyExposedAt(bx, by, bz) },
+        )
+        cddaButchery.updateDraggedCorpse(playerX, playerY, playerZ, yaw)
         cddaBloodDecals.tick(dt)
         cddaFloorBrass.tick(dt)
         tickRainPuddles(dt)
         cddaBoilStations.tick(dt) { bx, by, bz ->
             world.inBounds(bx, by, bz) && (world.getBlock(bx, by, bz) == BlockId.CAMPFIRE || world.getBlock(bx, by, bz) == BlockId.WOOD_STOVE)
         }
+        zombieAndStealthSystem.windAngleRad = weatherState.windAngleRad
+        val windDirX = weatherState.windDirX()
+        val windDirZ = weatherState.windDirZ()
         val fireResult = cddaFireAndSmoke.tickFires(
             dtSeconds = dt,
             playerX = playerX,
@@ -1007,10 +1019,13 @@ class GameSimulation(
             playerZ = playerZ,
             getBlock = { x, y, z -> if (world.inBounds(x, y, z)) world.getBlock(x, y, z) else BlockId.STONE },
             rng = rng,
+            windDirX = windDirX,
+            windDirZ = windDirZ,
+            windSpeedMps = weatherState.windSpeedMps,
         )
         if (fireResult.newlyIgnited.isNotEmpty()) {
-            val windX = kotlin.math.cos(zombieAndStealthSystem.windAngleRad)
-            val windZ = kotlin.math.sin(zombieAndStealthSystem.windAngleRad)
+            val windX = windDirX
+            val windZ = windDirZ
             var ignitedAny = false
             for (c in fireResult.newlyIgnited) {
                 if (!world.inBounds(c.x, c.y, c.z)) continue
@@ -1040,8 +1055,8 @@ class GameSimulation(
         smokeParticleAccum += dt
         if (smokeParticleAccum >= 0.45f) {
             smokeParticleAccum = 0f
-            val windX = kotlin.math.cos(zombieAndStealthSystem.windAngleRad)
-            val windZ = kotlin.math.sin(zombieAndStealthSystem.windAngleRad)
+            val windX = windDirX
+            val windZ = windDirZ
             var emitted = 0
             for (cell in cddaFireAndSmoke.activeFires.values) {
                 if (emitted >= 6) break
@@ -1087,6 +1102,9 @@ class GameSimulation(
             isIndoors = isSheltered,
             wornFilterDefense = wornFilter,
             extraHeatSources = extraHeat,
+            windDirX = windDirX,
+            windDirZ = windDirZ,
+            windSpeedMps = weatherState.windSpeedMps,
         )
         val inhaleDmg = cddaFireAndSmoke.consumeInhalationTick(dt)
         if (inhaleDmg > 0f && smoke.isCoughing) {
@@ -1103,7 +1121,111 @@ class GameSimulation(
             syncScalarHealthFromLimbs()
             showToast("Coughing in thick smoke! Equip a Gas Mask.", 0xFFEF4444)
         }
+        handleLightningAndThunderTick(dt, isSheltered = isSheltered)
+        trapScanAccum += dt
+        if (trapScanAccum >= 0.45f) {
+            trapScanAccum = 0f
+            val lightFactor = (computeAmbientLightReading().effectiveLevel / 15f).coerceIn(0f, 1f)
+            val newlySpotted = cddaTraps.scanHiddenTraps(
+                px = playerX,
+                py = playerY,
+                pz = playerZ,
+                perceptionStat = effectiveStats.perception,
+                lightFactor = lightFactor,
+                isSneaking = input.isSneaking,
+                getBlock = { bx, by, bz -> if (world.inBounds(bx, by, bz)) world.getBlock(bx, by, bz) else BlockId.AIR },
+            )
+            val first = newlySpotted.firstOrNull()
+            if (first != null && first.first != lastSpottedTrapToastCoord) {
+                lastSpottedTrapToastCoord = first.first
+                showToast("Spotted hidden ${first.second.label}!", 0xFFF59E0B)
+            }
+        }
         CddaFieldUtilities.tickCampFlares(this, dt)
+    }
+
+    private fun handleLightningAndThunderTick(dt: Float, isSheltered: Boolean) {
+        val isUnderground = playerY < 0f
+        if (weatherState.consumeLightningTriggered() && !isUnderground) {
+            val angle = rng.nextFloat() * 6.2831855f
+            val dist = if (rng.nextFloat() < 0.04f && !isSheltered) {
+                1.5f + rng.nextFloat() * 2.5f
+            } else {
+                10f + rng.nextFloat() * 26f
+            }
+            val sx = kotlin.math.floor((playerX + kotlin.math.cos(angle) * dist).toDouble()).toInt()
+            val sz = kotlin.math.floor((playerZ + kotlin.math.sin(angle) * dist).toDouble()).toInt()
+            var sy = -999
+            val startY = (kotlin.math.floor(playerY.toDouble()).toInt() + 18).coerceAtMost(world.maxY - 1)
+            val minYScan = (kotlin.math.floor(playerY.toDouble()).toInt() - 10).coerceAtLeast(world.minY + 1)
+            if (world.inBounds(sx, startY, sz)) {
+                for (y in startY downTo minYScan) {
+                    val b = world.getBlock(sx, y, sz)
+                    if (b != BlockId.AIR && b != BlockId.WATER) {
+                        sy = y
+                        break
+                    }
+                }
+            }
+            if (sy > -999) {
+                val close = dist <= 16f
+                val delay = (dist / 12f).coerceIn(0.22f, 4.2f)
+                val noiseDb = if (close) 108f else (92f - (dist - 16f) * 1.1f).coerceAtLeast(60f)
+                weatherState.queueThunder(
+                    com.example.game.core.PendingThunderEvent(
+                        delaySeconds = delay,
+                        strikeX = sx + 0.5f,
+                        strikeY = sy + 0.5f,
+                        strikeZ = sz + 0.5f,
+                        noiseDb = noiseDb,
+                        isCloseStrike = close,
+                    ),
+                )
+                spawnBlockParticles(sx + 0.5f, sy + 1.0f, sz + 0.5f, com.example.game.core.TileId.SWATCH_GOLD, 10, 1.3f)
+                // Rare fire ignition on exposed flammable trees/wood
+                val hitBlock = world.getBlock(sx, sy, sz)
+                if (com.example.game.core.CddaFireAndSmokeEngine.isFlammable(hitBlock) &&
+                    rng.nextFloat() < 0.35f &&
+                    world.inBounds(sx, sy + 1, sz) &&
+                    world.getBlock(sx, sy + 1, sz) == BlockId.AIR
+                ) {
+                    if (cddaFireAndSmoke.ignite(sx, sy, sz, hitBlock, durationSeconds = 40f)) {
+                        world.setBlock(sx, sy + 1, sz, BlockId.FIRE)
+                        activeFireTimers[GrowthNode.packCoord(sx, sy + 1, sz)] = 0f
+                        showToast("Lightning sparked a fire nearby!", 0xFFF59E0B)
+                        saveDirty = true
+                    }
+                }
+                // Rare direct hit only if exposed outdoors right at the strike
+                val pdx = (sx + 0.5f) - playerX
+                val pdz = (sz + 0.5f) - playerZ
+                if (!isSheltered && pdx * pdx + pdz * pdz <= 4.2f * 4.2f && isSkyExposedAt(playerX.toInt(), playerY.toInt(), playerZ.toInt())) {
+                    physicsSystem.damagePlayer(
+                        rawAmount = 18f,
+                        forcedLimb = com.example.game.core.LimbZone.TORSO,
+                    )
+                    screenShake = maxOf(screenShake, 0.72f)
+                    showToast("LIGHTNING STRUCK NEARBY!", 0xFFEF4444)
+                }
+            }
+        }
+        val dueThunders = weatherState.pollDueThunderEvents(dt)
+        for (th in dueThunders) {
+            zombieAndStealthSystem.emitNoise(th.strikeX, th.strikeY, th.strikeZ, th.noiseDb)
+            if (th.isCloseStrike) {
+                screenShake = maxOf(screenShake, 0.38f)
+                val tinDur = com.example.game.core.CddaAcousticAndSensory.tinnitusDurationForDb(
+                    effectiveDb = th.noiseDb,
+                    indoors = isSheltered,
+                    earplugsActive = cddaSurvival.earplugsActive,
+                )
+                if (tinDur > 0f) {
+                    cddaSurvival.tinnitusSeconds = maxOf(cddaSurvival.tinnitusSeconds, tinDur * 0.65f)
+                        .coerceAtMost(com.example.game.core.CddaAcousticAndSensory.MAX_TINNITUS_SECONDS)
+                }
+                showToast("CRACK! Close thunderclap!", 0xFFBAE6FD)
+            }
+        }
     }
 
     private fun isSkyExposedAt(x: Int, y: Int, z: Int): Boolean {
@@ -1776,6 +1898,11 @@ class GameSimulation(
                 blockStates[packed] ?: 0
             }
         }
+        world.onBlockStateGenerated = { wx, wy, wz, state ->
+            if (state != 0 && wx in -512..511 && wy in -128..127 && wz in -512..511) {
+                blockStates.putIfAbsent(GrowthNode.packCoord(wx, wy, wz), state)
+            }
+        }
         world.onBlockChanged = { wx, wy, wz, oldId, newId ->
             val packed = GrowthNode.packCoord(wx, wy, wz)
             if (BlockRegistry.isFarmlandBlock(newId)) {
@@ -2058,6 +2185,9 @@ class GameSimulation(
 
         if (attackCooldown > 0f) attackCooldown -= simDt
         if (bowCooldown > 0f) bowCooldown -= simDt
+        if (firearmRecoilClimbDeg > 0f) {
+            firearmRecoilClimbDeg = com.example.game.core.CddaFirearmSystem.decayRecoilClimbDeg(firearmRecoilClimbDeg, simDt)
+        }
         if (invulnTimer > 0f) invulnTimer -= simDt
         if (screenShake > 0f) screenShake = (screenShake - simDt * 4.5f).coerceAtLeast(0f)
         if (hitFlashAlpha > 0f) hitFlashAlpha = (hitFlashAlpha - simDt * 2.4f).coerceAtLeast(0f)
@@ -2475,10 +2605,16 @@ class GameSimulation(
                 is GameCommand.RepairToolSlot -> tier5Handler.startRepairToolSlot(cmd.slotIndex)
                 is GameCommand.CraftBatch -> tier5Handler.handleCraftBatch(cmd.recipeId, cmd.station, cmd.count)
                 GameCommand.CancelCraftQueue -> tier5Handler.handleCancelCraftQueue()
+                GameCommand.PauseActiveCraft -> progressionAndLootSystem.handlePauseActiveCraft()
+                GameCommand.ResumePausedCraft -> progressionAndLootSystem.handleResumePausedCraft()
+                GameCommand.DiscardPausedCraft -> progressionAndLootSystem.handleDiscardPausedCraft()
+                is GameCommand.AutoQueueSubCrafts -> tier5Handler.handleAutoQueueSubCrafts(cmd.recipeId, cmd.station)
                 is GameCommand.FieldDressCorpse -> tier5Handler.startFieldDressCorpse(cmd.corpseId)
                 is GameCommand.ButcherCorpse -> tier5Handler.startButcherCorpse(cmd.corpseId, cmd.onRack)
                 is GameCommand.DissectZombieCorpse -> tier5Handler.startDissectZombieCorpse(cmd.corpseId)
                 is GameCommand.InteractButcherRack -> tier5Handler.handleInteractButcherRack(cmd.x, cmd.y, cmd.z, cmd.hangNearest)
+                is GameCommand.ToggleDragCorpse -> tier5Handler.handleToggleDragCorpse(cmd.corpseId)
+                is GameCommand.HangCorpseOnTree -> tier5Handler.handleHangCorpseOnTree(cmd.corpseId)
                 GameCommand.ScoopNaturalWater -> tier5Handler.scoopNaturalWater()
                 is GameCommand.DecantFluid -> tier5Handler.decantFluid(cmd.fromSlot, cmd.toSlot)
                 is GameCommand.DrinkLiquidSlot -> tier5Handler.drinkLiquidSlot(cmd.slotIndex)

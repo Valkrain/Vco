@@ -214,6 +214,51 @@ internal fun ButcheryPromptCard(
                 }
             }
         }
+        val dragLabel = prompt.dragOrDropLabel
+        val treeHangLabel = prompt.treeHangLabel
+        val corpseId = prompt.animalCorpseId
+        if (corpseId != null && (dragLabel != null || treeHangLabel != null)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (dragLabel != null) {
+                    Button(
+                        onClick = { onCommand(GameCommand.ToggleDragCorpse(corpseId)) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (prompt.isDraggingThis) Color(0xFF0284C7) else SteelSurface,
+                            contentColor = CrispIvory,
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_butchery_drag"),
+                    ) {
+                        Text(dragLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (treeHangLabel != null) {
+                    Button(
+                        onClick = { onCommand(GameCommand.HangCorpseOnTree(corpseId)) },
+                        enabled = prompt.treeHangEnabled,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VoidEmerald.copy(alpha = 0.28f),
+                            contentColor = VoidEmerald,
+                            disabledContainerColor = SteelSurface,
+                            disabledContentColor = MutedMist,
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_butchery_tree_hang"),
+                    ) {
+                        Text(treeHangLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
     }
 }
 
