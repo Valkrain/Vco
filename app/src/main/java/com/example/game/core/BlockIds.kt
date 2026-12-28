@@ -25,6 +25,7 @@ enum class RenderStyle {
     COT, TABLE, STOVE, WORKBENCH, SPIKE_TRAP,
     TERMINAL, CURTAIN_WINDOW, SOLAR_PANEL, BATTERY_BANK, FUEL_GENERATOR, WORKLIGHT,
     MINIFRIDGE, CHARGING_STATION, AUTODOC_RIG, RAIN_FUNNEL, SMOKING_RACK, BUTCHER_RACK, GRID_CONTROL,
+    RAIN_PUDDLE, TOILET, SINK, FUEL_BARREL, GAS_PUMP,
 }
 
 /** Fixed 16x16 grid indices inside the 1024x1024 procedural RGBA texture atlas (64x64 per tile, 0..255). */
@@ -624,7 +625,14 @@ object BlockId {
     const val MOTION_SENSOR: Byte = (240).toByte()
     const val TIMER_RELAY: Byte = (241).toByte()
 
-    const val MAX_ID: Int = 241
+    // Water fixtures & fuel infrastructure (242..246)
+    const val RAIN_PUDDLE: Byte = (242).toByte()
+    const val TOILET: Byte = (243).toByte()
+    const val SINK: Byte = (244).toByte()
+    const val FUEL_BARREL: Byte = (245).toByte()
+    const val GAS_PUMP: Byte = (246).toByte()
+
+    const val MAX_ID: Int = 246
 
     fun isCddaContainer(id: Byte): Boolean =
         id == SUPPLY_CRATE || id == METAL_LOCKER || id == STORE_SHELF || id == TOOL_BIN || id == SECURITY_SAFE
@@ -696,4 +704,46 @@ object BlockId {
 
     fun isForageBush(id: Byte): Boolean =
         id == FORAGE_BUSH_FULL || id == FORAGE_BUSH_BARE
+
+    fun isWaterFixture(id: Byte): Boolean =
+        id == RAIN_PUDDLE || id == TOILET || id == SINK
+
+    fun isFuelFixture(id: Byte): Boolean =
+        id == FUEL_BARREL || id == GAS_PUMP || id == FUEL_GENERATOR
+}
+
+/**
+ * Mode-separated block ID namespace for Classic / Forgiving / Traditional worlds.
+ * Shares core IDs (0..163) with CDDA and reserves byte slots 164..255 (92 free IDs)
+ * exclusively for future Classic/Fantasy blocks without colliding with CDDA slots.
+ */
+object ClassicBlockId {
+    const val SHARED_CORE_MAX: Int = 163
+    const val EXPANSION_START: Int = 164
+    const val EXPANSION_MAX: Int = 255
+    const val AIR: Byte = BlockId.AIR
+    const val GRASS: Byte = BlockId.GRASS
+    const val DIRT: Byte = BlockId.DIRT
+    const val STONE: Byte = BlockId.STONE
+    const val COMPOSTER: Byte = BlockId.COMPOSTER
+}
+
+/**
+ * Mode-separated block ID namespace for Cataclysm (TIME_FREEZE_DEBUG) worlds.
+ * Shares core terrain/utility IDs with Classic and owns mode-local byte slots 164..246
+ * (leaving 247..255 free in addition to any unallocated Classic-only slots).
+ */
+object CddaBlockId {
+    const val SHARED_CORE_MAX: Int = 163
+    const val MODE_START: Int = 164
+    const val CURRENT_MAX: Int = BlockId.MAX_ID
+    const val EXPANSION_MAX: Int = 255
+    const val AIR: Byte = BlockId.AIR
+    const val ASPHALT: Byte = BlockId.ASPHALT
+    const val SUPPLY_CRATE: Byte = BlockId.SUPPLY_CRATE
+    const val RAIN_PUDDLE: Byte = BlockId.RAIN_PUDDLE
+    const val TOILET: Byte = BlockId.TOILET
+    const val SINK: Byte = BlockId.SINK
+    const val FUEL_BARREL: Byte = BlockId.FUEL_BARREL
+    const val GAS_PUMP: Byte = BlockId.GAS_PUMP
 }

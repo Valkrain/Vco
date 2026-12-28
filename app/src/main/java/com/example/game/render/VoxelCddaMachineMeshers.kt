@@ -37,6 +37,11 @@ internal object VoxelCddaMachineMeshers {
             RenderStyle.SMOKING_RACK -> emitSmokingRack(wx, wy, wz, facing, def, sink)
             RenderStyle.BUTCHER_RACK -> emitButcherRack(wx, wy, wz, facing, def, sink)
             RenderStyle.GRID_CONTROL -> emitGridControl(wx, wy, wz, facing, def, sink)
+            RenderStyle.RAIN_PUDDLE -> emitRainPuddle(wx, wy, wz, sink)
+            RenderStyle.TOILET -> emitToilet(wx, wy, wz, facing, sink)
+            RenderStyle.SINK -> emitSink(wx, wy, wz, facing, sink)
+            RenderStyle.FUEL_BARREL -> emitFuelBarrel(wx, wy, wz, sink)
+            RenderStyle.GAS_PUMP -> emitGasPump(wx, wy, wz, facing, sink)
             else -> Unit
         }
     }
@@ -302,5 +307,61 @@ internal object VoxelCddaMachineMeshers {
                 box(sink, wx, wy, wz, 0.40f, 0.66f, 0.40f, 0.60f, 0.76f, 0.60f, steel, frame, frame, frame, 0f, facing)
             }
         }
+    }
+
+    /** Ultra-thin shimmering rainwater puddle film lying just above supporting ground. */
+    private fun emitRainPuddle(wx: Int, wy: Int, wz: Int, sink: VoxelMesher.QuadSink) {
+        val puddle = CddaTileId.RAIN_PUDDLE
+        box(sink, wx, wy, wz, 0.04f, 0.0f, 0.04f, 0.96f, 0.025f, 0.96f, puddle, puddle, puddle, puddle)
+    }
+
+    /** Porcelain bathroom toilet with pedestal base, oval bowl rim, and raised cistern tank. */
+    private fun emitToilet(wx: Int, wy: Int, wz: Int, facing: Int, sink: VoxelMesher.QuadSink) {
+        val pTop = CddaTileId.TOILET_PORCELAIN
+        val pSide = CddaTileId.TOILET_PORCELAIN
+        val steel = CddaTileId.REINFORCED_FRAME
+        // Pedestal base + bowl
+        box(sink, wx, wy, wz, 0.30f, 0.0f, 0.24f, 0.70f, 0.22f, 0.62f, pTop, pSide, pSide, pSide, 0f, facing)
+        box(sink, wx, wy, wz, 0.22f, 0.22f, 0.16f, 0.78f, 0.44f, 0.66f, pTop, pSide, pSide, pSide, 0f, facing)
+        // Rear cistern tank + lid + flush handle
+        box(sink, wx, wy, wz, 0.20f, 0.40f, 0.66f, 0.80f, 0.86f, 0.94f, pTop, pSide, pSide, pSide, 0f, facing)
+        box(sink, wx, wy, wz, 0.18f, 0.86f, 0.64f, 0.82f, 0.92f, 0.96f, pTop, pSide, pSide, pSide, 0f, facing)
+        box(sink, wx, wy, wz, 0.16f, 0.76f, 0.72f, 0.24f, 0.80f, 0.78f, steel, steel, steel, steel, 0f, facing)
+    }
+
+    /** Pedestal porcelain sink with recessed basin and arched chrome faucet spout. */
+    private fun emitSink(wx: Int, wy: Int, wz: Int, facing: Int, sink: VoxelMesher.QuadSink) {
+        val pTop = CddaTileId.SINK_PORCELAIN
+        val pSide = CddaTileId.TOILET_PORCELAIN
+        val steel = CddaTileId.CORRUGATED_STEEL
+        // Pedestal column + counter basin
+        box(sink, wx, wy, wz, 0.36f, 0.0f, 0.42f, 0.64f, 0.58f, 0.78f, pSide, pSide, pSide, pSide, 0f, facing)
+        box(sink, wx, wy, wz, 0.14f, 0.58f, 0.18f, 0.86f, 0.80f, 0.86f, pTop, pSide, pSide, pSide, 0f, facing)
+        // Backsplash + faucet neck + spout
+        box(sink, wx, wy, wz, 0.14f, 0.80f, 0.76f, 0.86f, 0.96f, 0.86f, pSide, pSide, pSide, pSide, 0f, facing)
+        box(sink, wx, wy, wz, 0.46f, 0.80f, 0.66f, 0.54f, 0.96f, 0.74f, steel, steel, steel, steel, 0f, facing)
+        box(sink, wx, wy, wz, 0.46f, 0.90f, 0.52f, 0.54f, 0.96f, 0.70f, steel, steel, steel, steel, 0f, facing)
+    }
+
+    /** Industrial 55-gallon hazard-red fuel drum with ribbed rims and brass bung cap. */
+    private fun emitFuelBarrel(wx: Int, wy: Int, wz: Int, sink: VoxelMesher.QuadSink) {
+        val side = CddaTileId.FUEL_BARREL_SIDE
+        val top = CddaTileId.FUEL_BARREL_TOP
+        val frame = CddaTileId.REINFORCED_FRAME
+        box(sink, wx, wy, wz, 0.14f, 0.0f, 0.14f, 0.86f, 0.94f, 0.86f, top, side, frame, side)
+        box(sink, wx, wy, wz, 0.12f, 0.92f, 0.12f, 0.88f, 0.97f, 0.88f, top, frame, frame, frame)
+    }
+
+    /** Retro gas-station fuel pump island dispenser with dial window, topper, and side hose. */
+    private fun emitGasPump(wx: Int, wy: Int, wz: Int, facing: Int, sink: VoxelMesher.QuadSink) {
+        val front = CddaTileId.GAS_PUMP_FRONT
+        val steel = CddaTileId.CORRUGATED_STEEL
+        val frame = CddaTileId.REINFORCED_FRAME
+        // Concrete curb plinth + dispenser body
+        box(sink, wx, wy, wz, 0.10f, 0.0f, 0.14f, 0.90f, 0.12f, 0.86f, steel, frame, frame, frame, 0f, facing)
+        box(sink, wx, wy, wz, 0.18f, 0.12f, 0.24f, 0.82f, 1.0f, 0.76f, steel, steel, frame, front, 0f, facing)
+        // Amber fuel grade crown beacon + hanging hose bar
+        box(sink, wx, wy, wz, 0.30f, 0.94f, 0.34f, 0.70f, 1.0f, 0.66f, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD, frame, TileId.SWATCH_GOLD, 0.22f, facing)
+        box(sink, wx, wy, wz, 0.82f, 0.30f, 0.44f, 0.90f, 0.82f, 0.54f, frame, frame, frame, frame, 0f, facing)
     }
 }

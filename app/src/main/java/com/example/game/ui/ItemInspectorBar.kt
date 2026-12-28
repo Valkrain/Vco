@@ -91,6 +91,10 @@ internal fun ItemInspectorBar(
     onDrinkLiquid: (() -> Unit)? = null,
     onPourLiquid: (() -> Unit)? = null,
     onModWeapon: (() -> Unit)? = null,
+    onCycleFireMode: (() -> Unit)? = null,
+    onCycleAmmoVariant: (() -> Unit)? = null,
+    onToggleEarplugs: (() -> Unit)? = null,
+    earplugsActive: Boolean = false,
     ambientTempC: Float = 18f,
     nearHeatSource: Boolean = false,
 ) {
@@ -103,8 +107,8 @@ internal fun ItemInspectorBar(
         FoodSpoilageEngine.badgeLabel(activeSlot, ambientTempC = ambientTempC, nearHeat = nearHeatSource)
     } else null
     val freshnessTier = if (isCdda && activeSlot != null) FoodSpoilageEngine.tierFor(activeSlot) else FreshnessTier.STABLE
-    val gunJammed = isFirearm && activeSlot != null && CddaFirearmSystem.isJammed(activeSlot)
-    val gunFouling = if (isFirearm && activeSlot != null) CddaFirearmSystem.foulingOf(activeSlot) else 0
+    val gunJammed = isFirearm && CddaFirearmSystem.isJammed(activeSlot)
+    val gunFouling = if (isFirearm) CddaFirearmSystem.foulingOf(activeSlot) else 0
     val bookSpec = if (isCdda && activeSlot != null) CddaBookCatalog.specFor(activeSlot.itemId) else null
     val showDiscard = isCdda && activeSlot != null && !isWornSlot && onDiscard != null &&
         (freshnessTier == FreshnessTier.ROTTEN || FoodSpoilageEngine.isPerishable(activeSlot.itemId))
@@ -125,6 +129,7 @@ internal fun ItemInspectorBar(
     val showReload = gearSpec != null && loadedUnits < effectiveMaxLoad && onReload != null
     val hasCddaActions = isCdda && activeSlot != null && (
         onReadBook != null || onClearJam != null || onCleanGun != null || onModWeapon != null ||
+            onCycleFireMode != null || onCycleAmmoVariant != null || onToggleEarplugs != null ||
             onRepairGarment != null || onReinforceGarment != null ||
             onDisassemble != null || onRepairTool != null ||
             onUseRepairKit != null || onUseSewingKit != null ||
@@ -252,7 +257,7 @@ internal fun ItemInspectorBar(
                                 modifier = Modifier.testTag("inspector_book_meta"),
                             )
                         }
-                        if (isFirearm && activeSlot != null) {
+                        if (isFirearm) {
                             val mods = com.example.game.core.CddaFirearmMods.installedMods(activeSlot)
                             if (mods.isNotEmpty()) {
                                 val modList = mods.joinToString(" · ") { it.shortLabel }
@@ -437,6 +442,70 @@ internal fun ItemInspectorBar(
                     ) {
                         Text(
                             text = "Mod Weapon",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onCycleFireMode != null && isFirearm) {
+                    val mode = CddaFirearmSystem.fireModeOf(activeSlot)
+                    Button(
+                        onClick = onCycleFireMode,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF0284C7).copy(alpha = 0.28f),
+                            contentColor = Color(0xFF38BDF8),
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_cycle_fire_mode"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_fire_mode, mode.shortLabel),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onCycleAmmoVariant != null && isFirearm) {
+                    val variant = CddaFirearmSystem.ammoVariantOf(activeSlot)
+                    val accent = Color(variant.accentHex)
+                    Button(
+                        onClick = onCycleAmmoVariant,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent.copy(alpha = 0.24f),
+                            contentColor = accent,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_cycle_ammo_variant"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_ammo_variant, variant.shortLabel),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onToggleEarplugs != null) {
+                    val accent = if (earplugsActive) Color(0xFF22D3EE) else VoidEmerald
+                    Button(
+                        onClick = onToggleEarplugs,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent.copy(alpha = 0.24f),
+                            contentColor = accent,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_toggle_earplugs"),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (earplugsActive) R.string.cdda_inspector_earplugs_remove
+                                else R.string.cdda_inspector_earplugs_wear,
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                         )
@@ -723,7 +792,7 @@ internal fun ItemInspectorBar(
                         )
                     }
                 }
-                if (showDiscard && onDiscard != null) {
+                if (showDiscard) {
                     Button(
                         onClick = onDiscard,
                         colors = ButtonDefaults.buttonColors(

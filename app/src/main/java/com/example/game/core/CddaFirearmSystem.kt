@@ -25,9 +25,50 @@ data class ShotFoulingResult(
     val fouling: Int,
 )
 
+enum class FirearmFireMode(
+    val code: Int,
+    val label: String,
+    val shortLabel: String,
+    val roundsPerTrigger: Int,
+    val spreadMult: Float,
+    val noiseMult: Float,
+    val cooldownMult: Float,
+) {
+    SEMI(0, "Semi-Auto", "SEMI", 1, 1.00f, 1.00f, 1.00f),
+    BURST(1, "3-Rnd Burst", "BURST", 3, 1.28f, 1.18f, 1.32f),
+    AUTO(2, "Full Auto", "AUTO", 2, 1.48f, 1.24f, 0.72f);
+
+    companion object {
+        fun fromCode(code: Int): FirearmFireMode = entries.firstOrNull { it.code == code } ?: SEMI
+    }
+}
+
+enum class AmmoVariant(
+    val code: Int,
+    val label: String,
+    val shortLabel: String,
+    val armorPierce: Float,
+    val unarmoredDamageMult: Float,
+    val armoredDamageMult: Float,
+    val accentHex: Long,
+) {
+    STANDARD(0, "Standard", "STD", armorPierce = 0.0f, unarmoredDamageMult = 1.00f, armoredDamageMult = 1.00f, accentHex = 0xFFC89E44),
+    AP(1, "Armor-Piercing", "AP", armorPierce = 0.70f, unarmoredDamageMult = 0.90f, armoredDamageMult = 1.18f, accentHex = 0xFF38BDF8),
+    HOLLOW_POINT(2, "Hollow-Point", "HP", armorPierce = -0.25f, unarmoredDamageMult = 1.35f, armoredDamageMult = 0.65f, accentHex = 0xFFFB7185);
+
+    companion object {
+        fun fromCode(code: Int): AmmoVariant = entries.firstOrNull { it.code == code } ?: STANDARD
+    }
+}
+
 object CddaFirearmSystem {
     const val FOULING_MASK = 0x7F
     const val JAMMED_BIT = 0x100
+    const val FIRE_MODE_SHIFT = 16
+    const val FIRE_MODE_MASK = 0x30000
+    const val AMMO_VARIANT_SHIFT = 18
+    const val AMMO_VARIANT_MASK = 0xC0000
+    const val BALLISTICS_META_MASK = FIRE_MODE_MASK or AMMO_VARIANT_MASK
     const val MAX_FOULING = 100
     const val FOULING_WARN_THRESHOLD = 40
     const val JAM_RISK_THRESHOLD = 30
@@ -81,8 +122,97 @@ object CddaFirearmSystem {
     fun packState(fouling: Int, jammed: Boolean, existingEnchant: Int = 0): Int {
         val clamped = fouling.coerceIn(0, MAX_FOULING)
         val preservedMods = existingEnchant and FirearmModId.ALL_MODS_MASK
+        val preservedBallistics = existingEnchant and BALLISTICS_META_MASK
         val base = if (jammed) clamped or JAMMED_BIT else clamped
-        return base or preservedMods
+        return base or preservedMods or preservedBallistics
+    }
+
+    fun supportedFireModes(itemId: Int): List<FirearmFireMode> = when (itemId) {
+        ItemId.SMG -> listOf(FirearmFireMode.SEMI, FirearmFireMode.BURST, FirearmFireMode.AUTO)
+        ItemId.RIFLE -> listOf(FirearmFireMode.SEMI, FirearmFireMode.BURST)
+        else -> listOf(FirearmFireMode.SEMI)
+    }
+
+    fun fireModeOf(slot: InventorySlot): FirearmFireMode {
+        if (!isFirearm(slot.itemId)) return FirearmFireMode.SEMI
+        val decoded = FirearmFireMode.fromCode((slot.enchant and FIRE_MODE_MASK) ushr FIRE_MODE_SHIFT)
+        val supported = supportedFireModes(slot.itemId)
+        return if (decoded in supported) decoded else supported.first()
+    }
+
+    fun withFireMode(slot: InventorySlot, mode: FirearmFireMode): InventorySlot {
+        if (!isFirearm(slot.itemId)) return slot
+        val supported = supportedFireModes(slot.itemId)
+        val target = if (mode in supported) mode else supported.first()
+        val cleared = slot.enchant and FIRE_MODE_MASK.inv()
+        return slot.copy(enchant = cleared or ((target.code shl FIRE_MODE_SHIFT) and FIRE_MODE_MASK))
+    }
+
+    fun cycleFireMode(slot: InventorySlot): InventorySlot {
+        val supported = supportedFireModes(slot.itemId)
+        if (supported.size <= 1) return slot
+        val cur = fireModeOf(slot)
+        val nextIdx = (supported.indexOf(cur) + 1) % supported.size
+        return withFireMode(slot, supported[nextIdx])
+    }
+
+    fun supportedAmmoVariants(itemId: Int): List<AmmoVariant> = when (itemId) {
+        ItemId.PISTOL, ItemId.SMG, ItemId.RIFLE -> listOf(AmmoVariant.STANDARD, AmmoVariant.AP, AmmoVariant.HOLLOW_POINT)
+        ItemId.SHOTGUN -> listOf(AmmoVariant.STANDARD, AmmoVariant.AP)
+        else -> listOf(AmmoVariant.STANDARD)
+    }
+
+    fun ammoVariantOf(slot: InventorySlot): AmmoVariant {
+        if (!isFirearm(slot.itemId)) return AmmoVariant.STANDARD
+        val decoded = AmmoVariant.fromCode((slot.enchant and AMMO_VARIANT_MASK) ushr AMMO_VARIANT_SHIFT)
+        val supported = supportedAmmoVariants(slot.itemId)
+        return if (decoded in supported) decoded else AmmoVariant.STANDARD
+    }
+
+    fun withAmmoVariant(slot: InventorySlot, variant: AmmoVariant): InventorySlot {
+        if (!isFirearm(slot.itemId)) return slot
+        val supported = supportedAmmoVariants(slot.itemId)
+        val target = if (variant in supported) variant else AmmoVariant.STANDARD
+        val cleared = slot.enchant and AMMO_VARIANT_MASK.inv()
+        return slot.copy(enchant = cleared or ((target.code shl AMMO_VARIANT_SHIFT) and AMMO_VARIANT_MASK))
+    }
+
+    fun cycleAmmoVariant(slot: InventorySlot): InventorySlot {
+        val supported = supportedAmmoVariants(slot.itemId)
+        if (supported.size <= 1) return slot
+        val cur = ammoVariantOf(slot)
+        val nextIdx = (supported.indexOf(cur) + 1) % supported.size
+        return withAmmoVariant(slot, supported[nextIdx])
+    }
+
+    fun ammoItemFor(firearmItemId: Int, variant: AmmoVariant): Int = when (firearmItemId) {
+        ItemId.PISTOL, ItemId.SMG -> when (variant) {
+            AmmoVariant.AP -> ItemId.AMMO_9MM_AP
+            AmmoVariant.HOLLOW_POINT -> ItemId.AMMO_9MM_HP
+            AmmoVariant.STANDARD -> ItemId.AMMO_9MM
+        }
+        ItemId.SHOTGUN -> when (variant) {
+            AmmoVariant.AP -> ItemId.SHOTGUN_SLUGS_AP
+            else -> ItemId.SHOTGUN_SHELLS
+        }
+        ItemId.GRENADE_LAUNCHER -> ItemId.GRENADE_40MM
+        else -> when (variant) {
+            AmmoVariant.AP -> ItemId.RIFLE_ROUNDS_AP
+            AmmoVariant.HOLLOW_POINT -> ItemId.RIFLE_ROUNDS_HP
+            AmmoVariant.STANDARD -> ItemId.RIFLE_ROUNDS
+        }
+    }
+
+    /** Applies AP/HP ballistic modifier against a target's armor rating (`0f..0.75f`). */
+    fun applyBallisticDamage(baseDamage: Float, variant: AmmoVariant, targetArmor: Float): Float {
+        val armor = targetArmor.coerceIn(0f, 0.75f)
+        val effectiveArmor = when (variant) {
+            AmmoVariant.AP -> armor * (1f - variant.armorPierce)
+            AmmoVariant.HOLLOW_POINT -> (armor * 1.25f).coerceAtMost(0.82f)
+            AmmoVariant.STANDARD -> armor
+        }
+        val mult = if (armor >= 0.25f) variant.armoredDamageMult else variant.unarmoredDamageMult
+        return (baseDamage * mult * (1f - effectiveArmor)).coerceAtLeast(1f)
     }
 
     fun foulingPerShot(itemId: Int): Int = when (itemId) {

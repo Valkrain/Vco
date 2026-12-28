@@ -43,6 +43,8 @@ enum class IconStyle {
     WATER_JERRYCAN, RAIN_FUNNEL_ICON, SMOKING_RACK_ICON,
     SCREWDRIVER_TOOL, COOKING_POT, METAL_CANTEEN, EMPTY_BOTTLE_ICON,
     RAW_HIDE, FAT_TALLOW, ANIMAL_BONE, SINEW_FIBER, LAMP_OIL, BUTCHER_RACK_ICON,
+    RAW_HEART, RAW_LIVER, RAW_KIDNEY, SIPHON_PUMP, FUEL_BARREL_ICON, BRASS_CASING, BRASS_CATCHER_MOD,
+    EARPLUGS, AMMO_AP, AMMO_HP, SHOTGUN_HULL, CHARCOAL_TABS, ANTIPARASITIC_MEDS,
 }
 
 object ItemId {
@@ -434,6 +436,26 @@ object ItemId {
     const val ITEM_DARKNESS_SENSOR = 586
     const val ITEM_MOTION_SENSOR = 587
     const val ITEM_TIMER_RELAY = 588
+    // Butchery Organs (589..591)
+    const val ANIMAL_HEART = 589
+    const val ANIMAL_LIVER = 590
+    const val ANIMAL_KIDNEY = 591
+    // Fuel Logistics (592..593)
+    const val SIPHON_PUMP = 592
+    const val ITEM_FUEL_BARREL = 593
+    // Brass Retrieval & Firearm Mod (594..595)
+    const val BRASS_CASING = 594
+    const val MOD_BRASS_CATCHER = 595
+    // Sensory Protection, Ballistics Variants, Shotgun Hulls & Medical Ailments (596..604)
+    const val EARPLUGS = 596
+    const val AMMO_9MM_AP = 597
+    const val AMMO_9MM_HP = 598
+    const val RIFLE_ROUNDS_AP = 599
+    const val RIFLE_ROUNDS_HP = 600
+    const val SHOTGUN_SLUGS_AP = 601
+    const val SHOTGUN_HULL = 602
+    const val CHARCOAL_TABS = 603
+    const val ANTIPARASITIC_MEDS = 604
 }
 
 data class ItemDef(
@@ -527,9 +549,16 @@ object ItemRegistry {
             BlockId.RAIN_FUNNEL, BlockId.SMOKING_RACK, BlockId.ASH_DEBRIS,
             // v5 Field Butchery Station sits at 237
             BlockId.BUTCHER_RACK,
+            // Smart Power-Grid Controls & Water/Fuel fixtures live at 238..246 (explicitly registered at 585..593 or non-placeable world fixtures)
+            BlockId.MASTER_SWITCH, BlockId.DARKNESS_SENSOR, BlockId.MOTION_SENSOR, BlockId.TIMER_RELAY,
+            BlockId.RAIN_PUDDLE, BlockId.TOILET, BlockId.SINK, BlockId.FUEL_BARREL, BlockId.GAS_PUMP,
         )
         for (id in 1..BlockId.MAX_ID) {
-            val b = BlockRegistry.get(id.toByte())
+            val b = if (id <= ClassicBlockId.SHARED_CORE_MAX) {
+                BlockRegistry.get(id.toByte(), WorldMode.FORGIVING)
+            } else {
+                BlockRegistry.get(id.toByte(), WorldMode.TIME_FREEZE_DEBUG)
+            }
             if (b.id !in skipBlocks && b.id != BlockId.AIR) {
                 val style = when (b.id) {
                     BlockId.TORCH, BlockId.REDSTONE_TORCH -> IconStyle.TORCH

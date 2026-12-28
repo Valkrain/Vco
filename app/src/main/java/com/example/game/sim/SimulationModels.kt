@@ -50,6 +50,7 @@ class Projectile(
     var bouncesLeft: Int = 0,
     val sourceItemId: Int = 0,
     val isCrit: Boolean = false,
+    val ammoVariant: com.example.game.core.AmmoVariant = com.example.game.core.AmmoVariant.STANDARD,
 ) {
     companion object {
         const val TRAIL_MAX_POINTS = 14

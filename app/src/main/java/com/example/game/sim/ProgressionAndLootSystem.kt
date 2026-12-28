@@ -1205,7 +1205,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         }
         val recipeSpec = cddaEntry?.skillSpec
         val stationBonuses = if (isCdda) sim.furnitureSystem.computeStationBonuses() else com.example.game.core.FurnitureStationBonuses()
-        if (recipeSpec != null && cddaEntry != null) {
+        if (recipeSpec != null) {
             val skillLvl = sim.skills.getLevel(recipeSpec.skill)
             val successBonus = stationBonuses.craftSuccessBonus(cddaEntry.tab, recipeSpec.skill, skillLvl) + sim.effectiveStats.craftSuccessBonus
             val preview = SkillActionResolver.preview(recipeSpec, sim.skills, successBonus = successBonus)

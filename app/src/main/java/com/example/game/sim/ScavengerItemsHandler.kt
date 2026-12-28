@@ -43,23 +43,37 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             sim.showToast("${ItemRegistry.nameOf(itemId)} is JAMMED! Tap Clear Jam", 0xFFEF4444)
             return false
         }
-        val ammoId = when (itemId) {
+        val fireMode = if (isCdda && held.itemId == itemId) {
+            com.example.game.core.CddaFirearmSystem.fireModeOf(held)
+        } else {
+            com.example.game.core.FirearmFireMode.SEMI
+        }
+        var ammoVariant = if (isCdda && held.itemId == itemId) {
+            com.example.game.core.CddaFirearmSystem.ammoVariantOf(held)
+        } else {
+            com.example.game.core.AmmoVariant.STANDARD
+        }
+        val stdAmmoId = when (itemId) {
             ItemId.PISTOL, ItemId.SMG -> ItemId.AMMO_9MM
             ItemId.SHOTGUN -> ItemId.SHOTGUN_SHELLS
             ItemId.GRENADE_LAUNCHER -> ItemId.GRENADE_40MM
             else -> ItemId.RIFLE_ROUNDS
         }
-        val ammoName = ItemRegistry.nameOf(ammoId)
-        var updatedHeld = held
-        if (held.itemId == itemId && held.durability > 0) {
-            updatedHeld = held.copy(durability = (held.durability - 1).coerceAtLeast(0))
-            sim.slots[sim.selectedHotbarIndex] = updatedHeld
-        } else {
-            if (InventoryOps.countOf(sim.slots, ammoId) <= 0) {
+        var preferredAmmoId = if (isCdda) {
+            com.example.game.core.CddaFirearmSystem.ammoItemFor(itemId, ammoVariant)
+        } else stdAmmoId
+        // If pulling from pack (not chambered) and selected AP/HP ammo is empty, fall back gracefully to standard
+        var usingChamber = held.itemId == itemId && held.durability > 0
+        if (!usingChamber && InventoryOps.countOf(sim.slots, preferredAmmoId) <= 0) {
+            if (preferredAmmoId != stdAmmoId && InventoryOps.countOf(sim.slots, stdAmmoId) > 0) {
+                preferredAmmoId = stdAmmoId
+                ammoVariant = com.example.game.core.AmmoVariant.STANDARD
+                sim.showToast("Out of ${ItemRegistry.nameOf(com.example.game.core.CddaFirearmSystem.ammoItemFor(itemId, com.example.game.core.CddaFirearmSystem.ammoVariantOf(held)))} — firing standard", 0xFFF59E0B)
+            } else {
+                val ammoName = ItemRegistry.nameOf(preferredAmmoId)
                 sim.showToast(R.string.toast_need_ammo, 0xFFF59E0B, ammoName, fallback = "Out of $ammoName!")
                 return false
             }
-            if (!InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(ammoId, 1)))) return false
         }
 
         val profile = com.example.game.core.CombatSkillResolver.rangedProfile(itemId, sim.skills)
@@ -87,148 +101,246 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             com.example.game.core.FirearmEffectiveStats()
         }
         val effCritChance = (profile.critChance + modStats.critBonus).coerceIn(0f, 0.95f)
-        val effSpreadMult = profile.spreadMultiplier * traitSpreadMult * modStats.spreadMult
-        val effCooldownMult = profile.cooldownMultiplier * modStats.cooldownMult
-        when (itemId) {
-            ItemId.PISTOL -> {
-                val speed = 38f * profile.velocityMultiplier
-                val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                    7.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
-                )
-                val jitter = 0.018f * effSpreadMult
-                val sx = ndx + rx * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter) + ux * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
-                val sy = ndy + uy * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
-                val sz = ndz + rz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter) + uz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
-                val sl = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.001f)
-                val p = Projectile(
-                    x = spawnX, y = spawnY, z = spawnZ,
-                    vx = (sx / sl) * speed, vy = (sy / sl) * speed + 0.3f, vz = (sz / sl) * speed,
-                    damage = dmg, life = 2.5f, tileId = TileId.MAT_BRASS,
-                    fromPlayer = true, gravity = 2.5f, kind = ProjectileKind.BULLET,
-                    sourceItemId = itemId, isCrit = crit,
-                )
-                p.recordTrailPoint(spawnX, spawnY, spawnZ)
-                sim.projectiles.add(p)
-                sim.bowCooldown = 0.22f * effCooldownMult
-                sim.screenShake = maxOf(sim.screenShake, 0.14f)
+        val effSpreadMult = profile.spreadMultiplier * traitSpreadMult * modStats.spreadMult * fireMode.spreadMult
+        val effCooldownMult = profile.cooldownMultiplier * modStats.cooldownMult * fireMode.cooldownMult
+
+        var updatedHeld = held
+        var shotsFired = 0
+        var newlyJammed = false
+        var finalFouling = if (isCdda && held.itemId == itemId) com.example.game.core.CddaFirearmSystem.foulingOf(held) else 0
+        val maxShots = fireMode.roundsPerTrigger.coerceIn(1, 3)
+
+        for (shotIdx in 0 until maxShots) {
+            if (isCdda && updatedHeld.itemId == itemId && com.example.game.core.CddaFirearmSystem.isJammed(updatedHeld)) {
+                break
             }
-            ItemId.SMG -> {
-                val speed = 36f * profile.velocityMultiplier
-                val spread = 0.052f * effSpreadMult
-                // Rapid 9mm bullet with recoil spread tightened by SMGs + Marksmanship + Recoil Control + Mods
-                val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                    5.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
-                )
-                val jx = (sim.rng.nextFloat() - 0.5f) * 2f * spread
-                val jy = (sim.rng.nextFloat() - 0.5f) * 2f * spread
-                val sx = ndx + rx * jx + ux * jy
-                val sy = ndy + uy * jy
-                val sz = ndz + rz * jx + uz * jy
-                val sl = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.001f)
-                val p = Projectile(
-                    x = spawnX, y = spawnY, z = spawnZ,
-                    vx = (sx / sl) * speed, vy = (sy / sl) * speed + 0.22f, vz = (sz / sl) * speed,
-                    damage = dmg, life = 2.2f, tileId = TileId.MAT_BRASS,
-                    fromPlayer = true, gravity = 2.8f, kind = ProjectileKind.BULLET,
-                    sourceItemId = itemId, isCrit = crit,
-                )
-                p.recordTrailPoint(spawnX, spawnY, spawnZ)
-                sim.projectiles.add(p)
-                sim.bowCooldown = 0.10f * effCooldownMult
-                sim.screenShake = maxOf(sim.screenShake, 0.10f)
-                sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.RECOIL_CONTROL, 3, announce = false)
+            usingChamber = updatedHeld.itemId == itemId && updatedHeld.durability > 0
+            if (usingChamber) {
+                updatedHeld = updatedHeld.copy(durability = (updatedHeld.durability - 1).coerceAtLeast(0))
+                sim.slots[sim.selectedHotbarIndex] = updatedHeld
+            } else {
+                if (InventoryOps.countOf(sim.slots, preferredAmmoId) <= 0) break
+                if (!InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(preferredAmmoId, 1)))) break
             }
-            ItemId.SHOTGUN -> {
-                val speed = 30f * profile.velocityMultiplier
-                val spreadScale = effSpreadMult
-                val offsets = listOf(
-                    0f to 0f,
-                    0.065f to 0.015f,
-                    -0.065f to 0.015f,
-                    0.025f to 0.055f,
-                    -0.025f to -0.050f,
-                )
-                for ((oxs, oys) in offsets) {
-                    val sx = ndx + rx * (oxs * spreadScale) + ux * (oys * spreadScale)
-                    val sy = ndy + uy * (oys * spreadScale)
-                    val sz = ndz + rz * (oxs * spreadScale) + uz * (oys * spreadScale)
-                    val sl = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.001f)
+            shotsFired++
+
+            when (itemId) {
+                ItemId.PISTOL -> {
+                    val speed = 38f * profile.velocityMultiplier
                     val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                        3.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
+                        7.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
                     )
+                    val jitter = 0.018f * effSpreadMult
+                    val sx = ndx + rx * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter) + ux * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
+                    val sy = ndy + uy * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
+                    val sz = ndz + rz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter) + uz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
+                    val sl = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.001f)
                     val p = Projectile(
                         x = spawnX, y = spawnY, z = spawnZ,
-                        vx = (sx / sl) * speed, vy = (sy / sl) * speed + 0.4f, vz = (sz / sl) * speed,
-                        damage = dmg, life = 1.8f, tileId = TileId.MAT_WORN_STEEL,
-                        fromPlayer = true, gravity = 4.0f, kind = ProjectileKind.PELLET,
-                        sourceItemId = itemId, isCrit = crit,
+                        vx = (sx / sl) * speed, vy = (sy / sl) * speed + 0.3f, vz = (sz / sl) * speed,
+                        damage = dmg, life = 2.5f, tileId = TileId.MAT_BRASS,
+                        fromPlayer = true, gravity = 2.5f, kind = ProjectileKind.BULLET,
+                        sourceItemId = itemId, isCrit = crit, ammoVariant = ammoVariant,
                     )
                     p.recordTrailPoint(spawnX, spawnY, spawnZ)
                     sim.projectiles.add(p)
+                    sim.bowCooldown = 0.22f * effCooldownMult
+                    sim.screenShake = maxOf(sim.screenShake, 0.14f)
                 }
-                sim.bowCooldown = 0.55f * effCooldownMult
-                sim.screenShake = maxOf(sim.screenShake, 0.30f)
+                ItemId.SMG -> {
+                    val speed = 36f * profile.velocityMultiplier
+                    val spread = 0.052f * effSpreadMult
+                    val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
+                        5.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
+                    )
+                    val jx = (sim.rng.nextFloat() - 0.5f) * 2f * spread
+                    val jy = (sim.rng.nextFloat() - 0.5f) * 2f * spread
+                    val sx = ndx + rx * jx + ux * jy
+                    val sy = ndy + uy * jy
+                    val sz = ndz + rz * jx + uz * jy
+                    val sl = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.001f)
+                    val p = Projectile(
+                        x = spawnX, y = spawnY, z = spawnZ,
+                        vx = (sx / sl) * speed, vy = (sy / sl) * speed + 0.22f, vz = (sz / sl) * speed,
+                        damage = dmg, life = 2.2f, tileId = TileId.MAT_BRASS,
+                        fromPlayer = true, gravity = 2.8f, kind = ProjectileKind.BULLET,
+                        sourceItemId = itemId, isCrit = crit, ammoVariant = ammoVariant,
+                    )
+                    p.recordTrailPoint(spawnX, spawnY, spawnZ)
+                    sim.projectiles.add(p)
+                    sim.bowCooldown = 0.10f * effCooldownMult
+                    sim.screenShake = maxOf(sim.screenShake, 0.10f + shotIdx * 0.03f)
+                    sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.RECOIL_CONTROL, 3, announce = false)
+                }
+                ItemId.SHOTGUN -> {
+                    if (ammoVariant == com.example.game.core.AmmoVariant.AP) {
+                        // AP Slug: single high-impact armor-piercing projectile
+                        val speed = 44f * profile.velocityMultiplier
+                        val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
+                            17.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
+                        )
+                        val p = Projectile(
+                            x = spawnX, y = spawnY, z = spawnZ,
+                            vx = ndx * speed, vy = ndy * speed + 0.2f, vz = ndz * speed,
+                            damage = dmg, life = 2.2f, tileId = TileId.MAT_WORN_STEEL,
+                            fromPlayer = true, gravity = 2.2f, kind = ProjectileKind.BULLET,
+                            sourceItemId = itemId, isCrit = crit, ammoVariant = ammoVariant,
+                        )
+                        p.recordTrailPoint(spawnX, spawnY, spawnZ)
+                        sim.projectiles.add(p)
+                    } else {
+                        val speed = 30f * profile.velocityMultiplier
+                        val spreadScale = effSpreadMult
+                        val offsets = listOf(
+                            0f to 0f,
+                            0.065f to 0.015f,
+                            -0.065f to 0.015f,
+                            0.025f to 0.055f,
+                            -0.025f to -0.050f,
+                        )
+                        for ((oxs, oys) in offsets) {
+                            val sx = ndx + rx * (oxs * spreadScale) + ux * (oys * spreadScale)
+                            val sy = ndy + uy * (oys * spreadScale)
+                            val sz = ndz + rz * (oxs * spreadScale) + uz * (oys * spreadScale)
+                            val sl = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.001f)
+                            val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
+                                3.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
+                            )
+                            val p = Projectile(
+                                x = spawnX, y = spawnY, z = spawnZ,
+                                vx = (sx / sl) * speed, vy = (sy / sl) * speed + 0.4f, vz = (sz / sl) * speed,
+                                damage = dmg, life = 1.8f, tileId = TileId.MAT_WORN_STEEL,
+                                fromPlayer = true, gravity = 4.0f, kind = ProjectileKind.PELLET,
+                                sourceItemId = itemId, isCrit = crit, ammoVariant = ammoVariant,
+                            )
+                            p.recordTrailPoint(spawnX, spawnY, spawnZ)
+                            sim.projectiles.add(p)
+                        }
+                    }
+                    sim.bowCooldown = 0.55f * effCooldownMult
+                    sim.screenShake = maxOf(sim.screenShake, 0.30f)
+                }
+                ItemId.GRENADE_LAUNCHER -> {
+                    val speed = 22f * profile.velocityMultiplier
+                    val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
+                        18.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
+                    )
+                    val g = Projectile(
+                        x = spawnX, y = spawnY, z = spawnZ,
+                        vx = ndx * speed, vy = ndy * speed + 2.4f, vz = ndz * speed,
+                        damage = dmg, life = 3.2f, tileId = TileId.SWATCH_GOLD,
+                        fromPlayer = true, gravity = 12f, kind = ProjectileKind.GRENADE,
+                        fuseTimer = 2.4f, bouncesLeft = 0,
+                        sourceItemId = itemId, isCrit = crit,
+                    )
+                    g.recordTrailPoint(spawnX, spawnY, spawnZ)
+                    sim.projectiles.add(g)
+                    sim.bowCooldown = 0.68f * effCooldownMult
+                    sim.screenShake = maxOf(sim.screenShake, 0.34f)
+                    sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.ORDNANCE_HANDLING, 6, announce = false)
+                }
+                else -> {
+                    val speed = 52f * profile.velocityMultiplier
+                    val jitter = if (shotIdx > 0) 0.018f * effSpreadMult else 0f
+                    val sx = ndx + rx * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
+                    val sy = ndy + uy * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
+                    val sz = ndz + rz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
+                    val sl = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.001f)
+                    val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
+                        14.0f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
+                    )
+                    val p = Projectile(
+                        x = spawnX, y = spawnY, z = spawnZ,
+                        vx = (sx / sl) * speed, vy = (sy / sl) * speed + 0.15f, vz = (sz / sl) * speed,
+                        damage = dmg, life = 3.0f, tileId = TileId.MAT_BRASS,
+                        fromPlayer = true, gravity = 1.5f, kind = ProjectileKind.BULLET,
+                        sourceItemId = itemId, isCrit = crit, ammoVariant = ammoVariant,
+                    )
+                    p.recordTrailPoint(spawnX, spawnY, spawnZ)
+                    sim.projectiles.add(p)
+                    sim.bowCooldown = 0.40f * effCooldownMult
+                    sim.screenShake = maxOf(sim.screenShake, 0.22f + shotIdx * 0.04f)
+                }
             }
-            ItemId.GRENADE_LAUNCHER -> {
-                val speed = 22f * profile.velocityMultiplier
-                val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                    18.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
-                )
-                val g = Projectile(
-                    x = spawnX, y = spawnY, z = spawnZ,
-                    vx = ndx * speed, vy = ndy * speed + 2.4f, vz = ndz * speed,
-                    damage = dmg, life = 3.2f, tileId = TileId.SWATCH_GOLD,
-                    fromPlayer = true, gravity = 12f, kind = ProjectileKind.GRENADE,
-                    fuseTimer = 2.4f, bouncesLeft = 0, // impact-detonating 40mm round
-                    sourceItemId = itemId, isCrit = crit,
-                )
-                g.recordTrailPoint(spawnX, spawnY, spawnZ)
-                sim.projectiles.add(g)
-                sim.bowCooldown = 0.68f * effCooldownMult
-                sim.screenShake = maxOf(sim.screenShake, 0.34f)
-                sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.ORDNANCE_HANDLING, 6, announce = false)
+
+            if (isCdda && updatedHeld.itemId == itemId) {
+                val skillLv = sim.skills.getLevel(profile.weaponSkill)
+                val foulRes = com.example.game.core.CddaFirearmSystem.applyShotFoulingAndJamRoll(updatedHeld, skillLv, sim.rng)
+                updatedHeld = foulRes.updatedSlot
+                sim.slots[sim.selectedHotbarIndex] = updatedHeld
+                finalFouling = foulRes.fouling
+                if (foulRes.newlyJammed) newlyJammed = true
             }
-            else -> {
-                val speed = 52f * profile.velocityMultiplier
-                val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                    14.0f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
-                )
-                val p = Projectile(
-                    x = spawnX, y = spawnY, z = spawnZ,
-                    vx = ndx * speed, vy = ndy * speed + 0.15f, vz = ndz * speed,
-                    damage = dmg, life = 3.0f, tileId = TileId.MAT_BRASS,
-                    fromPlayer = true, gravity = 1.5f, kind = ProjectileKind.BULLET,
-                    sourceItemId = itemId, isCrit = crit,
-                )
-                p.recordTrailPoint(spawnX, spawnY, spawnZ)
-                sim.projectiles.add(p)
-                sim.bowCooldown = 0.40f * effCooldownMult
-                sim.screenShake = maxOf(sim.screenShake, 0.22f)
+
+            // Spent brass / shotgun hull retrieval
+            if (isCdda && (itemId == ItemId.PISTOL || itemId == ItemId.SMG || itemId == ItemId.RIFLE)) {
+                if (modStats.catchesBrass) {
+                    val caught = sim.addCddaItem(ItemId.BRASS_CASING, 1)
+                    if (caught <= 0) {
+                        val fx = kotlin.math.floor(sim.playerX.toDouble()).toInt()
+                        val fy = kotlin.math.floor(sim.playerY.toDouble()).toInt()
+                        val fz = kotlin.math.floor(sim.playerZ.toDouble()).toInt()
+                        sim.cddaFloorBrass.ejectBrass(fx, fy, fz, 1)
+                    }
+                } else {
+                    val ejectX = kotlin.math.floor((sim.playerX + rx * 0.65f).toDouble()).toInt()
+                    val ejectY = kotlin.math.floor(sim.playerY.toDouble()).toInt()
+                    val ejectZ = kotlin.math.floor((sim.playerZ + rz * 0.65f).toDouble()).toInt()
+                    sim.cddaFloorBrass.ejectBrass(ejectX, ejectY, ejectZ, 1)
+                }
+            } else if (isCdda && itemId == ItemId.SHOTGUN) {
+                if (modStats.catchesBrass) {
+                    val caught = sim.addCddaItem(ItemId.SHOTGUN_HULL, 1)
+                    if (caught <= 0) {
+                        val fx = kotlin.math.floor(sim.playerX.toDouble()).toInt()
+                        val fy = kotlin.math.floor(sim.playerY.toDouble()).toInt()
+                        val fz = kotlin.math.floor(sim.playerZ.toDouble()).toInt()
+                        sim.cddaFloorBrass.ejectShotgunHull(fx, fy, fz, 1)
+                    }
+                } else {
+                    val ejectX = kotlin.math.floor((sim.playerX + rx * 0.65f).toDouble()).toInt()
+                    val ejectY = kotlin.math.floor(sim.playerY.toDouble()).toInt()
+                    val ejectZ = kotlin.math.floor((sim.playerZ + rz * 0.65f).toDouble()).toInt()
+                    sim.cddaFloorBrass.ejectShotgunHull(ejectX, ejectY, ejectZ, 1)
+                }
             }
         }
+        if (shotsFired <= 0) return false
 
         // Positive-only fire XP so even missed shots train Marksmanship + weapon skill
-        sim.adjustSkillXp(com.example.game.core.SkillId.MARKSMANSHIP, profile.fireMarksmanshipXp, announce = false)
-        sim.adjustSkillXp(profile.weaponSkill, profile.fireWeaponXp, announce = false)
-        sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.MARKSMANS_EYE, 3, announce = false)
+        sim.adjustSkillXp(com.example.game.core.SkillId.MARKSMANSHIP, profile.fireMarksmanshipXp * shotsFired, announce = false)
+        sim.adjustSkillXp(profile.weaponSkill, profile.fireWeaponXp * shotsFired, announce = false)
+        sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.MARKSMANS_EYE, 3 * shotsFired, announce = false)
         val gunNoiseDb = when (itemId) {
             ItemId.PISTOL -> 78f
             ItemId.SMG -> 82f
             ItemId.SHOTGUN -> 94f
             ItemId.GRENADE_LAUNCHER -> 84f
             else -> 92f
-        } * modStats.noiseMult
+        } * modStats.noiseMult * fireMode.noiseMult
         sim.zombieAndStealthSystem.emitNoise(spawnX, spawnY, spawnZ, gunNoiseDb)
-        if (isCdda && updatedHeld.itemId == itemId) {
-            val skillLv = sim.skills.getLevel(profile.weaponSkill)
-            val foulRes = com.example.game.core.CddaFirearmSystem.applyShotFoulingAndJamRoll(updatedHeld, skillLv, sim.rng)
-            sim.slots[sim.selectedHotbarIndex] = foulRes.updatedSlot
-            if (foulRes.newlyJammed) {
-                sim.audio.playHit(com.example.game.core.SoundKind.ORE)
-                sim.showToast("${ItemRegistry.nameOf(itemId)} JAMMED! (Fouling ${foulRes.fouling}%)", 0xFFEF4444)
+        if (isCdda) {
+            val indoors = sim.zombieAndStealthSystem.isPlayerSheltered()
+            val tinnitusDur = com.example.game.core.CddaAcousticAndSensory.tinnitusDurationForDb(
+                effectiveDb = gunNoiseDb,
+                indoors = indoors,
+                earplugsActive = sim.cddaSurvival.earplugsActive,
+            )
+            if (tinnitusDur > 0f) {
+                sim.cddaSurvival.tinnitusSeconds = maxOf(
+                    sim.cddaSurvival.tinnitusSeconds,
+                    tinnitusDur,
+                ).coerceAtMost(com.example.game.core.CddaAcousticAndSensory.MAX_TINNITUS_SECONDS)
+                sim.showToast("Ears ringing! Wear Earplugs indoors or when firing heavy guns.", 0xFFF59E0B)
+            } else if (sim.cddaSurvival.earplugsActive && gunNoiseDb >= com.example.game.core.CddaAcousticAndSensory.TINNITUS_THRESHOLD_INDOOR_DB) {
+                sim.showToast("Earplugs muffled gunfire blast", 0xFF22D3EE)
             }
         }
-        sim.spawnBlockParticles(spawnX, spawnY, spawnZ, TileId.SWATCH_GOLD, 3, 0.9f)
+        if (newlyJammed) {
+            sim.audio.playHit(com.example.game.core.SoundKind.ORE)
+            sim.showToast("${ItemRegistry.nameOf(itemId)} JAMMED! (Fouling $finalFouling%)", 0xFFEF4444)
+        }
+        sim.spawnBlockParticles(spawnX, spawnY, spawnZ, TileId.SWATCH_GOLD, 2 + shotsFired, 0.9f)
         sim.swingProgress = 1f
         sim.audio.playSword()
         sim.saveDirty = true
@@ -361,6 +473,31 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             sim.velZ += (pdz / safeDist) * 5.5f * falloff
             sim.physicsSystem.damagePlayer(4.0f * falloff)
         }
+        if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG && pDist < 14f) {
+            val blastDb = com.example.game.core.CddaAcousticAndSensory.attenuatedNoiseDb(
+                world = sim.world,
+                x1 = p.x,
+                y1 = p.y,
+                z1 = p.z,
+                x2 = sim.playerX,
+                y2 = sim.playerY + 1.2f,
+                z2 = sim.playerZ,
+                sourceDb = (108f - pDist * 2.1f).coerceAtLeast(0f),
+            )
+            val indoors = sim.zombieAndStealthSystem.isPlayerSheltered()
+            val tinDur = com.example.game.core.CddaAcousticAndSensory.tinnitusDurationForDb(
+                effectiveDb = blastDb,
+                indoors = indoors,
+                earplugsActive = sim.cddaSurvival.earplugsActive,
+            )
+            if (tinDur > 0f) {
+                sim.cddaSurvival.tinnitusSeconds = maxOf(
+                    sim.cddaSurvival.tinnitusSeconds,
+                    tinDur,
+                ).coerceAtMost(com.example.game.core.CddaAcousticAndSensory.MAX_TINNITUS_SECONDS)
+                sim.showToast("Explosion deafened your ears! (${tinDur.toInt()}s tinnitus)", 0xFFF59E0B)
+            }
+        }
     }
 
     /** Returns true if the held item was recognized and handled as a scavenger utility or ration. */
@@ -384,6 +521,11 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                 }
                 sim.audio.playPickup()
                 // Do NOT set swingProgress so toggling light keeps Time Freeze at 0.00x
+                true
+            }
+            ItemId.EARPLUGS -> {
+                if (sim.worldMode != com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) return false
+                sim.toggleEarplugs()
                 true
             }
             ItemId.WATER_JERRYCAN,

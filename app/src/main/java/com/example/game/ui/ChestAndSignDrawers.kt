@@ -235,7 +235,7 @@ private fun ChestSlotTile(
         stringResource(R.string.craft_slot_empty)
     }
     val perishable = isCdda && slot != null && !slot.isEmpty && FoodSpoilageEngine.isPerishable(slot.itemId)
-    val freshnessTier = if (perishable && slot != null) FoodSpoilageEngine.tierFor(slot) else FreshnessTier.STABLE
+    val freshnessTier = if (perishable) FoodSpoilageEngine.tierFor(slot) else FreshnessTier.STABLE
     val borderCol = when {
         freshnessTier == FreshnessTier.ROTTEN -> Color(0xFFEF4444)
         slot != null && !slot.isEmpty -> accent.copy(alpha = 0.7f)

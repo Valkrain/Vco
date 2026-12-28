@@ -745,7 +745,49 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             ContextActionKind.CLIMB_FENCE -> findClimbableFenceAhead()?.let { p ->
                 sim.progressionAndLootSystem.startClimbFence(p.fenceX, p.fenceY, p.fenceZ)
             }
+            ContextActionKind.DRAW_WATER_FIXTURE -> hit?.let {
+                sim.tier5Handler.drawWaterFixture(it.x, it.y, it.z)
+            }
+            ContextActionKind.SIPHON_FUEL_FIXTURE -> hit?.let {
+                val bid = if (sim.world.inBounds(it.x, it.y, it.z)) sim.world.getBlock(it.x, it.y, it.z) else BlockId.AIR
+                if (bid == BlockId.FUEL_GENERATOR) {
+                    sim.tier5Handler.siphonGeneratorFuel(it.x, it.y, it.z)
+                } else {
+                    sim.tier5Handler.siphonFuelFixture(it.x, it.y, it.z)
+                }
+            }
+            ContextActionKind.REFUEL_FUEL_BARREL -> hit?.let {
+                sim.tier5Handler.refuelFuelBarrel(it.x, it.y, it.z)
+            }
+            ContextActionKind.GATHER_BRASS -> sim.tier5Handler.gatherNearbyBrass()
+            ContextActionKind.CLEAN_BLOOD -> sim.cddaBloodDecals.findNearestWithin(sim.playerX, sim.playerY, sim.playerZ, maxDist = 1.9f)?.let { d ->
+                sim.tier5Handler.cleanBloodDecal(d.id)
+            }
             ContextActionKind.NONE -> Unit
+        }
+    }
+
+    fun computeSecondaryContextPrompt(): ContextActionPrompt? {
+        if (sim.worldMode != com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) return null
+        val hit = sim.targetHit ?: return null
+        if (!sim.isBlockWithinCloseReach(hit.x, hit.y, hit.z)) return null
+        if (!sim.world.inBounds(hit.x, hit.y, hit.z)) return null
+        val bid = sim.world.getBlock(hit.x, hit.y, hit.z)
+        if (bid == BlockId.FUEL_BARREL) {
+            val st = sim.cddaFuelFixtures.stateFor(hit.x, hit.y, hit.z, bid) ?: return null
+            if (st.charges in 1 until st.maxCharges) {
+                return ContextActionPrompt(ContextActionKind.REFUEL_FUEL_BARREL, "REFUEL BARREL")
+            }
+        }
+        return null
+    }
+
+    fun handleSecondaryContextAction() {
+        val prompt = computeSecondaryContextPrompt() ?: return
+        val hit = sim.targetHit ?: return
+        when (prompt.kind) {
+            ContextActionKind.REFUEL_FUEL_BARREL -> sim.tier5Handler.refuelFuelBarrel(hit.x, hit.y, hit.z)
+            else -> Unit
         }
     }
 
@@ -901,6 +943,25 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     val rack = sim.cddaButchery.butcherRacks[key]
                     val label = if (rack?.hangingCorpseId != null) "BUTCHER CARCASS" else "HANG CARCASS"
                     return ContextActionPrompt(ContextActionKind.INTERACT_BUTCHER_RACK, label)
+                }
+                BlockId.RAIN_PUDDLE, BlockId.TOILET, BlockId.SINK -> {
+                    val st = sim.cddaWaterFixtures.stateFor(hit.x, hit.y, hit.z, hitBlock)
+                    val name = BlockRegistry.get(hitBlock).name.uppercase()
+                    val label = if (st != null && st.charges > 0) "DRAW $name (${st.charges}/${st.maxCharges})" else "$name (DRY)"
+                    return ContextActionPrompt(ContextActionKind.DRAW_WATER_FIXTURE, label)
+                }
+                BlockId.FUEL_BARREL -> {
+                    val st = sim.cddaFuelFixtures.stateFor(hit.x, hit.y, hit.z, hitBlock)
+                    return if (st != null && st.charges > 0) {
+                        ContextActionPrompt(ContextActionKind.SIPHON_FUEL_FIXTURE, "SIPHON BARREL (${st.charges}/${st.maxCharges})")
+                    } else {
+                        ContextActionPrompt(ContextActionKind.REFUEL_FUEL_BARREL, "REFUEL BARREL (0/${st?.maxCharges ?: com.example.game.core.FuelFixtureManager.BARREL_CAPACITY})")
+                    }
+                }
+                BlockId.GAS_PUMP -> {
+                    val st = sim.cddaFuelFixtures.stateFor(hit.x, hit.y, hit.z, hitBlock)
+                    val label = if (st != null && st.charges > 0) "SIPHON GAS PUMP (${st.charges}/${st.maxCharges})" else "GAS PUMP (EMPTY)"
+                    return ContextActionPrompt(ContextActionKind.SIPHON_FUEL_FIXTURE, label)
                 }
                 BlockId.SIGN -> return ContextActionPrompt(
                     ContextActionKind.EDIT_SIGN,
@@ -1188,6 +1249,25 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 return ContextActionPrompt(
                     ContextActionKind.CLIMB_FENCE,
                     "CLIMB FENCE (~${secLabel}s · ${fencePreview.successPercent}%)",
+                )
+            }
+            val casingsNearby = sim.cddaFloorBrass.countCasingsWithin(sim.playerX, sim.playerY, sim.playerZ, maxDist = 2.0f)
+            if (casingsNearby.total > 0) {
+                val label = when {
+                    casingsNearby.brass > 0 && casingsNearby.hulls > 0 -> "GATHER ${casingsNearby.brass} BRASS · ${casingsNearby.hulls} HULL"
+                    casingsNearby.hulls > 0 -> "GATHER ${casingsNearby.hulls} SHOTGUN HULL${if (casingsNearby.hulls == 1) "" else "S"}"
+                    else -> com.example.game.core.formatBrassPromptLabel(casingsNearby.brass).uppercase()
+                }
+                return ContextActionPrompt(
+                    ContextActionKind.GATHER_BRASS,
+                    label,
+                )
+            }
+            val bloodNearby = sim.cddaBloodDecals.findNearestWithin(sim.playerX, sim.playerY, sim.playerZ, maxDist = 1.9f)
+            if (bloodNearby != null) {
+                return ContextActionPrompt(
+                    ContextActionKind.CLEAN_BLOOD,
+                    "CLEAN BLOOD STAIN",
                 )
             }
         }

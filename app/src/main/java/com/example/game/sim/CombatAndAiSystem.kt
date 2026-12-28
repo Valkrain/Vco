@@ -1361,6 +1361,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                         knockZ = p.vz,
                         isCrit = p.isCrit,
                         hitZone = zZone,
+                        ammoVariant = if (p.kind == ProjectileKind.BULLET || p.kind == ProjectileKind.PELLET) p.ammoVariant else null,
                     )
                     pit.remove()
                     continue

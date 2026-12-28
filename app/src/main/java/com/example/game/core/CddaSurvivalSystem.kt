@@ -149,6 +149,11 @@ data class BodyMedicalHudState(
     val thermalTier: BodyThermalTier = BodyThermalTier.COMFORTABLE,
     val maxWetnessPercent: Int = 0,
     val isDrying: Boolean = false,
+    val tinnitusSeconds: Int = 0,
+    val earplugsActive: Boolean = false,
+    val sleepQualityScore: Int = 70,
+    val sleepQualityTier: SleepQualityTier = SleepQualityTier.GOOD,
+    val sleepQualitySummary: String = "",
 )
 
 /**
@@ -180,6 +185,8 @@ class CddaSurvivalState {
             ItemId.ANTIBIOTICS,
             ItemId.MEDKIT,
             ItemId.TRAUMA_KIT,
+            ItemId.CHARCOAL_TABS,
+            ItemId.ANTIPARASITIC_MEDS,
         )
         val MEDICAL_ITEM_ID_SET: Set<Int> = MEDICAL_ITEM_IDS.toSet()
 
@@ -218,6 +225,8 @@ class CddaSurvivalState {
     var fatigue: Float = 0f
     var weariness: Float = 0f
     var focus: Float = BASELINE_FOCUS
+    var tinnitusSeconds: Float = 0f
+    var earplugsActive: Boolean = false
     var thermalStaminaDrainPerSec: Float = 0f
         private set
     private val moraleMap = LinkedHashMap<String, MoraleEntry>(12)
@@ -284,6 +293,8 @@ class CddaSurvivalState {
         fatigue = 0f
         weariness = 0f
         focus = BASELINE_FOCUS
+        tinnitusSeconds = 0f
+        earplugsActive = false
         thermalStaminaDrainPerSec = 0f
         moraleMap.clear()
         lastDryingActive = false
@@ -543,6 +554,7 @@ class CddaSurvivalState {
     ) {
         if (dt <= 0f) return
         if (grabbedTimer > 0f) grabbedTimer = (grabbedTimer - dt).coerceAtLeast(0f)
+        if (tinnitusSeconds > 0f) tinnitusSeconds = (tinnitusSeconds - dt).coerceAtLeast(0f)
 
         // Painkiller decay & gentle natural pain recovery when not actively bleeding/infected
         if (painkillerRelief > 0f) {
@@ -1037,26 +1049,29 @@ class CddaSurvivalState {
         sheltered: Boolean,
         onCot: Boolean = false,
         healRateMultiplier: Float = 1f,
+        quality: SleepEnvironmentScore? = null,
     ): MedicalActionOutcome {
         val safeHours = hours.coerceIn(0.5f, 12f)
         val envBonus = 1f + (if (nearCampfire) 0.25f else 0f) + (if (sheltered) 0.20f else 0f)
+        val qualityMult = quality?.tier?.recoveryMultiplier ?: 1.0f
         val cotFatigueMult = if (onCot) 1.35f else 1.0f
         val cotHealMult = if (onCot) 1.30f else 1.0f
         val floorSorenessPain = if (onCot || sheltered || safeHours < 3f) 0f else 1.5f
-        val fatigueRecover = safeHours * 13.5f * envBonus * cotFatigueMult
-        val wearinessRecover = safeHours * 18.0f * envBonus * (if (onCot) 1.25f else 1.0f)
-        val painRecover = safeHours * 6.5f * envBonus * (if (onCot) 1.25f else 1.0f)
+        val fatigueRecover = safeHours * 13.5f * envBonus * cotFatigueMult * qualityMult
+        val wearinessRecover = safeHours * 18.0f * envBonus * (if (onCot) 1.25f else 1.0f) * qualityMult
+        val painRecover = safeHours * 6.5f * envBonus * (if (onCot) 1.25f else 1.0f) * qualityMult
 
         fatigue = (fatigue - fatigueRecover).coerceAtLeast(0f)
         weariness = (weariness - wearinessRecover).coerceAtLeast(0f)
         pain = (pain - painRecover + floorSorenessPain).coerceIn(0f, MAX_PAIN)
         thirst = (thirst - safeHours * 4.5f).coerceAtLeast(6f)
+        tinnitusSeconds = (tinnitusSeconds - safeHours * 60f).coerceAtLeast(0f)
 
         val traitHealMult = healRateMultiplier.coerceIn(0.45f, 2.0f)
         for (zone in LimbZone.entries) {
             val s = limb(zone)
             val mendedSplint = s.isSplinted && s.currentHp >= s.maxHp * 0.45f
-            val baseLimbHeal = safeHours * 2.6f * envBonus * cotHealMult * traitHealMult
+            val baseLimbHeal = safeHours * 2.6f * envBonus * cotHealMult * traitHealMult * qualityMult
             val nextWet = if (sheltered || nearCampfire) (s.wetness - safeHours * 38f).coerceAtLeast(0f) else s.wetness
             val nextTemp = if (sheltered || nearCampfire) {
                 (s.temperatureC + (BASELINE_BODY_TEMP_C - s.temperatureC) * 0.85f).coerceIn(25.0f, 38.0f)
@@ -1085,11 +1100,23 @@ class CddaSurvivalState {
             )
         }
 
-        if (safeHours >= 3f && (sheltered || onCot)) {
+        if (quality != null) {
+            val mBonus = quality.tier.moraleBonus
+            if (mBonus != 0 && safeHours >= 2f) {
+                recordMoraleEvent(
+                    id = "rested_sleep",
+                    label = "${quality.tier.label} Sleep",
+                    bonus = mBonus,
+                    durationSeconds = 360f,
+                    category = if (mBonus > 0) MoraleCategory.COMFORT else MoraleCategory.PAIN,
+                )
+            }
+        } else if (safeHours >= 3f && (sheltered || onCot)) {
             recordMoraleEvent("rested_sleep", "Well Rested", 15, 360f, MoraleCategory.COMFORT)
         }
         val label = if (safeHours >= 4f) "Slept ${safeHours.roundToInt()}h" else "Rested ${safeHours.roundToInt()}h"
-        val tags = ArrayList<String>(3)
+        val tags = ArrayList<String>(4)
+        if (quality != null) tags += "${quality.tier.label} ${quality.score}%"
         if (onCot) tags += "cot +35% rest"
         if (nearCampfire) tags += "warmth"
         if (sheltered) tags += "sheltered"
@@ -1097,19 +1124,24 @@ class CddaSurvivalState {
         return MedicalActionOutcome(
             applied = true,
             message = "$label$bonusText — Fatigue & wounds recovered",
-            accentHex = 0xFF34D399,
+            accentHex = quality?.tier?.accentHex ?: 0xFF34D399,
             survivalXp = if (safeHours >= 4f) 14 else 6,
         )
     }
 
     /** Produces immutable HUD projection for Body & Medical menu and compact HUD badges. */
-    fun toHudState(canSleepSafely: Boolean, sleepBlockedReason: String): BodyMedicalHudState {
-        val alerts = ArrayList<Pair<String, Long>>(6)
+    fun toHudState(
+        canSleepSafely: Boolean,
+        sleepBlockedReason: String,
+        sleepQuality: SleepEnvironmentScore = SleepEnvironmentScore(),
+    ): BodyMedicalHudState {
+        val alerts = ArrayList<Pair<String, Long>>(8)
         if (hasActiveBleeding) alerts.add("BLEEDING" to 0xFFEF4444)
         if (hasInfection) alerts.add("INFECTED" to 0xFFA78BFA)
         if (hasDeepBite) alerts.add("DEEP BITE" to 0xFFFB7185)
         if (hasBrokenLimb) alerts.add("BROKEN LIMB" to 0xFFEF4444)
         if (grabbedTimer > 0f) alerts.add("GRABBED" to 0xFFFB7185)
+        if (tinnitusSeconds > 0.5f) alerts.add("TINNITUS ${tinnitusSeconds.roundToInt()}s" to 0xFFF59E0B)
         val therm = bodyThermalTier()
         if (therm.isHazard) alerts.add(therm.shortLabel to therm.accentHex)
         val maxWet = (limbMap.values.maxOfOrNull { it.wetness } ?: 0f).roundToInt().coerceIn(0, 100)
@@ -1150,6 +1182,11 @@ class CddaSurvivalState {
             thermalTier = therm,
             maxWetnessPercent = maxWet,
             isDrying = lastDryingActive,
+            tinnitusSeconds = tinnitusSeconds.roundToInt().coerceAtLeast(0),
+            earplugsActive = earplugsActive,
+            sleepQualityScore = sleepQuality.score,
+            sleepQualityTier = sleepQuality.tier,
+            sleepQualitySummary = sleepQuality.summary,
         )
     }
 
@@ -1163,7 +1200,9 @@ class CddaSurvivalState {
         sb.append(thirst.roundToInt()).append(',')
         sb.append(fatigue.roundToInt()).append(',')
         sb.append(weariness.roundToInt()).append(',')
-        sb.append(focus.roundToInt())
+        sb.append(focus.roundToInt()).append(',')
+        sb.append(tinnitusSeconds.roundToInt()).append(',')
+        sb.append(if (earplugsActive) 1 else 0)
         for (zone in LimbZone.entries) {
             val s = limb(zone)
             sb.append('|')
@@ -1203,6 +1242,12 @@ class CddaSurvivalState {
             weariness = (vitals[5].toFloatOrNull() ?: 0f).coerceIn(0f, MAX_WEARINESS)
             if (vitals.size >= 7) {
                 focus = (vitals[6].toFloatOrNull() ?: BASELINE_FOCUS).coerceIn(MIN_FOCUS, MAX_FOCUS)
+            }
+            if (vitals.size >= 8) {
+                tinnitusSeconds = (vitals[7].toFloatOrNull() ?: 0f).coerceIn(0f, CddaAcousticAndSensory.MAX_TINNITUS_SECONDS)
+            }
+            if (vitals.size >= 9) {
+                earplugsActive = vitals[8] == "1"
             }
         }
         for (i in 2 until parts.size) {

@@ -42,13 +42,19 @@ data class CddaMetabolismHudState(
     val withdrawalSeconds: Float = 0f,
     val dependencyTier: DependencyTier = DependencyTier.NONE,
     val infectionStage: InfectionStage = InfectionStage.NONE,
+    val foodPoisoningSeconds: Int = 0,
+    val parasiteSeverity: Int = 0,
     val warningTip: String = "",
 ) {
+    val hasFoodPoisoning: Boolean get() = foodPoisoningSeconds > 0
+    val hasParasites: Boolean get() = parasiteSeverity > 0
     val hasActiveWarning: Boolean
         get() = weightTier != WeightTier.HEALTHY ||
             vitaminTier != VitaminTier.HEALTHY ||
             dependencyTier != DependencyTier.NONE ||
-            infectionStage != InfectionStage.NONE
+            infectionStage != InfectionStage.NONE ||
+            hasFoodPoisoning ||
+            hasParasites
 }
 
 /**
@@ -83,6 +89,17 @@ class CddaMetabolismState {
     var sameFoodStreak: Int = 0
         private set
 
+    /** Acute food poisoning countdown in seconds (nausea/thirst drain/morale dip). */
+    var foodPoisoningSeconds: Float = 0f
+        private set
+
+    /** Chronic parasite load (0f..100f) causing slow calorie and vitamin drain until cured. */
+    var parasiteSeverity: Float = 0f
+        private set
+
+    val hasFoodPoisoning: Boolean get() = foodPoisoningSeconds > 0.1f
+    val hasParasites: Boolean get() = parasiteSeverity >= 1f
+
     fun reset() {
         caloriesReserve = 0f
         vitamins = 82f
@@ -91,6 +108,8 @@ class CddaMetabolismState {
         timeSinceLastDoseSeconds = 0f
         lastFoodItemId = 0
         sameFoodStreak = 0
+        foodPoisoningSeconds = 0f
+        parasiteSeverity = 0f
     }
 
     val weightTier: WeightTier
@@ -170,6 +189,90 @@ class CddaMetabolismState {
         } else {
             withdrawalSeconds = 0f
         }
+
+        if (foodPoisoningSeconds > 0f) {
+            foodPoisoningSeconds = (foodPoisoningSeconds - dtSeconds).coerceAtLeast(0f)
+        }
+        if (parasiteSeverity > 0f) {
+            parasiteSeverity = (parasiteSeverity + PARASITE_GROWTH_PER_SEC * dtSeconds).coerceIn(0f, MAX_METER)
+            val severityRatio = parasiteSeverity / MAX_METER
+            caloriesReserve = (caloriesReserve - (1.1f * severityRatio) * dtSeconds).coerceIn(MIN_CALORIES, MAX_CALORIES)
+            vitamins = (vitamins - (0.04f * severityRatio) * dtSeconds).coerceIn(0f, MAX_METER)
+        }
+    }
+
+    /** Applies acute food poisoning & mild nausea to [survival] while active. */
+    fun tickAilmentsOnSurvival(dtSeconds: Float, survival: CddaSurvivalState) {
+        if (dtSeconds <= 0f) return
+        if (foodPoisoningSeconds > 0f) {
+            survival.thirst = (survival.thirst - FOOD_POISON_THIRST_DRAIN_PER_SEC * dtSeconds).coerceIn(0f, CddaSurvivalState.MAX_THIRST)
+            if (survival.pain < 28f) {
+                survival.pain = (survival.pain + 0.08f * dtSeconds).coerceAtMost(28f)
+            }
+            survival.recordMoraleEvent("food_poisoning", "Food Poisoning", -16, 4f, MoraleCategory.DISGUST)
+        }
+        if (parasiteSeverity >= 25f) {
+            survival.recordMoraleEvent("parasite_malaise", "Parasites", -8, 4f, MoraleCategory.DISGUST)
+        }
+    }
+
+    fun triggerFoodPoisoning(durationSeconds: Float = 180f) {
+        foodPoisoningSeconds = maxOf(foodPoisoningSeconds, durationSeconds.coerceIn(30f, 600f))
+    }
+
+    fun triggerParasites(initialSeverity: Float = 18f) {
+        parasiteSeverity = maxOf(parasiteSeverity, initialSeverity.coerceIn(5f, MAX_METER))
+    }
+
+    fun cureFoodPoisoning(): Boolean {
+        if (!hasFoodPoisoning) return false
+        foodPoisoningSeconds = 0f
+        return true
+    }
+
+    fun cureParasites(): Boolean {
+        if (!hasParasites) return false
+        parasiteSeverity = 0f
+        return true
+    }
+
+    /** Checks raw/rotten food or murky water exposure for Food Poisoning and Parasite onset. */
+    fun evaluateContamination(
+        itemId: Int,
+        tier: FreshnessTier,
+        rng: kotlin.random.Random,
+        stomachVulnerabilityMultiplier: Float = 1f,
+    ): Pair<Boolean, Boolean> {
+        val rawOrganOrMeat = itemId == ItemId.ANIMAL_HEART ||
+            itemId == ItemId.ANIMAL_LIVER ||
+            itemId == ItemId.ANIMAL_KIDNEY ||
+            itemId == ItemId.RAW_BEEF ||
+            itemId == ItemId.RAW_PORK
+        val murky = itemId == ItemId.MURKY_WATER
+        val poisonChance = when {
+            tier == FreshnessTier.ROTTEN -> 0.72f
+            murky -> 0.34f
+            rawOrganOrMeat -> 0.38f
+            tier == FreshnessTier.OLD -> 0.14f
+            else -> 0f
+        } * stomachVulnerabilityMultiplier
+        val parasiteChance = when {
+            murky -> 0.28f
+            rawOrganOrMeat -> 0.32f
+            tier == FreshnessTier.ROTTEN -> 0.20f
+            else -> 0f
+        } * stomachVulnerabilityMultiplier
+        var gotPoison = false
+        var gotParasite = false
+        if (poisonChance > 0f && rng.nextFloat() < poisonChance.coerceIn(0f, 0.95f)) {
+            triggerFoodPoisoning(if (tier == FreshnessTier.ROTTEN) 240f else 150f)
+            gotPoison = true
+        }
+        if (parasiteChance > 0f && rng.nextFloat() < parasiteChance.coerceIn(0f, 0.90f)) {
+            triggerParasites(if (rawOrganOrMeat) 22f else 16f)
+            gotParasite = true
+        }
+        return gotPoison to gotParasite
     }
 
     /** Records nutrition from consuming a food/drink item, returning an optional warning string. */
@@ -239,6 +342,8 @@ class CddaMetabolismState {
         val inf = computeInfectionStage(survival)
         val tip = when {
             inf == InfectionStage.SEPSIS || inf == InfectionStage.INFECTED -> inf.tip
+            hasFoodPoisoning -> "Take Charcoal Tabs, hydrate, and rest to settle stomach."
+            hasParasites -> "Take Antiparasitic Meds to clear internal parasites."
             dependencyTier == DependencyTier.WITHDRAWAL -> "Abstain from painkillers and rest to clear withdrawal."
             vitaminTier == VitaminTier.DEFICIENT -> "Eat varied fresh berries, apples, or cooked stew."
             weightTier == WeightTier.UNDERWEIGHT -> "Eat calorie-dense smoked rations or cooked meat."
@@ -257,6 +362,8 @@ class CddaMetabolismState {
             withdrawalSeconds = withdrawalSeconds,
             dependencyTier = dependencyTier,
             infectionStage = inf,
+            foodPoisoningSeconds = foodPoisoningSeconds.roundToInt().coerceAtLeast(0),
+            parasiteSeverity = parasiteSeverity.roundToInt().coerceIn(0, 100),
             warningTip = tip,
         )
     }
@@ -269,6 +376,8 @@ class CddaMetabolismState {
         timeSinceLastDoseSeconds.roundToInt().toString(),
         lastFoodItemId.toString(),
         sameFoodStreak.toString(),
+        foodPoisoningSeconds.roundToInt().toString(),
+        (parasiteSeverity * 10f).roundToInt().toString(),
     ).joinToString(",")
 
     fun deserialize(raw: String?) {
@@ -284,6 +393,8 @@ class CddaMetabolismState {
         timeSinceLastDoseSeconds = p.getOrNull(4)?.toFloatOrNull()?.coerceAtLeast(0f) ?: 0f
         lastFoodItemId = p.getOrNull(5)?.toIntOrNull() ?: 0
         sameFoodStreak = p.getOrNull(6)?.toIntOrNull()?.coerceIn(0, 8) ?: 0
+        foodPoisoningSeconds = (p.getOrNull(7)?.toFloatOrNull() ?: 0f).coerceIn(0f, 600f)
+        parasiteSeverity = ((p.getOrNull(8)?.toFloatOrNull() ?: 0f) / 10f).coerceIn(0f, MAX_METER)
     }
 
     companion object {
@@ -303,6 +414,8 @@ class CddaMetabolismState {
         private const val BASE_VITAMIN_DECAY_PER_SEC = 0.018f
         private const val DEPENDENCY_DECAY_NORMAL = 0.06f
         private const val DEPENDENCY_DECAY_WITHDRAWAL = 0.14f
+        private const val FOOD_POISON_THIRST_DRAIN_PER_SEC = 0.085f
+        private const val PARASITE_GROWTH_PER_SEC = 0.025f
 
         fun calorieValueFor(itemId: Int, fallbackHungerGain: Float): Float = when (itemId) {
             ItemId.SMOKED_RATION, ItemId.COOKED_RATION, ItemId.PRESERVED_MEAL -> 520f

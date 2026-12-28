@@ -11,8 +11,13 @@ import kotlin.math.max
 object VoxelLightProps {
     const val MAX_LIGHT = 15
 
-    /** Emitted block light radius (0..15). Furnaces radiate warm hearth light only while actively smelting; worklights only when powered. */
-    fun emissionFor(id: Byte, furnaceLit: Boolean = false, worklightPowered: Boolean = false): Int = when (id) {
+    /** Emitted block light radius (0..15). Furnaces radiate warm hearth light only while actively smelting; worklights only when powered; building lights can be darkened via terminal. */
+    fun emissionFor(
+        id: Byte,
+        furnaceLit: Boolean = false,
+        worklightPowered: Boolean = false,
+        darkened: Boolean = false,
+    ): Int = if (darkened) 0 else when (id) {
         BlockId.LAVA,
         BlockId.FIRE,
         BlockId.GLOWSTONE,
@@ -170,7 +175,10 @@ object VoxelLightEngine {
                         }
                     }
 
-                    val em = VoxelLightProps.emissionFor(bid, furnaceLit)
+                    val coord = if (world.darkenedLightCoords.isNotEmpty() || world.litWorklightCoords.isNotEmpty()) ContainerCoord(wx, wy, wz) else null
+                    val wlLit = coord != null && coord in world.litWorklightCoords
+                    val isDark = coord != null && coord in world.darkenedLightCoords
+                    val em = VoxelLightProps.emissionFor(bid, furnaceLit, worklightPowered = wlLit, darkened = isDark)
                     if (em > 0) {
                         world.setBlockLightRaw(wx, wy, wz, em)
                         ensureRemCap(blkTail)
@@ -304,9 +312,11 @@ object VoxelLightEngine {
             computeColumnLight(world, world.toChunkX(wx), world.toChunkZ(wz), furnaceLit)
             return
         }
-        val wlLit = ContainerCoord(wx, wy, wz) in world.litWorklightCoords
-        val oldEm = VoxelLightProps.emissionFor(oldId, furnaceLit, worklightPowered = wlLit)
-        val newEm = VoxelLightProps.emissionFor(newId, furnaceLit, worklightPowered = wlLit)
+        val c = ContainerCoord(wx, wy, wz)
+        val wlLit = c in world.litWorklightCoords
+        val isDark = c in world.darkenedLightCoords
+        val oldEm = VoxelLightProps.emissionFor(oldId, furnaceLit, worklightPowered = wlLit, darkened = isDark)
+        val newEm = VoxelLightProps.emissionFor(newId, furnaceLit, worklightPowered = wlLit, darkened = isDark)
         val oldBlock = VoxelLightProps.isLightBlocker(oldId)
         val newBlock = VoxelLightProps.isLightBlocker(newId)
         val oldAtten = VoxelLightProps.skyAttenuationFor(oldId)
@@ -456,8 +466,10 @@ object VoxelLightEngine {
             val y = unpackY(world, p)
             val z = unpackZ(world, p)
             val bid = world.getBlock(x, y, z)
-            val wlLit = bid == BlockId.POWERED_WORKLIGHT && ContainerCoord(x, y, z) in world.litWorklightCoords
-            val em = VoxelLightProps.emissionFor(bid, furnaceLit = world.furnacesLit, worklightPowered = wlLit)
+            val c = if (world.darkenedLightCoords.isNotEmpty() || world.litWorklightCoords.isNotEmpty()) ContainerCoord(x, y, z) else null
+            val wlLit = bid == BlockId.POWERED_WORKLIGHT && c != null && c in world.litWorklightCoords
+            val isDark = c != null && c in world.darkenedLightCoords
+            val em = VoxelLightProps.emissionFor(bid, furnaceLit = world.furnacesLit, worklightPowered = wlLit, darkened = isDark)
             if (em > world.getBlockLightRaw(x, y, z)) {
                 world.setBlockLightRaw(x, y, z, em)
                 markLightChunkDirty(world, x, y, z)
@@ -702,7 +714,15 @@ object VoxelLightEngine {
     /** Fast column-local sky & block light pass for infinite streaming worlds (works at any signed chunk coord). */
     fun computeColumnLight(world: WorldGrid, cx: Int, cz: Int, furnaceLit: Boolean) {
         val col = world.getColumnOrNull(cx, cz) ?: return
-        computeColumnLight(col, world.minY, world.maxY, world.chunksY, furnaceLit, world.litWorklightCoords)
+        computeColumnLight(
+            col = col,
+            minY = world.minY,
+            maxY = world.maxY,
+            chunksY = world.chunksY,
+            furnaceLit = furnaceLit,
+            litWorklights = world.litWorklightCoords,
+            darkenedLights = world.darkenedLightCoords,
+        )
     }
 
     /** Thread-safe detached column lighting pass runnable on background worker threads. */
@@ -713,6 +733,7 @@ object VoxelLightEngine {
         chunksY: Int,
         furnaceLit: Boolean,
         litWorklights: Set<ContainerCoord> = emptySet(),
+        darkenedLights: Set<ContainerCoord> = emptySet(),
     ) {
         val height = (maxY - minY + 1).coerceAtLeast(1)
         for (cy in 0 until chunksY) {
@@ -740,10 +761,11 @@ object VoxelLightEngine {
                     val vi = WorldGrid.voxelIndex(lx, ly, lz)
                     val id = col.voxels[cy][vi]
                     val atten = VoxelLightProps.skyAttenuationFor(id)
-                    val wlLit = id == BlockId.POWERED_WORKLIGHT &&
-                        litWorklights.isNotEmpty() &&
-                        ContainerCoord(baseWx + lx, wy, baseWz + lz) in litWorklights
-                    val em = VoxelLightProps.emissionFor(id, furnaceLit, worklightPowered = wlLit)
+                    val hasLightOverride = litWorklights.isNotEmpty() || darkenedLights.isNotEmpty()
+                    val c = if (hasLightOverride) ContainerCoord(baseWx + lx, wy, baseWz + lz) else null
+                    val wlLit = id == BlockId.POWERED_WORKLIGHT && c != null && c in litWorklights
+                    val isDark = c != null && c in darkenedLights
+                    val em = VoxelLightProps.emissionFor(id, furnaceLit, worklightPowered = wlLit, darkened = isDark)
                     if (atten >= MAX_LIGHT) {
                         sky = 0
                     } else if (atten > 0) {

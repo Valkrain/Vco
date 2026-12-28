@@ -86,6 +86,57 @@ internal class WorldOverlayAndViewmodelRenderer(
             }
         }
 
+        // Fading crimson blood decals and gleaming floor-ejected brass casing clusters
+        if (!sim.input.inTitleDiorama && (sim.cddaBloodDecals.decals.isNotEmpty() || sim.cddaFloorBrass.stacks.isNotEmpty())) {
+            val px = sim.playerX
+            val py = sim.playerY
+            val pz = sim.playerZ
+            val maxDistSq = 28f * 28f
+            host.entityBatch.reset()
+            var overlayDrawn = 0
+            for (d in sim.cddaBloodDecals.decals) {
+                if (overlayDrawn >= 96) break
+                val dx = (d.x + 0.5f) - px
+                val dy = (d.y + 0.1f) - py
+                val dz = (d.z + 0.5f) - pz
+                if (dx * dx + dy * dy + dz * dz > maxDistSq) continue
+                val scale = (0.72f + (d.variant and 1) * 0.14f) * (0.55f + 0.45f * d.alpha)
+                val (cSky, cBlk) = VoxelLightEngine.sampleEntityLight(sim.world, d.x + 0.5f, d.y + 0.15f, d.z + 0.5f)
+                host.entityBatch.setLight(cSky, cBlk)
+                host.entityBatch.addBox(
+                    d.x + 0.5f, d.y + 0.02f, d.z + 0.5f,
+                    scale, 0.015f, scale,
+                    com.example.game.core.CddaTileId.BLOOD_DECAL,
+                    com.example.game.core.CddaTileId.BLOOD_DECAL,
+                    com.example.game.core.CddaTileId.BLOOD_DECAL,
+                )
+                overlayDrawn++
+            }
+            for (s in sim.cddaFloorBrass.stacks.values) {
+                if (overlayDrawn >= 160) break
+                val dx = (s.x + 0.5f) - px
+                val dy = (s.y + 0.1f) - py
+                val dz = (s.z + 0.5f) - pz
+                if (dx * dx + dy * dy + dz * dz > maxDistSq) continue
+                val scale = (0.48f + (s.count.coerceAtMost(8) * 0.045f))
+                val (cSky, cBlk) = VoxelLightEngine.sampleEntityLight(sim.world, s.x + 0.5f, s.y + 0.15f, s.z + 0.5f)
+                host.entityBatch.setLight(cSky, cBlk)
+                host.entityBatch.addBox(
+                    s.x + 0.5f, s.y + 0.028f, s.z + 0.5f,
+                    scale, 0.018f, scale,
+                    com.example.game.core.CddaTileId.BRASS_CASING_DECAL,
+                    com.example.game.core.CddaTileId.BRASS_CASING_DECAL,
+                    com.example.game.core.CddaTileId.BRASS_CASING_DECAL,
+                )
+                overlayDrawn++
+            }
+            if (overlayDrawn > 0) {
+                GLES30.glUniform1f(host.uWorldAlphaCut, 0.15f)
+                host.drawBatch(host.entityBatch)
+                GLES30.glUniform1f(host.uWorldAlphaCut, 0.5f)
+            }
+        }
+
         // Solid Color Line / Beacon Pass
         GLES30.glUseProgram(host.colorProgram)
         GLES30.glEnableVertexAttribArray(0)
@@ -202,7 +253,7 @@ internal class WorldOverlayAndViewmodelRenderer(
                         activeCraft.targetY == ghost.y &&
                         activeCraft.targetZ == ghost.z
                     val heightScale = if (isBuildingThis) {
-                        val frac = (activeCraft!!.elapsed / activeCraft.duration.coerceAtLeast(0.1f)).coerceIn(0.12f, 1.0f)
+                        val frac = (activeCraft.elapsed / activeCraft.duration.coerceAtLeast(0.1f)).coerceIn(0.12f, 1.0f)
                         frac
                     } else {
                         1.0f
@@ -326,9 +377,9 @@ internal class WorldOverlayAndViewmodelRenderer(
         val isSnow = snow > rain
         val intensity = maxOf(rain, snow).coerceIn(0f, 1f)
         val count = (48 + (MAX_WEATHER_STREAKS - 48) * intensity).toInt().coerceIn(0, MAX_WEATHER_STREAKS)
-        val anchorX = kotlin.math.floor(sim.playerX).toFloat()
-        val anchorY = kotlin.math.floor(sim.playerY).toFloat()
-        val anchorZ = kotlin.math.floor(sim.playerZ).toFloat()
+        val anchorX = kotlin.math.floor(sim.playerX)
+        val anchorY = kotlin.math.floor(sim.playerY)
+        val anchorZ = kotlin.math.floor(sim.playerZ)
         val t = sim.simTime
         val fallSpeed = if (isSnow) 2.2f else 15.5f
         val spanY = 14f

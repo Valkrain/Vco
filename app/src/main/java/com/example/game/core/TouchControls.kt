@@ -110,6 +110,11 @@ enum class ContextActionKind {
     CLIMB_FENCE,
     THIRD_RAIL_TAP,
     WATER_CROP,
+    DRAW_WATER_FIXTURE,
+    SIPHON_FUEL_FIXTURE,
+    REFUEL_FUEL_BARREL,
+    GATHER_BRASS,
+    CLEAN_BLOOD,
 }
 
 data class ContextActionPrompt(

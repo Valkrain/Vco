@@ -1205,6 +1205,26 @@ object CddaItemCatalog {
         ItemDef(ItemId.ITEM_DARKNESS_SENSOR, "Darkness Sensor", ItemCategory.BLOCK, maxStack = 8, placeBlockId = BlockId.DARKNESS_SENSOR, primaryColor = 0xFF38BDF8.toInt(), secondaryColor = 0xFF0F172A.toInt(), iconStyle = IconStyle.SOLAR_PANEL_ICON, scope = ContentScope.CDDA),
         ItemDef(ItemId.ITEM_MOTION_SENSOR, "Motion Sensor", ItemCategory.BLOCK, maxStack = 8, placeBlockId = BlockId.MOTION_SENSOR, primaryColor = 0xFFF59E0B.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.BATTERY_BANK_ICON, scope = ContentScope.CDDA),
         ItemDef(ItemId.ITEM_TIMER_RELAY, "Timer Relay", ItemCategory.BLOCK, maxStack = 8, placeBlockId = BlockId.TIMER_RELAY, primaryColor = 0xFF34D399.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.AUTODOC_ICON, scope = ContentScope.CDDA),
+        // Butchery Organs (589..591)
+        ItemDef(ItemId.ANIMAL_HEART, "Raw Heart", ItemCategory.FOOD, maxStack = 8, healAmount = 2f, hungerAmount = 6f, primaryColor = 0xFFB9313B.toInt(), secondaryColor = 0xFF6B141A.toInt(), iconStyle = IconStyle.RAW_HEART, scope = ContentScope.CDDA),
+        ItemDef(ItemId.ANIMAL_LIVER, "Raw Liver", ItemCategory.FOOD, maxStack = 8, healAmount = 2.5f, hungerAmount = 7f, primaryColor = 0xFF8E2B2A.toInt(), secondaryColor = 0xFF4F1718.toInt(), iconStyle = IconStyle.RAW_LIVER, scope = ContentScope.CDDA),
+        ItemDef(ItemId.ANIMAL_KIDNEY, "Raw Kidney", ItemCategory.FOOD, maxStack = 12, healAmount = 1.5f, hungerAmount = 4f, primaryColor = 0xFFA23834.toInt(), secondaryColor = 0xFF5D1B1A.toInt(), iconStyle = IconStyle.RAW_KIDNEY, scope = ContentScope.CDDA),
+        // Fuel Logistics (592..593)
+        ItemDef(ItemId.SIPHON_PUMP, "Siphon Pump", ItemCategory.TOOL, maxStack = 1, primaryColor = 0xFFD4A64A.toInt(), secondaryColor = 0xFF282F38.toInt(), iconStyle = IconStyle.SIPHON_PUMP, scope = ContentScope.CDDA),
+        ItemDef(ItemId.ITEM_FUEL_BARREL, "Fuel Barrel", ItemCategory.BLOCK, maxStack = 1, placeBlockId = BlockId.FUEL_BARREL, primaryColor = 0xFFB91C1C.toInt(), secondaryColor = 0xFFF59E0B.toInt(), iconStyle = IconStyle.FUEL_BARREL_ICON, scope = ContentScope.CDDA),
+        // Brass Retrieval & Firearm Mod (594..595)
+        ItemDef(ItemId.BRASS_CASING, "Brass Casing", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFC89E44.toInt(), secondaryColor = 0xFFF2D680.toInt(), iconStyle = IconStyle.BRASS_CASING, scope = ContentScope.CDDA),
+        ItemDef(ItemId.MOD_BRASS_CATCHER, "Brass Catcher Mod", ItemCategory.MATERIAL, maxStack = 4, primaryColor = 0xFF4E5D4E.toInt(), secondaryColor = 0xFFC89E44.toInt(), iconStyle = IconStyle.BRASS_CATCHER_MOD, scope = ContentScope.CDDA),
+        // Sensory Protection, Ballistics Variants, Shotgun Hulls & Medical Ailments (596..604)
+        ItemDef(ItemId.EARPLUGS, "Earplugs", ItemCategory.MATERIAL, maxStack = 4, primaryColor = 0xFF22D3EE.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.EARPLUGS, scope = ContentScope.CDDA),
+        ItemDef(ItemId.AMMO_9MM_AP, "9mm AP Ammo", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF38BDF8.toInt(), secondaryColor = 0xFFC89E44.toInt(), iconStyle = IconStyle.AMMO_AP, scope = ContentScope.CDDA),
+        ItemDef(ItemId.AMMO_9MM_HP, "9mm HP Ammo", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFFB7185.toInt(), secondaryColor = 0xFFC89E44.toInt(), iconStyle = IconStyle.AMMO_HP, scope = ContentScope.CDDA),
+        ItemDef(ItemId.RIFLE_ROUNDS_AP, "Rifle AP Rounds", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF38BDF8.toInt(), secondaryColor = 0xFF94A3B8.toInt(), iconStyle = IconStyle.AMMO_AP, scope = ContentScope.CDDA),
+        ItemDef(ItemId.RIFLE_ROUNDS_HP, "Rifle HP Rounds", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFFB7185.toInt(), secondaryColor = 0xFFC89E44.toInt(), iconStyle = IconStyle.AMMO_HP, scope = ContentScope.CDDA),
+        ItemDef(ItemId.SHOTGUN_SLUGS_AP, "AP Shotgun Slugs", ItemCategory.MATERIAL, maxStack = 48, primaryColor = 0xFF38BDF8.toInt(), secondaryColor = 0xFFDC2626.toInt(), iconStyle = IconStyle.AMMO_AP, scope = ContentScope.CDDA),
+        ItemDef(ItemId.SHOTGUN_HULL, "Shotgun Hull", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFDC2626.toInt(), secondaryColor = 0xFFC89E44.toInt(), iconStyle = IconStyle.SHOTGUN_HULL, scope = ContentScope.CDDA),
+        ItemDef(ItemId.CHARCOAL_TABS, "Charcoal Tabs", ItemCategory.FOOD, maxStack = 16, primaryColor = 0xFF84CC16.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.CHARCOAL_TABS, scope = ContentScope.CDDA),
+        ItemDef(ItemId.ANTIPARASITIC_MEDS, "Antiparasitic Meds", ItemCategory.FOOD, maxStack = 12, primaryColor = 0xFFA855F7.toInt(), secondaryColor = 0xFFE2E8F0.toInt(), iconStyle = IconStyle.ANTIPARASITIC_MEDS, scope = ContentScope.CDDA),
     ) + BionicId.entries.map { b ->
         ItemDef(
             id = b.itemId,

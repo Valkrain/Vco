@@ -228,6 +228,15 @@ class CddaPowerGridManager {
         return true
     }
 
+    /** Extracts up to [maxPercent] fuel from a generator, returning the actual percent withdrawn. */
+    fun siphonGeneratorFuel(x: Int, y: Int, z: Int, maxPercent: Float): Float {
+        val n = nodes[ContainerCoord(x, y, z)] ?: return 0f
+        if (!n.kind.usesFuel || n.fuelPercent <= 0.1f || maxPercent <= 0f) return 0f
+        val take = minOf(n.fuelPercent, maxPercent)
+        n.fuelPercent = (n.fuelPercent - take).coerceAtLeast(0f)
+        return take
+    }
+
     private fun linkedClusterFrom(seed: PowerNodeState): List<PowerNodeState> {
         val visited = HashSet<ContainerCoord>()
         val queue = ArrayDeque<PowerNodeState>()

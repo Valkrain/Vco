@@ -123,7 +123,17 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             val dx = x - zEntity.x
             val dz = z - zEntity.z
             val dist = sqrt(dx * dx + dz * dz)
-            val hearRadius = (decibels * 0.42f) * zEntity.variant.hearSensitivity
+            val effectiveDb = com.example.game.core.CddaAcousticAndSensory.attenuatedNoiseDb(
+                world = sim.world,
+                x1 = x,
+                y1 = y,
+                z1 = z,
+                x2 = zEntity.x,
+                y2 = zEntity.y + 1.0f,
+                z2 = zEntity.z,
+                sourceDb = decibels,
+            )
+            val hearRadius = (effectiveDb * 0.42f) * zEntity.variant.hearSensitivity
             if (dist <= hearRadius) {
                 // Prevent two nearby investigating zombies from endlessly refreshing each other's timer
                 if (fromZombieBash && zEntity.aiState == ZombieAiState.INVESTIGATING && dist <= 3.5f) {
@@ -136,6 +146,34 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                 zEntity.investigateTimer = 10f
             }
         }
+    }
+
+    /** Peak attenuated noise (dB) currently reaching the player within [maxDist], used for sleep quality & wake-ups. */
+    fun peakNoiseDbNearPlayer(maxDist: Float = 24f): Float {
+        var peak = 0f
+        val maxSq = maxDist * maxDist
+        val px = sim.playerX
+        val py = sim.playerY + 1.2f
+        val pz = sim.playerZ
+        for (ne in noiseEvents) {
+            if (ne.ttl <= 0f) continue
+            val dx = ne.x - px
+            val dz = ne.z - pz
+            if (dx * dx + dz * dz > maxSq) continue
+            val distAtten = sqrt(dx * dx + dz * dz) * 1.15f
+            val heard = com.example.game.core.CddaAcousticAndSensory.attenuatedNoiseDb(
+                world = sim.world,
+                x1 = ne.x,
+                y1 = ne.y,
+                z1 = ne.z,
+                x2 = px,
+                y2 = py,
+                z2 = pz,
+                sourceDb = (ne.decibels - distAtten).coerceAtLeast(0f),
+            )
+            if (heard > peak) peak = heard
+        }
+        return peak
     }
 
     /** Computes current visual detection radius (meters) accounting for daylight, underground darkness, flashlight/glowstick, crouching, and cover. */
@@ -310,12 +348,20 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         val windX = cos(windAngleRad) * 0.35f
         val windZ = sin(windAngleRad) * 0.35f
 
+        val rainIntensity = sim.weatherState.weather.rainIntensity
+        val nearFire = sim.isNearCampfire()
         val scentIt = scentCells.iterator()
         while (scentIt.hasNext()) {
             val sc = scentIt.next()
             sc.x += windX * dt
             sc.z += windZ * dt
-            sc.strength -= dt * 3.4f
+            val smokeDensity = sim.farmingAndFireSystem.sampleSmokeDensityAt(sc.x, sim.playerY + 0.5f, sc.z)
+            val maskMult = com.example.game.core.CddaAcousticAndSensory.scentDecayMultiplier(
+                rainIntensity = rainIntensity,
+                nearFire = nearFire,
+                smokeDensity = smokeDensity,
+            )
+            sc.strength -= dt * 3.4f * maskMult
             if (sc.strength <= 1f) scentIt.remove()
         }
 
@@ -667,7 +713,8 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         val fy = floor(z.y + 0.12f).toInt()
         val fz = floor(z.z).toInt()
         if (sim.world.inBounds(fx, fy, fz)) {
-            when (sim.world.getBlock(fx, fy, fz)) {
+            val stepBlock = sim.world.getBlock(fx, fy, fz)
+            when (stepBlock) {
                 BlockId.SPIKE_TRAP -> {
                     speed *= 0.55f
                     if ((zombieTrapCooldowns[z.id] ?: 0f) <= 0f) {
@@ -691,25 +738,31 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                 BlockId.NAILBOARD_TRAP,
                 BlockId.CALTROPS,
                 BlockId.TRIPWIRE_ALARM -> {
-                    val tr = sim.cddaTraps.triggerAt(fx, fy, fz)
-                    if (tr != null) {
-                        speed *= if (tr.kind == com.example.game.core.CddaTrapKind.BEAR_TRAP) 0.22f else 0.50f
-                        zombieTrapCooldowns[z.id] = tr.slowSeconds.coerceAtLeast(0.6f)
-                        emitNoise(z.x, z.y, z.z, tr.noiseRadius)
-                        sim.audio.playHit(
-                            if (tr.kind == com.example.game.core.CddaTrapKind.TRIPWIRE_ALARM) com.example.game.core.SoundKind.ORE else com.example.game.core.SoundKind.WOOD,
-                        )
-                        sim.showToast(tr.logMessage, if (tr.kind == com.example.game.core.CddaTrapKind.TRIPWIRE_ALARM) 0xFFF59E0B else 0xFFEF4444)
-                        if (tr.consumed) {
-                            sim.world.setBlock(fx, fy, fz, BlockId.AIR)
-                        }
-                        if (tr.damage > 0f) {
-                            val legZone = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
-                            if (damageZombie(z, tr.damage, hitZone = legZone)) return
-                        }
-                        sim.saveDirty = true
+                    if (stepBlock == BlockId.TRIPWIRE_ALARM &&
+                        com.example.game.core.ContainerCoord(fx, fy, fz) in sim.silencedAlarms
+                    ) {
+                        speed *= 0.85f
                     } else {
-                        speed *= 0.72f
+                        val tr = sim.cddaTraps.triggerAt(fx, fy, fz)
+                        if (tr != null) {
+                            speed *= if (tr.kind == com.example.game.core.CddaTrapKind.BEAR_TRAP) 0.22f else 0.50f
+                            zombieTrapCooldowns[z.id] = tr.slowSeconds.coerceAtLeast(0.6f)
+                            emitNoise(z.x, z.y, z.z, tr.noiseRadius)
+                            sim.audio.playHit(
+                                if (tr.kind == com.example.game.core.CddaTrapKind.TRIPWIRE_ALARM) com.example.game.core.SoundKind.ORE else com.example.game.core.SoundKind.WOOD,
+                            )
+                            sim.showToast(tr.logMessage, if (tr.kind == com.example.game.core.CddaTrapKind.TRIPWIRE_ALARM) 0xFFF59E0B else 0xFFEF4444)
+                            if (tr.consumed) {
+                                sim.world.setBlock(fx, fy, fz, BlockId.AIR)
+                            }
+                            if (tr.damage > 0f) {
+                                val legZone = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG
+                                if (damageZombie(z, tr.damage, hitZone = legZone)) return
+                            }
+                            sim.saveDirty = true
+                        } else {
+                            speed *= 0.72f
+                        }
                     }
                 }
                 BlockId.WOODEN_TABLE -> {
@@ -1147,10 +1200,22 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         knockZ: Float = 0f,
         isCrit: Boolean = false,
         hitZone: com.example.game.core.LimbZone? = null,
+        ammoVariant: com.example.game.core.AmmoVariant? = null,
     ): Boolean {
         if (z.hp <= 0f) return false
         val targetZone = hitZone ?: com.example.game.core.LimbZone.TORSO
-        val segHit = z.body.applyHit(targetZone, damage, isCrit = isCrit)
+        val scaledDamage = if (ammoVariant != null) {
+            val armor = when (z.variant) {
+                ZombieVariant.HULK -> 0.55f
+                ZombieVariant.BRUTE -> 0.30f
+                ZombieVariant.SHOCKER -> 0.15f
+                else -> 0f
+            }
+            com.example.game.core.CddaFirearmSystem.applyBallisticDamage(damage, ammoVariant, armor)
+        } else {
+            damage
+        }
+        val segHit = z.body.applyHit(targetZone, scaledDamage, isCrit = isCrit)
         z.hp -= segHit.effectiveTotalDamage
         if (segHit.fatalSegmentDestroyed) {
             z.hp = 0f

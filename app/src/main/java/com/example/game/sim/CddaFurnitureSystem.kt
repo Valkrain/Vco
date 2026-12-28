@@ -640,6 +640,11 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             return
         }
         val packed = GrowthNode.packCoord(x, y, z)
+        if (com.example.game.core.ContainerCoord(x, y, z) in sim.lockedDownDoors) {
+            sim.audio.playLeverClick()
+            sim.showToast("Door sealed by terminal lockdown", 0xFFEF4444)
+            return
+        }
         val cur = sim.blockStates[packed] ?: 0
         val wasLatched = BlockOrientation.isDoorLatchedBit(cur)
         val next = if (wasLatched) {
@@ -664,6 +669,11 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         }
         val bid = sim.world.getBlock(x, y, z)
         if (!BlockId.isDoorBlock(bid)) return
+        if (com.example.game.core.ContainerCoord(x, y, z) in sim.lockedDownDoors) {
+            sim.audio.playLeverClick()
+            sim.showToast("Door sealed by terminal lockdown", 0xFFEF4444)
+            return
+        }
         val packed = GrowthNode.packCoord(x, y, z)
         val cur = sim.blockStates[packed] ?: 0
         val nextLatched = !BlockOrientation.isDoorLatchedBit(cur)
@@ -913,7 +923,7 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             ""
         }
         val toolHint = decon?.toolQuality?.label ?: if (canDrag) "Drag" else ""
-        val blockedReason = if (canDeconstruct && !hasDeconTool && decon != null) {
+        val blockedReason = if (canDeconstruct && !hasDeconTool) {
             "Need ${decon.toolQuality.label}"
         } else {
             ""

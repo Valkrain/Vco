@@ -210,6 +210,13 @@ object ButcheryResolver {
             drops += ButcheryDrop(ItemId.FAT_TALLOW, tallow)
             if (corpse.kind != AnimalKind.CHICKEN && corpse.kind != AnimalKind.PARROT && corpse.kind != AnimalKind.FROG) {
                 drops += ButcheryDrop(meatItemFor(corpse.kind), 1)
+                if (!corpse.isRotten) {
+                    drops += ButcheryDrop(ItemId.ANIMAL_HEART, 1)
+                    drops += ButcheryDrop(ItemId.ANIMAL_LIVER, 1)
+                    drops += ButcheryDrop(ItemId.ANIMAL_KIDNEY, if (corpse.onRackCoord != null) 2 else 1)
+                }
+            } else if (!corpse.isRotten && corpse.kind != AnimalKind.FROG) {
+                drops += ButcheryDrop(ItemId.ANIMAL_HEART, 1)
             }
             corpse.stage = ButcheryStage.FIELD_DRESSED
             corpse.decaySeconds = (corpse.decaySeconds + 240f).coerceAtMost(AnimalCorpseState.DEFAULT_DECAY_SECONDS * 1.25f)
@@ -300,6 +307,20 @@ object ButcheryResolver {
         if (sinewCount > 0) drops += ButcheryDrop(ItemId.SINEW, sinewCount)
         val fatYield = if (tallowCount > 0) (tallowCount * mult).roundToInt().coerceAtLeast(1) else 0
         if (fatYield > 0) drops += ButcheryDrop(ItemId.FAT_TALLOW, fatYield)
+        // Bonus organ recovery during quartering for large/medium carcasses (especially fresh on rack)
+        if (!corpse.isRotten && corpse.kind != AnimalKind.FROG) {
+            when (corpse.kind) {
+                AnimalKind.COW, AnimalKind.POLAR_BEAR, AnimalKind.PANDA, AnimalKind.PIG -> {
+                    drops += ButcheryDrop(ItemId.ANIMAL_KIDNEY, 1)
+                    if (corpse.onRackCoord != null || survivalLevel >= 2) {
+                        drops += ButcheryDrop(ItemId.ANIMAL_LIVER, 1)
+                    }
+                }
+                else -> {
+                    if (rng.nextFloat() < 0.65f) drops += ButcheryDrop(ItemId.ANIMAL_LIVER, 1)
+                }
+            }
+        }
 
         corpse.stage = ButcheryStage.QUARTERED
         return ButcheryOutcome(

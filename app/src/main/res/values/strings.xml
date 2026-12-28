@@ -275,6 +275,9 @@
     <string name="medical_pain_badge">PAIN %1$d · %2$s</string>
     <string name="medical_pain_relief">-%1$d RELIEF</string>
     <string name="medical_infection_badge">INFECTION %1$d%%</string>
+    <string name="medical_tinnitus_badge">TINNITUS %1$ds</string>
+    <string name="medical_earplugs_badge">EARPLUGS ON</string>
+    <string name="medical_sleep_quality">Sleep Quality: %1$s (%2$d%%)</string>
     <string name="medical_grabbed_badge">GRABBED</string>
     <string name="medical_stealth_summary">%1$s · Day %2$d · %3$d Hostiles · %4$d Unpulped</string>
     <string name="medical_silhouette_hint">Tap a body zone to inspect &amp; treat</string>
@@ -626,6 +629,10 @@
     <string name="cdda_inspector_read_chapter">READ CHAPTER</string>
     <string name="cdda_inspector_clear_jam">CLEAR JAM</string>
     <string name="cdda_inspector_clean_gun">CLEAN GUN</string>
+    <string name="cdda_inspector_fire_mode">MODE: %1$s</string>
+    <string name="cdda_inspector_ammo_variant">AMMO: %1$s</string>
+    <string name="cdda_inspector_earplugs_wear">WEAR EARPLUGS</string>
+    <string name="cdda_inspector_earplugs_remove">REMOVE EARPLUGS</string>
     <string name="cdda_inspector_book_meta">%1$s Lv.%2$d–%3$d · %4$d recipes</string>
     <string name="cdda_inspector_gun_jammed">JAMMED · %1$d%% FOULED</string>
     <string name="cdda_inspector_gun_fouling">%1$d%% FOULED</string>
@@ -720,6 +727,14 @@
     <string name="terminal_action_logs_title">Read Logs &amp; Salvage Data</string>
     <string name="terminal_action_logs_desc_new">View archive + salvage data components</string>
     <string name="terminal_action_logs_desc_read">Re-read local archive (data salvaged)</string>
+    <string name="terminal_action_lights_title">Toggle Building Lights</string>
+    <string name="terminal_action_lights_desc">%1$d light fixture(s) · Status: %2$s</string>
+    <string name="terminal_action_lockdown_title">Lockdown Doors</string>
+    <string name="terminal_action_lockdown_desc">%1$d door(s) in range · Status: %2$s</string>
+    <string name="terminal_action_alarms_title">Shut Down Alarms</string>
+    <string name="terminal_action_alarms_desc">%1$d alarm(s) in range · Status: %2$s</string>
+    <string name="terminal_btn_toggle_on">ON</string>
+    <string name="terminal_btn_toggle_off">OFF</string>
     <string name="terminal_status_completed">Completed on this terminal</string>
     <string name="terminal_btn_run">RUN</string>
     <string name="terminal_btn_done">DONE</string>

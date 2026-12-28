@@ -270,6 +270,10 @@ class GameSimulation(
     var slotId: String = WorldMetaData.DEFAULT_SLOT_ID
     var worldName: String = WorldMetaData.DEFAULT_WORLD_NAME
     var worldMode: WorldMode = WorldMode.FORGIVING
+        set(value) {
+            field = value
+            BlockRegistry.setActiveMode(value)
+        }
     var blocksMined = 0
     var phaseIndex = 0
     var discoveredBiomesMask = 0
@@ -343,11 +347,18 @@ class GameSimulation(
     val cddaButchery = com.example.game.core.CddaAnimalButcheryManager()
     val cddaBoilStations = com.example.game.core.HeatBoilStationManager()
     val cddaAgriculture = com.example.game.core.CddaAgricultureManager()
+    val cddaBloodDecals = com.example.game.core.BloodDecalManager()
+    val cddaFloorBrass = com.example.game.core.FloorBrassManager()
+    val cddaWaterFixtures = com.example.game.core.WaterFixtureManager()
+    val cddaFuelFixtures = com.example.game.core.FuelFixtureManager()
+    private var rainPuddleAccum: Float = 0f
     val activeCampFlares = ArrayList<ActiveCampFlare>()
     private var smokeParticleAccum: Float = 0f
     var activeTerminalCoord: com.example.game.core.ContainerCoord? = null
     var activeTerminalShowLogs: Boolean = false
     val terminalFlags = HashMap<com.example.game.core.ContainerCoord, Int>()
+    val lockedDownDoors = HashSet<com.example.game.core.ContainerCoord>()
+    val silencedAlarms = HashSet<com.example.game.core.ContainerCoord>()
     var inspectedPowerNodeCoord: com.example.game.core.ContainerCoord? = null
     var isGrippingLadder: Boolean = false
     var grippedLadderCoord: com.example.game.core.ContainerCoord? = null
@@ -580,12 +591,48 @@ class GameSimulation(
         val needsScalarHeal = isWoundHealer && baseScalarHeal > 0f && missingScalarHp > 0.01f
         val needsStatusClear = clearsStatus && hasStatus
 
-        var outcome = cddaSurvival.applyMedicalTreatment(
-            itemId = itemId,
-            preferredLimb = targetLimb,
-            healthCareLevel = hcLevel,
-            woundCareProgress = wcProgress,
-        )
+        var outcome = when (itemId) {
+            com.example.game.core.ItemId.CHARCOAL_TABS -> {
+                if (cddaMetabolism.cureFoodPoisoning()) {
+                    cddaSurvival.pain = (cddaSurvival.pain - 10f).coerceAtLeast(0f)
+                    poisonTimer = 0f
+                    com.example.game.core.MedicalActionOutcome(
+                        applied = true,
+                        message = "Charcoal Tabs settled stomach — Food Poisoning cleared!",
+                        accentHex = 0xFF84CC16,
+                        healthCareXp = 10,
+                    )
+                } else {
+                    com.example.game.core.MedicalActionOutcome(
+                        applied = false,
+                        message = "No active food poisoning to treat",
+                        accentHex = 0xFF94A3B8,
+                    )
+                }
+            }
+            com.example.game.core.ItemId.ANTIPARASITIC_MEDS -> {
+                if (cddaMetabolism.cureParasites()) {
+                    com.example.game.core.MedicalActionOutcome(
+                        applied = true,
+                        message = "Antiparasitic Meds cleared internal parasites!",
+                        accentHex = 0xFFA855F7,
+                        healthCareXp = 12,
+                    )
+                } else {
+                    com.example.game.core.MedicalActionOutcome(
+                        applied = false,
+                        message = "No parasite infection detected",
+                        accentHex = 0xFF94A3B8,
+                    )
+                }
+            }
+            else -> cddaSurvival.applyMedicalTreatment(
+                itemId = itemId,
+                preferredLimb = targetLimb,
+                healthCareLevel = hcLevel,
+                woundCareProgress = wcProgress,
+            )
+        }
         val resolvedMed = if (isWoundHealer && baseScalarHeal > 0f) {
             com.example.game.core.SkillActionResolver.resolveMedicalUse(baseScalarHeal, missingScalarHp, skills)
         } else {
@@ -710,6 +757,16 @@ class GameSimulation(
             poisonTimer = maxOf(poisonTimer, 4.5f)
             val eval = com.example.game.core.FoodSpoilageEngine.evaluateConsumption(itemId, com.example.game.core.FreshnessTier.STABLE)
             cddaSurvival.recordMoraleEvent(eval.moraleId, eval.moraleLabel, eval.moraleBonus, eval.moraleDurationSec, eval.moraleCategory)
+            if (worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                val (gotPoison, gotParasite) = cddaMetabolism.evaluateContamination(
+                    itemId = itemId,
+                    tier = com.example.game.core.FreshnessTier.STABLE,
+                    rng = rng,
+                    stomachVulnerabilityMultiplier = effectiveStats.stomachVulnerabilityMultiplier,
+                )
+                if (gotPoison) showToast("Contaminated water caused Food Poisoning!", 0xFF84CC16)
+                if (gotParasite) showToast("Contracted Parasites from murky water!", 0xFFA855F7)
+            }
         }
         if (outcome.survivalXp > 0) adjustSkillXp(com.example.game.core.SkillId.SURVIVAL, outcome.survivalXp, announce = false)
         val drinkSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
@@ -808,6 +865,14 @@ class GameSimulation(
             cddaMetabolism.onConsumeFood(slot.itemId, tier, hungerGain)?.let { warn ->
                 showToast(warn, 0xFFF59E0B)
             }
+            val (gotPoison, gotParasite) = cddaMetabolism.evaluateContamination(
+                itemId = slot.itemId,
+                tier = tier,
+                rng = rng,
+                stomachVulnerabilityMultiplier = stomachMult,
+            )
+            if (gotPoison) showToast("Food Poisoning! Take Charcoal Tabs & hydrate.", 0xFF84CC16)
+            if (gotParasite) showToast("Parasites contracted! Take Antiparasitic Meds.", 0xFFA855F7)
         }
         val nc = slot.count - 1
         slots[slotIndex] = if (nc <= 0) InventorySlot() else slot.copy(count = nc)
@@ -921,6 +986,7 @@ class GameSimulation(
             else -> 1.0f
         }
         cddaMetabolism.tick(dt, exertion)
+        cddaMetabolism.tickAilmentsOnSurvival(dt, cddaSurvival)
         cddaPreservation.tick(
             dtSeconds = dt,
             weather = weatherState.weather,
@@ -928,6 +994,9 @@ class GameSimulation(
             isNearHeatSource = { x, y, z -> hasHeatSourceNear(x, y, z) },
         )
         cddaButchery.tick(dt)
+        cddaBloodDecals.tick(dt)
+        cddaFloorBrass.tick(dt)
+        tickRainPuddles(dt)
         cddaBoilStations.tick(dt) { bx, by, bz ->
             world.inBounds(bx, by, bz) && (world.getBlock(bx, by, bz) == BlockId.CAMPFIRE || world.getBlock(bx, by, bz) == BlockId.WOOD_STOVE)
         }
@@ -1119,6 +1188,70 @@ class GameSimulation(
         tier5Handler.drinkLiquidSlot(slotIndex)
     }
 
+    fun evaluateSleepQualityNow(): com.example.game.core.SleepEnvironmentScore {
+        val nearFire = isNearCampfire()
+        val sheltered = zombieAndStealthSystem.isPlayerSheltered()
+        val onCot = furnitureSystem.isNearCanvasCot()
+        val ambientTemp = weatherState.effectiveAirTempC(sheltered, playerY < 0f, nearHeatSource = nearFire)
+        val lightLevel = (computeAmbientLightReading().effectiveLevel / 15f).coerceIn(0f, 1f)
+        val noiseDb = zombieAndStealthSystem.peakNoiseDbNearPlayer()
+        return com.example.game.core.CddaSleepQualityEvaluator.evaluate(
+            onCot = onCot,
+            sheltered = sheltered,
+            nearHeatSource = nearFire,
+            ambientTempC = ambientTemp,
+            lightLevel = lightLevel,
+            nearbyNoiseDb = noiseDb,
+            earplugsActive = cddaSurvival.earplugsActive,
+        )
+    }
+
+    fun cycleFirearmFireMode(slotIndex: Int) {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG || slotIndex !in slots.indices) return
+        val slot = slots[slotIndex]
+        if (!com.example.game.core.CddaFirearmSystem.isFirearm(slot.itemId)) return
+        val supported = com.example.game.core.CddaFirearmSystem.supportedFireModes(slot.itemId)
+        if (supported.size <= 1) return
+        val next = com.example.game.core.CddaFirearmSystem.cycleFireMode(slot)
+        slots[slotIndex] = next
+        val mode = com.example.game.core.CddaFirearmSystem.fireModeOf(next)
+        audio.playLeverClick()
+        showToast("${com.example.game.core.ItemRegistry.nameOf(slot.itemId)} set to ${mode.label}", 0xFF38BDF8)
+        saveDirty = true
+        pushHudSnapshot()
+    }
+
+    fun cycleFirearmAmmoVariant(slotIndex: Int) {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG || slotIndex !in slots.indices) return
+        val slot = slots[slotIndex]
+        if (!com.example.game.core.CddaFirearmSystem.isFirearm(slot.itemId)) return
+        val supported = com.example.game.core.CddaFirearmSystem.supportedAmmoVariants(slot.itemId)
+        if (supported.size <= 1) return
+        val next = com.example.game.core.CddaFirearmSystem.cycleAmmoVariant(slot)
+        slots[slotIndex] = next
+        val variant = com.example.game.core.CddaFirearmSystem.ammoVariantOf(next)
+        audio.playLeverClick()
+        showToast("${com.example.game.core.ItemRegistry.nameOf(slot.itemId)} ammo: ${variant.label}", variant.accentHex)
+        saveDirty = true
+        pushHudSnapshot()
+    }
+
+    fun toggleEarplugs() {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        if (InventoryOps.countOf(slots, com.example.game.core.ItemId.EARPLUGS) <= 0 && !cddaSurvival.earplugsActive) {
+            showToast("Need Earplugs in pack", 0xFFF59E0B)
+            return
+        }
+        cddaSurvival.earplugsActive = !cddaSurvival.earplugsActive
+        audio.playLeverClick()
+        showToast(
+            if (cddaSurvival.earplugsActive) "Earplugs IN — muffled hearing & blast protection" else "Earplugs OUT",
+            if (cddaSurvival.earplugsActive) 0xFF22D3EE else 0xFF94A3B8,
+        )
+        saveDirty = true
+        pushHudSnapshot()
+    }
+
     fun handleRestOrSleep(hours: Float) {
         if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
         val (safe, reason) = zombieAndStealthSystem.evaluateSleepSafety()
@@ -1130,14 +1263,17 @@ class GameSimulation(
         val nearFire = isNearCampfire()
         val sheltered = zombieAndStealthSystem.isPlayerSheltered()
         val onCot = furnitureSystem.isNearCanvasCot()
+        val sleepQuality = evaluateSleepQualityNow()
+        val effectiveHours = if (sleepQuality.interruptedByNoise) minOf(hours, 0.5f) else hours
         val outcome = cddaSurvival.applyRest(
-            hours = hours,
+            hours = effectiveHours,
             nearCampfire = nearFire,
             sheltered = sheltered,
             onCot = onCot,
             healRateMultiplier = effectiveStats.healRateMultiplier,
+            quality = sleepQuality,
         )
-        val safeHours = hours.coerceIn(0.5f, 12f)
+        val safeHours = effectiveHours.coerceIn(0.5f, 12f)
         // Advance clock by real in-game hours (3600s/h) and scaled corpse revival timers
         worldElapsedSeconds += (safeHours * 3600.0)
         // Integrate rest weather & spoilage across hourly slices along the diurnal arc
@@ -1196,7 +1332,12 @@ class GameSimulation(
         refreshCddaMovementStats()
         if (outcome.survivalXp > 0) adjustSkillXp(com.example.game.core.SkillId.SURVIVAL, outcome.survivalXp, announce = false)
         audio.playPickup()
-        showToast(outcome.message, outcome.accentHex)
+        val toastMsg = when {
+            sleepQuality.interruptedByNoise -> "Sleep interrupted by loud noise! ${outcome.message}"
+            sleepQuality.earplugsBuffered -> "${outcome.message} · Earplugs buffered noise"
+            else -> outcome.message
+        }
+        showToast(toastMsg, if (sleepQuality.interruptedByNoise) 0xFFF59E0B else outcome.accentHex)
         saveDirty = true
         pushHudSnapshot()
     }
@@ -1684,6 +1825,11 @@ class GameSimulation(
                 if (oldId == BlockId.BUTCHER_RACK) {
                     cddaButchery.removeRack(wx, wy, wz)
                 }
+                if (BlockId.isWaterFixture(oldId) && oldId != newId) cddaWaterFixtures.removeAt(wx, wy, wz)
+                if ((oldId == BlockId.FUEL_BARREL || oldId == BlockId.GAS_PUMP) && oldId != newId) cddaFuelFixtures.removeAt(wx, wy, wz)
+                if (newId == BlockId.FUEL_BARREL && oldId != BlockId.FUEL_BARREL) {
+                    cddaFuelFixtures.setCharges(wx, wy, wz, 0, com.example.game.core.FuelFixtureManager.BARREL_CAPACITY)
+                }
                 if (oldId == BlockId.CAMPFIRE || oldId == BlockId.WOOD_STOVE) {
                     cddaBoilStations.removeAt(wx, wy, wz)
                 }
@@ -2167,6 +2313,7 @@ class GameSimulation(
                     pushHudSnapshot()
                 }
                 GameCommand.TriggerContextAction -> worldInteractionSystem.handleContextAction()
+                GameCommand.TriggerSecondaryContextAction -> worldInteractionSystem.handleSecondaryContextAction()
                 is GameCommand.Craft -> progressionAndLootSystem.handleCraft(cmd.recipeId, cmd.station)
                 GameCommand.CancelCraft -> progressionAndLootSystem.handleCancelCraft()
                 is GameCommand.EnchantHeldTool -> handleEnchantHeldTool(cmd.enchant)
@@ -2222,6 +2369,9 @@ class GameSimulation(
                 is GameCommand.ApplyMedicalTreatment -> applyCddaMedicalItem(cmd.itemId, cmd.targetLimb)
                 is GameCommand.DrinkHydration -> applyCddaHydrationItem(cmd.itemId)
                 is GameCommand.RestOrSleep -> handleRestOrSleep(cmd.hours)
+                is GameCommand.CycleFireMode -> cycleFirearmFireMode(cmd.slotIndex)
+                is GameCommand.CycleAmmoVariant -> cycleFirearmAmmoVariant(cmd.slotIndex)
+                GameCommand.ToggleEarplugs -> toggleEarplugs()
                 GameCommand.PulpNearbyCorpse -> {
                     val corpse = zombieAndStealthSystem.findNearbyUnpulpedCorpse()
                     if (corpse != null) {
@@ -2333,6 +2483,12 @@ class GameSimulation(
                 is GameCommand.DecantFluid -> tier5Handler.decantFluid(cmd.fromSlot, cmd.toSlot)
                 is GameCommand.DrinkLiquidSlot -> tier5Handler.drinkLiquidSlot(cmd.slotIndex)
                 is GameCommand.InteractHeatStation -> tier5Handler.handleInteractHeatStation(cmd.x, cmd.y, cmd.z, cmd.recipeKind, cmd.collect)
+                GameCommand.GatherNearbyBrass -> tier5Handler.gatherNearbyBrass()
+                is GameCommand.CleanBloodDecal -> tier5Handler.cleanBloodDecal(cmd.decalId)
+                is GameCommand.DrawWaterFixture -> tier5Handler.drawWaterFixture(cmd.x, cmd.y, cmd.z)
+                is GameCommand.SiphonFuelFixture -> tier5Handler.siphonFuelFixture(cmd.x, cmd.y, cmd.z)
+                is GameCommand.RefuelFuelBarrel -> tier5Handler.refuelFuelBarrel(cmd.x, cmd.y, cmd.z)
+                is GameCommand.SiphonGeneratorFuel -> tier5Handler.siphonGeneratorFuel(cmd.x, cmd.y, cmd.z)
                 GameCommand.ToggleLadderGrip -> handleToggleLadderGrip()
                 is GameCommand.ClimbFence -> progressionAndLootSystem.startClimbFence(cmd.x, cmd.y, cmd.z)
                 is GameCommand.OpenTerminal -> terminalHandler.openTerminal(cmd.x, cmd.y, cmd.z)
@@ -2739,6 +2895,44 @@ class GameSimulation(
             pushHudSnapshot()
         } else if (movedSector) {
             pushHudSnapshot()
+        }
+    }
+
+    private fun tickRainPuddles(dt: Float) {
+        if (worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        rainPuddleAccum += dt
+        if (rainPuddleAccum < 8.0f) return
+        rainPuddleAccum = 0f
+        val isRaining = weatherState.weather == com.example.game.core.WeatherKind.RAIN ||
+            weatherState.weather == com.example.game.core.WeatherKind.THUNDERSTORM
+        if (isRaining) {
+            val activeCount = cddaWaterFixtures.fixtures.count {
+                world.inBounds(it.key.x, it.key.y, it.key.z) && world.getBlock(it.key.x, it.key.y, it.key.z) == BlockId.RAIN_PUDDLE
+            }
+            if (activeCount >= 12) return
+            val px = kotlin.math.floor(playerX.toDouble()).toInt()
+            val py = kotlin.math.floor(playerY.toDouble()).toInt()
+            val pz = kotlin.math.floor(playerZ.toDouble()).toInt()
+            val bx = px + rng.nextInt(-10, 11)
+            val bz = pz + rng.nextInt(-10, 11)
+            if (world.inBounds(bx, py, bz) && world.getBlock(bx, py, bz) == BlockId.AIR && isSkyExposedAt(bx, py, bz)) {
+                val below = if (world.inBounds(bx, py - 1, bz)) world.getBlock(bx, py - 1, bz) else BlockId.AIR
+                if (below != BlockId.AIR && BlockRegistry.isFullCubeSolid(below) && below != BlockId.WATER && below != BlockId.LAVA) {
+                    world.setBlock(bx, py, bz, BlockId.RAIN_PUDDLE)
+                    cddaWaterFixtures.stateFor(bx, py, bz, BlockId.RAIN_PUDDLE)
+                }
+            }
+        } else if (cddaWaterFixtures.fixtures.isNotEmpty()) {
+            val iter = cddaWaterFixtures.fixtures.entries.iterator()
+            while (iter.hasNext()) {
+                val (c, _) = iter.next()
+                if (!world.inBounds(c.x, c.y, c.z)) continue
+                if (world.getBlock(c.x, c.y, c.z) == BlockId.RAIN_PUDDLE && rng.nextFloat() < 0.08f) {
+                    world.setBlock(c.x, c.y, c.z, BlockId.AIR)
+                    iter.remove()
+                    break
+                }
+            }
         }
     }
 }

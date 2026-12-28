@@ -387,6 +387,7 @@ sealed interface GameCommand {
     data object ToggleSprint : GameCommand
     data class SetSprint(val sprinting: Boolean) : GameCommand
     data object TriggerContextAction : GameCommand
+    data object TriggerSecondaryContextAction : GameCommand
     data class Craft(val recipeId: String, val station: CraftStation = CraftStation.WORKBENCH) : GameCommand
     data object CancelCraft : GameCommand
     data class EnchantHeldTool(val enchant: Int) : GameCommand
@@ -527,6 +528,15 @@ sealed interface GameCommand {
     data class CyclePowerNodeParam(val x: Int, val y: Int, val z: Int) : GameCommand
     data class AttachFirearmMod(val firearmSlotIndex: Int, val modId: FirearmModId) : GameCommand
     data class DetachFirearmMod(val firearmSlotIndex: Int, val modId: FirearmModId) : GameCommand
+    data class CycleFireMode(val slotIndex: Int) : GameCommand
+    data class CycleAmmoVariant(val slotIndex: Int) : GameCommand
+    data object ToggleEarplugs : GameCommand
+    data object GatherNearbyBrass : GameCommand
+    data class CleanBloodDecal(val decalId: Int) : GameCommand
+    data class DrawWaterFixture(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class SiphonFuelFixture(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class RefuelFuelBarrel(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class SiphonGeneratorFuel(val x: Int, val y: Int, val z: Int) : GameCommand
 }
 
 enum class SewingKitChoice {
@@ -680,6 +690,7 @@ data class HudSnapshot(
     val slowSeconds: Float = 0f,
     val gamepadConnected: Boolean = false,
     val contextPrompt: ContextActionPrompt? = null,
+    val secondaryContextPrompt: ContextActionPrompt? = null,
     val hitFlashAlpha: Float = 0f,
     val voidRescueAlpha: Float = 0f,
     val dayTimeLabel: String = "Day",

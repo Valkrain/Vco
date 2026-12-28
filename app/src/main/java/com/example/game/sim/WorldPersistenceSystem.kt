@@ -119,10 +119,15 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.cddaTraps.clear()
         sim.cddaPowerGrid.clear()
         sim.cddaAgriculture.clear()
+        sim.cddaBloodDecals.clear()
+        sim.cddaFloorBrass.clear()
+        sim.cddaWaterFixtures.clear()
+        sim.cddaFuelFixtures.clear()
         sim.cddaMetabolism.reset()
         sim.cddaPreservation.reset()
         sim.cddaFireAndSmoke.reset()
         sim.world.litWorklightCoords = emptySet()
+        sim.world.darkenedLightCoords = emptySet()
         sim.worldUnlockLedger.clear()
         sim.cddaCraftQueue.clear()
         sim.cddaButchery.reset()
@@ -131,6 +136,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.activeTerminalCoord = null
         sim.activeTerminalShowLogs = false
         sim.terminalFlags.clear()
+        sim.lockedDownDoors.clear()
+        sim.silencedAlarms.clear()
         sim.inspectedPowerNodeCoord = null
         sim.isGrippingLadder = false
         sim.grippedLadderCoord = null
@@ -504,6 +511,15 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 ),
             )
             sim.cddaAgriculture.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "AGRI"))
+            sim.cddaBloodDecals.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "BLD").orEmpty())
+            sim.cddaFloorBrass.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "BRS").orEmpty())
+            sim.cddaWaterFixtures.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "WFX").orEmpty())
+            sim.cddaFuelFixtures.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "FFX").orEmpty())
+            sim.world.darkenedLightCoords = decodeCoordSet(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "DLT"))
+            sim.lockedDownDoors.clear()
+            sim.lockedDownDoors.addAll(decodeCoordSet(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "LKD")))
+            sim.silencedAlarms.clear()
+            sim.silencedAlarms.addAll(decodeCoordSet(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "SAL")))
             sim.inspectedPowerNodeCoord = null
             sim.refreshCddaMovementStats()
             sim.syncScalarHealthFromLimbs()
@@ -514,10 +530,15 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.cddaTraps.clear()
             sim.cddaPowerGrid.clear()
             sim.cddaAgriculture.clear()
+            sim.cddaBloodDecals.clear()
+            sim.cddaFloorBrass.clear()
+            sim.cddaWaterFixtures.clear()
+            sim.cddaFuelFixtures.clear()
             sim.cddaMetabolism.reset()
             sim.cddaPreservation.reset()
             sim.cddaFireAndSmoke.reset()
             sim.world.litWorklightCoords = emptySet()
+            sim.world.darkenedLightCoords = emptySet()
             sim.worldUnlockLedger.clear()
             sim.cddaCraftQueue.clear()
             sim.cddaButchery.reset()
@@ -526,6 +547,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.activeTerminalCoord = null
             sim.activeTerminalShowLogs = false
             sim.terminalFlags.clear()
+            sim.lockedDownDoors.clear()
+            sim.silencedAlarms.clear()
             sim.inspectedPowerNodeCoord = null
         }
         sim.terminalLockouts.clear()
@@ -963,6 +986,13 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                     com.example.game.core.CddaTerminalSystem.serializeFlags(sim.terminalFlags)
                 } else "",
                 agricultureBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaAgriculture.serialize() else "",
+                bloodDecalsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaBloodDecals.serialize() else "",
+                floorBrassBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaFloorBrass.serialize() else "",
+                waterFixturesBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaWaterFixtures.serialize() else "",
+                fuelFixturesBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaFuelFixtures.serialize() else "",
+                darkenedLightsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) encodeCoordSet(sim.world.darkenedLightCoords) else "",
+                lockedDownDoorsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) encodeCoordSet(sim.lockedDownDoors) else "",
+                silencedAlarmsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) encodeCoordSet(sim.silencedAlarms) else "",
             ),
         )
         sim.onRequestSave(
@@ -1082,6 +1112,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 slowSeconds = sim.slowTimer,
                 gamepadConnected = sim.input.gamepadConnected,
                 contextPrompt = sim.worldInteractionSystem.computeContextPrompt(),
+                secondaryContextPrompt = sim.worldInteractionSystem.computeSecondaryContextPrompt(),
                 hitFlashAlpha = sim.hitFlashAlpha,
                 voidRescueAlpha = sim.voidRescueAlpha,
                 dayTimeLabel = timeLabel,
@@ -1154,7 +1185,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 nearbyGroundDrops = sim.progressionAndLootSystem.nearbyGroundDropsHud(),
                 bodyMedical = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                     val (canSleep, sleepReason) = sim.zombieAndStealthSystem.evaluateSleepSafety()
-                    sim.cddaSurvival.toHudState(canSleep, sleepReason)
+                    sim.cddaSurvival.toHudState(canSleep, sleepReason, sim.evaluateSleepQualityNow())
                 } else {
                     sim.cddaSurvival.toHudState(canSleepSafely = true, sleepBlockedReason = "")
                 },
@@ -1356,5 +1387,24 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         slots[com.example.game.core.ArmorSlot.BOOTS.slotIndex] = com.example.game.core.CddaClothingAndArmor.initializedSlot(ItemId.CANVAS_BOOTS)
         slots[com.example.game.core.ArmorSlot.BACK.slotIndex] = com.example.game.core.CddaClothingAndArmor.initializedSlot(ItemId.SCAVENGER_BACKPACK)
         return 1
+    }
+
+    private fun encodeCoordSet(coords: Set<com.example.game.core.ContainerCoord>): String {
+        if (coords.isEmpty()) return ""
+        return coords.joinToString(",") { "${it.x}:${it.y}:${it.z}" }
+    }
+
+    private fun decodeCoordSet(raw: String?): Set<com.example.game.core.ContainerCoord> {
+        if (raw.isNullOrBlank()) return emptySet()
+        val out = HashSet<com.example.game.core.ContainerCoord>()
+        for (part in raw.split(',')) {
+            val t = part.split(':')
+            if (t.size != 3) continue
+            val x = t[0].toIntOrNull() ?: continue
+            val y = t[1].toIntOrNull() ?: continue
+            val z = t[2].toIntOrNull() ?: continue
+            out.add(com.example.game.core.ContainerCoord(x, y, z))
+        }
+        return out
     }
 }

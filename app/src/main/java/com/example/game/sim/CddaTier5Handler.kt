@@ -500,6 +500,7 @@ internal class CddaTier5Handler(private val sim: GameSimulation) {
             8,
             0f,
         )
+        sim.cddaBloodDecals.addDecal(corpse.x, corpse.y, corpse.z, intensity = if (fieldDressOnly) 0.78f else 1.0f, variant = corpse.id and 3)
 
         val parts = ArrayList<String>(outcome.drops.size)
         for (d in outcome.drops) {
@@ -654,6 +655,7 @@ internal class CddaTier5Handler(private val sim: GameSimulation) {
             8,
             0f,
         )
+        sim.cddaBloodDecals.addDecal(corpse.x, corpse.y, corpse.z, intensity = 0.92f, variant = corpse.id and 3)
 
         val parts = ArrayList<String>(outcome.drops.size)
         for (d in outcome.drops) {
@@ -1126,5 +1128,179 @@ internal class CddaTier5Handler(private val sim: GameSimulation) {
             }
         }
         return best
+    }
+
+    fun cleanBloodDecal(decalId: Int): Boolean {
+        val target = sim.cddaBloodDecals.decals.firstOrNull { it.id == decalId }
+            ?: sim.cddaBloodDecals.findNearestWithin(sim.playerX, sim.playerY, sim.playerZ, maxDist = 1.9f)
+            ?: return false
+        if (!sim.isBlockWithinCloseReach(target.x, target.y, target.z)) {
+            sim.notifyTooFarToInteract()
+            return false
+        }
+        val ragIdx = sim.slots.indexOfFirst { it.itemId == ItemId.CLOTH_RAG && it.count > 0 }
+        val consumedRag = if (ragIdx >= 0) {
+            val s = sim.slots[ragIdx]
+            sim.slots[ragIdx] = if (s.count <= 1) InventorySlot() else s.copy(count = s.count - 1)
+            true
+        } else {
+            false
+        }
+        val removed = sim.cddaBloodDecals.removeById(target.id)
+        if (!removed) return false
+        sim.zombieAndStealthSystem.scentCells.removeAll {
+            kotlin.math.abs(it.x - (target.x + 0.5f)) <= 0.8f &&
+                kotlin.math.abs(it.z - (target.z + 0.5f)) <= 0.8f
+        }
+        sim.advanceCddaTime(if (consumedRag) 6f else 14f)
+        sim.audio.playPickup()
+        sim.showToast(if (consumedRag) "Wiped blood stain clean (used 1 Cloth Rag)" else "Scrubbed blood stain away", 0xFF34D399)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+        return true
+    }
+
+    fun drawWaterFixture(x: Int, y: Int, z: Int): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
+            sim.notifyTooFarToInteract()
+            return false
+        }
+        if (!sim.world.inBounds(x, y, z)) return false
+        val bid = sim.world.getBlock(x, y, z)
+        if (!com.example.game.core.BlockId.isWaterFixture(bid)) return false
+        val outcome = sim.cddaWaterFixtures.drawWater(x, y, z, bid, sim.slots, maxPull = 2)
+        if (outcome.succeeded) {
+            if (bid == com.example.game.core.BlockId.RAIN_PUDDLE && outcome.depleted) {
+                sim.world.setBlock(x, y, z, com.example.game.core.BlockId.AIR)
+                sim.cddaWaterFixtures.removeAt(x, y, z)
+            }
+            val elapsed = com.example.game.core.CddaMovementAndTime.actionSeconds(
+                com.example.game.core.CddaMovementAndTime.COST_COLLECT_WATER,
+                sim.cddaSpeed,
+            )
+            sim.advanceCddaTime(elapsed)
+            sim.adjustSkillXp(SkillId.SURVIVAL, 4, announce = false)
+            sim.audio.playPickup()
+            sim.showToast("${outcome.message} (+${"%.1f".format(elapsed)}s)", outcome.accentHex)
+            sim.refreshCddaMovementStats()
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+            return true
+        }
+        sim.showToast(outcome.message, outcome.accentHex)
+        sim.pushHudSnapshot()
+        return false
+    }
+
+    fun siphonFuelFixture(x: Int, y: Int, z: Int): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
+            sim.notifyTooFarToInteract()
+            return false
+        }
+        if (!sim.world.inBounds(x, y, z)) return false
+        val bid = sim.world.getBlock(x, y, z)
+        val outcome = sim.cddaFuelFixtures.siphonIntoInventory(x, y, z, bid, sim.slots, maxPull = 4)
+        if (outcome.succeeded) {
+            sim.advanceCddaTime(12f)
+            sim.adjustSkillXp(SkillId.MECHANICS, 5, announce = false)
+            sim.audio.playPickup()
+            sim.showToast(outcome.message, outcome.accentHex)
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+            return true
+        }
+        sim.showToast(outcome.message, outcome.accentHex)
+        sim.pushHudSnapshot()
+        return false
+    }
+
+    fun refuelFuelBarrel(x: Int, y: Int, z: Int): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
+            sim.notifyTooFarToInteract()
+            return false
+        }
+        if (!sim.world.inBounds(x, y, z)) return false
+        val bid = sim.world.getBlock(x, y, z)
+        val outcome = sim.cddaFuelFixtures.refuelBarrelFromInventory(x, y, z, bid, sim.slots, maxPush = 4)
+        if (outcome.succeeded) {
+            sim.advanceCddaTime(10f)
+            sim.audio.playPickup()
+            sim.showToast(outcome.message, outcome.accentHex)
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+            return true
+        }
+        sim.showToast(outcome.message, outcome.accentHex)
+        sim.pushHudSnapshot()
+        return false
+    }
+
+    fun siphonGeneratorFuel(x: Int, y: Int, z: Int): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
+            sim.notifyTooFarToInteract()
+            return false
+        }
+        if (!sim.cddaFuelFixtures.hasSiphonPump(sim.slots)) {
+            sim.showToast("Need Siphon Pump to siphon generator fuel", 0xFFF59E0B)
+            sim.pushHudSnapshot()
+            return false
+        }
+        val node = sim.cddaPowerGrid.nodeAt(x, y, z) ?: return false
+        val availableCharges = (node.fuelPercent / 10f).toInt().coerceAtLeast(0)
+        if (availableCharges <= 0) {
+            sim.showToast("Generator fuel tank is too low to siphon", 0xFFF59E0B)
+            sim.pushHudSnapshot()
+            return false
+        }
+        val targetPull = minOf(availableCharges, 3)
+        val poured = sim.cddaFuelFixtures.depositFuelIntoSlots(sim.slots, com.example.game.core.FluidKind.GASOLINE, targetPull)
+        if (poured <= 0) {
+            sim.showToast("Need a Fuel Can with free space", 0xFFF59E0B)
+            sim.pushHudSnapshot()
+            return false
+        }
+        sim.cddaPowerGrid.siphonGeneratorFuel(x, y, z, poured * 10f)
+        sim.advanceCddaTime(10f)
+        sim.audio.playPickup()
+        sim.showToast("Siphoned ${poured}× Gasoline from generator", 0xFFF59E0B)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+        return true
+    }
+
+    fun gatherNearbyBrass(): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        val available = sim.cddaFloorBrass.countCasingsWithin(sim.playerX, sim.playerY, sim.playerZ, maxDist = 2.0f)
+        if (available.total <= 0) return false
+        val gathered = sim.cddaFloorBrass.gatherCasingsWithin(sim.playerX, sim.playerY, sim.playerZ, maxDist = 2.0f, maxTake = 32)
+        if (gathered.total <= 0) return false
+        val addedBrass = if (gathered.brass > 0) sim.addCddaItem(ItemId.BRASS_CASING, gathered.brass) else 0
+        val addedHulls = if (gathered.hulls > 0) sim.addCddaItem(ItemId.SHOTGUN_HULL, gathered.hulls) else 0
+        val leftBrass = gathered.brass - addedBrass
+        val leftHulls = gathered.hulls - addedHulls
+        if (leftBrass > 0 || leftHulls > 0) {
+            val fx = kotlin.math.floor(sim.playerX.toDouble()).toInt()
+            val fy = kotlin.math.floor(sim.playerY.toDouble()).toInt()
+            val fz = kotlin.math.floor(sim.playerZ.toDouble()).toInt()
+            sim.cddaFloorBrass.ejectCasing(fx, fy, fz, brass = leftBrass, hulls = leftHulls)
+        }
+        if (addedBrass + addedHulls <= 0) {
+            sim.showToast("Pack full — free a slot to gather casings", 0xFFF59E0B)
+            sim.pushHudSnapshot()
+            return false
+        }
+        val parts = ArrayList<String>(2)
+        if (addedBrass > 0) parts += "${addedBrass}× Brass"
+        if (addedHulls > 0) parts += "${addedHulls}× Hull${if (addedHulls == 1) "" else "s"}"
+        sim.advanceCddaTime(3f)
+        sim.audio.playPickup()
+        sim.showToast("Gathered ${parts.joinToString(" & ")}", 0xFFF2D680)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+        return true
     }
 }

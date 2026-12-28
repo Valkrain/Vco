@@ -31,6 +31,9 @@ enum class TerminalActionKind(val bit: Int) {
     UNLOCK_SECURITY(2),
     DISARM_TRAPS(4),
     READ_LOGS_SALVAGE(8),
+    TOGGLE_LIGHTS(16),
+    LOCKDOWN_DOORS(32),
+    SHUTDOWN_ALARMS(64),
 }
 
 data class TerminalLoreEntry(
@@ -51,6 +54,12 @@ data class TerminalHudState(
     val lore: TerminalLoreEntry,
     val nearbyLockedCount: Int,
     val nearbyTrapCount: Int,
+    val lightsOff: Boolean = false,
+    val nearbyLightCount: Int = 0,
+    val doorsLockedDown: Boolean = false,
+    val nearbyDoorCount: Int = 0,
+    val alarmsSilenced: Boolean = false,
+    val nearbyAlarmCount: Int = 0,
 )
 
 /**

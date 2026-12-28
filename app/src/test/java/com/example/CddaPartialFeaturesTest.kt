@@ -109,9 +109,18 @@ class CddaPartialFeaturesTest {
         )
         val extracted = CddaLockSystem.extractMetaSection(merged, "TERM")
         val restored = CddaTerminalSystem.deserializeFlags(extracted)
-        for (action in TerminalActionKind.entries) {
+        val oneShotActions = listOf(
+            TerminalActionKind.DOWNLOAD_INTEL,
+            TerminalActionKind.UNLOCK_SECURITY,
+            TerminalActionKind.DISARM_TRAPS,
+            TerminalActionKind.READ_LOGS_SALVAGE,
+        )
+        for (action in oneShotActions) {
             assertTrue("Expected $action restored", CddaTerminalSystem.hasFlag(restored, coord, action))
         }
+        assertFalse(CddaTerminalSystem.hasFlag(restored, coord, TerminalActionKind.TOGGLE_LIGHTS))
+        assertFalse(CddaTerminalSystem.hasFlag(restored, coord, TerminalActionKind.LOCKDOWN_DOORS))
+        assertFalse(CddaTerminalSystem.hasFlag(restored, coord, TerminalActionKind.SHUTDOWN_ALARMS))
 
         for (district in listOf(UrbanDistrict.INDUSTRIAL, UrbanDistrict.COMMERCIAL, UrbanDistrict.RESIDENTIAL)) {
             val lore = CddaTerminalSystem.loreFor(district, 12345L, 10, 20)

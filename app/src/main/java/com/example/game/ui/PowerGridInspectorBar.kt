@@ -249,6 +249,12 @@ internal fun PowerGridInspectorBar(
                 ) {
                     Text("Refuel (+50%)", color = SolarGold, fontWeight = FontWeight.Bold)
                 }
+                OutlinedButton(
+                    onClick = { onCommand(GameCommand.SiphonGeneratorFuel(inspector.x, inspector.y, inspector.z)) },
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("btn_siphon_generator"),
+                ) {
+                    Text("Siphon Fuel", color = GridCyan, fontWeight = FontWeight.Bold)
+                }
             }
             if (inspector.nodeKind == PowerNodeKind.CHARGING_STATION) {
                 OutlinedButton(

@@ -297,6 +297,24 @@ private fun MetabolismStatusCard(
                 modifier = Modifier.testTag("metabolism_infection_alert"),
             )
         }
+        if (metabolism.hasFoodPoisoning) {
+            Text(
+                text = "Food Poisoning (${metabolism.foodPoisoningSeconds}s) — Take Charcoal Tabs",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFF84CC16),
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.testTag("metabolism_food_poisoning_alert"),
+            )
+        }
+        if (metabolism.hasParasites) {
+            Text(
+                text = "Parasites (${metabolism.parasiteSeverity}%) — Take Antiparasitic Meds",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFFA855F7),
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.testTag("metabolism_parasites_alert"),
+            )
+        }
         if (metabolism.warningTip.isNotEmpty()) {
             Text(
                 text = metabolism.warningTip,
@@ -377,6 +395,20 @@ private fun MedicalSummaryBanner(
                     text = stringResource(R.string.medical_infection_badge, body.systemicInfectionPercent),
                     accent = ArcaneAmethyst,
                     tag = "medical_infection_badge",
+                )
+            }
+            if (body.tinnitusSeconds > 0) {
+                StatusBadgeChip(
+                    text = stringResource(R.string.medical_tinnitus_badge, body.tinnitusSeconds),
+                    accent = Color(0xFFF59E0B),
+                    tag = "medical_tinnitus_badge",
+                )
+            }
+            if (body.earplugsActive) {
+                StatusBadgeChip(
+                    text = stringResource(R.string.medical_earplugs_badge),
+                    accent = Color(0xFF22D3EE),
+                    tag = "medical_earplugs_badge",
                 )
             }
             if (body.grabbedSeconds > 0.05f) {
@@ -880,6 +912,37 @@ private fun SurvivalVitalsAndRestCard(
             }
         }
 
+        val sqAccent = Color(body.sleepQualityTier.accentHex)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(sqAccent.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                .border(1.dp, sqAccent.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 8.dp, vertical = 5.dp)
+                .testTag("medical_sleep_quality_pill"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.medical_sleep_quality,
+                    body.sleepQualityTier.label,
+                    body.sleepQualityScore,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = sqAccent,
+                fontWeight = FontWeight.Bold,
+            )
+            if (body.sleepQualitySummary.isNotBlank()) {
+                Text(
+                    text = body.sleepQualitySummary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedMist,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (!body.canSleepSafely && body.sleepBlockedReason.isNotBlank()) {
             Row(
                 modifier = Modifier

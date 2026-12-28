@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Pause
@@ -943,6 +944,29 @@ internal fun BoxScope.HudTopChrome(
                             ) {
                                 Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = VoidEmerald, modifier = Modifier.size(18.dp))
                                 Text(prompt.text.asString(), style = MaterialTheme.typography.labelLarge, color = CrispIvory)
+                            }
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = hud.secondaryContextPrompt != null,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        hud.secondaryContextPrompt?.let { prompt ->
+                            Row(
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(ObsidianSlatePanel.copy(alpha = 0.94f))
+                                    .border(1.5.dp, SolarGold, RoundedCornerShape(24.dp))
+                                    .testTag("btn_context_secondary_action")
+                                    .clickable { onCommand(GameCommand.TriggerSecondaryContextAction) }
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Rounded.LocalGasStation, contentDescription = null, tint = SolarGold, modifier = Modifier.size(18.dp))
+                                Text(prompt.text.asString(), style = MaterialTheme.typography.labelLarge, color = SolarGold)
                             }
                         }
                     }

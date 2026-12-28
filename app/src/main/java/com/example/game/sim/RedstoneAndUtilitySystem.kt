@@ -73,6 +73,11 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             sim.notifyTooFarToInteract("Move closer to operate door")
             return
         }
+        if (com.example.game.core.ContainerCoord(x, y, z) in sim.lockedDownDoors) {
+            sim.audio.playLeverClick()
+            sim.showToast("Door sealed by terminal lockdown", 0xFFEF4444)
+            return
+        }
         val packed = GrowthNode.packCoord(x, y, z)
         val cur = sim.blockStates[packed] ?: 0
         val next = cur xor 1

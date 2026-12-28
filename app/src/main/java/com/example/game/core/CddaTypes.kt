@@ -135,8 +135,17 @@ object CddaTileId {
     const val ZOMBIE_WOUNDED_FLESH = 382
     const val ZOMBIE_PULPED_REMAINS = 383
     const val ZOMBIE_BONE_SPIKE = 384
+    // Water fixtures, fuel infrastructure, blood & brass overlays (385..392)
+    const val RAIN_PUDDLE = 385
+    const val TOILET_PORCELAIN = 386
+    const val SINK_PORCELAIN = 387
+    const val FUEL_BARREL_SIDE = 388
+    const val FUEL_BARREL_TOP = 389
+    const val GAS_PUMP_FRONT = 390
+    const val BLOOD_DECAL = 391
+    const val BRASS_CASING_DECAL = 392
     const val FIRST = 256
-    const val LAST = 384
+    const val LAST = 392
 }
 
 /** Content scope separates fantasy Skyblock/Survival content from grounded CDDA urban content. */

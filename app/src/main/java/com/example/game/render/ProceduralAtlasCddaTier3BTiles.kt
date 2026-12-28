@@ -32,6 +32,14 @@ internal object ProceduralAtlasCddaTier3BTiles {
         paintSmokingRack(c, CddaTileId.SMOKING_RACK)
         paintAshDebris(c, CddaTileId.ASH_DEBRIS)
         paintButcherRack(c, CddaTileId.BUTCHER_RACK)
+        paintRainPuddle(c, CddaTileId.RAIN_PUDDLE)
+        paintPorcelainFixture(c, CddaTileId.TOILET_PORCELAIN, isSink = false)
+        paintPorcelainFixture(c, CddaTileId.SINK_PORCELAIN, isSink = true)
+        paintFuelBarrelSide(c, CddaTileId.FUEL_BARREL_SIDE)
+        paintFuelBarrelTop(c, CddaTileId.FUEL_BARREL_TOP)
+        paintGasPumpFront(c, CddaTileId.GAS_PUMP_FRONT)
+        paintBloodDecal(c, CddaTileId.BLOOD_DECAL)
+        paintBrassCasingDecal(c, CddaTileId.BRASS_CASING_DECAL)
     }
 
     private fun paintBearTrap(c: AtlasCanvas, tid: Int) {
@@ -251,5 +259,112 @@ internal object ProceduralAtlasCddaTier3BTiles {
         c.paintRect64(tid, 19f, 34f, 29f, 52f, 0.8f, 0xFF991B1B.toInt())
         c.paintRect64(tid, 36f, 36f, 45f, 50f, 0.8f, 0xFFB91C1C.toInt())
         c.paintBevel64(tid, 0xFF94A3B8.toInt(), 0xFF281A0E.toInt())
+    }
+
+    private fun paintRainPuddle(c: AtlasCanvas, tid: Int) {
+        c.clearTile(tid, 0x00000000)
+        c.clearHeightTile(tid, 0.25f)
+        // Translucent organic puddle pool with cel sky reflection
+        c.paintCircle64(tid, 28f, 33f, 20f, 0xB8215A78.toInt())
+        c.paintCircle64(tid, 40f, 29f, 15f, 0xB8215A78.toInt())
+        c.paintCircle64(tid, 24f, 30f, 16f, 0xC83889AD.toInt())
+        c.paintCircle64(tid, 38f, 28f, 11f, 0xC83889AD.toInt())
+        c.paintLine64(tid, 17f, 25f, 33f, 22f, 2.0f, 0xB8A6E3F7.toInt())
+        c.paintLine64(tid, 31f, 34f, 44f, 32f, 1.4f, 0x888EDDF5.toInt())
+    }
+
+    private fun paintPorcelainFixture(c: AtlasCanvas, tid: Int, isSink: Boolean) {
+        c.fillCelBands(tid, 0xFFA7B8C5.toInt(), 0xFFCFDCE5.toInt(), 0xFFE8F0F5.toInt(), if (isSink) 3871 else 3861, period = 7)
+        c.clearHeightTile(tid, 0.56f)
+        if (isSink) {
+            c.paintRect64(tid, 12f, 14f, 52f, 48f, 4f, 0xFF28303B.toInt())
+            c.paintRect64(tid, 15f, 17f, 49f, 45f, 3f, 0xFF3E6F88.toInt())
+            c.paintCircle64(tid, 32f, 31f, 4.5f, 0xFF1E293B.toInt())
+            c.paintRect64(tid, 28f, 6f, 36f, 18f, 2f, 0xFF94A3B8.toInt())
+            c.paintLine64(tid, 18f, 22f, 30f, 20f, 1.6f, 0xFF93D5EE.toInt())
+        } else {
+            c.paintCircle64(tid, 32f, 34f, 18f, 0xFF28303B.toInt())
+            c.paintCircle64(tid, 32f, 34f, 15f, 0xFF537B8E.toInt())
+            c.paintCircle64(tid, 32f, 35f, 10f, 0xFF2B4F62.toInt())
+            c.paintRect64(tid, 14f, 6f, 50f, 18f, 2f, 0xFFB8C7D3.toInt())
+            c.paintRect64(tid, 20f, 9f, 28f, 13f, 1f, 0xFF94A3B8.toInt())
+        }
+        c.paintBevel64(tid, 0xFFF1F5F9.toInt(), 0xFF475569.toInt())
+    }
+
+    private fun paintFuelBarrelSide(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF7F1D1D.toInt(), 0xFFB91C1C.toInt(), 0xFFDC2626.toInt(), 3881, period = 6)
+        c.clearHeightTile(tid, 0.52f)
+        // Ribbed industrial steel drum bands + amber hazard stripe
+        c.paintRect64(tid, 0f, 12f, 64f, 17f, 0f, 0xFF450A0A.toInt())
+        c.paintRect64(tid, 0f, 47f, 64f, 52f, 0f, 0xFF450A0A.toInt())
+        c.paintRect64(tid, 0f, 25f, 64f, 39f, 0f, 0xFFD97706.toInt())
+        c.paintRect64(tid, 0f, 27f, 64f, 36f, 0f, 0xFFF59E0B.toInt())
+        // Bold dark hazard chevron
+        c.paintLine64(tid, 10f, 37f, 18f, 26f, 2.4f, 0xFF1F242B.toInt())
+        c.paintLine64(tid, 28f, 37f, 36f, 26f, 2.4f, 0xFF1F242B.toInt())
+        c.paintLine64(tid, 46f, 37f, 54f, 26f, 2.4f, 0xFF1F242B.toInt())
+        c.paintBevel64(tid, 0xFFEF4444.toInt(), 0xFF350808.toInt())
+    }
+
+    private fun paintFuelBarrelTop(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF6B1515.toInt(), 0xFF991B1B.toInt(), 0xFFC22727.toInt(), 3891, period = 6)
+        c.clearHeightTile(tid, 0.58f)
+        c.paintCircle64(tid, 32f, 32f, 24f, 0xFF450A0A.toInt())
+        c.paintCircle64(tid, 32f, 32f, 21f, 0xFF991B1B.toInt())
+        // Brass bung cap + vent plug
+        c.paintCircle64(tid, 22f, 24f, 6f, 0xFF282F38.toInt())
+        c.paintCircle64(tid, 22f, 24f, 4.2f, 0xFFD4A64A.toInt())
+        c.paintCircle64(tid, 42f, 39f, 4f, 0xFF282F38.toInt())
+        c.paintCircle64(tid, 42f, 39f, 2.6f, 0xFF94A3B8.toInt())
+        c.paintBevel64(tid, 0xFFDC2626.toInt(), 0xFF2A0808.toInt())
+    }
+
+    private fun paintGasPumpFront(c: AtlasCanvas, tid: Int) {
+        c.fillCelBands(tid, 0xFF8C1D1D.toInt(), 0xFFC82D2D.toInt(), 0xFFE14B4B.toInt(), 3901, period = 7)
+        c.clearHeightTile(tid, 0.55f)
+        // Weathered cream dial window & meter numerals
+        c.paintRect64(tid, 10f, 10f, 54f, 32f, 3f, 0xFF282F38.toInt())
+        c.paintRect64(tid, 13f, 13f, 51f, 29f, 2f, 0xFFEFE6CE.toInt())
+        c.paintRect64(tid, 16f, 16f, 48f, 21f, 1f, 0xFF1E293B.toInt())
+        c.paintLine64(tid, 19f, 18.5f, 39f, 18.5f, 1.5f, 0xFFF59E0B.toInt())
+        // Station cream waist band + nozzle slot
+        c.paintRect64(tid, 6f, 38f, 58f, 48f, 1f, 0xFFE8DCC2.toInt())
+        c.paintRect64(tid, 24f, 50f, 40f, 58f, 2f, 0xFF1F242B.toInt())
+        c.paintBevel64(tid, 0xFFFCA5A5.toInt(), 0xFF3A0B0B.toInt())
+    }
+
+    private fun paintBloodDecal(c: AtlasCanvas, tid: Int) {
+        c.clearTile(tid, 0x00000000)
+        c.clearHeightTile(tid, 0.5f)
+        // Multi-lobed dark crimson splatter overlay with transparent edges
+        c.paintCircle64(tid, 32f, 32f, 15f, 0xE66F1016.toInt())
+        c.paintCircle64(tid, 20f, 25f, 9f, 0xE66F1016.toInt())
+        c.paintCircle64(tid, 44f, 38f, 8f, 0xE66F1016.toInt())
+        c.paintCircle64(tid, 28f, 45f, 7f, 0xDC7A141A.toInt())
+        c.paintCircle64(tid, 42f, 20f, 5.5f, 0xCC7A141A.toInt())
+        c.paintCircle64(tid, 13f, 38f, 3.8f, 0xCC8A181F.toInt())
+        c.paintCircle64(tid, 51f, 28f, 3.2f, 0xCC8A181F.toInt())
+        // Deeper coagulated pool core + wet specular glint
+        c.paintCircle64(tid, 31f, 31f, 9.5f, 0xF04A070B.toInt())
+        c.paintLine64(tid, 24f, 27f, 33f, 25f, 1.4f, 0xCCBF2A32.toInt())
+    }
+
+    private fun paintBrassCasingDecal(c: AtlasCanvas, tid: Int) {
+        c.clearTile(tid, 0x00000000)
+        c.clearHeightTile(tid, 0.5f)
+        // Scattered gleaming brass spent shell casings with dark ink silhouettes
+        val shells = arrayOf(
+            floatArrayOf(14f, 22f, 26f, 26f),
+            floatArrayOf(34f, 18f, 46f, 14f),
+            floatArrayOf(28f, 38f, 42f, 39f),
+            floatArrayOf(18f, 44f, 27f, 51f),
+            floatArrayOf(42f, 44f, 52f, 38f),
+        )
+        for (s in shells) {
+            c.paintLine64(tid, s[0], s[1], s[2], s[3], 4.0f, 0xFF282F38.toInt())
+            c.paintLine64(tid, s[0], s[1], s[2], s[3], 2.5f, 0xFFC89E44.toInt())
+            c.paintLine64(tid, s[0], s[1] - 0.8f, (s[0] + s[2]) * 0.5f, (s[1] + s[3]) * 0.5f - 0.8f, 1.0f, 0xFFF2D680.toInt())
+        }
     }
 }

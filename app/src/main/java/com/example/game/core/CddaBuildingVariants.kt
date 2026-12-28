@@ -566,6 +566,9 @@ object CddaBuildingVariants {
                 // Ground & upper room loot
                 c.put(u0 + 1, 1, v0 + 1, BlockId.SUPPLY_CRATE)
                 c.put(u1 - 1, 1, v0 + 1, BlockId.METAL_LOCKER)
+                // Ground-floor bathroom plumbing fixtures
+                c.put(u1 - 1, 1, v1 - 1, BlockId.TOILET)
+                c.put(u1 - 2, 1, v1 - 1, BlockId.SINK)
                 c.put(u0 + 1, 5, v0 + 1, BlockId.METAL_LOCKER)
                 c.put(u0 + 2, 5, v1 - 2, BlockId.SUPPLY_CRATE)
             }
@@ -685,6 +688,13 @@ object CddaBuildingVariants {
                 c.put(s1End + 2, 1, 3, BlockId.METAL_LOCKER)
                 c.put(s2End + 1, 1, 3, BlockId.TOOL_BIN)
                 c.put(w - 2, 1, 3, BlockId.SUPPLY_CRATE)
+                // Shop restroom & roadside fuel pump/barrel
+                c.put(s1End - 1, 1, 2, BlockId.TOILET)
+                c.put(s1End - 2, 1, 2, BlockId.SINK)
+                if (rDet % 2 == 0) {
+                    c.put(w - 2, 1, d - 1, BlockId.GAS_PUMP)
+                    c.put(1, 1, d - 1, BlockId.FUEL_BARREL)
+                }
                 // Rooftop HVAC box
                 c.fillRect(midU - 1, midU + 1, 7, 3, 5, BlockId.CORRUGATED_STEEL)
             }
@@ -815,6 +825,9 @@ object CddaBuildingVariants {
                 c.put(w - 3, 1, d - 4, BlockId.TOOL_BIN)
                 c.put(w - 4, 1, d - 4, BlockId.METAL_LOCKER)
                 c.put(midU, 1, midV, BlockId.SUPPLY_CRATE)
+                c.put(w - 3, 1, 2, BlockId.FUEL_BARREL)
+                c.put(w - 4, 1, 2, BlockId.FUEL_BARREL)
+                c.put(2, 1, 4, BlockId.SINK)
             }
             1 -> {
                 // Tall Steel Warehouse: pitched gable metal roof, dual loading docks, towering racks

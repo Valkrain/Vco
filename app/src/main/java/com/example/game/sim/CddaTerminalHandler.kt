@@ -63,6 +63,9 @@ internal class CddaTerminalHandler(private val sim: GameSimulation) {
             TerminalActionKind.UNLOCK_SECURITY -> executeUnlockSecurity(coord)
             TerminalActionKind.DISARM_TRAPS -> executeDisarmTraps(coord)
             TerminalActionKind.READ_LOGS_SALVAGE -> executeReadLogsSalvage(coord)
+            TerminalActionKind.TOGGLE_LIGHTS -> executeToggleLights(coord)
+            TerminalActionKind.LOCKDOWN_DOORS -> executeLockdownDoors(coord)
+            TerminalActionKind.SHUTDOWN_ALARMS -> executeShutdownAlarms(coord)
         }
         sim.saveDirty = true
         sim.pushHudSnapshot()
@@ -201,6 +204,139 @@ internal class CddaTerminalHandler(private val sim: GameSimulation) {
         }
     }
 
+    private fun isBuildingLightBlock(bid: Byte): Boolean =
+        bid == BlockId.LAB_FLUORESCENT ||
+            bid == BlockId.EMERGENCY_LIGHT_RED ||
+            bid == BlockId.GLOWSTONE ||
+            bid == BlockId.LANTERN ||
+            bid == BlockId.TORCH
+
+    private fun isAutomatableDoorBlock(bid: Byte): Boolean =
+        bid == BlockId.BUNKER_DOOR ||
+            bid == BlockId.REINFORCED_DOOR ||
+            bid == BlockId.WOOD_DOOR
+
+    private fun executeToggleLights(coord: ContainerCoord) {
+        val r = CddaTerminalSystem.SECURITY_ACTION_RADIUS
+        val coords = ArrayList<ContainerCoord>()
+        for (dy in -4..4) {
+            val wy = coord.y + dy
+            for (dz in -r..r) {
+                val wz = coord.z + dz
+                for (dx in -r..r) {
+                    val wx = coord.x + dx
+                    if (!sim.world.inBounds(wx, wy, wz)) continue
+                    if (isBuildingLightBlock(sim.world.getBlock(wx, wy, wz))) {
+                        coords += ContainerCoord(wx, wy, wz)
+                    }
+                }
+            }
+        }
+        val turningOff = coords.isNotEmpty() && coords.none { it in sim.world.darkenedLightCoords }
+        val nextDark = sim.world.darkenedLightCoords.toMutableSet()
+        for (c in coords) {
+            val bid = sim.world.getBlock(c.x, c.y, c.z)
+            val litEm = com.example.game.core.VoxelLightProps.emissionFor(bid, furnaceLit = sim.world.furnacesLit)
+            if (turningOff) {
+                if (nextDark.add(c)) {
+                    sim.world.darkenedLightCoords = nextDark.toSet()
+                    com.example.game.core.VoxelLightEngine.refreshSourceAt(sim.world, c.x, c.y, c.z, litEm, 0)
+                }
+            } else {
+                if (nextDark.remove(c)) {
+                    sim.world.darkenedLightCoords = nextDark.toSet()
+                    com.example.game.core.VoxelLightEngine.refreshSourceAt(sim.world, c.x, c.y, c.z, 0, litEm)
+                }
+            }
+        }
+        sim.world.darkenedLightCoords = nextDark.toSet()
+        sim.audio.playLeverClick()
+        if (coords.isEmpty()) {
+            sim.showToast("No controllable lights in range", 0xFF94A3B8)
+        } else {
+            val state = if (turningOff) "OFF" else "ON"
+            sim.showToast("Building lights $state (${coords.size} fixture${if (coords.size == 1) "" else "s"})", if (turningOff) 0xFF94A3B8 else 0xFF34D399)
+        }
+    }
+
+    private fun executeLockdownDoors(coord: ContainerCoord) {
+        val r = CddaTerminalSystem.SECURITY_ACTION_RADIUS
+        val coords = ArrayList<ContainerCoord>()
+        for (dy in -4..4) {
+            val wy = coord.y + dy
+            for (dz in -r..r) {
+                val wz = coord.z + dz
+                for (dx in -r..r) {
+                    val wx = coord.x + dx
+                    if (!sim.world.inBounds(wx, wy, wz)) continue
+                    if (isAutomatableDoorBlock(sim.world.getBlock(wx, wy, wz))) {
+                        coords += ContainerCoord(wx, wy, wz)
+                    }
+                }
+            }
+        }
+        val locking = coords.isNotEmpty() && coords.none { it in sim.lockedDownDoors }
+        for (c in coords) {
+            val packed = GrowthNode.packCoord(c.x, c.y, c.z)
+            val cur = sim.blockStates[packed] ?: 0
+            if (locking) {
+                sim.lockedDownDoors.add(c)
+                sim.blockStates[packed] = BlockOrientation.withDoorLatched(cur, true)
+                sim.world.markCoordDirty(c.x, c.y, c.z)
+            } else {
+                sim.lockedDownDoors.remove(c)
+                sim.blockStates[packed] = BlockOrientation.withDoorLatched(cur, false)
+                sim.world.markCoordDirty(c.x, c.y, c.z)
+            }
+        }
+        sim.audio.playDoorToggle()
+        if (coords.isEmpty()) {
+            sim.showToast("No doors in lockdown range", 0xFF94A3B8)
+        } else {
+            sim.showToast(
+                if (locking) "Lockdown ENGAGED (${coords.size} door${if (coords.size == 1) "" else "s"} sealed)"
+                else "Lockdown LIFTED (${coords.size} door${if (coords.size == 1) "" else "s"} released)",
+                if (locking) 0xFFEF4444 else 0xFF34D399,
+            )
+        }
+    }
+
+    private fun executeShutdownAlarms(coord: ContainerCoord) {
+        val r = CddaTerminalSystem.SECURITY_ACTION_RADIUS
+        val coords = ArrayList<ContainerCoord>()
+        for (dy in -4..4) {
+            val wy = coord.y + dy
+            for (dz in -r..r) {
+                val wz = coord.z + dz
+                for (dx in -r..r) {
+                    val wx = coord.x + dx
+                    if (!sim.world.inBounds(wx, wy, wz)) continue
+                    if (sim.world.getBlock(wx, wy, wz) == BlockId.TRIPWIRE_ALARM) {
+                        coords += ContainerCoord(wx, wy, wz)
+                    }
+                }
+            }
+        }
+        val silencing = coords.isNotEmpty() && coords.none { it in sim.silencedAlarms }
+        for (c in coords) {
+            if (silencing) {
+                sim.silencedAlarms.add(c)
+            } else {
+                sim.silencedAlarms.remove(c)
+            }
+        }
+        sim.audio.playLeverClick()
+        if (coords.isEmpty()) {
+            sim.showToast("No tripwire alarms in range", 0xFF94A3B8)
+        } else {
+            sim.showToast(
+                if (silencing) "Alarms SILENCED (${coords.size} sensor${if (coords.size == 1) "" else "s"})"
+                else "Alarms RE-ARMED (${coords.size} sensor${if (coords.size == 1) "" else "s"})",
+                if (silencing) 0xFF34D399 else 0xFFF59E0B,
+            )
+        }
+    }
+
     fun buildHudState(): TerminalHudState? {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return null
         val coord = sim.activeTerminalCoord ?: return null
@@ -212,6 +348,12 @@ internal class CddaTerminalHandler(private val sim: GameSimulation) {
         val r = CddaTerminalSystem.SECURITY_ACTION_RADIUS
         var lockedCount = 0
         var trapCount = 0
+        var lightCount = 0
+        var darkLightCount = 0
+        var doorCount = 0
+        var lockedDoorCount = 0
+        var alarmCount = 0
+        var silencedAlarmCount = 0
         for (dy in -4..4) {
             val wy = coord.y + dy
             for (dz in -r..r) {
@@ -220,6 +362,19 @@ internal class CddaTerminalHandler(private val sim: GameSimulation) {
                     val wx = coord.x + dx
                     if (!sim.world.inBounds(wx, wy, wz)) continue
                     val bid = sim.world.getBlock(wx, wy, wz)
+                    val tc = ContainerCoord(wx, wy, wz)
+                    if (isBuildingLightBlock(bid)) {
+                        lightCount++
+                        if (tc in sim.world.darkenedLightCoords) darkLightCount++
+                    }
+                    if (isAutomatableDoorBlock(bid)) {
+                        doorCount++
+                        if (tc in sim.lockedDownDoors) lockedDoorCount++
+                    }
+                    if (bid == BlockId.TRIPWIRE_ALARM) {
+                        alarmCount++
+                        if (tc in sim.silencedAlarms) silencedAlarmCount++
+                    }
                     when {
                         BlockId.isCddaTrap(bid) -> trapCount++
                         (bid == BlockId.SECURITY_SAFE || bid == BlockId.METAL_LOCKER || bid == BlockId.TOOL_BIN) &&
@@ -245,6 +400,12 @@ internal class CddaTerminalHandler(private val sim: GameSimulation) {
             lore = CddaTerminalSystem.loreFor(district, sim.world.worldSeed, coord.x, coord.z),
             nearbyLockedCount = lockedCount,
             nearbyTrapCount = trapCount,
+            lightsOff = lightCount > 0 && darkLightCount > 0,
+            nearbyLightCount = lightCount,
+            doorsLockedDown = doorCount > 0 && lockedDoorCount > 0,
+            nearbyDoorCount = doorCount,
+            alarmsSilenced = alarmCount > 0 && silencedAlarmCount > 0,
+            nearbyAlarmCount = alarmCount,
         )
     }
 }

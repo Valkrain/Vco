@@ -55,6 +55,19 @@ internal object CddaTier3BSprites {
             IconStyle.SINEW_FIBER -> paintSinew(b)
             IconStyle.LAMP_OIL -> paintLampOil(b)
             IconStyle.BUTCHER_RACK_ICON -> paintButcherRack(b)
+            IconStyle.RAW_HEART -> paintOrganHeart(b)
+            IconStyle.RAW_LIVER -> paintOrganLiver(b)
+            IconStyle.RAW_KIDNEY -> paintOrganKidney(b)
+            IconStyle.SIPHON_PUMP -> paintSiphonPump(b)
+            IconStyle.FUEL_BARREL_ICON -> paintFuelBarrelIcon(b)
+            IconStyle.BRASS_CASING -> paintBrassCasingIcon(b)
+            IconStyle.BRASS_CATCHER_MOD -> paintBrassCatcherIcon(b)
+            IconStyle.EARPLUGS -> paintEarplugsIcon(b)
+            IconStyle.AMMO_AP -> paintAmmoVariantIcon(b, tipColor = 0xFF38BDF8.toInt(), tipHi = 0xFFBAE6FD.toInt(), hullBase = def.secondaryColor)
+            IconStyle.AMMO_HP -> paintAmmoVariantIcon(b, tipColor = 0xFFFB7185.toInt(), tipHi = 0xFFFECDD3.toInt(), hullBase = def.secondaryColor)
+            IconStyle.SHOTGUN_HULL -> paintShotgunHullIcon(b)
+            IconStyle.CHARCOAL_TABS -> paintPillBottleIcon(b, bodyColor = 0xFF334155.toInt(), bandColor = 0xFF84CC16.toInt(), crossColor = 0xFFECFCCB.toInt())
+            IconStyle.ANTIPARASITIC_MEDS -> paintPillBottleIcon(b, bodyColor = 0xFFE2E8F0.toInt(), bandColor = 0xFFA855F7.toInt(), crossColor = 0xFFFEF3C7.toInt())
             else -> return false
         }
         return true
@@ -605,5 +618,207 @@ internal object CddaTier3BSprites {
         b.fillRoundRect(35f, 27f, 45f, 43f, 3f, INK)
         b.fillRoundRect(37f, 29f, 43f, 41f, 2f, woodDark)
         b.fillCircle(40f, 34f, 2.5f, 0xFFFDE68A.toInt())
+    }
+
+    private fun paintOrganHeart(b: ItemIconSprites.SpriteBuf) {
+        val dark = 0xFF6B141A.toInt()
+        val mid = 0xFFB9313B.toInt()
+        val hi = 0xFFE06C75.toInt()
+        b.fillCircle(24f, 26f, 13f, INK)
+        b.fillCircle(40f, 26f, 13f, INK)
+        b.line(18f, 32f, 32f, 52f, 16f, INK)
+        b.line(46f, 32f, 32f, 52f, 16f, INK)
+        b.fillCircle(24f, 26f, 10.5f, dark)
+        b.fillCircle(40f, 26f, 10.5f, dark)
+        b.line(20f, 32f, 32f, 48f, 12f, mid)
+        b.line(44f, 32f, 32f, 48f, 12f, dark)
+        b.fillCircle(24f, 25f, 8.5f, mid)
+        b.fillCircle(39f, 26f, 8.2f, mid)
+        // Aorta stubs + wet specular highlight
+        b.fillRoundRect(26f, 10f, 33f, 20f, 2f, INK)
+        b.fillRoundRect(28f, 12f, 31f, 19f, 1.5f, hi)
+        b.fillCircle(22f, 22f, 3.0f, hi)
+    }
+
+    private fun paintOrganLiver(b: ItemIconSprites.SpriteBuf) {
+        val dark = 0xFF4F1718.toInt()
+        val mid = 0xFF8E2B2A.toInt()
+        val hi = 0xFFC25852.toInt()
+        // Asymmetric two-lobed deep oxblood liver silhouette
+        b.fillRoundRect(11f, 18f, 53f, 45f, 11f, INK)
+        b.fillCircle(23f, 34f, 15f, INK)
+        b.fillRoundRect(13.5f, 20.5f, 50.5f, 42.5f, 9f, dark)
+        b.fillCircle(23f, 34f, 12.5f, dark)
+        b.fillRoundRect(15f, 22f, 47f, 39f, 8f, mid)
+        b.fillCircle(24f, 32f, 10f, mid)
+        b.line(33f, 21f, 31f, 41f, 2.2f, dark)
+        b.line(19f, 25f, 39f, 24f, 2.4f, hi)
+    }
+
+    private fun paintOrganKidney(b: ItemIconSprites.SpriteBuf) {
+        val dark = 0xFF5D1B1A.toInt()
+        val mid = 0xFFA23834.toInt()
+        val hi = 0xFFD9726A.toInt()
+        // Bean-shaped pair silhouette
+        b.fillCircle(25f, 24f, 12f, INK)
+        b.fillCircle(39f, 40f, 12f, INK)
+        b.line(25f, 24f, 39f, 40f, 20f, INK)
+        b.fillCircle(25f, 24f, 9.5f, dark)
+        b.fillCircle(39f, 40f, 9.5f, dark)
+        b.line(25f, 24f, 39f, 40f, 15f, mid)
+        b.fillCircle(24f, 23f, 7.8f, mid)
+        b.fillCircle(38f, 39f, 7.5f, mid)
+        b.fillCircle(39f, 26f, 5.5f, INK)
+        b.fillCircle(21f, 21f, 2.6f, hi)
+    }
+
+    private fun paintSiphonPump(b: ItemIconSprites.SpriteBuf) {
+        val hose = 0xFF334155.toInt()
+        val brassHi = 0xFFF2D680.toInt()
+        // Curved transfer hose with amber squeeze bulb & brass nozzle tips
+        b.line(13f, 50f, 24f, 24f, 7f, INK)
+        b.line(24f, 24f, 44f, 24f, 7f, INK)
+        b.line(44f, 24f, 51f, 48f, 7f, INK)
+        b.line(13f, 50f, 24f, 24f, 3.6f, hose)
+        b.line(24f, 24f, 44f, 24f, 3.6f, hose)
+        b.line(44f, 24f, 51f, 48f, 3.6f, hose)
+        // Squeeze bulb at apex
+        b.fillRoundRect(25f, 15f, 43f, 31f, 7f, INK)
+        b.fillRoundRect(27f, 17f, 41f, 29f, 6f, CRIMSON)
+        b.line(29f, 20f, 38f, 20f, 2f, 0xFFFCA5A5.toInt())
+        // Brass tips
+        b.fillRoundRect(9f, 46f, 18f, 55f, 2f, INK)
+        b.fillRoundRect(11f, 48f, 16f, 53f, 1.5f, BRASS)
+        b.fillRoundRect(46f, 44f, 55f, 53f, 2f, INK)
+        b.fillRoundRect(48f, 46f, 53f, 51f, 1.5f, brassHi)
+    }
+
+    private fun paintFuelBarrelIcon(b: ItemIconSprites.SpriteBuf) {
+        val redDark = 0xFF7F1D1D.toInt()
+        val redMid = 0xFFB91C1C.toInt()
+        b.fillRoundRect(15f, 10f, 49f, 54f, 5f, INK)
+        b.fillRoundRect(17.5f, 12.5f, 46.5f, 51.5f, 4f, redDark)
+        b.fillRoundRect(19f, 14f, 43f, 50f, 3f, redMid)
+        // Rib hoops + hazard amber band
+        b.fillRoundRect(16f, 20f, 48f, 24f, 1f, INK)
+        b.fillRoundRect(16f, 40f, 48f, 44f, 1f, INK)
+        b.fillRoundRect(18f, 27f, 46f, 37f, 1f, AMBER)
+        b.fillRoundRect(23f, 11f, 31f, 15f, 1.5f, BRASS)
+        b.line(21f, 15f, 21f, 48f, 2f, 0xFFEF4444.toInt())
+    }
+
+    private fun paintBrassCasingIcon(b: ItemIconSprites.SpriteBuf) {
+        val brassDark = 0xFF8C6720.toInt()
+        val brassMid = 0xFFC89E44.toInt()
+        val brassHi = 0xFFF2D680.toInt()
+        // Trio of tilted gleaming spent brass shell casings
+        b.line(16f, 46f, 29f, 16f, 11f, INK)
+        b.line(16f, 46f, 29f, 16f, 7f, brassDark)
+        b.line(17f, 45f, 28f, 17f, 5f, brassMid)
+        b.line(18f, 41f, 26f, 20f, 1.8f, brassHi)
+        b.line(35f, 48f, 48f, 22f, 10f, INK)
+        b.line(35f, 48f, 48f, 22f, 6.5f, brassMid)
+        b.line(36f, 44f, 46f, 24f, 1.6f, brassHi)
+    }
+
+    private fun paintBrassCatcherIcon(b: ItemIconSprites.SpriteBuf) {
+        val oliveDark = 0xFF2E3A2F.toInt()
+        val oliveMid = 0xFF4E5D4E.toInt()
+        val meshHi = 0xFF7B8E7A.toInt()
+        // Clamp bracket + zippered mesh brass-catcher pouch with peeking gold shell
+        b.fillRoundRect(16f, 12f, 48f, 21f, 2f, INK)
+        b.fillRoundRect(18f, 14f, 46f, 19f, 1.5f, STEEL_MID)
+        b.fillRoundRect(14f, 20f, 50f, 52f, 8f, INK)
+        b.fillRoundRect(16.5f, 22.5f, 47.5f, 49.5f, 7f, oliveDark)
+        b.fillRoundRect(19f, 25f, 45f, 46f, 6f, oliveMid)
+        for (y in listOf(30f, 36f, 42f)) b.line(21f, y, 43f, y, 1.2f, meshHi)
+        for (x in listOf(26f, 32f, 38f)) b.line(x, 26f, x, 45f, 1.2f, meshHi)
+        b.fillCircle(32f, 34f, 4.2f, INK)
+        b.fillCircle(32f, 34f, 2.8f, 0xFFF2D680.toInt())
+    }
+
+    private fun paintEarplugsIcon(b: ItemIconSprites.SpriteBuf) {
+        val plugHi = 0xFF67E8F9.toInt()
+        // Curved neck cord
+        b.line(18f, 30f, 22f, 46f, 4f, INK)
+        b.line(22f, 46f, 32f, 52f, 4f, INK)
+        b.line(32f, 52f, 42f, 46f, 4f, INK)
+        b.line(42f, 46f, 46f, 30f, 4f, INK)
+        b.line(18f, 30f, 22f, 46f, 2f, STEEL_HI)
+        b.line(22f, 46f, 32f, 52f, 2f, STEEL_HI)
+        b.line(32f, 52f, 42f, 46f, 2f, STEEL_HI)
+        b.line(42f, 46f, 46f, 30f, 2f, STEEL_HI)
+        // Left & right foam tips
+        for (cx in listOf(18f, 46f)) {
+            b.fillRoundRect(cx - 7f, 14f, cx + 7f, 34f, 5f, INK)
+            b.fillRoundRect(cx - 5f, 16f, cx + 5f, 32f, 4f, CYAN)
+            b.line(cx - 2.5f, 19f, cx - 2.5f, 29f, 1.8f, plugHi)
+        }
+    }
+
+    private fun paintAmmoVariantIcon(
+        b: ItemIconSprites.SpriteBuf,
+        tipColor: Int,
+        tipHi: Int,
+        hullBase: Int,
+    ) {
+        val hullDark = lerpColor(hullBase, INK, 0.35f)
+        val tipDark = lerpColor(tipColor, INK, 0.30f)
+        for ((ox, oy) in listOf(0f to 0f, 14f to 4f)) {
+            val x = 18f + ox
+            val y = 14f + oy
+            // Casing body
+            b.fillRoundRect(x - 6f, y + 14f, x + 6f, y + 40f, 2f, INK)
+            b.fillRoundRect(x - 4.2f, y + 16f, x + 4.2f, y + 38f, 1.5f, hullDark)
+            b.fillRoundRect(x - 3f, y + 16f, x + 2.5f, y + 37f, 1.2f, hullBase)
+            // Rim
+            b.fillRoundRect(x - 6.5f, y + 36f, x + 6.5f, y + 41f, 1f, INK)
+            b.fillRoundRect(x - 5f, y + 37.5f, x + 5f, y + 39.5f, 0.8f, BRASS)
+            // Color-coded ballistic tip
+            b.fillRoundRect(x - 5.5f, y + 4f, x + 5.5f, y + 18f, 4.5f, INK)
+            b.fillRoundRect(x - 3.8f, y + 6f, x + 3.8f, y + 16f, 3.5f, tipDark)
+            b.fillRoundRect(x - 3f, y + 6.5f, x + 2.5f, y + 15.5f, 3f, tipColor)
+            b.line(x - 1.5f, y + 8f, x - 1.5f, y + 13.5f, 1.5f, tipHi)
+        }
+    }
+
+    private fun paintShotgunHullIcon(b: ItemIconSprites.SpriteBuf) {
+        val redDark = 0xFF7F1D1D.toInt()
+        val redHi = 0xFFF87171.toInt()
+        val brassHi = 0xFFF2D680.toInt()
+        // Pair of spent ribbed crimson plastic shotgun hulls with brass bases
+        for ((x, y) in listOf(22f to 16f, 39f to 21f)) {
+            b.fillRoundRect(x - 7f, y, x + 7f, y + 33f, 2f, INK)
+            b.fillRoundRect(x - 5f, y + 2f, x + 5f, y + 23f, 1.5f, redDark)
+            b.fillRoundRect(x - 4f, y + 2f, x + 3.5f, y + 22f, 1.2f, CRIMSON)
+            b.line(x - 2.2f, y + 4f, x - 2.2f, y + 20f, 1.4f, redHi)
+            // Brass rim/head
+            b.fillRoundRect(x - 6f, y + 22f, x + 6f, y + 31.5f, 1f, INK)
+            b.fillRoundRect(x - 4.5f, y + 23.5f, x + 4.5f, y + 30f, 0.8f, BRASS)
+            b.line(x - 2.5f, y + 24.5f, x + 2f, y + 24.5f, 1.3f, brassHi)
+            // Hollow crimped top
+            b.fillRoundRect(x - 4f, y + 1f, x + 4f, y + 4.5f, 1f, INK)
+        }
+    }
+
+    private fun paintPillBottleIcon(
+        b: ItemIconSprites.SpriteBuf,
+        bodyColor: Int,
+        bandColor: Int,
+        crossColor: Int,
+    ) {
+        val bodyDark = lerpColor(bodyColor, INK, 0.25f)
+        // Bottle silhouette & cap
+        b.fillRoundRect(18f, 11f, 46f, 20f, 2.5f, INK)
+        b.fillRoundRect(20f, 13f, 44f, 18f, 2f, STEEL_HI)
+        b.fillRoundRect(15f, 19f, 49f, 54f, 6f, INK)
+        b.fillRoundRect(17.5f, 21.5f, 46.5f, 51.5f, 5f, bodyDark)
+        b.fillRoundRect(19f, 23f, 43f, 49f, 4f, bodyColor)
+        // Distinct color band + medical cross
+        b.fillRoundRect(18f, 30f, 46f, 44f, 1.5f, INK)
+        b.fillRoundRect(19.5f, 31.5f, 44.5f, 42.5f, 1f, bandColor)
+        b.fillRoundRect(30f, 33f, 34f, 41f, 0.8f, crossColor)
+        b.fillRoundRect(27f, 35.5f, 37f, 38.5f, 0.8f, crossColor)
+        b.line(21f, 25f, 21f, 47f, 1.8f, STEEL_SPEC)
     }
 }

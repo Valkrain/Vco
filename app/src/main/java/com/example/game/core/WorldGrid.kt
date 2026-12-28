@@ -196,6 +196,9 @@ class WorldGrid {
     /** Coordinates of currently powered CDDA worklights emitting full block light. */
     @Volatile
     var litWorklightCoords: Set<ContainerCoord> = emptySet()
+    /** Coordinates of building lights toggled off via hacked computer terminals. */
+    @Volatile
+    var darkenedLightCoords: Set<ContainerCoord> = emptySet()
     var dirty: BooleanArray = BooleanArray(TOTAL_CHUNKS) { true }
         private set
     private val streamedColumns = LinkedHashMap<Long, StreamedColumn>()

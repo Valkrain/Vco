@@ -9,6 +9,7 @@ enum class FirearmModSlot(val label: String) {
     MAGAZINE("Magazine"),
     UNDERBARREL("Underbarrel"),
     LIGHT("Rail Light"),
+    CATCHER("Brass Catcher"),
 }
 
 /** Handheld tool required to attach or remove a firearm mod. */
@@ -37,6 +38,7 @@ enum class FirearmModId(
     val jamMult: Float = 1f,
     val cooldownMult: Float = 1f,
     val providesLight: Boolean = false,
+    val catchesBrass: Boolean = false,
 ) {
     SUPPRESSOR(
         itemId = ItemId.MOD_SUPPRESSOR,
@@ -107,10 +109,21 @@ enum class FirearmModId(
         summary = "Integrated light (bright)",
         compatibleFirearms = setOf(ItemId.PISTOL, ItemId.SMG, ItemId.SHOTGUN, ItemId.RIFLE),
         providesLight = true,
+    ),
+    BRASS_CATCHER(
+        itemId = ItemId.MOD_BRASS_CATCHER,
+        bitMask = 0x8000,
+        label = "Brass Catcher",
+        shortLabel = "BRS",
+        slot = FirearmModSlot.CATCHER,
+        requiredTool = ModToolRequirement.SCREWDRIVER,
+        summary = "Catches spent brass into pack",
+        compatibleFirearms = setOf(ItemId.PISTOL, ItemId.SMG, ItemId.RIFLE),
+        catchesBrass = true,
     );
 
     companion object {
-        const val ALL_MODS_MASK = 0x7E00
+        const val ALL_MODS_MASK = 0xFE00
 
         fun fromItemId(itemId: Int): FirearmModId? = entries.firstOrNull { it.itemId == itemId }
 
@@ -127,6 +140,7 @@ data class FirearmEffectiveStats(
     val jamMult: Float = 1f,
     val cooldownMult: Float = 1f,
     val providesLight: Boolean = false,
+    val catchesBrass: Boolean = false,
 ) {
     fun effectiveMagCapacity(baseCapacity: Int): Int =
         (baseCapacity * magCapMult).roundToInt().coerceAtLeast(baseCapacity)
@@ -176,6 +190,7 @@ object CddaFirearmMods {
         var jam = 1f
         var cd = 1f
         var light = false
+        var catchesBrass = false
         for (m in mods) {
             noise *= m.noiseMult
             spread *= m.spreadMult
@@ -184,6 +199,7 @@ object CddaFirearmMods {
             jam *= m.jamMult
             cd *= m.cooldownMult
             if (m.providesLight) light = true
+            if (m.catchesBrass) catchesBrass = true
         }
         return FirearmEffectiveStats(
             noiseMult = noise.coerceIn(0.25f, 1.5f),
@@ -193,6 +209,7 @@ object CddaFirearmMods {
             jamMult = jam.coerceIn(0.5f, 1.5f),
             cooldownMult = cd.coerceIn(0.5f, 1.2f),
             providesLight = light,
+            catchesBrass = catchesBrass,
         )
     }
 

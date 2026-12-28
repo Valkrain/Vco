@@ -226,6 +226,13 @@ object CddaLockSystem {
         boilStationsBlob: String = "",
         terminalFlagsBlob: String = "",
         agricultureBlob: String = "",
+        bloodDecalsBlob: String = "",
+        floorBrassBlob: String = "",
+        waterFixturesBlob: String = "",
+        fuelFixturesBlob: String = "",
+        darkenedLightsBlob: String = "",
+        lockedDownDoorsBlob: String = "",
+        silencedAlarmsBlob: String = "",
     ): String {
         val unlockedPart = encodeUnlocked(unlocked)
         val base = when {
@@ -262,6 +269,13 @@ object CddaLockSystem {
         if (boilStationsBlob.isNotBlank()) sb.append(";BOIL=").append(boilStationsBlob)
         if (terminalFlagsBlob.isNotBlank()) sb.append(";TERM=").append(terminalFlagsBlob)
         if (agricultureBlob.isNotBlank()) sb.append(";AGRI=").append(agricultureBlob)
+        if (bloodDecalsBlob.isNotBlank()) sb.append(";BLD=").append(bloodDecalsBlob)
+        if (floorBrassBlob.isNotBlank()) sb.append(";BRS=").append(floorBrassBlob)
+        if (waterFixturesBlob.isNotBlank()) sb.append(";WFX=").append(waterFixturesBlob)
+        if (fuelFixturesBlob.isNotBlank()) sb.append(";FFX=").append(fuelFixturesBlob)
+        if (darkenedLightsBlob.isNotBlank()) sb.append(";DLT=").append(darkenedLightsBlob)
+        if (lockedDownDoorsBlob.isNotBlank()) sb.append(";LKD=").append(lockedDownDoorsBlob)
+        if (silencedAlarmsBlob.isNotBlank()) sb.append(";SAL=").append(silencedAlarmsBlob)
         return sb.toString()
     }
 

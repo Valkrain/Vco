@@ -63,6 +63,22 @@ internal object CddaItemMeshes {
             ItemId.MOD_FOREGRIP,
             ItemId.MOD_COMPENSATOR,
             ItemId.MOD_WEAPON_LIGHT,
+            ItemId.ANIMAL_HEART,
+            ItemId.ANIMAL_LIVER,
+            ItemId.ANIMAL_KIDNEY,
+            ItemId.SIPHON_PUMP,
+            ItemId.ITEM_FUEL_BARREL,
+            ItemId.BRASS_CASING,
+            ItemId.MOD_BRASS_CATCHER,
+            ItemId.EARPLUGS,
+            ItemId.AMMO_9MM_AP,
+            ItemId.AMMO_9MM_HP,
+            ItemId.RIFLE_ROUNDS_AP,
+            ItemId.RIFLE_ROUNDS_HP,
+            ItemId.SHOTGUN_SLUGS_AP,
+            ItemId.SHOTGUN_HULL,
+            ItemId.CHARCOAL_TABS,
+            ItemId.ANTIPARASITIC_MEDS,
             -> true
             else -> CddaGearAndTechMeshes.hasCustomMesh(id)
         }
@@ -447,6 +463,78 @@ internal object CddaItemMeshes {
                 box(b, 0f, -0.015f, 0f, 0.088f, 0.095f, 0.22f, iron)
                 box(b, 0f, -0.015f, 0.11f, 0.102f, 0.105f, 0.055f, steel)
                 box(b, 0f, -0.015f, 0.142f, 0.072f, 0.072f, 0.018f, TileId.SWATCH_GOLD, 0.85f)
+            }
+            ItemId.ANIMAL_HEART -> {
+                val red = TileId.MAT_CRIMSON_LACQUER
+                box(b, 0f, 0.0f, 0f, 0.22f, 0.26f, 0.18f, red)
+                box(b, -0.06f, 0.10f, 0.02f, 0.14f, 0.14f, 0.14f, red)
+                box(b, 0.05f, 0.18f, 0f, 0.06f, 0.12f, 0.06f, steel)
+            }
+            ItemId.ANIMAL_LIVER -> {
+                val oxblood = TileId.MAT_CRIMSON_LACQUER
+                box(b, 0f, 0.0f, 0f, 0.34f, 0.18f, 0.16f, oxblood)
+                box(b, -0.10f, -0.04f, 0.03f, 0.18f, 0.16f, 0.14f, oxblood)
+            }
+            ItemId.ANIMAL_KIDNEY -> {
+                val oxblood = TileId.MAT_CRIMSON_LACQUER
+                rbox(b, -0.06f, 0.04f, 0f, 0.16f, 0.12f, 0.12f, 0f, 0f, 22f, oxblood, em)
+                rbox(b, 0.08f, -0.05f, 0.02f, 0.16f, 0.12f, 0.12f, 0f, 0f, -18f, oxblood, em)
+            }
+            ItemId.SIPHON_PUMP -> {
+                box(b, -0.12f, -0.02f, 0f, 0.06f, 0.32f, 0.06f, iron)
+                box(b, 0.12f, -0.04f, 0f, 0.06f, 0.30f, 0.06f, iron)
+                box(b, 0f, 0.14f, 0f, 0.28f, 0.06f, 0.06f, iron)
+                box(b, 0f, 0.14f, 0f, 0.14f, 0.12f, 0.12f, TileId.MAT_CRIMSON_LACQUER)
+                box(b, -0.12f, -0.18f, 0f, 0.08f, 0.06f, 0.08f, brass)
+                box(b, 0.12f, -0.19f, 0f, 0.08f, 0.06f, 0.08f, brass)
+            }
+            ItemId.ITEM_FUEL_BARREL -> {
+                box(b, 0f, 0f, 0f, 0.34f, 0.44f, 0.34f, com.example.game.core.CddaTileId.FUEL_BARREL_SIDE)
+                box(b, 0f, 0.21f, 0f, 0.36f, 0.04f, 0.36f, com.example.game.core.CddaTileId.FUEL_BARREL_TOP)
+                box(b, 0.08f, 0.24f, 0.05f, 0.06f, 0.04f, 0.06f, brass)
+            }
+            ItemId.BRASS_CASING -> {
+                rbox(b, -0.05f, 0f, 0f, 0.06f, 0.18f, 0.06f, 0f, 0f, 18f, brass, em)
+                rbox(b, 0.06f, -0.02f, 0.02f, 0.06f, 0.16f, 0.06f, 8f, 0f, -22f, brass, em)
+            }
+            ItemId.MOD_BRASS_CATCHER -> {
+                box(b, 0f, 0.10f, 0f, 0.16f, 0.05f, 0.14f, steel)
+                box(b, 0f, -0.03f, 0f, 0.20f, 0.22f, 0.16f, TileId.MAT_OLIVE_DRAB)
+                box(b, 0f, -0.02f, 0.085f, 0.07f, 0.07f, 0.03f, brass)
+            }
+            ItemId.EARPLUGS -> {
+                box(b, -0.09f, 0.06f, 0f, 0.07f, 0.12f, 0.07f, TileId.SWATCH_DIAMOND, em)
+                box(b, 0.09f, 0.06f, 0f, 0.07f, 0.12f, 0.07f, TileId.SWATCH_DIAMOND, em)
+                box(b, 0f, -0.05f, 0f, 0.22f, 0.03f, 0.03f, steel)
+            }
+            ItemId.AMMO_9MM_AP, ItemId.RIFLE_ROUNDS_AP, ItemId.SHOTGUN_SLUGS_AP -> {
+                val bodyTile = if (def.id == ItemId.SHOTGUN_SLUGS_AP) TileId.MAT_CRIMSON_LACQUER else brass
+                box(b, -0.05f, -0.02f, 0f, 0.07f, 0.16f, 0.07f, bodyTile, em)
+                box(b, -0.05f, 0.09f, 0f, 0.06f, 0.08f, 0.06f, TileId.SWATCH_DIAMOND, em)
+                box(b, 0.05f, -0.03f, 0.02f, 0.07f, 0.15f, 0.07f, bodyTile, em)
+                box(b, 0.05f, 0.08f, 0.02f, 0.06f, 0.07f, 0.06f, TileId.SWATCH_DIAMOND, em)
+            }
+            ItemId.AMMO_9MM_HP, ItemId.RIFLE_ROUNDS_HP -> {
+                box(b, -0.05f, -0.02f, 0f, 0.07f, 0.16f, 0.07f, brass, em)
+                box(b, -0.05f, 0.09f, 0f, 0.06f, 0.07f, 0.06f, TileId.MAT_CRIMSON_LACQUER, em)
+                box(b, 0.05f, -0.03f, 0.02f, 0.07f, 0.15f, 0.07f, brass, em)
+                box(b, 0.05f, 0.08f, 0.02f, 0.06f, 0.06f, 0.06f, TileId.MAT_CRIMSON_LACQUER, em)
+            }
+            ItemId.SHOTGUN_HULL -> {
+                rbox(b, -0.05f, 0.02f, 0f, 0.08f, 0.18f, 0.08f, 0f, 0f, 16f, TileId.MAT_CRIMSON_LACQUER, em)
+                rbox(b, -0.07f, -0.06f, 0f, 0.085f, 0.06f, 0.085f, 0f, 0f, 16f, brass, em)
+                rbox(b, 0.06f, 0f, 0.02f, 0.08f, 0.17f, 0.08f, 6f, 0f, -20f, TileId.MAT_CRIMSON_LACQUER, em)
+                rbox(b, 0.08f, -0.07f, 0.02f, 0.085f, 0.06f, 0.085f, 6f, 0f, -20f, brass, em)
+            }
+            ItemId.CHARCOAL_TABS -> {
+                box(b, 0f, 0f, 0f, 0.16f, 0.24f, 0.16f, iron)
+                box(b, 0f, 0.14f, 0f, 0.14f, 0.06f, 0.14f, steel)
+                box(b, 0f, 0f, 0.085f, 0.12f, 0.08f, 0.02f, TileId.MAT_OLIVE_DRAB, em)
+            }
+            ItemId.ANTIPARASITIC_MEDS -> {
+                box(b, 0f, 0f, 0f, 0.16f, 0.24f, 0.16f, TileId.SNOW)
+                box(b, 0f, 0.14f, 0f, 0.14f, 0.06f, 0.14f, steel)
+                box(b, 0f, 0f, 0.085f, 0.12f, 0.08f, 0.02f, TileId.AMETHYST, em)
             }
         }
     }

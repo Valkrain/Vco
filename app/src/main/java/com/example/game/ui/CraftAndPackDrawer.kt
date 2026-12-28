@@ -302,7 +302,7 @@ internal fun CraftAndPackContent(
                     )
                 }
             } else null
-            val stowTimeStr = if (isCdda && inspectedIsHeldHand && inspectedSlot != null) {
+            val stowTimeStr = if (isCdda && inspectedIsHeldHand) {
                 CddaTimedInventoryActions.formatSecondsShort(
                     CddaTimedInventoryActions.stowToPackDuration(inspectedSlot.itemId, inspectedSlot.count, hud.cddaSpeed),
                 )
@@ -336,7 +336,7 @@ internal fun CraftAndPackContent(
                     }
                 }
             }
-            val disassembleCheck = if (hasDisassemblySpec && inspectedIdx != null) {
+            val disassembleCheck = if (hasDisassemblySpec) {
                 CddaDisassemblyCatalog.checkDisassembly(
                     slots = slotArray,
                     slotIndex = inspectedIdx,
@@ -439,12 +439,12 @@ internal fun CraftAndPackContent(
                 ) {
                     { onCommand(GameCommand.ReinforceGarment(inspectedIdx)) }
                 } else null,
-                onDisassemble = if (hasDisassemblySpec && inspectedIdx != null) {
+                onDisassemble = if (hasDisassemblySpec) {
                     { onCommand(GameCommand.DisassembleSlot(inspectedIdx)) }
                 } else null,
                 disassembleEnabled = disassembleEnabled,
                 disassembleHint = disassembleHint,
-                onRepairTool = if (canRepairInspectedTool && inspectedIdx != null) {
+                onRepairTool = if (canRepairInspectedTool) {
                     { onCommand(GameCommand.RepairToolSlot(inspectedIdx)) }
                 } else null,
                 onUseRepairKit = if (isCdda && !inspectingWorn && inspectedSlot != null && inspectedIdx != null &&
@@ -472,6 +472,24 @@ internal fun CraftAndPackContent(
                 ) {
                     { pendingModWeaponSlot = inspectedIdx }
                 } else null,
+                onCycleFireMode = if (isCdda && !inspectingWorn && inspectedSlot != null && inspectedIdx != null &&
+                    inspectedIdx in 0 until 36 &&
+                    CddaFirearmSystem.supportedFireModes(inspectedSlot.itemId).size > 1
+                ) {
+                    { onCommand(GameCommand.CycleFireMode(inspectedIdx)) }
+                } else null,
+                onCycleAmmoVariant = if (isCdda && !inspectingWorn && inspectedSlot != null && inspectedIdx != null &&
+                    inspectedIdx in 0 until 36 &&
+                    CddaFirearmSystem.supportedAmmoVariants(inspectedSlot.itemId).size > 1
+                ) {
+                    { onCommand(GameCommand.CycleAmmoVariant(inspectedIdx)) }
+                } else null,
+                onToggleEarplugs = if (isCdda && !inspectingWorn && inspectedSlot != null &&
+                    inspectedSlot.itemId == ItemId.EARPLUGS
+                ) {
+                    { onCommand(GameCommand.ToggleEarplugs) }
+                } else null,
+                earplugsActive = hud.bodyMedical.earplugsActive,
             )
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val slotSize = 48.dp
@@ -1072,7 +1090,7 @@ internal fun CraftAndPackContent(
                                 )
                             }
                             val rSpec = cddaEntry?.skillSpec
-                            if (rSpec != null && cddaEntry != null) {
+                            if (rSpec != null) {
                                 val benchBonus = hud.stationBonuses.craftSuccessBonus(
                                     cddaEntry.tab,
                                     rSpec.skill,
@@ -1416,7 +1434,7 @@ private fun SlotBox(
         stringResource(R.string.craft_slot_empty)
     }
     val perishable = isCdda && slot != null && !slot.isEmpty && FoodSpoilageEngine.isPerishable(slot.itemId)
-    val freshnessTier = if (perishable && slot != null) FoodSpoilageEngine.tierFor(slot) else FreshnessTier.STABLE
+    val freshnessTier = if (perishable) FoodSpoilageEngine.tierFor(slot) else FreshnessTier.STABLE
     val borderColor = when {
         held -> SolarGold
         dropTarget -> Color(0xFF38BDF8).copy(alpha = 0.72f)

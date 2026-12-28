@@ -14,8 +14,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -161,6 +164,57 @@ internal fun TerminalConsoleDialog(
                 onClick = { onAction(TerminalActionKind.READ_LOGS_SALVAGE) },
             )
 
+            TerminalActionRow(
+                icon = Icons.Outlined.Lightbulb,
+                title = stringResource(R.string.terminal_action_lights_title),
+                detail = stringResource(
+                    R.string.terminal_action_lights_desc,
+                    state.nearbyLightCount,
+                    stringResource(if (state.lightsOff) R.string.terminal_btn_toggle_off else R.string.terminal_btn_toggle_on),
+                ),
+                buttonLabel = stringResource(
+                    if (state.lightsOff) R.string.terminal_btn_toggle_off else R.string.terminal_btn_toggle_on,
+                ),
+                enabled = state.nearbyLightCount > 0,
+                activeAccent = !state.lightsOff,
+                tag = "btn_terminal_toggle_lights",
+                onClick = { onAction(TerminalActionKind.TOGGLE_LIGHTS) },
+            )
+
+            TerminalActionRow(
+                icon = Icons.Outlined.Lock,
+                title = stringResource(R.string.terminal_action_lockdown_title),
+                detail = stringResource(
+                    R.string.terminal_action_lockdown_desc,
+                    state.nearbyDoorCount,
+                    stringResource(if (state.doorsLockedDown) R.string.terminal_btn_toggle_on else R.string.terminal_btn_toggle_off),
+                ),
+                buttonLabel = stringResource(
+                    if (state.doorsLockedDown) R.string.terminal_btn_toggle_on else R.string.terminal_btn_toggle_off,
+                ),
+                enabled = state.nearbyDoorCount > 0,
+                activeAccent = state.doorsLockedDown,
+                tag = "btn_terminal_lockdown_doors",
+                onClick = { onAction(TerminalActionKind.LOCKDOWN_DOORS) },
+            )
+
+            TerminalActionRow(
+                icon = Icons.Outlined.NotificationsOff,
+                title = stringResource(R.string.terminal_action_alarms_title),
+                detail = stringResource(
+                    R.string.terminal_action_alarms_desc,
+                    state.nearbyAlarmCount,
+                    stringResource(if (state.alarmsSilenced) R.string.terminal_btn_toggle_off else R.string.terminal_btn_toggle_on),
+                ),
+                buttonLabel = stringResource(
+                    if (state.alarmsSilenced) R.string.terminal_btn_toggle_off else R.string.terminal_btn_toggle_on,
+                ),
+                enabled = state.nearbyAlarmCount > 0,
+                activeAccent = state.alarmsSilenced,
+                tag = "btn_terminal_shutdown_alarms",
+                onClick = { onAction(TerminalActionKind.SHUTDOWN_ALARMS) },
+            )
+
             if (state.showLogs) {
                 Column(
                     modifier = Modifier
@@ -218,6 +272,7 @@ private fun TerminalActionRow(
     buttonLabel: String,
     enabled: Boolean,
     tag: String,
+    activeAccent: Boolean = true,
     onClick: () -> Unit,
 ) {
     Row(
@@ -226,7 +281,7 @@ private fun TerminalActionRow(
             .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
             .border(
                 width = 1.dp,
-                color = if (enabled) VoidEmerald.copy(alpha = 0.55f) else SteelBorder,
+                color = if (enabled && activeAccent) VoidEmerald.copy(alpha = 0.55f) else SteelBorder,
                 shape = RoundedCornerShape(8.dp),
             )
             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -236,7 +291,7 @@ private fun TerminalActionRow(
         Icon(
             imageVector = icon,
             contentDescription = title,
-            tint = if (enabled) VoidEmerald else MutedMist,
+            tint = if (enabled && activeAccent) VoidEmerald else MutedMist,
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -255,8 +310,8 @@ private fun TerminalActionRow(
             onClick = onClick,
             enabled = enabled,
             colors = ButtonDefaults.buttonColors(
-                containerColor = VoidEmerald,
-                contentColor = ObsidianSlateDeep,
+                containerColor = if (activeAccent) VoidEmerald else SteelSurface,
+                contentColor = if (activeAccent) ObsidianSlateDeep else CrispIvory,
                 disabledContainerColor = SteelSurface,
                 disabledContentColor = MutedMist,
             ),

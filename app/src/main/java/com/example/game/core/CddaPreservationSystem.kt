@@ -273,7 +273,8 @@ class CddaPreservationSystem {
         const val SMOKING_HEAT_MULTIPLIER = 3.0f
 
         fun smokedOutputFor(itemId: Int): Int? = when (itemId) {
-            ItemId.RAW_BEEF, ItemId.RAW_PORK, ItemId.RAW_COD, ItemId.RAW_SALMON -> ItemId.SMOKED_RATION
+            ItemId.RAW_BEEF, ItemId.RAW_PORK, ItemId.RAW_COD, ItemId.RAW_SALMON,
+            ItemId.ANIMAL_HEART, ItemId.ANIMAL_LIVER, ItemId.ANIMAL_KIDNEY -> ItemId.SMOKED_RATION
             ItemId.WILD_BERRIES, ItemId.APPLE, ItemId.MELON_SLICE -> ItemId.DRIED_BERRIES
             else -> null
         }

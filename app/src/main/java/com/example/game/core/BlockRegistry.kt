@@ -32,7 +32,24 @@ data class BlockDef(
 )
 
 object BlockRegistry {
-    private val defs = arrayOfNulls<BlockDef>(256)
+    /** Mode-separated 256-slot block table for Classic / Forgiving / Traditional worlds (0..163 populated, 164..255 free). */
+    private val classicDefs = arrayOfNulls<BlockDef>(256)
+    /** Mode-separated 256-slot block table for Cataclysm (TIME_FREEZE_DEBUG) worlds (0..246 populated, 247..255 free). */
+    private val cddaDefs = arrayOfNulls<BlockDef>(256)
+
+    @Volatile
+    var activeMode: WorldMode = WorldMode.FORGIVING
+        private set
+
+    fun setActiveMode(mode: WorldMode) {
+        activeMode = mode
+    }
+
+    private fun tableFor(mode: WorldMode): Array<BlockDef?> =
+        if (mode == WorldMode.TIME_FREEZE_DEBUG) cddaDefs else classicDefs
+
+    private fun otherTableFor(mode: WorldMode): Array<BlockDef?> =
+        if (mode == WorldMode.TIME_FREEZE_DEBUG) classicDefs else cddaDefs
 
     init {
         register(BlockDef(BlockId.AIR, "Air", 0, 0, 0, 0f, solid = false, translucent = true, dropItemId = 0))
@@ -327,13 +344,57 @@ object BlockRegistry {
         register(BlockDef(BlockId.DARKNESS_SENSOR, "Darkness Sensor", CddaTileId.SOLAR_PANEL, CddaTileId.CORRUGATED_STEEL, CddaTileId.REINFORCED_FRAME, 0.8f, ToolType.PICKAXE, emissive = 0.30f, dropItemId = ItemId.ITEM_DARKNESS_SENSOR, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFF38BDF8.toInt(), sound = SoundKind.GLASS, renderStyle = RenderStyle.GRID_CONTROL, scope = ContentScope.CDDA))
         register(BlockDef(BlockId.MOTION_SENSOR, "Motion Sensor", CddaTileId.BATTERY_BANK, CddaTileId.CORRUGATED_STEEL, CddaTileId.REINFORCED_FRAME, 0.8f, ToolType.PICKAXE, emissive = 0.35f, dropItemId = ItemId.ITEM_MOTION_SENSOR, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFFF59E0B.toInt(), sound = SoundKind.ORE, renderStyle = RenderStyle.GRID_CONTROL, scope = ContentScope.CDDA))
         register(BlockDef(BlockId.TIMER_RELAY, "Timer Relay", CddaTileId.AUTODOC_RIG, CddaTileId.CORRUGATED_STEEL, CddaTileId.REINFORCED_FRAME, 0.85f, ToolType.PICKAXE, emissive = 0.30f, dropItemId = ItemId.ITEM_TIMER_RELAY, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFF34D399.toInt(), sound = SoundKind.ORE, renderStyle = RenderStyle.GRID_CONTROL, scope = ContentScope.CDDA))
+        // Water fixtures & fuel infrastructure (242..246)
+        register(BlockDef(BlockId.RAIN_PUDDLE, "Rain Puddle", CddaTileId.RAIN_PUDDLE, CddaTileId.RAIN_PUDDLE, CddaTileId.RAIN_PUDDLE, 0.1f, ToolType.NONE, translucent = true, solid = false, dropItemId = 0, xpDrop = 0, colorRgb = 0xFF38BDF8.toInt(), sound = SoundKind.GLASS, renderStyle = RenderStyle.RAIN_PUDDLE, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.TOILET, "Toilet", CddaTileId.TOILET_PORCELAIN, CddaTileId.TOILET_PORCELAIN, CddaTileId.TOILET_PORCELAIN, 1.1f, ToolType.PICKAXE, dropItemId = ItemId.SCRAP_METAL, dropMin = 1, dropMax = 2, xpDrop = 1, colorRgb = 0xFFD8E2E9.toInt(), sound = SoundKind.STONE, renderStyle = RenderStyle.TOILET, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.SINK, "Sink", CddaTileId.SINK_PORCELAIN, CddaTileId.SINK_PORCELAIN, CddaTileId.TOILET_PORCELAIN, 1.0f, ToolType.PICKAXE, dropItemId = ItemId.SCRAP_METAL, dropMin = 1, dropMax = 2, xpDrop = 1, colorRgb = 0xFFD8E2E9.toInt(), sound = SoundKind.STONE, renderStyle = RenderStyle.SINK, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.FUEL_BARREL, "Fuel Barrel", CddaTileId.FUEL_BARREL_TOP, CddaTileId.FUEL_BARREL_SIDE, CddaTileId.FUEL_BARREL_TOP, 1.4f, ToolType.PICKAXE, dropItemId = ItemId.ITEM_FUEL_BARREL, dropMin = 1, dropMax = 1, xpDrop = 1, colorRgb = 0xFFB91C1C.toInt(), sound = SoundKind.ORE, renderStyle = RenderStyle.FUEL_BARREL, scope = ContentScope.CDDA))
+        register(BlockDef(BlockId.GAS_PUMP, "Gas Pump", CddaTileId.GAS_PUMP_FRONT, CddaTileId.GAS_PUMP_FRONT, CddaTileId.CORRUGATED_STEEL, 2.5f, ToolType.PICKAXE, dropItemId = ItemId.SCRAP_METAL, dropMin = 2, dropMax = 4, xpDrop = 2, colorRgb = 0xFFDC2626.toInt(), sound = SoundKind.ORE, renderStyle = RenderStyle.GAS_PUMP, scope = ContentScope.CDDA))
     }
 
     private fun register(def: BlockDef) {
-        defs[def.id.toInt() and 0xFF] = def
+        registerForMode(def)
     }
 
-    fun get(id: Byte): BlockDef = defs[id.toInt() and 0xFF] ?: defs[0]!!
+    /**
+     * Registers [def] into the mode table(s) matching its [BlockDef.scope]:
+     * - [ContentScope.SHARED] writes to both Classic and CDDA tables.
+     * - [ContentScope.FANTASY] writes only to the Classic table (leaving that byte free in CDDA).
+     * - [ContentScope.CDDA] writes only to the CDDA table (leaving byte 164..255 free in Classic).
+     */
+    fun registerForMode(def: BlockDef) {
+        val idx = def.id.toInt() and 0xFF
+        when (def.scope) {
+            ContentScope.SHARED -> {
+                classicDefs[idx] = def
+                cddaDefs[idx] = def
+            }
+            ContentScope.FANTASY -> classicDefs[idx] = def
+            ContentScope.CDDA -> cddaDefs[idx] = def
+        }
+    }
+
+    /** Resolves [id] strictly inside [mode]'s block table (falling back to Air if absent in that mode). */
+    fun get(id: Byte, mode: WorldMode): BlockDef {
+        val idx = id.toInt() and 0xFF
+        val table = tableFor(mode)
+        return table[idx] ?: table[0]!!
+    }
+
+    /**
+     * Resolves [id] in [activeMode]'s table first. If that byte slot is unoccupied in [activeMode]
+     * (e.g. a cross-mode utility/test querying an ID registered only in the other mode), falls back
+     * to the other mode's table. Once both modes define distinct blocks at the same byte, [activeMode]
+     * always wins strictly.
+     */
+    fun get(id: Byte): BlockDef {
+        val idx = id.toInt() and 0xFF
+        val mode = activeMode
+        val primary = tableFor(mode)
+        return primary[idx] ?: otherTableFor(mode)[idx] ?: primary[0]!!
+    }
+
+    fun isSolid(id: Byte, mode: WorldMode): Boolean = id != BlockId.AIR && get(id, mode).solid
 
     fun isSolid(id: Byte): Boolean = id != BlockId.AIR && get(id).solid
 
@@ -342,14 +403,17 @@ object BlockRegistry {
         id != BlockId.AIR && id != BlockId.WATER && id != BlockId.LAVA
 
     /** Only full non-translucent cubes occlude adjacent faces during chunk meshing. */
-    fun isOpaque(id: Byte): Boolean {
-        if (id == BlockId.AIR || id == BlockId.MANHOLE_HATCH) return false
-        val d = get(id)
+    fun isOpaque(id: Byte, mode: WorldMode): Boolean {
+        if (id == BlockId.AIR || (mode == WorldMode.TIME_FREEZE_DEBUG && id == BlockId.MANHOLE_HATCH)) return false
+        val d = get(id, mode)
         return !d.translucent && d.renderStyle == RenderStyle.CUBE
     }
 
+    fun isOpaque(id: Byte): Boolean = isOpaque(id, activeMode)
+
     /** True for blocks that obstruct line of sight (including recessed closed window curtains). */
-    fun blocksSight(id: Byte): Boolean = isOpaque(id) || id == BlockId.WINDOW_CURTAIN_CLOSED
+    fun blocksSight(id: Byte): Boolean =
+        isOpaque(id) || (activeMode == WorldMode.TIME_FREEZE_DEBUG && id == BlockId.WINDOW_CURTAIN_CLOSED)
 
     /** True for full solid cubes that fences automatically connect horizontal rails into. */
     fun isFullCubeSolid(id: Byte): Boolean {
@@ -358,8 +422,8 @@ object BlockRegistry {
         return d.solid && d.renderStyle == RenderStyle.CUBE
     }
 
-    fun getTileForFace(id: Byte, face: Int, blockState: Int = 0): Int {
-        val d = get(id)
+    fun getTileForFace(id: Byte, face: Int, blockState: Int = 0, mode: WorldMode = activeMode): Int {
+        val d = get(id, mode)
         if (face == 2) return d.topTile    // +Y
         if (face == 3) return d.bottomTile // -Y
         if (d.frontTile == d.sideTile) return d.sideTile
@@ -367,9 +431,33 @@ object BlockRegistry {
         return if (face == frontFace) d.frontTile else d.sideTile
     }
 
+    /** True only when [id] is explicitly registered in [mode]'s block table. */
+    fun isRegistered(id: Byte, mode: WorldMode): Boolean {
+        val idx = id.toInt() and 0xFF
+        return idx in 0..255 && tableFor(mode)[idx] != null
+    }
+
+    /** True when [id] is registered in either mode table (preserving full cross-mode audit checks). */
     fun isRegistered(id: Byte): Boolean {
         val idx = id.toInt() and 0xFF
-        return idx in 0..BlockId.MAX_ID && defs[idx] != null
+        return idx in 0..BlockId.MAX_ID && (classicDefs[idx] != null || cddaDefs[idx] != null)
+    }
+
+    /** Lists all registered blocks available inside [mode]'s table, ordered by byte ID. */
+    fun registeredIn(mode: WorldMode): List<BlockDef> = tableFor(mode).filterNotNull()
+
+    /** Lists every unused single-byte block ID (1..255) available for expansion inside [mode]. */
+    fun freeIdsIn(mode: WorldMode): List<Int> {
+        val table = tableFor(mode)
+        return (1..255).filter { table[it] == null }
+    }
+
+    internal fun clearSlot(id: Byte) {
+        val idx = id.toInt() and 0xFF
+        if (idx in 1..255) {
+            classicDefs[idx] = null
+            cddaDefs[idx] = null
+        }
     }
 
     fun isFarmlandBlock(id: Byte): Boolean = id == BlockId.FARMLAND || id == BlockId.FARMLAND_WET

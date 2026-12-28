@@ -680,8 +680,9 @@ fun DrawerHost(
                         )
                     }
                     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-                    val headerText = if (drawer == HudDrawer.CHEST && !hud.activeChest?.title.isNullOrBlank()) {
-                        hud.activeChest!!.title.uppercase()
+                    val activeChestTitle = hud.activeChest?.title
+                    val headerText = if (drawer == HudDrawer.CHEST && !activeChestTitle.isNullOrBlank()) {
+                        activeChestTitle.uppercase()
                     } else {
                         stringResource(titleRes)
                     }
