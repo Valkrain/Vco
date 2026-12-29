@@ -100,9 +100,17 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
         } else {
             com.example.game.core.FirearmEffectiveStats()
         }
-        val effCritChance = (profile.critChance + modStats.critBonus).coerceIn(0f, 0.95f)
-        val effSpreadMult = profile.spreadMultiplier * traitSpreadMult * modStats.spreadMult * fireMode.spreadMult
+        val aimShot = if (isCdda) sim.aimHazardHandler.consumeShotParams(held) else null
+        val aimSpreadMult = if (aimShot != null) {
+            val bilePenalty = if (sim.aimHazardHandler.hazardState.bileBlindnessSec > 0f) 2.2f else 1f
+            aimShot.tier.dispersionMult * bilePenalty
+        } else 1f
+        val aimDmgMult = aimShot?.damageMultiplier ?: 1f
+        val aimCritBonus = aimShot?.critChanceBonus ?: 0f
+        val effCritChance = (profile.critChance + modStats.critBonus + aimCritBonus).coerceIn(0f, 0.95f)
+        val effSpreadMult = profile.spreadMultiplier * traitSpreadMult * modStats.spreadMult * fireMode.spreadMult * aimSpreadMult
         val effCooldownMult = profile.cooldownMultiplier * modStats.cooldownMult * fireMode.cooldownMult
+        val effDamageMult = profile.damageMultiplier * aimDmgMult
 
         var updatedHeld = held
         var shotsFired = 0
@@ -133,7 +141,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                 ItemId.PISTOL -> {
                     val speed = 38f * profile.velocityMultiplier
                     val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                        7.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
+                        7.5f, effDamageMult, effCritChance, profile.critMultiplier, sim.rng
                     )
                     val jitter = 0.018f * effSpreadMult
                     val sx = ndx + rx * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter) + ux * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter + climbOffset)
@@ -157,7 +165,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                     val speed = 36f * profile.velocityMultiplier
                     val spread = 0.052f * effSpreadMult
                     val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                        5.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
+                        5.5f, effDamageMult, effCritChance, profile.critMultiplier, sim.rng
                     )
                     val jx = (sim.rng.nextFloat() - 0.5f) * 2f * spread
                     val jy = (sim.rng.nextFloat() - 0.5f) * 2f * spread + climbOffset
@@ -184,7 +192,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                         // AP Slug: single high-impact armor-piercing projectile
                         val speed = 44f * profile.velocityMultiplier
                         val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                            17.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
+                            17.5f, effDamageMult, effCritChance, profile.critMultiplier, sim.rng
                         )
                         val p = Projectile(
                             x = spawnX, y = spawnY, z = spawnZ,
@@ -212,7 +220,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                             val sz = ndz + rz * (oxs * spreadScale) + uz * (oys * spreadScale + climbOffset * 0.7f)
                             val sl = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.001f)
                             val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                                3.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
+                                3.5f, effDamageMult, effCritChance, profile.critMultiplier, sim.rng
                             )
                             val p = Projectile(
                                 x = spawnX, y = spawnY, z = spawnZ,
@@ -232,7 +240,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                 ItemId.GRENADE_LAUNCHER -> {
                     val speed = 22f * profile.velocityMultiplier
                     val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                        18.5f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
+                        18.5f, effDamageMult, effCritChance, profile.critMultiplier, sim.rng
                     )
                     val g = Projectile(
                         x = spawnX, y = spawnY, z = spawnZ,
@@ -256,7 +264,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
                     val sz = ndz + rz * ((sim.rng.nextFloat() - 0.5f) * 2f * jitter)
                     val sl = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.001f)
                     val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
-                        14.0f, profile.damageMultiplier, effCritChance, profile.critMultiplier, sim.rng
+                        14.0f, effDamageMult, effCritChance, profile.critMultiplier, sim.rng
                     )
                     val p = Projectile(
                         x = spawnX, y = spawnY, z = spawnZ,

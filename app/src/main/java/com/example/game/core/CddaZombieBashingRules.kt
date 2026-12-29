@@ -76,6 +76,11 @@ object CddaZombieBashingRules {
         BlockId.CRAFT_TABLE,
         BlockId.SMOKING_RACK,
         BlockId.BUTCHER_RACK,
+        BlockId.WOODEN_CHAIR,
+        BlockId.SOFA_COUCH,
+        BlockId.BED_FRAME,
+        BlockId.DRESSER_CABINET,
+        BlockId.OFFICE_DESK,
         // Soft / Wooden Decor & Fixtures
         BlockId.COMMERCIAL_AWNING,
         BlockId.PAINTING,
@@ -134,6 +139,13 @@ object CddaZombieBashingRules {
         BlockId.IMPROVISED_WORKBENCH,
         BlockId.SMOKING_RACK,
         BlockId.BUTCHER_RACK,
+        BlockId.WOODEN_CHAIR,
+        BlockId.SOFA_COUCH,
+        BlockId.BED_FRAME,
+        BlockId.DRESSER_CABINET,
+        BlockId.OFFICE_DESK,
+        BlockId.WOODEN_TABLE,
+        BlockId.PARK_BENCH,
         BlockId.METAL_LOCKER,
         BlockId.BUILT_LOCKER,
         BlockId.TOOL_BIN,
@@ -172,7 +184,9 @@ object CddaZombieBashingRules {
         ZombieVariant.SHOCKER -> 1.20f
         ZombieVariant.SHAMBLER,
         ZombieVariant.SPITTER,
-        ZombieVariant.SMOKER -> 1.25f
+        ZombieVariant.SMOKER,
+        ZombieVariant.NECROMANCER -> 1.25f
+        ZombieVariant.BOOMER -> 1.32f
         ZombieVariant.BRUTE -> 1.35f
         ZombieVariant.HULK -> 1.45f
     }

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -394,6 +395,50 @@ internal fun BoxScope.HudTouchControls(
                     )
                 },
                 onPressChanged = { pressed -> if (pressed) input.attackQueued = true },
+            )
+        }
+    }
+
+    // Hold-to-Steady Firearm AIM button (shown whenever holding a firearm in CDDA mode)
+    if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG && hud.tacticalHud.aimSnapshot.holdingFirearm) {
+        val aimSnap = hud.tacticalHud.aimSnapshot
+        val aimAccent = if (aimSnap.isAiming || aimSnap.progress > 0.05f) {
+            Color(aimSnap.tier.accentHex)
+        } else {
+            Color(0xFF38BDF8)
+        }
+        val aimLabel = if (aimSnap.isAiming || aimSnap.progress > 0.05f) {
+            aimSnap.tier.label
+        } else {
+            stringResource(R.string.hud_btn_aim)
+        }
+        Box(
+            modifier = Modifier
+                .align(actionAlign)
+                .padding(
+                    bottom = if (tapToInteract) 84.dp else 98.dp,
+                    end = if (touchSettings.leftyMode) 0.dp else if (tapToInteract) 84.dp else 148.dp,
+                    start = if (touchSettings.leftyMode) if (tapToInteract) 84.dp else 148.dp else 0.dp,
+                )
+                .alpha(handsDimFactor),
+        ) {
+            HoldActionCircle(
+                label = aimLabel,
+                accent = aimAccent,
+                sizeDp = 56f,
+                tag = "hud_aim_button",
+                icon = {
+                    Icon(
+                        Icons.Rounded.GpsFixed,
+                        contentDescription = stringResource(R.string.hud_cd_aim),
+                        tint = aimAccent,
+                        modifier = Modifier.size(22.dp),
+                    )
+                },
+                onPressChanged = { pressed ->
+                    input.isAimingHeld = pressed
+                    onCommand(GameCommand.SetAiming(pressed))
+                },
             )
         }
     }

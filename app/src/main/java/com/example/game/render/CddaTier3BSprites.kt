@@ -78,6 +78,14 @@ internal object CddaTier3BSprites {
             IconStyle.COMPOUND_CROSSBOW -> paintCompoundCrossbowIcon(b)
             IconStyle.WOOD_ARROW -> paintArrowBoltIcon(b, shaftColor = 0xFF9C6D46.toInt(), fletchColor = CRIMSON, tipColor = STEEL_HI)
             IconStyle.STEEL_BOLT -> paintArrowBoltIcon(b, shaftColor = STEEL_MID, fletchColor = CYAN, tipColor = STEEL_SPEC)
+            IconStyle.GEIGER_COUNTER -> paintGeigerCounterIcon(b)
+            IconStyle.PRUSSIAN_BLUE -> paintPrussianBlueIcon(b)
+            IconStyle.POTASSIUM_IODIDE -> paintPotassiumIodideIcon(b)
+            IconStyle.BOOK_MA_BRAWLING -> paintMartialArtsManualIcon(b, 0xFF991B1B.toInt(), 0xFFDC2626.toInt(), 0xFFFCA5A5.toInt(), emblem = 0)
+            IconStyle.BOOK_MA_BOXING -> paintMartialArtsManualIcon(b, 0xFF1E3A8A.toInt(), 0xFF2563EB.toInt(), 0xFF93C5FD.toInt(), emblem = 1)
+            IconStyle.BOOK_MA_KRAV_MAGA -> paintMartialArtsManualIcon(b, 0xFF365314.toInt(), 0xFF65A30D.toInt(), 0xFFD9F99D.toInt(), emblem = 2)
+            IconStyle.BOOK_MA_ESKRIMA -> paintMartialArtsManualIcon(b, 0xFF92400E.toInt(), 0xFFD97706.toInt(), 0xFFFDE68A.toInt(), emblem = 3)
+            IconStyle.BOOK_MA_SWORDSMANSHIP -> paintMartialArtsManualIcon(b, 0xFF581C87.toInt(), 0xFF9333EA.toInt(), 0xFFE9D5FF.toInt(), emblem = 4)
             else -> return false
         }
         return true
@@ -992,4 +1000,145 @@ internal object CddaTier3BSprites {
             b.line(15f + ox, 47f + oy, 15f + ox, 40f + oy, 3.2f, fletchColor)
         }
     }
+
+    private fun paintGeigerCounterIcon(b: ItemIconSprites.SpriteBuf) {
+        val yellowDark = 0xFFCA8A04.toInt()
+        val yellowMid = 0xFFFACC15.toInt()
+        val yellowHi = 0xFFFEF08A.toInt()
+        // Coiled probe wire & cylindrical radiation wand on right
+        b.line(41f, 20f, 51f, 12f, 4.5f, INK)
+        b.line(41f, 20f, 51f, 12f, 2.2f, STEEL_MID)
+        b.fillRoundRect(46f, 12f, 55f, 42f, 3f, INK)
+        b.fillRoundRect(48f, 14f, 53f, 40f, 2f, STEEL_DARK)
+        b.fillRect(49, 17, 52, 23, STEEL_HI)
+        // Main yellow rugged handheld casing
+        b.fillRoundRect(11f, 14f, 43f, 54f, 5f, INK)
+        b.fillRoundRect(13f, 16f, 41f, 52f, 4f, yellowDark)
+        b.fillRoundRect(13f, 16f, 39f, 49f, 4f, yellowMid)
+        b.line(15f, 18f, 38f, 18f, 2f, yellowHi)
+        // Meter window & sweeping red needle
+        b.fillRoundRect(16f, 20f, 38f, 33f, 2.5f, INK)
+        b.fillRoundRect(18f, 22f, 36f, 31f, 2f, 0xFFFEF9C3.toInt())
+        b.line(27f, 30f, 33f, 23f, 2.2f, CRIMSON)
+        b.fillCircle(27f, 30f, 2f, INK)
+        // Radiation trefoil & speaker grille
+        b.fillCircle(27f, 42f, 5.5f, INK)
+        b.fillCircle(27f, 42f, 3.8f, yellowMid)
+        b.fillCircle(27f, 42f, 1.8f, INK)
+        b.fillCircle(23f, 40f, 1.6f, INK)
+        b.fillCircle(31f, 40f, 1.6f, INK)
+        b.fillCircle(27f, 46f, 1.6f, INK)
+        // Glowing status LED
+        b.fillCircle(35f, 46f, 2.2f, 0xFF84CC16.toInt())
+    }
+
+    private fun paintPrussianBlueIcon(b: ItemIconSprites.SpriteBuf) {
+        val cobaltDark = 0xFF1D4ED8.toInt()
+        val cobaltMid = 0xFF3B82F6.toInt()
+        val cobaltHi = 0xFF93C5FD.toInt()
+        // Metallic pharmaceutical blister-pack card
+        b.fillRoundRect(12f, 10f, 52f, 54f, 5f, INK)
+        b.fillRoundRect(14f, 12f, 50f, 52f, 4f, STEEL_MID)
+        b.fillRoundRect(15f, 13f, 48f, 49f, 3f, STEEL_HI)
+        b.line(16f, 15f, 47f, 15f, 1.8f, STEEL_SPEC)
+        // Six vivid cobalt Prussian-Blue capsules in a 2x3 grid
+        for (row in 0..2) {
+            for (col in 0..1) {
+                val cx = 23f + col * 18f
+                val cy = 21f + row * 11f
+                b.fillRoundRect(cx - 6f, cy - 3.6f, cx + 6f, cy + 3.6f, 3.2f, INK)
+                b.fillRoundRect(cx - 4.8f, cy - 2.4f, cx + 4.8f, cy + 2.4f, 2.2f, cobaltDark)
+                b.fillRoundRect(cx - 4.8f, cy - 2.4f, cx + 0.5f, cy + 2.2f, 2.0f, cobaltMid)
+                b.line(cx - 3.5f, cy - 1.2f, cx + 2.5f, cy - 1.2f, 1.2f, cobaltHi)
+            }
+        }
+    }
+
+    private fun paintPotassiumIodideIcon(b: ItemIconSprites.SpriteBuf) {
+        val ivoryDark = 0xFFCBD5E1.toInt()
+        val ivoryMid = 0xFFF1F5F9.toInt()
+        val amberDark = 0xFFB45309.toInt()
+        // Ribbed safety cap
+        b.fillRoundRect(22f, 9f, 42f, 18f, 3f, INK)
+        b.fillRoundRect(24f, 11f, 40f, 16f, 2f, amberDark)
+        b.fillRect(26, 11, 38, 15, AMBER)
+        // Clinical white tablet bottle silhouette
+        b.fillRoundRect(16f, 17f, 48f, 55f, 6f, INK)
+        b.fillRoundRect(18f, 19f, 46f, 53f, 5f, ivoryDark)
+        b.fillRoundRect(18f, 19f, 43f, 51f, 5f, ivoryMid)
+        // Bold amber radiation-shield label band
+        b.fillRect(18, 28, 46, 45, amberDark)
+        b.fillRect(18, 29, 44, 43, AMBER)
+        // Crisp medical shield cross on label
+        b.fillRect(30, 31, 34, 41, INK)
+        b.fillRect(27, 34, 37, 38, INK)
+        b.fillRect(31, 32, 33, 40, ivoryMid)
+        b.fillRect(28, 35, 36, 37, ivoryMid)
+    }
+
+    private fun paintMartialArtsManualIcon(
+        b: ItemIconSprites.SpriteBuf,
+        coverDark: Int,
+        coverMid: Int,
+        emblemColor: Int,
+        emblem: Int,
+    ) {
+        val pages = 0xFFF5EBD2.toInt()
+        val pagesShade = 0xFFD4C49E.toInt()
+        // Hardcover martial arts manual silhouette with spine & cream page block
+        b.fillRoundRect(11f, 9f, 53f, 55f, 4f, INK)
+        // Bottom cream page block
+        b.fillRect(17, 48, 50, 53, pagesShade)
+        b.fillRect(17, 48, 50, 51, pages)
+        // Front cover
+        b.fillRoundRect(13f, 11f, 51f, 49f, 3f, coverDark)
+        b.fillRoundRect(19f, 12f, 50f, 47f, 2.5f, coverMid)
+        // Leather spine rib stripes
+        b.fillRect(13, 11, 19, 49, coverDark)
+        b.line(14f, 17f, 18f, 17f, 1.5f, emblemColor)
+        b.line(14f, 43f, 18f, 43f, 1.5f, emblemColor)
+        // Unique embossed emblem per Martial Art Manual
+        when (emblem) {
+            0 -> {
+                // Brawling: clenched fist emblem
+                b.fillRoundRect(27f, 22f, 43f, 37f, 4f, INK)
+                b.fillRoundRect(29f, 24f, 41f, 35f, 3f, emblemColor)
+                b.line(32f, 24f, 32f, 30f, 1.5f, INK)
+                b.line(35f, 24f, 35f, 30f, 1.5f, INK)
+                b.line(38f, 24f, 38f, 30f, 1.5f, INK)
+            }
+            1 -> {
+                // Boxing: laced boxing glove silhouette
+                b.fillCircle(35f, 28f, 8.5f, INK)
+                b.fillCircle(35f, 28f, 6.5f, emblemColor)
+                b.fillRoundRect(30f, 34f, 40f, 40f, 2f, INK)
+                b.fillRoundRect(31.5f, 35f, 38.5f, 39f, 1.5f, emblemColor)
+            }
+            2 -> {
+                // Krav Maga: tactical chevron-shield emblem
+                b.line(26f, 23f, 35f, 36f, 5f, INK)
+                b.line(44f, 23f, 35f, 36f, 5f, INK)
+                b.line(26f, 23f, 35f, 36f, 2.8f, emblemColor)
+                b.line(44f, 23f, 35f, 36f, 2.8f, emblemColor)
+                b.line(28f, 18f, 35f, 28f, 2.4f, emblemColor)
+                b.line(42f, 18f, 35f, 28f, 2.4f, emblemColor)
+            }
+            3 -> {
+                // Eskrima: crossed rattan sticks emblem
+                b.line(25f, 39f, 45f, 19f, 5.2f, INK)
+                b.line(25f, 19f, 45f, 39f, 5.2f, INK)
+                b.line(25f, 39f, 45f, 19f, 2.8f, emblemColor)
+                b.line(25f, 19f, 45f, 39f, 2.8f, emblemColor)
+            }
+            else -> {
+                // Fior di Battaglia: upright golden longsword emblem
+                b.line(35f, 16f, 35f, 41f, 5f, INK)
+                b.line(27f, 33f, 43f, 33f, 5f, INK)
+                b.line(35f, 17f, 35f, 40f, 2.6f, emblemColor)
+                b.line(28f, 33f, 42f, 33f, 2.6f, emblemColor)
+                b.fillCircle(35f, 41f, 2.4f, emblemColor)
+            }
+        }
+    }
 }
+

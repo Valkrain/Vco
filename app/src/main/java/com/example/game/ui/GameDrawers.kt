@@ -743,7 +743,7 @@ fun DrawerHost(
                 )
                 HudDrawer.CHEST -> ChestDrawerContent(hud, onCommand)
                 HudDrawer.SIGN -> SignEditorContent(hud, onCommand, onClose)
-                HudDrawer.SKILLS -> SkillsOverlayContent(hud)
+                HudDrawer.SKILLS -> SkillsOverlayContent(hud, onCommand)
                 HudDrawer.MEDICAL -> BodyMedicalDrawerContent(hud, onCommand)
             }
         }

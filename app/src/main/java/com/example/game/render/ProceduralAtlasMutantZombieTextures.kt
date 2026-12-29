@@ -32,6 +32,8 @@ internal object ProceduralAtlasMutantZombieTextures {
         paintSharedDetails(c)
         paintScreamer(c)
         paintSmoker(c)
+        paintBoomer(c)
+        paintNecromancer(c)
     }
 
     // -------------------------------------------------------------------------
@@ -548,4 +550,171 @@ internal object ProceduralAtlasMutantZombieTextures {
             c.paintBevel64(t, 0xFF57534E.toInt(), 0xFF0C0A09.toInt(), 2)
         }
     }
+
+    // -------------------------------------------------------------------------
+    // 11. BOOMER ZOMBIE (413..417) — Swollen yellow-green pustules & glowing bile
+    // -------------------------------------------------------------------------
+
+    private fun paintBoomer(c: AtlasCanvas) {
+        // 413: Boomer Face — bloated puffy olive cheeks, glowing bile-drooling maw & cheek boils
+        val face = CddaTileId.ZOMBIE_BOOMER_FACE
+        paintSkinBase(
+            c, face,
+            dark = 0xFF4D5E2A.toInt(), mid = 0xFF6F843B.toInt(), light = 0xFF93AA52.toInt(),
+            bruise = 0xFF36451D.toInt(), vein = 0xFFBEF264.toInt(), seed = 5101, veinCount = 6,
+        )
+        paintEyeSockets(
+            c, face,
+            socketOuter = 0xFF283314.toInt(), socketInner = 0xFF141B0A.toInt(),
+            browHighlight = 0xFFA3BD61.toInt(),
+        )
+        // Swollen bile cheek pustules
+        for ((bx, by, br) in listOf(Triple(13f, 34f, 6.2f), Triple(51f, 32f, 5.8f))) {
+            c.paintCircle64(face, bx, by, br, 0xFF3F6212.toInt())
+            c.paintCircle64(face, bx, by, br * 0.72f, 0xFFBEF264.toInt())
+            c.paintCircle64(face, bx - 1.4f, by - 1.4f, br * 0.28f, 0xFFFEF9C3.toInt())
+            c.paintHeightDome64(face, bx, by, br, 0.55f, 0.96f)
+        }
+        paintGrimaceMouth(
+            c, face,
+            gumColor = 0xFF365314.toInt(), cavityColor = 0xFF1A2E05.toInt(), toothColor = 0xFFD9F99D.toInt(),
+        )
+        // Dripping bile streaks down chin
+        c.paintLine64(face, 24f, 47f, 23f, 60f, 3.2f, 0xFFA3E635.toInt())
+        c.paintLine64(face, 38f, 47f, 40f, 58f, 2.8f, 0xFFBEF264.toInt())
+        c.paintBevel64(face, 0xFFAEC46D.toInt(), 0xFF263313.toInt(), 2)
+
+        // 414: Boomer Skin — taut sickly olive skin stretched over glowing chartreuse boils
+        val skin = CddaTileId.ZOMBIE_BOOMER_SKIN
+        paintSkinBase(
+            c, skin,
+            dark = 0xFF475726.toInt(), mid = 0xFF687D37.toInt(), light = 0xFF8AA14D.toInt(),
+            bruise = 0xFF32401A.toInt(), vein = 0xFFA3E635.toInt(), seed = 5102, veinCount = 8,
+        )
+        for ((bx, by, br) in listOf(Triple(18f, 18f, 6.0f), Triple(46f, 28f, 7.2f), Triple(24f, 48f, 5.5f))) {
+            c.paintCircle64(skin, bx, by, br, 0xFF365314.toInt())
+            c.paintCircle64(skin, bx, by, br * 0.72f, 0xFFA3E635.toInt())
+            c.paintCircle64(skin, bx - 1.5f, by - 1.5f, br * 0.30f, 0xFFECFCCB.toInt())
+            c.paintHeightDome64(skin, bx, by, br, 0.52f, 0.94f)
+        }
+        c.paintBevel64(skin, 0xFF9EB55E.toInt(), 0xFF263212.toInt(), 2)
+
+        // 415: Boomer Torso — split tattered shirt straining over a glowing pustule-studded belly
+        run {
+            val t = CddaTileId.ZOMBIE_BOOMER_TORSO
+            c.fillCelBands(t, 0xFF3F4536.toInt(), 0xFF565E49.toInt(), 0xFF707A5F.toInt(), 5103, period = 4)
+            c.fillHeightBands(t, 5103, period = 4, base = 0.48f, amp = 0.14f)
+            // Split central gut tear exposing swollen chartreuse belly flesh
+            c.paintCircle64(t, 32f, 36f, 20f, 0xFF365314.toInt())
+            c.paintCircle64(t, 32f, 36f, 17f, 0xFF65A30D.toInt())
+            c.paintCircle64(t, 32f, 36f, 12f, 0xFFA3E635.toInt())
+            c.paintHeightDome64(t, 32f, 36f, 19f, 0.58f, 0.95f)
+            for ((px, py, pr) in listOf(Triple(24f, 31f, 4.6f), Triple(40f, 34f, 5.2f), Triple(31f, 44f, 4.2f))) {
+                c.paintCircle64(t, px, py, pr, 0xFFFEF08A.toInt())
+                c.paintHeightDome64(t, px, py, pr, 0.72f, 1.0f)
+            }
+            c.paintBevel64(t, 0xFF838F6F.toInt(), 0xFF202619.toInt(), 2)
+        }
+
+        // 416: Boomer Pants — stretched stained dark trousers with bile spatter
+        paintPantsBase(
+            c, CddaTileId.ZOMBIE_BOOMER_PANTS,
+            dark = 0xFF282E22.toInt(), mid = 0xFF3B4432.toInt(), light = 0xFF525E46.toInt(),
+            seamColor = 0xFF191E15.toInt(), grimeColor = 0xFF84CC16.toInt(), tearSkin = 0xFF687D37.toInt(), seed = 5104,
+        )
+
+        // 417: Boomer Bile Sac / Pustule Membrane Accent
+        run {
+            val t = CddaTileId.ZOMBIE_BOOMER_BILE
+            c.fillCelBands(t, 0xFF4D7C0F.toInt(), 0xFF84CC16.toInt(), 0xFFBEF264.toInt(), 5105, period = 3)
+            c.fillHeightBands(t, 5105, period = 3, base = 0.62f, amp = 0.24f)
+            val r = Random(5105)
+            for (i in 0 until 10) {
+                val bx = 8f + r.nextFloat() * 48f
+                val by = 8f + r.nextFloat() * 48f
+                val br = 3.5f + r.nextFloat() * 5.2f
+                c.paintCircle64(t, bx, by, br, 0xFF3F6212.toInt())
+                c.paintCircle64(t, bx, by, br * 0.76f, 0xFFD9F99D.toInt())
+                c.paintCircle64(t, bx - 1.2f, by - 1.2f, br * 0.30f, 0xFFFEFCE8.toInt())
+                c.paintHeightDome64(t, bx, by, br, 0.65f, 0.98f)
+            }
+            c.paintBevel64(t, 0xFFECFCCB.toInt(), 0xFF365314.toInt(), 2)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. NECROMANCER ZOMBIE (418..422) — Hooded dark cloak & violet soul runes
+    // -------------------------------------------------------------------------
+
+    private fun paintNecromancer(c: AtlasCanvas) {
+        // 418: Necromancer Face — shadowed hood frame around desiccated skull cheeks & violet eyes
+        val face = CddaTileId.ZOMBIE_NECRO_FACE
+        c.fillCelBands(face, 0xFF151024.toInt(), 0xFF211838.toInt(), 0xFF312452.toInt(), 5201, period = 4)
+        // Exposed gaunt pale-ash skull center inside deep cowl shadow
+        c.paintRect64(face, 12f, 12f, 52f, 54f, 8f, 0xFF474957.toInt())
+        c.paintRect64(face, 15f, 15f, 49f, 51f, 6f, 0xFF6B6F82.toInt())
+        paintEyeSockets(
+            c, face,
+            socketOuter = 0xFF1E1038.toInt(), socketInner = 0xFF0E071B.toInt(),
+            browHighlight = 0xFF8E93A8.toInt(),
+        )
+        // Glowing violet eye core accents baked into sockets
+        c.paintCircle64(face, 21f, 25f, 4.2f, 0xFFA855F7.toInt())
+        c.paintCircle64(face, 43f, 25f, 4.2f, 0xFFA855F7.toInt())
+        c.paintCircle64(face, 21f, 25f, 2.0f, 0xFFF5D0FE.toInt())
+        c.paintCircle64(face, 43f, 25f, 2.0f, 0xFFF5D0FE.toInt())
+        // Stitched gaunt necromancer mouth
+        c.paintLine64(face, 20f, 43f, 44f, 43f, 2.8f, 0xFF181026.toInt())
+        for (sx in listOf(24f, 30f, 36f, 40f)) {
+            c.paintLine64(face, sx, 39f, sx, 47f, 1.8f, 0xFF2E1065.toInt())
+        }
+        c.paintBevel64(face, 0xFF581C87.toInt(), 0xFF0B0714.toInt(), 2)
+
+        // 419: Necromancer Skin — desiccated ash-grey flesh traced with violet necrotic veins
+        val skin = CddaTileId.ZOMBIE_NECRO_SKIN
+        paintSkinBase(
+            c, skin,
+            dark = 0xFF393B47.toInt(), mid = 0xFF525666.toInt(), light = 0xFF70758A.toInt(),
+            bruise = 0xFF251A38.toInt(), vein = 0xFFC084FC.toInt(), seed = 5202, veinCount = 8,
+        )
+        c.paintBevel64(skin, 0xFF8C92A8.toInt(), 0xFF1D1B29.toInt(), 2)
+
+        // 420: Necromancer Robe — midnight-indigo cloak with glowing violet sternum sigil & trim
+        run {
+            val t = CddaTileId.ZOMBIE_NECRO_ROBE
+            c.fillCelBands(t, 0xFF161126.toInt(), 0xFF251B40.toInt(), 0xFF38295E.toInt(), 5203, period = 4)
+            c.fillHeightBands(t, 5203, period = 4, base = 0.46f, amp = 0.16f)
+            // Silver-violet vertical cloak hem & collar trim
+            c.paintRect64(t, 28f, 0f, 36f, 64f, 0f, 0xFF120C1F.toInt())
+            c.paintLine64(t, 27f, 0f, 27f, 64f, 2.2f, 0xFF9333EA.toInt())
+            c.paintLine64(t, 37f, 0f, 37f, 64f, 2.2f, 0xFF9333EA.toInt())
+            // Diamond necrotic sternum sigil
+            c.paintLine64(t, 32f, 14f, 44f, 28f, 3.2f, 0xFFC084FC.toInt())
+            c.paintLine64(t, 44f, 28f, 32f, 42f, 3.2f, 0xFFC084FC.toInt())
+            c.paintLine64(t, 32f, 42f, 20f, 28f, 3.2f, 0xFFC084FC.toInt())
+            c.paintLine64(t, 20f, 28f, 32f, 14f, 3.2f, 0xFFC084FC.toInt())
+            c.paintCircle64(t, 32f, 28f, 4.5f, 0xFFF0ABFC.toInt())
+            c.paintBevel64(t, 0xFF6B21A8.toInt(), 0xFF0C0817.toInt(), 2)
+        }
+
+        // 421: Necromancer Lower Robe Skirt — tattered deep-violet frayed cloak folds
+        paintPantsBase(
+            c, CddaTileId.ZOMBIE_NECRO_SKIRT,
+            dark = 0xFF140F24.toInt(), mid = 0xFF23193D.toInt(), light = 0xFF36275C.toInt(),
+            seamColor = 0xFF0B0714.toInt(), grimeColor = 0xFF7E22CE.toInt(), tearSkin = 0xFF525666.toInt(), seed = 5204,
+        )
+
+        // 422: Necromancer Rune / Soul-Ember Glow Accent
+        run {
+            val t = CddaTileId.ZOMBIE_NECRO_RUNE
+            c.fillCelBands(t, 0xFF4C1D95.toInt(), 0xFF7E22CE.toInt(), 0xFFA855F7.toInt(), 5205, period = 3)
+            c.fillHeightBands(t, 5205, period = 3, base = 0.65f, amp = 0.22f)
+            c.paintCircle64(t, 32f, 32f, 18f, 0xFFC084FC.toInt())
+            c.paintCircle64(t, 32f, 32f, 10f, 0xFFF5D0FE.toInt())
+            c.paintLine64(t, 12f, 32f, 52f, 32f, 2.5f, 0xFFFAE8FF.toInt())
+            c.paintLine64(t, 32f, 12f, 32f, 52f, 2.5f, 0xFFFAE8FF.toInt())
+            c.paintBevel64(t, 0xFFE9D5FF.toInt(), 0xFF2E1065.toInt(), 2)
+        }
+    }
 }
+

@@ -116,6 +116,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.flashlightOn = false
         sim.cddaBionics.reset()
         sim.cddaMutations.reset()
+        sim.aimHazardHandler.resetForNewCharacter()
+        sim.furnitureSystem.releaseGrabbedFurniture(silent = true)
         sim.cddaTraps.clear()
         sim.cddaPowerGrid.clear()
         sim.cddaAgriculture.clear()
@@ -538,6 +540,10 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.quickDrawRig = com.example.game.core.CddaRoomClearingRules.deserializeQuickDrawRig(
                 com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "HLST"),
             )
+            sim.aimHazardHandler.resetForNewCharacter()
+            sim.aimHazardHandler.restoreMartialArts(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "MART"))
+            sim.aimHazardHandler.restoreHazards(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "HAZD"))
+            sim.furnitureSystem.releaseGrabbedFurniture(silent = true)
             sim.armedC4Charges.clear()
             sim.activeNoisemakers.clear()
             sim.isBlocking = false
@@ -575,6 +581,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.silencedAlarms.clear()
             sim.droppedPacks.clear()
             sim.quickDrawRig = com.example.game.core.QuickDrawRigState()
+            sim.aimHazardHandler.resetForNewCharacter()
+            sim.furnitureSystem.releaseGrabbedFurniture(silent = true)
             sim.armedC4Charges.clear()
             sim.activeNoisemakers.clear()
             sim.isBlocking = false
@@ -1032,6 +1040,12 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 quickDrawRigBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                     com.example.game.core.CddaRoomClearingRules.serializeQuickDrawRig(sim.quickDrawRig)
                 } else "",
+                martialArtsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.aimHazardHandler.encodeMartialArts()
+                } else "",
+                hazardBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.aimHazardHandler.encodeHazards()
+                } else "",
             ),
         )
         sim.onRequestSave(
@@ -1281,6 +1295,23 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                         isBlocking = sim.isBlocking,
                         shoveCooldown = sim.shoveCooldown,
                         armedC4Count = sim.armedC4Charges.size,
+                        aimSnapshot = sim.aimHazardHandler.firearmAimSnapshot,
+                        grabbedFurnitureName = sim.furnitureSystem.grabbedName,
+                        grabbedFurnitureWeightKg = sim.furnitureSystem.grabbedWeightKg,
+                        unlockedMartialArts = sim.aimHazardHandler.unlockedStyles.toList(),
+                        activeMartialArt = sim.aimHazardHandler.activeStyle,
+                        lastTechniqueLabel = sim.aimHazardHandler.lastTechniqueLabel,
+                        lastTechniqueAccentHex = sim.aimHazardHandler.lastTechniqueAccentHex,
+                        irradiationMsv = sim.aimHazardHandler.hazardState.irradiationMsv.toInt(),
+                        ambientRadMsvPerHr = sim.aimHazardHandler.hazardState.ambientRadMsvPerHr.toInt(),
+                        radiationTier = sim.aimHazardHandler.hazardState.radiationTier,
+                        iodineProtected = sim.aimHazardHandler.hazardState.iodineProtectionSec > 0f,
+                        hasGeigerCounter = sim.aimHazardHandler.hasGeigerCounter(),
+                        miasmaIntensity = sim.aimHazardHandler.hazardState.miasmaIntensity,
+                        miasmaProtected = sim.aimHazardHandler.hazardState.miasmaProtected,
+                        bileBlindnessSec = sim.aimHazardHandler.hazardState.bileBlindnessSec,
+                        hasPrussianBlue = sim.aimHazardHandler.hasPrussianBlue(),
+                        hasPotassiumIodide = sim.aimHazardHandler.hasPotassiumIodide(),
                     )
                 } else {
                     com.example.game.core.CddaTacticalHudState()

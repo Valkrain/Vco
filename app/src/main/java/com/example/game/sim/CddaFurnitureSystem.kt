@@ -32,6 +32,176 @@ import kotlin.math.sqrt
  */
 internal class CddaFurnitureSystem(private val sim: GameSimulation) {
 
+    var grabbedCoord: ContainerCoord? = null
+        private set
+    var grabbedBlockId: Byte = BlockId.AIR
+        private set
+    var grabbedName: String = ""
+        private set
+    var grabbedWeightKg: Float = 0f
+        private set
+    private var grabStepCooldown: Float = 0f
+
+    fun isGrabbingFurniture(): Boolean = grabbedCoord != null
+
+    fun furnitureMoveSpeedScale(): Float {
+        if (grabbedCoord == null) return 1f
+        val ratio = (grabbedWeightKg / 65f).coerceIn(0f, 1f)
+        return (0.68f - ratio * 0.24f).coerceIn(0.42f, 0.70f)
+    }
+
+    fun contentsWeightKgAt(x: Int, y: Int, z: Int): Float {
+        val packed = GrowthNode.packCoord(x, y, z)
+        val inv = sim.chestInventories[packed] ?: return 0f
+        var grams = 0
+        for (slot in inv) {
+            if (!slot.isEmpty) {
+                grams += com.example.game.core.CddaWeightAndEncumbrance.specFor(slot.itemId).weightGrams * slot.count
+            }
+        }
+        return grams / 1000f
+    }
+
+    fun toggleGrabFurniture(x: Int, y: Int, z: Int): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        val target = ContainerCoord(x, y, z)
+        if (grabbedCoord == target) {
+            releaseGrabbedFurniture(silent = false)
+            return true
+        }
+        if (!sim.world.inBounds(x, y, z)) return false
+        val bid = sim.world.getBlock(x, y, z)
+        val spec = com.example.game.core.CddaMovableFurnitureRules.specFor(bid) ?: run {
+            sim.showToast("This fixture is bolted down and cannot be grabbed", 0xFFF59E0B)
+            return false
+        }
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
+            sim.showToast("Move closer to grab ${spec.name}", 0xFFF59E0B)
+            return false
+        }
+        val contentsKg = contentsWeightKgAt(x, y, z)
+        val totalKg = spec.baseWeightKg + contentsKg
+        val reqStr = com.example.game.core.CddaMovableFurnitureRules.requiredStrength(spec, contentsKg)
+        if (!com.example.game.core.CddaMovableFurnitureRules.canGrab(spec, contentsKg, sim.playerStrength)) {
+            sim.showToast(
+                "Too heavy (${totalKg.toInt()} kg) — need STR $reqStr (empty container or boost STR)",
+                0xFFEF4444,
+            )
+            return false
+        }
+        grabbedCoord = target
+        grabbedBlockId = bid
+        grabbedName = spec.name
+        grabbedWeightKg = totalKg
+        grabStepCooldown = 0.08f
+        sim.audio.playHit(SoundKind.WOOD)
+        sim.showToast("Grabbed ${spec.name} (${totalKg.toInt()} kg) — walk to push or pull", 0xFFFACC15)
+        sim.pushHudSnapshot()
+        return true
+    }
+
+    fun releaseGrabbedFurniture(silent: Boolean = false) {
+        val prevName = grabbedName
+        if (grabbedCoord == null) return
+        grabbedCoord = null
+        grabbedBlockId = BlockId.AIR
+        grabbedName = ""
+        grabbedWeightKg = 0f
+        grabStepCooldown = 0f
+        if (!silent && prevName.isNotBlank()) {
+            sim.audio.playPlace()
+            sim.showToast("Released $prevName", 0xFF94A3B8)
+        }
+        sim.pushHudSnapshot()
+    }
+
+    fun tickGrabbedFurniture(dt: Float) {
+        val g = grabbedCoord ?: return
+        if (grabStepCooldown > 0f) grabStepCooldown = (grabStepCooldown - dt).coerceAtLeast(0f)
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG ||
+            !sim.world.inBounds(g.x, g.y, g.z) ||
+            sim.world.getBlock(g.x, g.y, g.z) != grabbedBlockId
+        ) {
+            releaseGrabbedFurniture(silent = true)
+            return
+        }
+        val dx = (g.x + 0.5f) - sim.playerX
+        val dy = (g.y + 0.5f) - sim.playerY
+        val dz = (g.z + 0.5f) - sim.playerZ
+        if (dx * dx + dy * dy + dz * dz > 2.85f * 2.85f) {
+            releaseGrabbedFurniture(silent = false)
+        }
+    }
+
+    /** Attempts to push the currently grabbed furniture one tile in ([stepX], [stepZ]) when player walks into it. */
+    fun tryPushGrabbed(stepX: Int, stepZ: Int): Boolean {
+        val g = grabbedCoord ?: return false
+        if (grabStepCooldown > 0f) return false
+        if (abs(stepX) + abs(stepZ) != 1) return false
+        val nx = g.x + stepX
+        val ny = g.y
+        val nz = g.z + stepZ
+        return relocateGrabbedTile(g.x, g.y, g.z, nx, ny, nz)
+    }
+
+    /** Attempts to pull the currently grabbed furniture into the cell the player just vacated. */
+    fun onPlayerSteppedCell(oldCellX: Int, oldCellY: Int, oldCellZ: Int, newCellX: Int, newCellY: Int, newCellZ: Int): Boolean {
+        val g = grabbedCoord ?: return false
+        if (grabStepCooldown > 0f) return false
+        if (oldCellX == newCellX && oldCellZ == newCellZ) return false
+        if (abs(g.y - oldCellY) > 1) return false
+        // Only pull if grabbed furniture is orthogonally adjacent to old cell and not the new cell
+        val manhattanOld = abs(g.x - oldCellX) + abs(g.z - oldCellZ)
+        if (manhattanOld != 1) return false
+        if (g.x == newCellX && g.z == newCellZ) return false
+        return relocateGrabbedTile(g.x, g.y, g.z, oldCellX, g.y, oldCellZ)
+    }
+
+    private fun relocateGrabbedTile(sx: Int, sy: Int, sz: Int, dx: Int, dy: Int, dz: Int): Boolean {
+        if (!sim.world.inBounds(sx, sy, sz) || !sim.world.inBounds(dx, dy, dz)) return false
+        val bid = sim.world.getBlock(sx, sy, sz)
+        if (bid != grabbedBlockId) {
+            releaseGrabbedFurniture(silent = true)
+            return false
+        }
+        val spec = com.example.game.core.CddaMovableFurnitureRules.specFor(bid) ?: return false
+        if (!isReplaceableAir(sim.world.getBlock(dx, dy, dz))) return false
+        if (!sim.world.inBounds(dx, dy - 1, dz) || !BlockRegistry.isSolid(sim.world.getBlock(dx, dy - 1, dz))) return false
+        if (ContainerCoord(dx, dy, dz) in sim.ghostBlueprints) return false
+        if (overlapsPlayer(dx, dy, dz)) return false
+
+        val contentsKg = contentsWeightKgAt(sx, sy, sz)
+        val oldPacked = GrowthNode.packCoord(sx, sy, sz)
+        val newPacked = GrowthNode.packCoord(dx, dy, dz)
+        val oldState = sim.blockStates.remove(oldPacked)
+        if (oldState != null && oldState != 0) sim.blockStates[newPacked] = oldState else sim.blockStates.remove(newPacked)
+        val inv = sim.chestInventories.remove(oldPacked)
+        if (inv != null) sim.chestInventories[newPacked] = inv
+        if (sim.activeChestCoord == oldPacked) sim.activeChestCoord = newPacked
+
+        val prevDmg = sim.blockDamage.remove(ContainerCoord(sx, sy, sz))
+        if (prevDmg != null) sim.blockDamage[ContainerCoord(dx, dy, dz)] = prevDmg
+
+        sim.world.setBlock(sx, sy, sz, BlockId.AIR)
+        sim.world.setBlock(dx, dy, dz, bid)
+
+        grabbedCoord = ContainerCoord(dx, dy, dz)
+        grabbedWeightKg = spec.baseWeightKg + contentsKg
+        grabStepCooldown = com.example.game.core.CddaMovableFurnitureRules.stepCooldownSeconds(
+            spec = spec,
+            contentsWeightKg = contentsKg,
+            playerStrength = sim.playerStrength,
+            cddaSpeed = sim.cddaSpeed,
+        )
+        sim.audio.playHit(SoundKind.WOOD)
+        sim.spawnBlockParticles(dx + 0.5f, dy + 0.12f, dz + 0.5f, BlockRegistry.get(bid).sideTile, 4, 0f)
+        sim.cddaSurvival.addExertion(1.2f)
+        sim.stamina = (sim.stamina - (1.4f + grabbedWeightKg * 0.04f)).coerceAtLeast(0f)
+        sim.zombieAndStealthSystem.emitNoise(dx + 0.5f, dy + 0.5f, dz + 0.5f, spec.scrapeNoiseDb)
+        sim.saveDirty = true
+        return true
+    }
+
     fun facingLabel(facing: Int): String = when (facing and 0x3) {
         BlockOrientation.FACING_WEST -> "W"
         BlockOrientation.FACING_NORTH -> "N"
@@ -1104,15 +1274,28 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         val bid = sim.world.getBlock(hit.x, hit.y, hit.z)
         val bp = CddaFurnitureCatalog.blueprintForBlock(bid)
         val worldMovable = if (bp == null) worldMovableFurnitureInfo(bid) else null
+        val movableSpec = com.example.game.core.CddaMovableFurnitureRules.specFor(bid)
         val decon = com.example.game.core.CddaBlockDestructionRules.unifiedDeconstructTargetFor(bid)
-        if (bp == null && worldMovable == null && decon == null) return null
+        if (bp == null && worldMovable == null && movableSpec == null && decon == null) return null
 
         val isLockedContainer = BlockId.isCddaContainer(bid) &&
             com.example.game.core.CddaLockSystem.isLocked(sim.world.worldSeed, hit.x, hit.y, hit.z, bid, sim.unlockedContainers)
         val canDeconstruct = decon != null && !isLockedContainer
         val canDrag = (bp?.isMovable == true || worldMovable != null) && findDragDestination(hit.x, hit.y, hit.z) != null
         val isDoor = BlockId.isDoorBlock(bid)
-        if (!canDeconstruct && !canDrag && !isDoor) return null
+        val isGrabbedTarget = grabbedCoord == ContainerCoord(hit.x, hit.y, hit.z)
+        val grabContentsKg = if (movableSpec != null) contentsWeightKgAt(hit.x, hit.y, hit.z) else 0f
+        val grabTotalKg = (movableSpec?.baseWeightKg ?: 0f) + grabContentsKg
+        val canGrab = movableSpec != null
+        val grabBlocked = if (movableSpec != null && !isGrabbedTarget &&
+            !com.example.game.core.CddaMovableFurnitureRules.canGrab(movableSpec, grabContentsKg, sim.playerStrength)
+        ) {
+            val reqStr = com.example.game.core.CddaMovableFurnitureRules.requiredStrength(movableSpec, grabContentsKg)
+            "Need STR $reqStr"
+        } else {
+            ""
+        }
+        if (!canDeconstruct && !canDrag && !canGrab && !isDoor) return null
 
         val state = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)] ?: 0
         val hasDeconTool = decon != null && CddaFurnitureCatalog.hasToolQuality(
@@ -1128,7 +1311,7 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         } else {
             ""
         }
-        val toolHint = decon?.toolQuality?.label ?: if (canDrag) "Drag" else ""
+        val toolHint = decon?.toolQuality?.label ?: if (canGrab) "Push/Pull" else if (canDrag) "Drag" else ""
         val blockedReason = if (canDeconstruct && !hasDeconTool) {
             "Need ${decon.toolQuality.label}"
         } else {
@@ -1138,7 +1321,7 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             x = hit.x,
             y = hit.y,
             z = hit.z,
-            name = bp?.name ?: decon?.name ?: worldMovable?.first ?: BlockRegistry.get(bid).name,
+            name = bp?.name ?: movableSpec?.name ?: decon?.name ?: worldMovable?.first ?: BlockRegistry.get(bid).name,
             isGhost = false,
             canDeconstruct = canDeconstruct,
             canDrag = canDrag,
@@ -1148,6 +1331,10 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             deconstructDurationLabel = durationLabel,
             hasDeconstructTool = hasDeconTool,
             deconstructBlockedReason = blockedReason,
+            canGrab = canGrab,
+            isGrabbed = isGrabbedTarget,
+            grabBlockedReason = grabBlocked,
+            grabWeightKg = grabTotalKg,
         )
     }
 

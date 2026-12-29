@@ -62,7 +62,7 @@ class ItemVisualsTest {
     @Test
     fun `every registered item produces a non-empty 64x64 atlas icon`() {
         var tested = 0
-        for (id in 1..600) {
+        for (id in 1..700) {
             val def = ItemRegistry.get(id) ?: continue
             val px = ItemIconAtlas.renderIconPixels(id)
             assertEquals("Icon for ${def.name} ($id) must be 64x64", 64 * 64, px.size)

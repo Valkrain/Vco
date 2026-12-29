@@ -454,6 +454,96 @@ internal fun BoxScope.HudTopChrome(
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                     )
                 }
+                val topTac = hud.tacticalHud
+                val showRadPill = (topTac.hasGeigerCounter && topTac.ambientRadMsvPerHr > 0) ||
+                    topTac.irradiationMsv >= 15 || topTac.iodineProtected
+                if (showRadPill) {
+                    val radAccent = if (topTac.irradiationMsv >= 25) {
+                        Color(topTac.radiationTier.accentHex)
+                    } else if (topTac.ambientRadMsvPerHr > 0) {
+                        Color(0xFFA3E635)
+                    } else {
+                        Color(0xFF38BDF8)
+                    }
+                    val radText = when {
+                        topTac.irradiationMsv >= 15 && topTac.hasGeigerCounter && topTac.ambientRadMsvPerHr > 0 ->
+                            stringResource(R.string.hud_rad_geiger_msv, topTac.irradiationMsv, topTac.ambientRadMsvPerHr)
+                        topTac.irradiationMsv >= 15 ->
+                            stringResource(R.string.hud_rad_msv, topTac.irradiationMsv)
+                        topTac.hasGeigerCounter && topTac.ambientRadMsvPerHr > 0 ->
+                            stringResource(R.string.hud_geiger_ambient, topTac.ambientRadMsvPerHr)
+                        else -> stringResource(R.string.hud_rad_iodine_pill)
+                    }
+                    Text(
+                        text = radText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ObsidianSlateDeep,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .testTag("hud_radiation_pill")
+                            .background(radAccent, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+                if (topTac.miasmaIntensity > 0.18f) {
+                    val miasmaColor = if (topTac.miasmaProtected) VoidEmerald else Color(0xFF84CC16)
+                    Text(
+                        text = stringResource(
+                            if (topTac.miasmaProtected) R.string.hud_miasma_mask_pill else R.string.hud_miasma_pill,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ObsidianSlateDeep,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .testTag("hud_miasma_pill")
+                            .background(miasmaColor, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+                if (topTac.bileBlindnessSec > 0f) {
+                    Text(
+                        text = stringResource(R.string.hud_bile_pill, topTac.bileBlindnessSec.roundToInt().coerceAtLeast(1)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ObsidianSlateDeep,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .testTag("hud_bile_pill")
+                            .background(Color(0xFFA3E635), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+                val activeMa = topTac.activeMartialArt
+                if (activeMa != null) {
+                    val showingTech = topTac.lastTechniqueLabel.isNotBlank()
+                    val maAccent = if (showingTech) Color(topTac.lastTechniqueAccentHex) else Color(activeMa.accentHex)
+                    val maLabel = if (showingTech) {
+                        "${activeMa.shortLabel} · ${topTac.lastTechniqueLabel.uppercase()}"
+                    } else {
+                        activeMa.shortLabel
+                    }
+                    Text(
+                        text = maLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (showingTech) ObsidianSlateDeep else maAccent,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .testTag("hud_martial_art_pill")
+                            .background(
+                                if (showingTech) maAccent else ObsidianSlateDeep.copy(alpha = 0.86f),
+                                RoundedCornerShape(4.dp),
+                            )
+                            .border(1.dp, maAccent.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
             }
             if (hud.isSprinting) {
                 Text(
@@ -908,6 +998,28 @@ internal fun BoxScope.HudTopChrome(
                             borderWidth = 1.75.dp,
                             tag = "cdda_break_free_button",
                             onClick = { onCommand(GameCommand.BreakFreeFromGrab) },
+                        )
+                    }
+                    if (tac.bileBlindnessSec > 0f) {
+                        CddaTacticalPill(
+                            text = stringResource(R.string.hud_wipe_eyes),
+                            textColor = ObsidianSlateDeep,
+                            backgroundColor = Color(0xFFA3E635),
+                            borderColor = CrispIvory,
+                            borderWidth = 1.75.dp,
+                            tag = "cdda_wipe_bile_button",
+                            onClick = { onCommand(GameCommand.WipeBile) },
+                        )
+                    }
+                    if (tac.grabbedFurnitureName.isNotBlank()) {
+                        CddaTacticalPill(
+                            text = stringResource(R.string.hud_release_furniture, tac.grabbedFurnitureName.uppercase()),
+                            textColor = ObsidianSlateDeep,
+                            backgroundColor = SolarGold,
+                            borderColor = CrispIvory,
+                            borderWidth = 1.75.dp,
+                            tag = "cdda_release_furniture_button",
+                            onClick = { onCommand(GameCommand.ReleaseGrabbedFurniture) },
                         )
                     }
                     if (tac.heldGunJammed) {

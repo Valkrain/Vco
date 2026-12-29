@@ -27,8 +27,10 @@ data class CddaBookSpec(
     val primaryColor: Int,
     val secondaryColor: Int,
     val isFolder: Boolean = false,
+    val unlocksMartialArt: MartialArtStyleId? = null,
+    val customIconStyle: IconStyle? = null,
 ) {
-    val iconStyle: IconStyle get() = if (isFolder) IconStyle.FILE_FOLDER else IconStyle.SKILL_BOOK
+    val iconStyle: IconStyle get() = customIconStyle ?: if (isFolder) IconStyle.FILE_FOLDER else IconStyle.SKILL_BOOK
 }
 
 sealed interface BookStudyCheck {
@@ -204,6 +206,92 @@ object CddaBookCatalog {
             secondaryColor = 0xFF38BDF8.toInt(),
             isFolder = true,
         ),
+        // Book-Unlocked Martial Arts Manuals
+        CddaBookSpec(
+            itemId = ItemId.BOOK_MA_BRAWLING,
+            title = "Street Brawling Manual",
+            shortTag = "STYLE · BRAWL",
+            tier = CddaUnlockTier.BASIC,
+            targetSkill = SkillId.MELEE,
+            minSkillLevel = 0,
+            maxSkillLevel = 3,
+            chapterSeconds = 2.2f,
+            xpPerChapter = 30,
+            moraleBonus = 6,
+            unlockedRecipeIds = emptySet(),
+            primaryColor = 0xFF991B1B.toInt(),
+            secondaryColor = 0xFFFCA5A5.toInt(),
+            unlocksMartialArt = MartialArtStyleId.BRAWLING,
+            customIconStyle = IconStyle.BOOK_MA_BRAWLING,
+        ),
+        CddaBookSpec(
+            itemId = ItemId.BOOK_MA_BOXING,
+            title = "Sweet Science Boxing",
+            shortTag = "STYLE · BOXING",
+            tier = CddaUnlockTier.MID,
+            targetSkill = SkillId.DODGE,
+            minSkillLevel = 0,
+            maxSkillLevel = 4,
+            chapterSeconds = 2.6f,
+            xpPerChapter = 34,
+            moraleBonus = 7,
+            unlockedRecipeIds = emptySet(),
+            primaryColor = 0xFF1D4ED8.toInt(),
+            secondaryColor = 0xFF93C5FD.toInt(),
+            unlocksMartialArt = MartialArtStyleId.BOXING,
+            customIconStyle = IconStyle.BOOK_MA_BOXING,
+        ),
+        CddaBookSpec(
+            itemId = ItemId.BOOK_MA_KRAV_MAGA,
+            title = "Krav Maga Field Manual",
+            shortTag = "STYLE · KRAV",
+            tier = CddaUnlockTier.MID,
+            targetSkill = SkillId.MELEE,
+            minSkillLevel = 0,
+            maxSkillLevel = 5,
+            chapterSeconds = 2.8f,
+            xpPerChapter = 38,
+            moraleBonus = 6,
+            unlockedRecipeIds = emptySet(),
+            primaryColor = 0xFF4D7C0F.toInt(),
+            secondaryColor = 0xFFD9F99D.toInt(),
+            unlocksMartialArt = MartialArtStyleId.KRAV_MAGA,
+            customIconStyle = IconStyle.BOOK_MA_KRAV_MAGA,
+        ),
+        CddaBookSpec(
+            itemId = ItemId.BOOK_MA_ESKRIMA,
+            title = "Eskrima Stick & Blade",
+            shortTag = "STYLE · ESKRIMA",
+            tier = CddaUnlockTier.MID,
+            targetSkill = SkillId.MELEE,
+            minSkillLevel = 0,
+            maxSkillLevel = 5,
+            chapterSeconds = 2.7f,
+            xpPerChapter = 36,
+            moraleBonus = 7,
+            unlockedRecipeIds = emptySet(),
+            primaryColor = 0xFFB45309.toInt(),
+            secondaryColor = 0xFFFDE68A.toInt(),
+            unlocksMartialArt = MartialArtStyleId.ESKRIMA,
+            customIconStyle = IconStyle.BOOK_MA_ESKRIMA,
+        ),
+        CddaBookSpec(
+            itemId = ItemId.BOOK_MA_SWORDSMANSHIP,
+            title = "Fior di Battaglia",
+            shortTag = "STYLE · SWORD",
+            tier = CddaUnlockTier.HIGH,
+            targetSkill = SkillId.MELEE,
+            minSkillLevel = 0,
+            maxSkillLevel = 6,
+            chapterSeconds = 3.2f,
+            xpPerChapter = 42,
+            moraleBonus = 8,
+            unlockedRecipeIds = emptySet(),
+            primaryColor = 0xFF6B21A8.toInt(),
+            secondaryColor = 0xFFE9D5FF.toInt(),
+            unlocksMartialArt = MartialArtStyleId.MEDIEVAL_SWORDSMANSHIP,
+            customIconStyle = IconStyle.BOOK_MA_SWORDSMANSHIP,
+        ),
     )
 
     private val byItemId: Map<Int, CddaBookSpec> = ALL_BOOKS.associateBy { it.itemId }
@@ -247,6 +335,7 @@ object CddaBookCatalog {
         currentSkillLevel: Int,
         ambientLight: Float,
         focus: Int,
+        alreadyUnlockedStyle: Boolean = false,
     ): BookStudyCheck {
         if (ambientLight < MIN_READ_LIGHT) {
             return BookStudyCheck.Blocked("Too dark to read — use a flashlight, campfire, or daylight")
@@ -258,6 +347,9 @@ object CddaBookCatalog {
             return BookStudyCheck.Blocked(
                 "Requires ${spec.targetSkill.label} Lv.${spec.minSkillLevel} to comprehend ${spec.title}",
             )
+        }
+        if (spec.unlocksMartialArt != null && !alreadyUnlockedStyle) {
+            return BookStudyCheck.Ready
         }
         if (currentSkillLevel >= spec.maxSkillLevel) {
             return BookStudyCheck.Blocked(

@@ -300,13 +300,11 @@ class CddaRoomClearingAndBreachingTest {
 
     @Test
     fun shoveActiveBlockParryAndScreamerSmokerOnlyBehaveCorrectly() {
-        // Confirm strictly NO Necromancer variant exists
-        assertTrue(
-            "Only Screamer and Smoker should be added; Necromancer must NOT exist",
-            ZombieVariant.entries.none { it.name.contains("NECRO", ignoreCase = true) },
-        )
+        // Confirm all special disruptor variants exist
         assertNotNull(ZombieVariant.entries.find { it == ZombieVariant.SCREAMER })
         assertNotNull(ZombieVariant.entries.find { it == ZombieVariant.SMOKER })
+        assertNotNull(ZombieVariant.entries.find { it == ZombieVariant.BOOMER })
+        assertNotNull(ZombieVariant.entries.find { it == ZombieVariant.NECROMANCER })
 
         val sim = newCddaSim()
         val (cx, cy, cz) = buildOpenPlatform(sim)

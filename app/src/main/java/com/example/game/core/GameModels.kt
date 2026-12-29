@@ -169,6 +169,10 @@ data class TargetedFurnitureHudState(
     val deconstructDurationLabel: String = "",
     val hasDeconstructTool: Boolean = true,
     val deconstructBlockedReason: String = "",
+    val canGrab: Boolean = false,
+    val isGrabbed: Boolean = false,
+    val grabBlockedReason: String = "",
+    val grabWeightKg: Float = 0f,
 )
 
 data class SignEditorHud(
@@ -307,6 +311,7 @@ class InputState {
     @Volatile var placeQueued: Boolean = false
     @Volatile var isPlacing: Boolean = false
     @Volatile var attackQueued: Boolean = false
+    @Volatile var isAimingHeld: Boolean = false
     @Volatile var simPaused: Boolean = true
     @Volatile var inTitleDiorama: Boolean = true
     @Volatile var inFurnaceDrawer: Boolean = false
@@ -361,6 +366,7 @@ class InputState {
         placeQueued = false
         isPlacing = false
         attackQueued = false
+        isAimingHeld = false
         pointerTapRay = null
         pointerMineActive = false
         stickLookX = 0f
@@ -552,6 +558,14 @@ sealed interface GameCommand {
     data object PerformShove : GameCommand
     data class SetBlocking(val active: Boolean) : GameCommand
     data object ToggleBlock : GameCommand
+    // Staged Firearm Aiming, Live Furniture Grabbing, Book-Unlocked Martial Arts & Hazards
+    data class SetAiming(val aiming: Boolean) : GameCommand
+    data class ToggleGrabFurniture(val x: Int, val y: Int, val z: Int) : GameCommand
+    data object ReleaseGrabbedFurniture : GameCommand
+    data class SelectMartialArtStyle(val styleId: MartialArtStyleId?) : GameCommand
+    data object WipeBile : GameCommand
+    data object TakePrussianBlue : GameCommand
+    data object TakePotassiumIodide : GameCommand
 }
 
 enum class SewingKitChoice {
@@ -608,6 +622,27 @@ data class CddaTacticalHudState(
     val isBlocking: Boolean = false,
     val shoveCooldown: Float = 0f,
     val armedC4Count: Int = 0,
+    // Staged Firearm Aiming
+    val aimSnapshot: FirearmAimSnapshot = FirearmAimSnapshot(),
+    // Live Grabbed Furniture
+    val grabbedFurnitureName: String = "",
+    val grabbedFurnitureWeightKg: Float = 0f,
+    // Book-Unlocked Martial Arts
+    val unlockedMartialArts: List<MartialArtStyleId> = emptyList(),
+    val activeMartialArt: MartialArtStyleId? = null,
+    val lastTechniqueLabel: String = "",
+    val lastTechniqueAccentHex: Long = 0xFF38BDF8,
+    // Radiation, Corpse Miasma & Boomer Bile Hazards
+    val irradiationMsv: Int = 0,
+    val ambientRadMsvPerHr: Int = 0,
+    val radiationTier: RadiationTier = RadiationTier.NONE,
+    val iodineProtected: Boolean = false,
+    val hasGeigerCounter: Boolean = false,
+    val miasmaIntensity: Float = 0f,
+    val miasmaProtected: Boolean = false,
+    val bileBlindnessSec: Float = 0f,
+    val hasPrussianBlue: Boolean = false,
+    val hasPotassiumIodide: Boolean = false,
 )
 
 data class HudToast(

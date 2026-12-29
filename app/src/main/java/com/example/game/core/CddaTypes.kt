@@ -166,8 +166,19 @@ object CddaTileId {
     const val ZOMBIE_SMOKER_TORSO = 410
     const val ZOMBIE_SMOKER_PANTS = 411
     const val ZOMBIE_SMOKER_COAL = 412
+    // Dedicated Boomer & Necromancer zombie textures (413..422)
+    const val ZOMBIE_BOOMER_FACE = 413
+    const val ZOMBIE_BOOMER_SKIN = 414
+    const val ZOMBIE_BOOMER_TORSO = 415
+    const val ZOMBIE_BOOMER_PANTS = 416
+    const val ZOMBIE_BOOMER_BILE = 417
+    const val ZOMBIE_NECRO_FACE = 418
+    const val ZOMBIE_NECRO_SKIN = 419
+    const val ZOMBIE_NECRO_ROBE = 420
+    const val ZOMBIE_NECRO_SKIRT = 421
+    const val ZOMBIE_NECRO_RUNE = 422
     const val FIRST = 256
-    const val LAST = 412
+    const val LAST = 422
 }
 
 /** Content scope separates fantasy Skyblock/Survival content from grounded CDDA urban content. */

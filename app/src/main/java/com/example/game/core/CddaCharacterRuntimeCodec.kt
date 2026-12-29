@@ -22,6 +22,8 @@ data class CddaCharacterRuntimeState(
     val slots: List<Pair<Int, InventorySlot>> = emptyList(),
     val bionicsBlob: String = "",
     val mutationsBlob: String = "",
+    val martialArtsBlob: String = "",
+    val hazardBlob: String = "",
 )
 
 object CddaCharacterRuntimeCodec {
@@ -49,6 +51,8 @@ object CddaCharacterRuntimeCodec {
             slotsBlob,
             escapeField(state.bionicsBlob),
             escapeField(state.mutationsBlob),
+            escapeField(state.martialArtsBlob),
+            escapeField(state.hazardBlob),
         ).joinToString("\n")
     }
 
@@ -97,6 +101,8 @@ object CddaCharacterRuntimeCodec {
             slots = parsedSlots,
             bionicsBlob = lines.getOrNull(12)?.let { unescapeField(it) } ?: "",
             mutationsBlob = lines.getOrNull(13)?.let { unescapeField(it) } ?: "",
+            martialArtsBlob = lines.getOrNull(14)?.let { unescapeField(it) } ?: "",
+            hazardBlob = lines.getOrNull(15)?.let { unescapeField(it) } ?: "",
         )
     }
 

@@ -1236,6 +1236,15 @@ object CddaItemCatalog {
         ItemDef(ItemId.COMPOUND_CROSSBOW, "Compound Crossbow", ItemCategory.WEAPON, maxStack = 1, attackDamage = 13.5f, primaryColor = 0xFF334155.toInt(), secondaryColor = 0xFFF59E0B.toInt(), iconStyle = IconStyle.COMPOUND_CROSSBOW, scope = ContentScope.CDDA),
         ItemDef(ItemId.WOOD_ARROW, "Wood Arrow", ItemCategory.MATERIAL, maxStack = 48, primaryColor = 0xFF9C6D46.toInt(), secondaryColor = 0xFFEF4444.toInt(), iconStyle = IconStyle.WOOD_ARROW, scope = ContentScope.CDDA),
         ItemDef(ItemId.STEEL_BOLT, "Steel Crossbow Bolt", ItemCategory.MATERIAL, maxStack = 48, primaryColor = 0xFF94A3B8.toInt(), secondaryColor = 0xFF22D3EE.toInt(), iconStyle = IconStyle.STEEL_BOLT, scope = ContentScope.CDDA),
+        // Radiation Gear & Book-Unlocked Martial Arts Manuals (615..622)
+        ItemDef(ItemId.GEIGER_COUNTER, "Geiger Counter", ItemCategory.TOOL, maxStack = 1, primaryColor = 0xFFFACC15.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.GEIGER_COUNTER, scope = ContentScope.CDDA),
+        ItemDef(ItemId.PRUSSIAN_BLUE, "Prussian Blue Caps", ItemCategory.FOOD, maxStack = 12, primaryColor = 0xFF2563EB.toInt(), secondaryColor = 0xFFE2E8F0.toInt(), iconStyle = IconStyle.PRUSSIAN_BLUE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.POTASSIUM_IODIDE, "Potassium Iodide", ItemCategory.FOOD, maxStack = 12, primaryColor = 0xFFF8FAFC.toInt(), secondaryColor = 0xFFF59E0B.toInt(), iconStyle = IconStyle.POTASSIUM_IODIDE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.BOOK_MA_BRAWLING, "Street Brawling Manual", ItemCategory.MATERIAL, maxStack = 1, primaryColor = 0xFF991B1B.toInt(), secondaryColor = 0xFFFCA5A5.toInt(), iconStyle = IconStyle.BOOK_MA_BRAWLING, scope = ContentScope.CDDA),
+        ItemDef(ItemId.BOOK_MA_BOXING, "Sweet Science Boxing", ItemCategory.MATERIAL, maxStack = 1, primaryColor = 0xFF1D4ED8.toInt(), secondaryColor = 0xFF93C5FD.toInt(), iconStyle = IconStyle.BOOK_MA_BOXING, scope = ContentScope.CDDA),
+        ItemDef(ItemId.BOOK_MA_KRAV_MAGA, "Krav Maga Field Manual", ItemCategory.MATERIAL, maxStack = 1, primaryColor = 0xFF4D7C0F.toInt(), secondaryColor = 0xFFD9F99D.toInt(), iconStyle = IconStyle.BOOK_MA_KRAV_MAGA, scope = ContentScope.CDDA),
+        ItemDef(ItemId.BOOK_MA_ESKRIMA, "Eskrima Stick & Blade", ItemCategory.MATERIAL, maxStack = 1, primaryColor = 0xFFB45309.toInt(), secondaryColor = 0xFFFDE68A.toInt(), iconStyle = IconStyle.BOOK_MA_ESKRIMA, scope = ContentScope.CDDA),
+        ItemDef(ItemId.BOOK_MA_SWORDSMANSHIP, "Fior di Battaglia", ItemCategory.MATERIAL, maxStack = 1, primaryColor = 0xFF6B21A8.toInt(), secondaryColor = 0xFFE9D5FF.toInt(), iconStyle = IconStyle.BOOK_MA_SWORDSMANSHIP, scope = ContentScope.CDDA),
     ) + BionicId.entries.map { b ->
         ItemDef(
             id = b.itemId,

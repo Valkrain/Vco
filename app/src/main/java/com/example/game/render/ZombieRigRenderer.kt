@@ -412,6 +412,82 @@ internal object ZombieRigRenderer {
                     eyeTile = TileId.SWATCH_FIRE,
                 )
             }
+            ZombieVariant.BOOMER -> when (idx) {
+                0 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_BOOMER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_BOOMER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_BOOMER_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_BOOMER_SKIN,
+                    pantsTile = CddaTileId.ZOMBIE_BOOMER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_BOOMER_BILE,
+                    eyeTile = TileId.SWATCH_GOLD,
+                )
+                1 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_BOOMER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_BOOMER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_BOOMER_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_BOOMER_TORSO,
+                    pantsTile = CddaTileId.ZOMBIE_SHAMBLER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_BOOMER_BILE,
+                    eyeTile = TileId.SWATCH_GLOW_GREEN,
+                )
+                2 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_BOOMER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_BOOMER_BILE,
+                    shirtTile = CddaTileId.ZOMBIE_BOOMER_TORSO,
+                    torsoSideTile = CddaTileId.ZOMBIE_BOOMER_SKIN,
+                    pantsTile = CddaTileId.ZOMBIE_BOOMER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_BOOMER_BILE,
+                    eyeTile = TileId.SWATCH_GOLD,
+                )
+                else -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_BOOMER_FACE,
+                    skinTile = CddaTileId.ZOMBIE_BOOMER_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_BOOMER_BILE,
+                    torsoSideTile = CddaTileId.ZOMBIE_BOOMER_TORSO,
+                    pantsTile = CddaTileId.ZOMBIE_BOOMER_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_BOOMER_BILE,
+                    eyeTile = TileId.SWATCH_GLOW_GREEN,
+                )
+            }
+            ZombieVariant.NECROMANCER -> when (idx) {
+                0 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_NECRO_FACE,
+                    skinTile = CddaTileId.ZOMBIE_NECRO_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_NECRO_ROBE,
+                    torsoSideTile = CddaTileId.ZOMBIE_NECRO_ROBE,
+                    pantsTile = CddaTileId.ZOMBIE_NECRO_SKIRT,
+                    accentTile = CddaTileId.ZOMBIE_NECRO_RUNE,
+                    eyeTile = TileId.SWATCH_VOID,
+                )
+                1 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_NECRO_FACE,
+                    skinTile = CddaTileId.ZOMBIE_NECRO_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_NECRO_ROBE,
+                    torsoSideTile = CddaTileId.ZOMBIE_NECRO_SKIRT,
+                    pantsTile = CddaTileId.ZOMBIE_NECRO_SKIRT,
+                    accentTile = CddaTileId.ZOMBIE_NECRO_RUNE,
+                    eyeTile = TileId.SWATCH_VOID,
+                )
+                2 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_NECRO_FACE,
+                    skinTile = CddaTileId.ZOMBIE_NECRO_SKIN,
+                    shirtTile = CddaTileId.ZOMBIE_NECRO_SKIRT,
+                    torsoSideTile = CddaTileId.ZOMBIE_NECRO_ROBE,
+                    pantsTile = CddaTileId.ZOMBIE_NECRO_ROBE,
+                    accentTile = CddaTileId.ZOMBIE_NECRO_RUNE,
+                    eyeTile = TileId.SWATCH_DIAMOND,
+                )
+                else -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_NECRO_FACE,
+                    skinTile = CddaTileId.ZOMBIE_SHAMBLER_SKIN_PALE,
+                    shirtTile = CddaTileId.ZOMBIE_NECRO_ROBE,
+                    torsoSideTile = CddaTileId.ZOMBIE_NECRO_RUNE,
+                    pantsTile = CddaTileId.ZOMBIE_NECRO_SKIRT,
+                    accentTile = CddaTileId.ZOMBIE_NECRO_RUNE,
+                    eyeTile = TileId.SWATCH_DIAMOND,
+                )
+            }
         }
     }
 
@@ -435,14 +511,27 @@ internal object ZombieRigRenderer {
         val headGone = z.body.isDestroyed(LimbZone.HEAD)
         val tSec = sim.worldElapsedSeconds.toFloat()
 
-        val walkSwing = if (z.isMoving) sin(z.animPhase) * (if (crawler) 18f else 26f) else 0f
+        val walkSwing = when {
+            !z.isMoving -> 0f
+            z.variant == ZombieVariant.NECROMANCER -> sin(z.animPhase) * 10f
+            z.variant == ZombieVariant.BOOMER -> sin(z.animPhase) * 18f
+            else -> sin(z.animPhase) * (if (crawler) 18f else 26f)
+        }
         val armAttackSwing = sin(z.swingAnim * PI.toFloat()) * 42f
-        val bodyBob = if (z.isMoving) abs(sin(z.animPhase)) * (if (crawler) 0.025f else 0.05f) * hs else 0f
+        val bodyBob = when {
+            z.variant == ZombieVariant.NECROMANCER -> (0.04f + sin(tSec * 2.6f + z.id) * 0.035f) * hs
+            z.isMoving -> abs(sin(z.animPhase)) * (if (crawler) 0.025f else 0.05f) * hs
+            else -> 0f
+        }
+        val boomerWaddleRoll = if (z.variant == ZombieVariant.BOOMER && z.isMoving && !crawler) {
+            sin(z.animPhase) * 8.5f
+        } else 0f
+        val windup = z.abilityWindup.coerceIn(0f, 1f)
         val shockerJitterX = if (z.variant == ZombieVariant.SHOCKER) sin(tSec * 38f + z.id * 1.7f) * 0.028f else 0f
         val torsoLean = if (crawler) {
             -68f
         } else {
-            when (z.variant) {
+            val baseLean = when (z.variant) {
                 ZombieVariant.RUNNER -> -18f
                 ZombieVariant.GRABBER -> -14f
                 ZombieVariant.BRUTE -> -8f
@@ -451,8 +540,11 @@ internal object ZombieRigRenderer {
                 ZombieVariant.HULK -> -15f
                 ZombieVariant.SCREAMER -> -20f
                 ZombieVariant.SMOKER -> -12f
+                ZombieVariant.BOOMER -> -16f + windup * 26f
+                ZombieVariant.NECROMANCER -> -4f - windup * 10f
                 ZombieVariant.SHAMBLER -> -10f
             }
+            baseLean - z.reviveRiseAnim.coerceIn(0f, 1f) * 42f
         }
 
         // Legs (or severed hip stumps)
@@ -526,7 +618,7 @@ internal object ZombieRigRenderer {
         batch.addTransformedBox(
             shockerJitterX, torsoY, 0f,
             torsoW, torsoH, torsoD,
-            rotXDeg = torsoLean, rotYDeg = 0f, rotZDeg = 0f,
+            rotXDeg = torsoLean, rotYDeg = 0f, rotZDeg = boomerWaddleRoll,
             tile = torsoTile,
             backTile = torsoFrontTile,
         )
@@ -611,6 +703,36 @@ internal object ZombieRigRenderer {
                     batch.addBox(-0.14f * ws, torsoY + 0.24f * hs, torsoD * 0.56f, 0.18f * ws, 0.24f * hs, 0.18f * ws, TileId.COBBLE, TileId.MAT_FORGED_IRON, TileId.COBBLE)
                     batch.addBox(0.14f * ws, torsoY + 0.20f * hs, torsoD * 0.54f, 0.18f * ws, 0.20f * hs, 0.18f * ws, TileId.COBBLE, TileId.MAT_FORGED_IRON, TileId.COBBLE)
                 }
+                ZombieVariant.BOOMER -> {
+                    // Unmistakable rotund gut pouch + pulsing glowing bile pustules on chest, shoulders & back
+                    val swell = 1.0f + sin(tSec * 4.4f + z.id) * 0.08f + windup * 0.24f
+                    val bileGlow = (0.58f + sin(tSec * 4.4f + z.id) * 0.22f + windup * 0.38f).coerceAtMost(1f)
+                    // Overhanging front belly sac
+                    batch.addBox(0f, torsoY - 0.12f * hs, -torsoD * 0.56f, torsoW * 0.96f * swell, 0.44f * hs * swell, 0.30f * ws * swell, pal.shirtTile, pal.accentTile, pal.skinTile, emissive = bileGlow * 0.45f)
+                    // Glowing asymmetrical pustule boils
+                    batch.addBox(-0.24f * ws, torsoY + 0.18f * hs, -torsoD * 0.50f, 0.18f * ws * swell, 0.18f * hs * swell, 0.14f * ws, pal.accentTile, pal.accentTile, pal.accentTile, emissive = bileGlow)
+                    batch.addBox(0.22f * ws, torsoY + 0.26f * hs, 0.12f * ws, 0.22f * ws * swell, 0.22f * hs * swell, 0.22f * ws, pal.accentTile, pal.accentTile, pal.accentTile, emissive = bileGlow)
+                    batch.addBox(-0.14f * ws, torsoY + 0.10f * hs, torsoD * 0.56f, 0.24f * ws * swell, 0.26f * hs * swell, 0.20f * ws, pal.accentTile, pal.accentTile, pal.accentTile, emissive = bileGlow)
+                }
+                ZombieVariant.NECROMANCER -> {
+                    // Draped shoulder mantle + flared hanging lower robe skirts + orbiting violet soul-embers
+                    val auraGlow = (0.68f + sin(tSec * 5.6f + z.id) * 0.22f + windup * 0.30f).coerceAtMost(1f)
+                    // Wide tattered shoulder mantle
+                    batch.addBox(0f, torsoY + 0.26f * hs, 0.02f, torsoW * 1.38f, 0.16f * hs, torsoD * 1.24f, pal.shirtTile, pal.shirtTile, pal.shirtTile)
+                    // Flared lower robe coat-tails swaying slightly
+                    val robeSway = sin(tSec * 2.4f + z.id) * 4f
+                    batch.addTransformedBox(0f, legH * 0.56f + bodyBob, 0.04f, torsoW * 1.18f, legH * 0.78f, torsoD * 1.14f, rotXDeg = robeSway, rotYDeg = 0f, rotZDeg = 0f, tile = pal.pantsTile)
+                    // Glowing sternum rune crystal
+                    batch.addBox(0f, torsoY + 0.08f * hs, -torsoD * 0.54f, 0.16f * ws, 0.22f * hs, 0.05f, pal.accentTile, pal.accentTile, pal.accentTile, emissive = auraGlow)
+                    // Twin orbiting violet soul-ember cubes (accelerate & rise when channeling revival!)
+                    val orbitSpeed = 2.6f + windup * 7.5f
+                    val orbitR = (0.46f + windup * 0.16f) * ws
+                    val orbitY = torsoY + (0.04f + windup * 0.52f) * hs
+                    val a1 = tSec * orbitSpeed + z.id
+                    val a2 = a1 + PI.toFloat()
+                    batch.addBox(cos(a1) * orbitR, orbitY + sin(a1 * 2f) * 0.08f, sin(a1) * orbitR, 0.10f, 0.10f, 0.10f, pal.accentTile, pal.accentTile, pal.accentTile, emissive = 1.0f)
+                    batch.addBox(cos(a2) * orbitR, orbitY + sin(a2 * 2f) * 0.08f, sin(a2) * orbitR, 0.10f, 0.10f, 0.10f, pal.accentTile, pal.accentTile, pal.accentTile, emissive = 1.0f)
+                }
             }
         }
 
@@ -623,6 +745,8 @@ internal object ZombieRigRenderer {
         val armLen = when (z.variant) {
             ZombieVariant.GRABBER -> 0.90f * hs
             ZombieVariant.HULK -> 0.78f * hs
+            ZombieVariant.NECROMANCER -> 0.78f * hs
+            ZombieVariant.BOOMER -> 0.54f * hs
             else -> 0.66f * hs
         }
         val armX = torsoW * 0.5f + armW * 0.52f
@@ -640,6 +764,8 @@ internal object ZombieRigRenderer {
                 ZombieVariant.HULK -> -52f
                 ZombieVariant.SCREAMER -> -64f
                 ZombieVariant.SMOKER -> -70f
+                ZombieVariant.BOOMER -> -38f - windup * 36f
+                ZombieVariant.NECROMANCER -> -58f - windup * 96f
                 ZombieVariant.SHAMBLER -> -74f
             }
         }
@@ -737,6 +863,17 @@ internal object ZombieRigRenderer {
             } else if (z.variant == ZombieVariant.SMOKER) {
                 // Smoldering ember crown/ash plume atop head
                 batch.addBox(0f, headY + headSize * 0.44f, headZ, headSize * 0.62f, headSize * 0.18f, headSize * 0.62f, TileId.COBBLE, TileId.COBBLE, TileId.COBBLE)
+            } else if (z.variant == ZombieVariant.BOOMER) {
+                // Swollen dripping bile jowl & pulsing cranial boil
+                val swell = 1.0f + windup * 0.25f
+                batch.addBox(0f, headY - headSize * 0.34f, headZ - headSize * 0.38f, headSize * 0.86f * swell, headSize * 0.26f, headSize * 0.32f, pal.accentTile, pal.accentTile, pal.accentTile, emissive = 0.72f)
+                batch.addBox(headSize * 0.34f, headY + headSize * 0.34f, headZ - 0.04f, headSize * 0.34f * swell, headSize * 0.28f * swell, headSize * 0.34f * swell, pal.accentTile, pal.accentTile, pal.accentTile, emissive = 0.78f)
+            } else if (z.variant == ZombieVariant.NECROMANCER) {
+                // Peaked overhanging 3D hood/cowl framing sunken violet eyes
+                batch.addBox(0f, headY + headSize * 0.38f, headZ - headSize * 0.06f, headSize * 1.24f, headSize * 0.28f, headSize * 1.32f, pal.shirtTile, pal.shirtTile, pal.shirtTile)
+                batch.addBox(0f, headY + headSize * 0.60f, headZ + headSize * 0.12f, headSize * 0.78f, headSize * 0.24f, headSize * 0.84f, pal.shirtTile, pal.shirtTile, pal.shirtTile)
+                batch.addBox(-headSize * 0.56f, headY - headSize * 0.04f, headZ - headSize * 0.08f, headSize * 0.16f, headSize * 0.96f, headSize * 1.18f, pal.shirtTile, pal.shirtTile, pal.shirtTile)
+                batch.addBox(headSize * 0.56f, headY - headSize * 0.04f, headZ - headSize * 0.08f, headSize * 0.16f, headSize * 0.96f, headSize * 1.18f, pal.shirtTile, pal.shirtTile, pal.shirtTile)
             }
             if (z.body.isInjured(LimbZone.HEAD)) {
                 batch.addBox(
@@ -745,7 +882,7 @@ internal object ZombieRigRenderer {
                     CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH, CddaTileId.ZOMBIE_WOUNDED_FLESH,
                 )
             }
-            val eyeEm = if (z.aiState == ZombieAiState.CHASING) 0.98f else 0.56f
+            val eyeEm = if (z.aiState == ZombieAiState.CHASING || z.variant == ZombieVariant.NECROMANCER) 0.98f else 0.56f
             val eyeZ = headZ - headSize * 0.51f
             batch.addBox(shockerJitterX - 0.10f * hs, headY + 0.04f * hs, eyeZ, 0.09f * hs, 0.06f * hs, 0.04f, pal.eyeTile, pal.eyeTile, pal.eyeTile, emissive = eyeEm)
             batch.addBox(shockerJitterX + 0.10f * hs, headY + 0.04f * hs, eyeZ, 0.09f * hs, 0.06f * hs, 0.04f, pal.eyeTile, pal.eyeTile, pal.eyeTile, emissive = eyeEm)
@@ -757,13 +894,21 @@ internal object ZombieRigRenderer {
             )
         }
 
+        val riseDropY = -0.58f * z.reviveRiseAnim.coerceIn(0f, 1f)
         Matrix.setIdentityM(host.modelMatrix, 0)
-        Matrix.translateM(host.modelMatrix, 0, z.x, z.y, z.z)
+        Matrix.translateM(host.modelMatrix, 0, z.x, z.y + riseDropY, z.z)
         Matrix.rotateM(host.modelMatrix, 0, -z.yaw, 0f, 1f, 0f)
         host.applyModelMatrix(host.modelMatrix)
 
         val fl = z.hitFlash
-        GLES30.glUniform4f(host.uWorldTint, 1f + fl * 1.4f, 1f - fl * 0.25f, 1f - fl * 0.25f, 1f)
+        val reviveGlow = z.reviveRiseAnim.coerceIn(0f, 1f)
+        GLES30.glUniform4f(
+            host.uWorldTint,
+            1f + fl * 1.4f + reviveGlow * 0.35f,
+            1f - fl * 0.25f - reviveGlow * 0.25f,
+            1f - fl * 0.25f + reviveGlow * 0.65f,
+            1f,
+        )
         host.drawBatch(batch)
         GLES30.glUniform4f(host.uWorldTint, 1f, 1f, 1f, 1f)
         host.resetModelMatrix()

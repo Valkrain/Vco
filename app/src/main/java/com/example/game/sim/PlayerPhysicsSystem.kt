@@ -288,8 +288,9 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         val climbingFenceNow = sim.isClimbingFence()
         val ladderMoveScale = if (isCdda && onLadder) 0.52f else 1.0f
         val haulingScale = if (isCdda && sim.cddaButchery.isDragging()) 0.56f else 1.0f
-        val targetVx = if (climbingFenceNow) 0f else (fwdX * my + rightX * mx) * moveSpeed * ladderMoveScale * haulingScale
-        val targetVz = if (climbingFenceNow) 0f else (fwdZ * my + rightZ * mx) * moveSpeed * ladderMoveScale * haulingScale
+        val grabScale = if (isCdda) sim.furnitureSystem.furnitureMoveSpeedScale() else 1.0f
+        val targetVx = if (climbingFenceNow) 0f else (fwdX * my + rightX * mx) * moveSpeed * ladderMoveScale * haulingScale * grabScale
+        val targetVz = if (climbingFenceNow) 0f else (fwdZ * my + rightZ * mx) * moveSpeed * ladderMoveScale * haulingScale * grabScale
         val accel = when {
             sim.inWaterNow -> 6.5f
             onLadder -> 14f
@@ -408,6 +409,10 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
 
         val sneakGuardActive = sim.input.isSneaking && !sim.inWaterNow && !onLadder && sim.onGround
 
+        val oldCellX = floor(sim.playerX).toInt()
+        val oldCellY = floor(sim.playerY).toInt()
+        val oldCellZ = floor(sim.playerZ).toInt()
+
         val prevX = sim.playerX
         val rawDx = sim.velX * dt
         val dx = if (sneakGuardActive) clampSneakAxis(sim.playerX, sim.playerZ, rawDx, moveX = true) else rawDx
@@ -419,13 +424,21 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             } else {
                 sim.playerX = nextX
                 if (collidesPlayer(sim.playerX, sim.playerY, sim.playerZ)) {
-                    if (!trySmoothStepUp(sim.playerX, sim.playerZ, allowLadderStepUp = onLadder)) {
-                        if (sim.autoJump && sim.onGround && !collidesPlayer(sim.playerX, sim.playerY + 1.05f, sim.playerZ)) {
-                            sim.velY = 6.2f
-                            sim.onGround = false
+                    val pushStepX = if (dx > 0f) 1 else -1
+                    val g = sim.furnitureSystem.grabbedCoord
+                    val pushed = isCdda && g != null && g.x == oldCellX + pushStepX && g.z == oldCellZ &&
+                        sim.furnitureSystem.tryPushGrabbed(pushStepX, 0)
+                    if (!pushed || collidesPlayer(sim.playerX, sim.playerY, sim.playerZ)) {
+                        if (!trySmoothStepUp(sim.playerX, sim.playerZ, allowLadderStepUp = onLadder)) {
+                            if (sim.autoJump && sim.onGround && !sim.furnitureSystem.isGrabbingFurniture() &&
+                                !collidesPlayer(sim.playerX, sim.playerY + 1.05f, sim.playerZ)
+                            ) {
+                                sim.velY = 6.2f
+                                sim.onGround = false
+                            }
+                            sim.playerX = prevX
+                            sim.velX = 0f
                         }
-                        sim.playerX = prevX
-                        sim.velX = 0f
                     }
                 }
             }
@@ -442,15 +455,33 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             } else {
                 sim.playerZ = nextZ
                 if (collidesPlayer(sim.playerX, sim.playerY, sim.playerZ)) {
-                    if (!trySmoothStepUp(sim.playerX, sim.playerZ, allowLadderStepUp = onLadder)) {
-                        if (sim.autoJump && sim.onGround && !collidesPlayer(sim.playerX, sim.playerY + 1.05f, sim.playerZ)) {
-                            sim.velY = 6.2f
-                            sim.onGround = false
+                    val pushStepZ = if (dz > 0f) 1 else -1
+                    val g = sim.furnitureSystem.grabbedCoord
+                    val pushed = isCdda && g != null && g.z == oldCellZ + pushStepZ && g.x == floor(sim.playerX).toInt() &&
+                        sim.furnitureSystem.tryPushGrabbed(0, pushStepZ)
+                    if (!pushed || collidesPlayer(sim.playerX, sim.playerY, sim.playerZ)) {
+                        if (!trySmoothStepUp(sim.playerX, sim.playerZ, allowLadderStepUp = onLadder)) {
+                            if (sim.autoJump && sim.onGround && !sim.furnitureSystem.isGrabbingFurniture() &&
+                                !collidesPlayer(sim.playerX, sim.playerY + 1.05f, sim.playerZ)
+                            ) {
+                                sim.velY = 6.2f
+                                sim.onGround = false
+                            }
+                            sim.playerZ = prevZ
+                            sim.velZ = 0f
                         }
-                        sim.playerZ = prevZ
-                        sim.velZ = 0f
                     }
                 }
+            }
+        }
+
+        if (isCdda) {
+            val newCellX = floor(sim.playerX).toInt()
+            val newCellY = floor(sim.playerY).toInt()
+            val newCellZ = floor(sim.playerZ).toInt()
+            if (newCellX != oldCellX || newCellZ != oldCellZ) {
+                sim.furnitureSystem.onPlayerSteppedCell(oldCellX, oldCellY, oldCellZ, newCellX, newCellY, newCellZ)
+                sim.aimHazardHandler.onPlayerMoveStep()
             }
         }
 

@@ -45,7 +45,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.SportsMartialArts
+import com.example.game.core.GameCommand
 import com.example.game.core.HudSnapshot
+import com.example.game.core.ItemRegistry
+import com.example.game.core.MartialArtStyleId
 import com.example.game.core.ProficiencyHudEntry
 import com.example.game.core.SkillCategory
 import com.example.game.core.SkillHudEntry
@@ -60,12 +67,19 @@ import com.example.ui.theme.SteelSurface
 import com.example.ui.theme.VoidEmerald
 
 @Composable
-internal fun SkillsOverlayContent(hud: HudSnapshot) {
+internal fun SkillsOverlayContent(
+    hud: HudSnapshot,
+    onCommand: (GameCommand) -> Unit = {},
+) {
     val isCdda = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG
     val categories = SkillCategory.entries
-    var showCharacterTab by remember { mutableStateOf(false) }
+    var specialTab by remember { mutableStateOf<String?>(null) } // "CHARACTER", "MARTIAL_ARTS", or null
     var selectedCategory by remember { mutableStateOf(SkillCategory.CRAFTING) }
-    val selectedIndex = if (showCharacterTab) 0 else categories.indexOf(selectedCategory).coerceAtLeast(0) + (if (isCdda) 1 else 0)
+    val selectedIndex = when {
+        isCdda && specialTab == "CHARACTER" -> 0
+        isCdda && specialTab == "MARTIAL_ARTS" -> 1
+        else -> categories.indexOf(selectedCategory).coerceAtLeast(0) + (if (isCdda) 2 else 0)
+    }
 
     val totalLevels = remember(hud.skills) { hud.skills.sumOf { it.level } }
     val masteredCount = remember(hud.proficiencies) { hud.proficiencies.count { it.isMastered } }
@@ -143,7 +157,11 @@ internal fun SkillsOverlayContent(hud: HudSnapshot) {
         }
 
         // Grouped category tab bar (minimum 48.dp touch target per tab)
-        val activeAccent = if (showCharacterTab) Color(0xFF38BDF8) else categoryAccent(selectedCategory)
+        val activeAccent = when {
+            isCdda && specialTab == "CHARACTER" -> Color(0xFF38BDF8)
+            isCdda && specialTab == "MARTIAL_ARTS" -> Color(0xFFF59E0B)
+            else -> categoryAccent(selectedCategory)
+        }
         PrimaryScrollableTabRow(
             selectedTabIndex = selectedIndex,
             containerColor = ObsidianSlateDeep,
@@ -171,12 +189,12 @@ internal fun SkillsOverlayContent(hud: HudSnapshot) {
                 .testTag("skills_category_tabs"),
         ) {
             if (isCdda) {
-                val active = showCharacterTab
-                val accent = Color(0xFF38BDF8)
+                val charActive = specialTab == "CHARACTER"
+                val charAccent = Color(0xFF38BDF8)
                 Box(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .clickable { showCharacterTab = true }
+                        .clickable { specialTab = "CHARACTER" }
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                         .testTag("skills_tab_character"),
                     contentAlignment = Alignment.Center,
@@ -184,20 +202,57 @@ internal fun SkillsOverlayContent(hud: HudSnapshot) {
                     Text(
                         text = stringResource(R.string.skills_tab_character),
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (active) accent else CrispIvory,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                        color = if (charActive) charAccent else CrispIvory,
+                        fontWeight = if (charActive) FontWeight.Bold else FontWeight.Normal,
                     )
+                }
+                val maActive = specialTab == "MARTIAL_ARTS"
+                val maAccent = Color(0xFFF59E0B)
+                val maCount = hud.tacticalHud.unlockedMartialArts.size
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable { specialTab = "MARTIAL_ARTS" }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("skills_tab_martial_arts"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.skills_tab_martial_arts),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (maActive) maAccent else CrispIvory,
+                            fontWeight = if (maActive) FontWeight.Bold else FontWeight.Normal,
+                        )
+                        if (maCount > 0) {
+                            Text(
+                                text = "$maCount",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (maActive) ObsidianSlateDeep else maAccent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .background(
+                                        if (maActive) maAccent else maAccent.copy(alpha = 0.2f),
+                                        RoundedCornerShape(4.dp),
+                                    )
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
                 }
             }
             categories.forEach { category ->
                 val count = hud.skills.count { it.category == category }
-                val active = !showCharacterTab && category == selectedCategory
+                val active = specialTab == null && category == selectedCategory
                 val accent = categoryAccent(category)
                 Box(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .clickable {
-                            showCharacterTab = false
+                            specialTab = null
                             selectedCategory = category
                         }
                         .padding(horizontal = 14.dp, vertical = 10.dp)
@@ -234,8 +289,14 @@ internal fun SkillsOverlayContent(hud: HudSnapshot) {
         }
 
         // Tab content
-        if (isCdda && showCharacterTab) {
+        if (isCdda && specialTab == "CHARACTER") {
             CharacterAndArmorTabContent(hud = hud, modifier = Modifier.weight(1f).fillMaxWidth())
+        } else if (isCdda && specialTab == "MARTIAL_ARTS") {
+            MartialArtsTabContent(
+                hud = hud,
+                onCommand = onCommand,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
         } else {
         AnimatedContent(
             targetState = selectedCategory,
@@ -290,6 +351,211 @@ internal fun SkillsOverlayContent(hud: HudSnapshot) {
                 }
             }
         }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MartialArtsTabContent(
+    hud: HudSnapshot,
+    onCommand: (GameCommand) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tac = hud.tacticalHud
+    val unlocked = tac.unlockedMartialArts
+    val activeStyle = tac.activeMartialArt
+    val allStyles = MartialArtStyleId.entries
+
+    LazyColumn(
+        modifier = modifier.testTag("martial_arts_list"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(key = "ma_header") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                    .border(1.dp, SolarGold.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.SportsMartialArts,
+                        contentDescription = null,
+                        tint = SolarGold,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.ma_section_header),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = SolarGold,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.ma_section_subtitle, unlocked.size, allStyles.size),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedMist,
+                )
+            }
+        }
+
+        item(key = "ma_unstyled") {
+            val isUnstyled = activeStyle == null
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (isUnstyled) SteelSurface else ObsidianSlateDeep)
+                    .border(if (isUnstyled) 1.5.dp else 1.dp, if (isUnstyled) VoidEmerald else SteelBorder, RoundedCornerShape(8.dp))
+                    .clickable { onCommand(GameCommand.SelectMartialArtStyle(null)) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag("martial_art_none"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.ma_unstyled_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = CrispIvory,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(R.string.ma_unstyled_desc),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedMist,
+                    )
+                }
+                if (isUnstyled) {
+                    Text(
+                        text = stringResource(R.string.ma_active_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ObsidianSlateDeep,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .background(VoidEmerald, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+
+        items(allStyles, key = { "ma_${it.code}" }) { style ->
+            val isUnlocked = style in unlocked
+            val isActive = style == activeStyle
+            val accent = Color(style.accentHex)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        if (isActive) accent.copy(alpha = 0.16f) else ObsidianSlateDeep,
+                    )
+                    .border(
+                        width = if (isActive) 2.dp else 1.dp,
+                        color = when {
+                            isActive -> accent
+                            isUnlocked -> accent.copy(alpha = 0.55f)
+                            else -> SteelBorder
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                    .clickable(enabled = isUnlocked) {
+                        onCommand(GameCommand.SelectMartialArtStyle(style))
+                    }
+                    .padding(12.dp)
+                    .testTag(if (isUnlocked) "martial_art_${style.code}" else "martial_art_${style.code}_locked"),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isUnlocked) Icons.Rounded.SportsMartialArts else Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = if (isUnlocked) accent else MutedMist,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = style.displayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (isUnlocked) accent else MutedMist,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Text(
+                        text = stringResource(
+                            when {
+                                isActive -> R.string.ma_active_badge
+                                isUnlocked -> R.string.skills_prof_mastered
+                                else -> R.string.ma_locked_badge
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isActive) ObsidianSlateDeep else if (isUnlocked) accent else MutedMist,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .background(
+                                if (isActive) accent else SteelSurface,
+                                RoundedCornerShape(4.dp),
+                            )
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                if (!isUnlocked) {
+                    Text(
+                        text = stringResource(R.string.ma_locked_manual_hint, ItemRegistry.nameOf(style.manualItemId)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SolarGold.copy(alpha = 0.85f),
+                    )
+                } else {
+                    Text(
+                        text = stringResource(
+                            R.string.ma_weapons_line,
+                            style.compatibleGroups.joinToString(", ") { it.label },
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrispIvory,
+                    )
+                    Text(
+                        text = style.stanceSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedMist,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        style.techniques.forEach { tech ->
+                            val tCol = Color(tech.accentHex)
+                            Text(
+                                text = tech.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tCol,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .background(tCol.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
+                                    .border(1.dp, tCol.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

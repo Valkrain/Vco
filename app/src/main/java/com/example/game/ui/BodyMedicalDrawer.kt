@@ -199,6 +199,13 @@ fun BodyMedicalDrawerContent(
                                 MetabolismStatusCard(
                                     metabolism = hud.metabolismHud,
                                 )
+                                if (hud.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                                    RadiationAndHazardsCard(
+                                        hud = hud,
+                                        itemCounts = itemCounts,
+                                        onCommand = onCommand,
+                                    )
+                                }
                                 SurvivalVitalsAndRestCard(
                                     hud = hud,
                                     itemCounts = itemCounts,
@@ -232,6 +239,13 @@ fun BodyMedicalDrawerContent(
                             MetabolismStatusCard(
                                 metabolism = hud.metabolismHud,
                             )
+                            if (hud.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                                RadiationAndHazardsCard(
+                                    hud = hud,
+                                    itemCounts = itemCounts,
+                                    onCommand = onCommand,
+                                )
+                            }
                             SurvivalVitalsAndRestCard(
                                 hud = hud,
                                 itemCounts = itemCounts,
@@ -321,6 +335,110 @@ private fun MetabolismStatusCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = MutedMist,
                 modifier = Modifier.testTag("metabolism_warning_tip"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RadiationAndHazardsCard(
+    hud: HudSnapshot,
+    itemCounts: Map<Int, Int>,
+    onCommand: (GameCommand) -> Unit,
+) {
+    val tac = hud.tacticalHud
+    val radColor = Color(tac.radiationTier.accentHex)
+    val pbCount = itemCounts[ItemId.PRUSSIAN_BLUE] ?: 0
+    val kiCount = itemCounts[ItemId.POTASSIUM_IODIDE] ?: 0
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(
+                1.5.dp,
+                if (tac.irradiationMsv >= 25 || tac.bileBlindnessSec > 0f) radColor else SteelBorder,
+                RoundedCornerShape(8.dp),
+            )
+            .padding(10.dp)
+            .testTag("radiation_hazard_card"),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.medical_rad_header),
+                style = MaterialTheme.typography.labelLarge,
+                color = radColor,
+                fontWeight = FontWeight.Bold,
+            )
+            StatusBadgeChip(
+                text = stringResource(R.string.medical_rad_accumulated, tac.irradiationMsv, tac.radiationTier.label),
+                accent = radColor,
+                tag = "medical_radiation_badge",
+            )
+        }
+        Text(
+            text = if (tac.hasGeigerCounter) {
+                stringResource(R.string.medical_rad_ambient_geiger, tac.ambientRadMsvPerHr)
+            } else {
+                stringResource(R.string.medical_rad_geiger_missing)
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = if (tac.hasGeigerCounter && tac.ambientRadMsvPerHr > 0) Color(0xFFA3E635) else MutedMist,
+        )
+        if (tac.iodineProtected) {
+            StatusBadgeChip(
+                text = stringResource(R.string.medical_rad_iodine_shield),
+                accent = HydrationCyan,
+                tag = "medical_iodine_shield_badge",
+            )
+        }
+        if (tac.bileBlindnessSec > 0f) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.medical_rad_bile_active, tac.bileBlindnessSec.roundToInt().coerceAtLeast(1)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFA3E635),
+                    fontWeight = FontWeight.Bold,
+                )
+                Button(
+                    onClick = { onCommand(GameCommand.WipeBile) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFA3E635), contentColor = ObsidianSlateDeep),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_medical_wipe_bile"),
+                ) {
+                    Text(stringResource(R.string.medical_btn_wipe_eyes), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            MedicalActionButton(
+                itemId = ItemId.PRUSSIAN_BLUE,
+                label = ItemRegistry.nameOf(ItemId.PRUSSIAN_BLUE),
+                count = pbCount,
+                tag = "btn_prussian_blue",
+                onClick = { onCommand(GameCommand.TakePrussianBlue) },
+                modifier = Modifier.weight(1f),
+            )
+            MedicalActionButton(
+                itemId = ItemId.POTASSIUM_IODIDE,
+                label = ItemRegistry.nameOf(ItemId.POTASSIUM_IODIDE),
+                count = kiCount,
+                tag = "btn_potassium_iodide",
+                onClick = { onCommand(GameCommand.TakePotassiumIodide) },
+                modifier = Modifier.weight(1f),
             )
         }
     }

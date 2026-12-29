@@ -159,6 +159,11 @@ object CddaLootTables {
             PoolEntry(ItemId.COMPOUND_CROSSBOW, 1, 1, 5),
             PoolEntry(ItemId.STEEL_BOLT, 6, 12, 9),
             PoolEntry(ItemId.PISTOL_HOLSTER, 1, 1, 7),
+            PoolEntry(ItemId.GEIGER_COUNTER, 1, 1, 8),
+            PoolEntry(ItemId.PRUSSIAN_BLUE, 1, 3, 9),
+            PoolEntry(ItemId.POTASSIUM_IODIDE, 1, 3, 9),
+            PoolEntry(ItemId.BOOK_MA_KRAV_MAGA, 1, 1, 6),
+            PoolEntry(ItemId.BOOK_MA_SWORDSMANSHIP, 1, 1, 5),
         )
         BlockId.COMPUTER_TERMINAL -> listOf(
             PoolEntry(ItemId.CIRCUIT_BOARD, 2, 4, 20),
@@ -189,6 +194,9 @@ object CddaLootTables {
             PoolEntry(ItemId.MUTAGEN_VIAL, 1, 2, 10),
             PoolEntry(ItemId.PURIFIER_VIAL, 1, 1, 9),
             PoolEntry(ItemId.ANESTHETIC_KIT, 1, 2, 10),
+            PoolEntry(ItemId.GEIGER_COUNTER, 1, 1, 11),
+            PoolEntry(ItemId.PRUSSIAN_BLUE, 1, 3, 10),
+            PoolEntry(ItemId.POTASSIUM_IODIDE, 1, 3, 10),
         )
         BlockId.TOOL_BIN -> listOf(
             PoolEntry(ItemId.SCRAP_METAL, 2, 5, 20),
@@ -252,6 +260,10 @@ object CddaLootTables {
             PoolEntry(ItemId.COOKING_POT, 1, 1, 8),
             PoolEntry(ItemId.METAL_CANTEEN, 1, 1, 7),
             PoolEntry(ItemId.EMPTY_BOTTLE, 1, 3, 12),
+            PoolEntry(ItemId.POTASSIUM_IODIDE, 1, 2, 7),
+            PoolEntry(ItemId.PRUSSIAN_BLUE, 1, 2, 6),
+            PoolEntry(ItemId.BOOK_MA_BRAWLING, 1, 1, 5),
+            PoolEntry(ItemId.BOOK_MA_BOXING, 1, 1, 5),
         )
         BlockId.METAL_LOCKER -> listOf(
             PoolEntry(ItemId.AMMO_9MM, 6, 14, 16),
@@ -293,6 +305,10 @@ object CddaLootTables {
             PoolEntry(ItemId.SURVIVAL_LONGBOW, 1, 1, 5),
             PoolEntry(ItemId.WOOD_ARROW, 6, 14, 9),
             PoolEntry(ItemId.STEEL_BOLT, 4, 10, 7),
+            PoolEntry(ItemId.GEIGER_COUNTER, 1, 1, 6),
+            PoolEntry(ItemId.POTASSIUM_IODIDE, 1, 2, 7),
+            PoolEntry(ItemId.BOOK_MA_KRAV_MAGA, 1, 1, 6),
+            PoolEntry(ItemId.BOOK_MA_ESKRIMA, 1, 1, 6),
         )
         else -> when (district) {
             UrbanDistrict.INDUSTRIAL -> listOf(
@@ -309,6 +325,8 @@ object CddaLootTables {
                 PoolEntry(ItemId.DUCT_TAPE, 1, 2, 10),
                 PoolEntry(ItemId.CASING_POWDER, 2, 4, 6),
                 PoolEntry(ItemId.SCREWDRIVER, 1, 1, 10),
+                PoolEntry(ItemId.GEIGER_COUNTER, 1, 1, 6),
+                PoolEntry(ItemId.POTASSIUM_IODIDE, 1, 2, 6),
             )
             UrbanDistrict.COMMERCIAL -> listOf(
                 PoolEntry(ItemId.CANNED_FOOD, 1, 3, 18),
@@ -348,6 +366,9 @@ object CddaLootTables {
                 PoolEntry(ItemId.COOKING_POT, 1, 1, 8),
                 PoolEntry(ItemId.EMPTY_BOTTLE, 1, 2, 10),
                 PoolEntry(ItemId.SCREWDRIVER, 1, 1, 7),
+                PoolEntry(ItemId.BOOK_MA_BRAWLING, 1, 1, 6),
+                PoolEntry(ItemId.BOOK_MA_BOXING, 1, 1, 5),
+                PoolEntry(ItemId.BOOK_MA_ESKRIMA, 1, 1, 4),
             )
             UrbanDistrict.SOCIAL -> listOf(
                 PoolEntry(ItemId.WOOD_PLANK, 2, 5, 18),
@@ -363,6 +384,11 @@ object CddaLootTables {
                 PoolEntry(ItemId.BOOK_FIRST_AID_MANUAL, 1, 1, 8),
                 PoolEntry(ItemId.BOOK_ELECTRONICS_TEXTBOOK, 1, 1, 7),
                 PoolEntry(ItemId.BOOK_MECHANICS_MANUAL, 1, 1, 7),
+                PoolEntry(ItemId.BOOK_MA_BRAWLING, 1, 1, 8),
+                PoolEntry(ItemId.BOOK_MA_BOXING, 1, 1, 8),
+                PoolEntry(ItemId.BOOK_MA_KRAV_MAGA, 1, 1, 7),
+                PoolEntry(ItemId.BOOK_MA_ESKRIMA, 1, 1, 7),
+                PoolEntry(ItemId.BOOK_MA_SWORDSMANSHIP, 1, 1, 7),
             )
             UrbanDistrict.DERELICT -> listOf(
                 PoolEntry(ItemId.SCRAP_METAL, 2, 5, 18),

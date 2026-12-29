@@ -12,12 +12,13 @@ class ZombieTexturesTest {
 
     private val dedicatedZombieTiles: Set<Int> =
         (CddaTileId.ZOMBIE_SHAMBLER_FACE..CddaTileId.ZOMBIE_BONE_SPIKE).toSet() +
-            (CddaTileId.ZOMBIE_SCREAMER_FACE..CddaTileId.ZOMBIE_SMOKER_COAL).toSet()
+            (CddaTileId.ZOMBIE_SCREAMER_FACE..CddaTileId.ZOMBIE_SMOKER_COAL).toSet() +
+            (CddaTileId.ZOMBIE_BOOMER_FACE..CddaTileId.ZOMBIE_NECRO_RUNE).toSet()
 
     @Test
-    fun allSevenZombieVariantsHaveUniqueDedicatedFaceTorsoSkinPantsAndAccentTextures() {
+    fun allElevenZombieVariantsHaveUniqueDedicatedFaceTorsoSkinPantsAndAccentTextures() {
         val variants = ZombieVariant.entries
-        assertEquals(9, variants.size)
+        assertEquals(11, variants.size)
 
         val faces = HashSet<Int>()
         val skins = HashSet<Int>()
@@ -52,11 +53,11 @@ class ZombieTexturesTest {
             }
         }
 
-        assertEquals("All 9 zombie variants must have distinct face textures", 9, faces.size)
-        assertEquals("All 9 zombie variants must have distinct primary skin textures", 9, skins.size)
-        assertEquals("All 9 zombie variants must have distinct primary torso textures", 9, shirts.size)
-        assertEquals("All 9 zombie variants must have distinct primary pants textures", 9, pants.size)
-        assertEquals("All 9 zombie variants must have distinct accent/mutation textures", 9, accents.size)
+        assertEquals("All 11 zombie variants must have distinct face textures", 11, faces.size)
+        assertEquals("All 11 zombie variants must have distinct primary skin textures", 11, skins.size)
+        assertEquals("All 11 zombie variants must have distinct primary torso textures", 11, shirts.size)
+        assertEquals("All 11 zombie variants must have distinct primary pants textures", 11, pants.size)
+        assertEquals("All 11 zombie variants must have distinct accent/mutation textures", 11, accents.size)
     }
 
     @Test

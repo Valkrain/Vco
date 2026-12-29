@@ -203,7 +203,9 @@ fun GameHudOverlay(
                     .background(ArcaneAmethyst.copy(alpha = hud.voidRescueAlpha * 0.55f)),
             )
         }
-        val smokeDens = if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) hud.tacticalHud.smokeDensity else 0f
+        val isCddaHud = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG
+        val tacHud = hud.tacticalHud
+        val smokeDens = if (isCddaHud) tacHud.smokeDensity else 0f
         if (smokeDens > 0.18f) {
             Box(
                 modifier = Modifier
@@ -219,12 +221,127 @@ fun GameHudOverlay(
                     ),
             )
         }
+        val miasmaDens = if (isCddaHud && !tacHud.miasmaProtected) tacHud.miasmaIntensity else 0f
+        if (miasmaDens > 0.20f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("hud_miasma_vignette")
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color(0xFF65A30D).copy(alpha = (0.30f * miasmaDens).coerceIn(0f, 0.34f)),
+                            ),
+                        ),
+                    ),
+            )
+        }
+        if (isCddaHud && tacHud.bileBlindnessSec > 0f) {
+            val bileStrength = (tacHud.bileBlindnessSec / 14f).coerceIn(0.35f, 1f)
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("hud_bile_vignette"),
+            ) {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF84CC16).copy(alpha = 0.28f * bileStrength),
+                            Color(0xFF4D7C0F).copy(alpha = 0.68f * bileStrength),
+                        ),
+                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                        radius = size.maxDimension * 0.62f,
+                    ),
+                )
+                val blotches = listOf(
+                    Triple(0.22f, 0.26f, 0.14f),
+                    Triple(0.78f, 0.30f, 0.16f),
+                    Triple(0.34f, 0.68f, 0.15f),
+                    Triple(0.68f, 0.72f, 0.13f),
+                    Triple(0.50f, 0.48f, 0.11f),
+                )
+                for ((bx, by, br) in blotches) {
+                    val center = Offset(size.width * bx, size.height * by)
+                    val radius = size.minDimension * br
+                    drawCircle(
+                        color = Color(0xFFA3E635).copy(alpha = 0.36f * bileStrength),
+                        radius = radius,
+                        center = center,
+                    )
+                    drawCircle(
+                        color = Color(0xFF365314).copy(alpha = 0.42f * bileStrength),
+                        radius = radius,
+                        center = center,
+                        style = Stroke(width = 3.dp.toPx()),
+                    )
+                }
+            }
+        }
 
-        // 3. Optional Center Crosshair (Crosshair mode or D-Pad Split Controls) & Break Arc
+        // 3. Center Crosshair / Staged Firearm Aim Reticle & Break Arc
         Box(modifier = Modifier.align(Alignment.Center)) {
-            val isCddaBreaking = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG && hud.breakingStatusText.isNotEmpty()
+            val isCddaBreaking = isCddaHud && hud.breakingStatusText.isNotEmpty()
             val breakArcColor = if (isCddaBreaking) SolarGold else VoidEmerald
-            if (showCrosshair) {
+            val aimSnap = tacHud.aimSnapshot
+            if (isCddaHud && aimSnap.holdingFirearm) {
+                val tierColor = Color(aimSnap.tier.accentHex)
+                val animatedSpread by animateFloatAsState(
+                    targetValue = aimSnap.reticleSpreadNorm.coerceIn(0.08f, 1f),
+                    animationSpec = tween(durationMillis = 70),
+                    label = "aimReticleSpread",
+                )
+                Canvas(
+                    modifier = Modifier
+                        .size(96.dp)
+                        .testTag("hud_aim_reticle"),
+                ) {
+                    val c = Offset(size.width / 2f, size.height / 2f)
+                    val gap = (5.dp + 24.dp * animatedSpread).toPx()
+                    val arm = (9.dp + 3.dp * (1f - animatedSpread)).toPx()
+                    val corner = 4.dp.toPx()
+                    val strokeW = 2.4.dp.toPx()
+                    val shadowW = 4.2.dp.toPx()
+                    val shadowCol = Color(0xFF0F172A).copy(alpha = 0.78f)
+
+                    fun drawBracket(dx: Float, dy: Float) {
+                        val px = c.x + dx * gap
+                        val py = c.y + dy * gap
+                        val p1 = Offset(px + dx * arm, py)
+                        val p2 = Offset(px, py)
+                        val p3 = Offset(px, py + dy * arm)
+                        // Dark cel outline
+                        drawLine(shadowCol, p1, p2, strokeWidth = shadowW, cap = StrokeCap.Round)
+                        drawLine(shadowCol, p2, p3, strokeWidth = shadowW, cap = StrokeCap.Round)
+                        // Bright tier accent bracket
+                        drawLine(tierColor, p1, p2, strokeWidth = strokeW, cap = StrokeCap.Round)
+                        drawLine(tierColor, p2, p3, strokeWidth = strokeW, cap = StrokeCap.Round)
+                    }
+                    drawBracket(-1f, -1f)
+                    drawBracket(1f, -1f)
+                    drawBracket(-1f, 1f)
+                    drawBracket(1f, 1f)
+
+                    // Center sighting dot
+                    drawCircle(shadowCol, radius = corner * 0.75f, center = c)
+                    drawCircle(tierColor, radius = corner * 0.48f, center = c)
+                }
+                if (aimSnap.isAiming || aimSnap.progress > 0.05f) {
+                    Text(
+                        text = stringResource(R.string.hud_aim_tier_readout, aimSnap.tier.label, aimSnap.dispersionDeg),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = tierColor,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(top = 74.dp)
+                            .background(ObsidianSlatePanel.copy(alpha = 0.92f), RoundedCornerShape(5.dp))
+                            .border(1.dp, tierColor.copy(alpha = 0.85f), RoundedCornerShape(5.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                            .testTag("hud_aim_tier_pill"),
+                    )
+                }
+            } else if (showCrosshair) {
                 Canvas(modifier = Modifier.size(44.dp)) {
                     val c = Offset(size.width / 2f, size.height / 2f)
                     drawLine(Color.White.copy(alpha = 0.85f), Offset(c.x - 8.dp.toPx(), c.y), Offset(c.x + 8.dp.toPx(), c.y), strokeWidth = 2.dp.toPx())
@@ -282,7 +399,7 @@ fun GameHudOverlay(
                         )
                     }
                 }
-            } else if (hud.targetBlockName.isNotEmpty() && showCrosshair) {
+            } else if (hud.targetBlockName.isNotEmpty() && showCrosshair && !(isCddaHud && aimSnap.holdingFirearm && aimSnap.isAiming)) {
                 Text(
                     text = hud.targetBlockName,
                     style = MaterialTheme.typography.labelSmall,

@@ -643,13 +643,15 @@ class CddaRoomClearingHandler(private val sim: GameSimulation) {
             sim.audio.playHit(SoundKind.ORE)
             sim.spawnBlockParticles(attacker.x, attacker.y + 1.15f, attacker.z, TileId.GOLD_BLOCK, 10, 1.0f)
             sim.adjustSkillXp(SkillId.MELEE, 14, announce = false)
+            sim.aimHazardHandler.onTimedBlockParry()
             sim.showToast("PARRIED ${attacker.variant.label}!", 0xFF38BDF8)
             sim.pushHudSnapshot()
             return 0f to true
         }
 
-        // Held Active Block: absorbs 45..78% damage at stamina cost
-        val mitigation = CddaRoomClearingRules.blockMitigationFor(heldId, meleeLevel)
+        // Held Active Block: absorbs 45..78% damage (+ active Martial Art block bonus) at stamina cost
+        val mitigation = (CddaRoomClearingRules.blockMitigationFor(heldId, meleeLevel) +
+            sim.aimHazardHandler.activeBlockBonus()).coerceIn(0.25f, 0.90f)
         sim.stamina = (sim.stamina - CddaRoomClearingRules.BLOCK_BASE_STAMINA_COST).coerceAtLeast(0f)
         if (sim.stamina < 4f) sim.isBlocking = false
         sim.audio.playHit(SoundKind.WOOD)

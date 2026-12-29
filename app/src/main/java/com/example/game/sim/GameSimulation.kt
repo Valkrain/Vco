@@ -375,6 +375,7 @@ class GameSimulation(
     internal val tier5Handler = CddaTier5Handler(this)
     internal val terminalHandler = CddaTerminalHandler(this)
     internal val roomClearingHandler = CddaRoomClearingHandler(this)
+    internal val aimHazardHandler = CddaAimMartialArtsHazardHandler(this)
     val droppedPacks = ArrayList<com.example.game.core.DroppedPackState>()
     var nextDroppedPackId: Int = 1
     var quickDrawRig = com.example.game.core.QuickDrawRigState()
@@ -1616,7 +1617,8 @@ class GameSimulation(
             speedBonus = ath.speedBonus + mMod.speedBonus,
         )
         val metabSpeed = (baseSpeed * cddaMetabolism.moveSpeedMultiplier).toInt()
-        cddaSpeed = (metabSpeed - cddaSurvival.speedPenaltyPoints())
+        val radPenalty = aimHazardHandler.hazardState.radiationTier.speedPenalty
+        cddaSpeed = (metabSpeed - cddaSurvival.speedPenaltyPoints() - radPenalty)
             .coerceIn(com.example.game.core.CddaMovementAndTime.MIN_SPEED, com.example.game.core.CddaMovementAndTime.MAX_SPEED)
         currentMoveCost = com.example.game.core.CddaMovementAndTime.moveCost(
             terrainCost = terrainCost,
@@ -2148,6 +2150,12 @@ class GameSimulation(
                     timeFreezeState = TimeFreezeState.ACTION
                     clampActionEndDt = !mineHeld
                 }
+                input.isAimingHeld && !handsOccupied &&
+                    aimHazardHandler.isAimableRangedWeapon(slots[selectedHotbarIndex].itemId) -> {
+                    // Holding AIM steadily tightens sight picture while gently flowing world time
+                    timeScale = 0.35f
+                    timeFreezeState = TimeFreezeState.ACTION
+                }
                 hasQueuedAction -> {
                     // Run discrete tap immediately at dt=0 so failed/blocked taps don't burn world time.
                     worldInteractionSystem.updateRaycastAndActions(0f)
@@ -2222,6 +2230,9 @@ class GameSimulation(
         if (!actionsAlreadyUpdated && !input.simPaused) {
             worldInteractionSystem.updateRaycastAndActions(simDt)
         }
+        if (worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            aimHazardHandler.tickAiming(realDt)
+        }
         if (simDt > 0f) {
             progressionAndLootSystem.updateLootDrops(simDt)
             combatAndAiSystem.updateAnimals(simDt)
@@ -2231,6 +2242,8 @@ class GameSimulation(
             farmingAndFireSystem.updateFire(simDt)
             if (worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                 roomClearingHandler.tick(simDt)
+                furnitureSystem.tickGrabbedFurniture(simDt)
+                aimHazardHandler.tickHazardsAndStances(simDt)
             }
             if (worldMode != WorldMode.TIME_FREEZE_DEBUG) {
                 combatAndAiSystem.updateBoss(simDt)
@@ -2694,6 +2707,13 @@ class GameSimulation(
                 }
                 is GameCommand.AttachFirearmMod -> CddaFirearmModHandler.attachMod(this, cmd.firearmSlotIndex, cmd.modId)
                 is GameCommand.DetachFirearmMod -> CddaFirearmModHandler.detachMod(this, cmd.firearmSlotIndex, cmd.modId)
+                is GameCommand.SetAiming -> aimHazardHandler.setAiming(cmd.aiming)
+                is GameCommand.ToggleGrabFurniture -> furnitureSystem.toggleGrabFurniture(cmd.x, cmd.y, cmd.z)
+                GameCommand.ReleaseGrabbedFurniture -> furnitureSystem.releaseGrabbedFurniture(silent = false)
+                is GameCommand.SelectMartialArtStyle -> aimHazardHandler.selectStyle(cmd.styleId)
+                GameCommand.WipeBile -> aimHazardHandler.wipeBile()
+                GameCommand.TakePrussianBlue -> aimHazardHandler.takePrussianBlue()
+                GameCommand.TakePotassiumIodide -> aimHazardHandler.takePotassiumIodide()
             }
         }
     }

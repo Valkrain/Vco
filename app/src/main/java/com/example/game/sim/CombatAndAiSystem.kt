@@ -722,12 +722,15 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         val heldId = sim.slots[sim.selectedHotbarIndex].itemId
         val profile = com.example.game.core.CombatSkillResolver.meleeProfile(heldId, sim.skills)
         val armMult = sim.cddaSurvival.armEfficiencyMultiplier()
-        sim.attackCooldown = (0.34f * profile.cooldownMultiplier / armMult).coerceIn(0.18f, 0.75f)
+        val maOutcome = sim.aimHazardHandler.resolveMeleeStrike(heldId)
+        sim.attackCooldown = (0.34f * profile.cooldownMultiplier * maOutcome.moveCostMultiplier / armMult).coerceIn(0.14f, 0.80f)
         sim.swingProgress = 1f
         sim.audio.playSword()
         val heldDef = ItemRegistry.get(heldId)
         val baseDmg = (heldDef?.attackDamage ?: 2.8f) * armMult *
-            if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) sim.effectiveStats.meleeDamageMultiplier else 1f
+            (if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) sim.effectiveStats.meleeDamageMultiplier else 1f) *
+            maOutcome.damageMultiplier *
+            (1f + maOutcome.armorPierceBonus)
         val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
             baseDmg, profile.damageMultiplier, profile.critChance, profile.critMultiplier, sim.rng
         )
@@ -745,7 +748,19 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
         }
         val reachTiles = heldDef?.reachTiles ?: 1
         val distToZombie = sqrt((z.x - sim.playerX) * (z.x - sim.playerX) + (z.z - sim.playerZ) * (z.z - sim.playerZ))
-        val reachKnockBoost = if (reachTiles >= 2 && distToZombie > 2.8f) 1.55f else 1.0f
+        val reachKnockBoost = (if (reachTiles >= 2 && distToZombie > 2.8f) 1.55f else 1.0f) + maOutcome.knockbackBonus
+        if (maOutcome.staggerSeconds > 0f) {
+            z.staggerTimer = maxOf(z.staggerTimer, maOutcome.staggerSeconds)
+        }
+        if (maOutcome.technique != com.example.game.core.MeleeTechniqueId.NONE) {
+            val tag = if (maOutcome.stanceTriggeredLabel.isNotBlank()) {
+                "${maOutcome.stanceTriggeredLabel}: ${maOutcome.technique.label}!"
+            } else {
+                "${maOutcome.styleName} · ${maOutcome.technique.label}!"
+            }
+            sim.showToast(tag, maOutcome.technique.accentHex)
+            sim.spawnBlockParticles(z.x, z.y + 1.1f * z.variant.bodyScale, z.z, TileId.SWATCH_GOLD, 5, 0.7f)
+        }
         sim.cddaSurvival.addExertion(1.8f)
         sim.zombieAndStealthSystem.emitNoise(sim.playerX, sim.playerY, sim.playerZ, 26f)
         awardMeleeHitXp(profile, crit, z.x, z.y + 1.15f * z.variant.bodyScale, z.z)

@@ -1512,7 +1512,13 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             (isCdda && com.example.game.core.CddaLiquidSystem.isMultiChargeVessel(def.id) &&
                 com.example.game.core.CddaLiquidSystem.specFor(def.id)?.domain == com.example.game.core.FluidDomain.POTABLE_CLASS)
         ) {
-            if (isCdda && com.example.game.core.CddaLiquidSystem.isMultiChargeVessel(def.id)) {
+            if (isCdda && def.id == ItemId.PRUSSIAN_BLUE) {
+                sim.aimHazardHandler.takePrussianBlue()
+                return
+            } else if (isCdda && def.id == ItemId.POTASSIUM_IODIDE) {
+                sim.aimHazardHandler.takePotassiumIodide()
+                return
+            } else if (isCdda && com.example.game.core.CddaLiquidSystem.isMultiChargeVessel(def.id)) {
                 sim.tier5Handler.drinkLiquidSlot(slotIndex)
                 return
             } else if (isCdda && com.example.game.core.CddaSurvivalState.isMedicalItem(def.id)) {
@@ -2178,7 +2184,8 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             (computeAmbientReadLight() - sim.effectiveStats.readingLightOffset).coerceIn(0f, 1f),
         )
         val focus = sim.cddaSurvival.focus.toInt()
-        when (val check = com.example.game.core.CddaBookCatalog.checkCanStudy(spec, currentLv, light, focus)) {
+        val alreadyUnlockedStyle = spec.unlocksMartialArt?.let { sim.aimHazardHandler.isStyleUnlocked(it) } ?: false
+        when (val check = com.example.game.core.CddaBookCatalog.checkCanStudy(spec, currentLv, light, focus, alreadyUnlockedStyle)) {
             is com.example.game.core.BookStudyCheck.Blocked -> {
                 sim.showToast(check.reason, check.accentHex)
                 return false
@@ -2199,7 +2206,8 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             slotFrom = slotIndex,
         )
         sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
-        sim.showToast("Studying ${spec.title} (${spec.targetSkill.label} Lv.$currentLv/${spec.maxSkillLevel})", spec.targetSkill.accentHex)
+        val styleNote = spec.unlocksMartialArt?.let { " · Unlocks ${it.displayName}" } ?: ""
+        sim.showToast("Studying ${spec.title} (${spec.targetSkill.label} Lv.$currentLv/${spec.maxSkillLevel}$styleNote)", spec.targetSkill.accentHex)
         sim.pushHudSnapshot()
         return true
     }
@@ -2234,14 +2242,19 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                 category = com.example.game.core.MoraleCategory.COMFORT,
             )
         }
+        val unlockedNewStyle = spec.unlocksMartialArt?.let { style ->
+            sim.aimHazardHandler.unlockStyleFromManual(style, spec.title)
+        } ?: false
         val capReached = res.newLevel >= spec.maxSkillLevel
-        if (res.leveledUp) {
-            sim.audio.playLevelUp()
-            val capNote = if (capReached) " · Book mastered!" else ""
-            sim.showToast("Finished chapter! ${spec.targetSkill.label} Lv.${res.newLevel}$capNote", spec.targetSkill.accentHex)
-        } else {
-            sim.audio.playPickup()
-            sim.showToast("Studied ${spec.title} (+${res.delta} ${spec.targetSkill.label} XP)", spec.targetSkill.accentHex)
+        if (!unlockedNewStyle) {
+            if (res.leveledUp) {
+                sim.audio.playLevelUp()
+                val capNote = if (capReached) " · Book mastered!" else ""
+                sim.showToast("Finished chapter! ${spec.targetSkill.label} Lv.${res.newLevel}$capNote", spec.targetSkill.accentHex)
+            } else {
+                sim.audio.playPickup()
+                sim.showToast("Studied ${spec.title} (+${res.delta} ${spec.targetSkill.label} XP)", spec.targetSkill.accentHex)
+            }
         }
         sim.saveDirty = true
         sim.pushHudSnapshot()

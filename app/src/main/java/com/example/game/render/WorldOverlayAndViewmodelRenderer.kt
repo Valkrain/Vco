@@ -288,6 +288,19 @@ internal class WorldOverlayAndViewmodelRenderer(
                 GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, wireCubeBuf)
                 GLES30.glDrawArrays(GLES30.GL_LINES, 0, 24)
             }
+
+            val grabbed = sim.furnitureSystem.grabbedCoord
+            if (grabbed != null) {
+                val gPulse = 0.65f + 0.30f * sin(sim.worldTime * 5.2f)
+                Matrix.setIdentityM(host.modelMatrix, 0)
+                Matrix.translateM(host.modelMatrix, 0, grabbed.x.toFloat(), grabbed.y.toFloat(), grabbed.z.toFloat())
+                Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+                GLES30.glUniformMatrix4fv(host.uColMvp, 1, false, host.mvpMatrix, 0)
+                GLES30.glUniform4f(host.uColColor, 0.98f, 0.80f, 0.20f, gPulse)
+                GLES30.glLineWidth(4.2f)
+                GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, wireCubeBuf)
+                GLES30.glDrawArrays(GLES30.GL_LINES, 0, 24)
+            }
         }
 
         // Boss Shockwave Rings
@@ -544,13 +557,78 @@ internal class WorldOverlayAndViewmodelRenderer(
             flashlightOn = flashlightActive,
         )
 
-        val bobX = sin(sim.walkBobPhase) * 0.035f * sim.walkAmount
-        val bobY = abs(cos(sim.walkBobPhase)) * 0.03f * sim.walkAmount
+        val aimCenter = sim.aimHazardHandler.firearmAimSnapshot.viewmodelCentering.coerceIn(0f, 1f)
+        val recoilKick = sim.aimHazardHandler.aimRecoilKick.coerceIn(0f, 1.35f)
+        val swayDamp = 1f - aimCenter * 0.72f
+        val bobX = sin(sim.walkBobPhase) * 0.035f * sim.walkAmount * swayDamp
+        val bobY = abs(cos(sim.walkBobPhase)) * 0.03f * sim.walkAmount * swayDamp
         val swing = sin(sim.swingProgress * PI.toFloat())
+        val techCode = sim.aimHazardHandler.activeTechniqueAnimCode
+
+        // Distinct first-person swing arcs for each martial arts technique + centered ADS firearm stance
+        var tx = (0.56f * (1f - aimCenter * 0.52f)) + bobX
+        var ty = (-0.46f + aimCenter * 0.14f) + bobY
+        var tz = (-1.12f + aimCenter * 0.14f) + recoilKick * 0.12f
+        var rx = -18f * (1f - aimCenter * 0.82f) + recoilKick * 14f
+        var ry = -24f * (1f - aimCenter * 0.88f)
+        var rz = 0f
+
+        when (techCode) {
+            1 -> { // RAPID_STRIKE: crisp twin snap-jab thrust
+                val dbl = abs(sin(sim.swingProgress * PI.toFloat() * 2f))
+                tx -= dbl * 0.14f
+                ty += dbl * 0.04f
+                tz -= dbl * 0.30f
+                rx -= dbl * 24f
+                ry += dbl * 8f
+            }
+            2 -> { // BRUTAL_STRIKE: high windup + heavy overhead downward cleave
+                val phase = 1f - sim.swingProgress
+                tx -= swing * 0.28f
+                ty += (if (phase < 0.35f) 0.22f * swing else -0.26f * swing)
+                tz -= swing * 0.24f
+                rx -= swing * 76f
+                rz += swing * 18f
+            }
+            3 -> { // SWEEP_TRIP: wide horizontal low sweeping slash
+                val sweepArc = sin((sim.swingProgress - 0.5f) * PI.toFloat())
+                tx -= 0.18f + sweepArc * 0.42f
+                ty -= 0.18f * swing
+                tz -= swing * 0.18f
+                rx -= swing * 22f
+                ry += sweepArc * 56f
+                rz -= swing * 48f
+            }
+            4 -> { // FEINT: quick deceptive side-hitch
+                val hitch = sin(sim.swingProgress * PI.toFloat() * 1.5f)
+                tx -= hitch * 0.24f
+                ty += abs(hitch) * 0.08f
+                tz -= swing * 0.14f
+                ry -= hitch * 34f
+                rz += hitch * 24f
+            }
+            5 -> { // COUNTERATTACK: angled parry rise into sharp forward riposte thrust
+                tx -= swing * 0.32f
+                ty += swing * 0.10f
+                tz -= swing * 0.36f
+                rx -= swing * 32f
+                ry += swing * 28f
+                rz -= swing * 32f
+            }
+            else -> {
+                tx -= swing * 0.24f
+                ty -= swing * 0.14f
+                tz -= swing * 0.16f
+                rx -= swing * 48f
+                ry += swing * 18f
+            }
+        }
+
         Matrix.setIdentityM(host.modelMatrix, 0)
-        Matrix.translateM(host.modelMatrix, 0, 0.56f + bobX - swing * 0.24f, -0.46f + bobY - swing * 0.14f, -1.12f - swing * 0.16f)
-        Matrix.rotateM(host.modelMatrix, 0, -18f - swing * 48f, 1f, 0f, 0f)
-        Matrix.rotateM(host.modelMatrix, 0, -24f + swing * 18f, 0f, 1f, 0f)
+        Matrix.translateM(host.modelMatrix, 0, tx, ty, tz)
+        Matrix.rotateM(host.modelMatrix, 0, rx, 1f, 0f, 0f)
+        Matrix.rotateM(host.modelMatrix, 0, ry, 0f, 1f, 0f)
+        if (abs(rz) > 0.01f) Matrix.rotateM(host.modelMatrix, 0, rz, 0f, 0f, 1f)
         Matrix.multiplyMM(host.mvpMatrix, 0, host.projMatrix, 0, host.modelMatrix, 0)
         GLES30.glUniformMatrix4fv(host.uWorldMvp, 1, false, host.mvpMatrix, 0)
         host.drawBatch(viewmodelBatch)

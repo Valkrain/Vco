@@ -765,4 +765,36 @@
     <string name="sewing_picker_stitch_action">Stitch</string>
     <string name="sewing_picker_mend_action">Mend</string>
     <string name="picker_dialog_close">Close</string>
+
+    <!-- Staged Firearm Aiming, Live Furniture Grabbing, Book-Unlocked Martial Arts & Hazards -->
+    <string name="hud_btn_aim">AIM</string>
+    <string name="hud_cd_aim">Hold to steady firearm aim</string>
+    <string name="hud_aim_tier_readout">%1$s · %2$.1f°</string>
+    <string name="hud_rad_msv">RAD %1$dmSv</string>
+    <string name="hud_rad_geiger_msv">RAD %1$dmSv · %2$d/h</string>
+    <string name="hud_geiger_ambient">GEIGER %1$d/h</string>
+    <string name="hud_rad_iodine_pill">KI SHIELD</string>
+    <string name="hud_miasma_pill">MIASMA</string>
+    <string name="hud_miasma_mask_pill">MIASMA · MASK</string>
+    <string name="hud_bile_pill">BILED %1$ds</string>
+    <string name="hud_wipe_eyes">WIPE EYES</string>
+    <string name="hud_release_furniture">RELEASE %1$s</string>
+    <string name="furniture_grab_weight">GRAB (%1$dkg)</string>
+    <string name="furniture_release">RELEASE</string>
+    <string name="skills_tab_martial_arts">Martial Arts</string>
+    <string name="ma_section_header">MARTIAL ARTS STYLES</string>
+    <string name="ma_section_subtitle">All styles are learned exclusively by finding and reading martial arts manuals in the world (%1$d/%2$d unlocked).</string>
+    <string name="ma_unstyled_title">Unstyled (Default)</string>
+    <string name="ma_unstyled_desc">Standard melee swings without specialized martial arts techniques.</string>
+    <string name="ma_active_badge">ACTIVE</string>
+    <string name="ma_locked_badge">LOCKED</string>
+    <string name="ma_locked_manual_hint">Find &amp; read manual: %1$s</string>
+    <string name="ma_weapons_line">Weapons: %1$s</string>
+    <string name="medical_rad_header">RADIATION &amp; HAZARDS</string>
+    <string name="medical_rad_accumulated">Dose: %1$d mSv · %2$s</string>
+    <string name="medical_rad_ambient_geiger">Geiger Counter: %1$d mSv/hr</string>
+    <string name="medical_rad_geiger_missing">Carry a Geiger Counter to measure ambient radiation.</string>
+    <string name="medical_rad_iodine_shield">POTASSIUM IODIDE SHIELD ACTIVE</string>
+    <string name="medical_rad_bile_active">Boomer bile in eyes (%1$ds)</string>
+    <string name="medical_btn_wipe_eyes">WIPE EYES</string>
 </resources>

@@ -210,7 +210,25 @@ internal fun CddaTargetedFurnitureStrip(
                     onClick = { onCommand(GameCommand.ToggleDoorLatch(target.x, target.y, target.z)) },
                 )
             }
-            if (target.canDrag) {
+            if (target.canGrab) {
+                val grabLabel = when {
+                    target.isGrabbed -> stringResource(R.string.furniture_release)
+                    target.grabBlockedReason.isNotBlank() -> target.grabBlockedReason
+                    else -> stringResource(R.string.furniture_grab_weight, target.grabWeightKg.toInt().coerceAtLeast(1))
+                }
+                val grabAccent = when {
+                    target.isGrabbed -> SolarGold
+                    target.grabBlockedReason.isNotBlank() -> CrimsonHeart
+                    else -> VoidEmerald
+                }
+                TargetedActionPill(
+                    label = grabLabel,
+                    icon = Icons.Rounded.OpenWith,
+                    accent = grabAccent,
+                    tag = "btn_grab_furniture",
+                    onClick = { onCommand(GameCommand.ToggleGrabFurniture(target.x, target.y, target.z)) },
+                )
+            } else if (target.canDrag) {
                 TargetedActionPill(
                     label = stringResource(R.string.furniture_drag),
                     icon = Icons.Rounded.OpenWith,

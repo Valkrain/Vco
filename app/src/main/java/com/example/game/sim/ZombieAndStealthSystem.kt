@@ -298,22 +298,28 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         val r = sim.rng.nextInt(100)
         return when {
             om.special == com.example.game.core.OvermapSpecialKind.MILITARY_BUNKER -> when {
-                r < 28 -> ZombieVariant.HULK
-                r < 58 -> ZombieVariant.BRUTE
-                r < 80 -> ZombieVariant.RUNNER
+                r < 24 -> ZombieVariant.HULK
+                r < 50 -> ZombieVariant.BRUTE
+                r < 68 -> ZombieVariant.RUNNER
+                r < 82 -> ZombieVariant.BOOMER
+                r < 92 -> ZombieVariant.NECROMANCER
                 else -> ZombieVariant.GRABBER
             }
             om.special == com.example.game.core.OvermapSpecialKind.SCIENCE_LAB || groundY <= -20 -> when {
-                r < 28 -> ZombieVariant.SHOCKER
-                r < 56 -> ZombieVariant.SPITTER
-                r < 78 -> ZombieVariant.BRUTE
+                r < 24 -> ZombieVariant.SHOCKER
+                r < 48 -> ZombieVariant.SPITTER
+                r < 64 -> ZombieVariant.BOOMER
+                r < 80 -> ZombieVariant.NECROMANCER
+                r < 92 -> ZombieVariant.BRUTE
                 else -> ZombieVariant.GRABBER
             }
             groundY in -18..-2 -> when {
-                r < 22 -> ZombieVariant.SPITTER
-                r < 42 -> ZombieVariant.SHOCKER
-                r < 68 -> ZombieVariant.GRABBER
-                r < 88 -> ZombieVariant.RUNNER
+                r < 20 -> ZombieVariant.SPITTER
+                r < 36 -> ZombieVariant.SHOCKER
+                r < 52 -> ZombieVariant.BOOMER
+                r < 64 -> ZombieVariant.NECROMANCER
+                r < 80 -> ZombieVariant.GRABBER
+                r < 92 -> ZombieVariant.RUNNER
                 else -> ZombieVariant.SHAMBLER
             }
             else -> ZombieEvolutionTable.pickVariantForDay(day, sim.rng)
@@ -445,6 +451,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             if (z.specialCooldown > 0f) z.specialCooldown = (z.specialCooldown - dt).coerceAtLeast(0f)
             if (z.bashCooldown > 0f) z.bashCooldown = (z.bashCooldown - dt).coerceAtLeast(0f)
             if (z.staggerTimer > 0f) z.staggerTimer = (z.staggerTimer - dt).coerceAtLeast(0f)
+            if (z.reviveRiseAnim > 0f) z.reviveRiseAnim = (z.reviveRiseAnim - dt * 0.85f).coerceAtLeast(0f)
             val prevTrapCd = zombieTrapCooldowns[z.id] ?: 0f
             if (prevTrapCd > 0f) {
                 val nextTrapCd = prevTrapCd - dt
@@ -600,15 +607,25 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             return
         }
 
-        // 3. Wind-carried Scent Trail check (tracks strongest nearby odor cell)
+        // 3. Wind-carried Scent Trail check (tracks strongest nearby odor cell; Boomer bile heavily boosts scent!)
         if (z.aiState != ZombieAiState.CHASING) {
+            val bileActive = sim.aimHazardHandler.hazardState.bileBlindnessSec > 0f
+            val bileBonus = if (bileActive) com.example.game.core.CddaHazardRules.BILE_SCENT_BONUS_BLOCKS else 0f
+            if (bileActive && distHoriz <= (11.5f + bileBonus) * z.variant.scentSensitivity && abs(dyP) <= 6.5f) {
+                z.aiState = ZombieAiState.INVESTIGATING
+                z.targetX = sim.playerX
+                z.targetY = sim.playerY
+                z.targetZ = sim.playerZ
+                z.investigateTimer = 8.5f
+                return
+            }
             var bestCell: ScentCell? = null
             var bestStrength = 22f / z.variant.scentSensitivity
             for (sc in scentCells) {
                 val sdx = sc.x - z.x
                 val sdz = sc.z - z.z
                 val sdist = sqrt(sdx * sdx + sdz * sdz)
-                if (sdist <= 9.5f * z.variant.scentSensitivity) {
+                if (sdist <= (9.5f + bileBonus) * z.variant.scentSensitivity) {
                     val eff = sc.strength - sdist * 3.5f
                     if (eff > bestStrength) {
                         bestStrength = eff
@@ -684,10 +701,12 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                     hasLineOfSight(z.x, z.y + 1.15f, z.z, sim.playerX, sim.playerY + 1.0f, sim.playerZ)
                 val preferredStopDist = when {
                     !clearMeleeLos -> 0.35f
+                    z.variant.revivesCorpses && distHoriz in 5.0f..11.5f -> 6.4f
                     z.variant.spitsAcid && distHoriz in 3.6f..8.0f -> 4.2f
+                    z.variant.spewsBile && distHoriz in 2.6f..5.6f -> 3.4f
                     else -> z.variant.attackRange * 0.72f
                 }
-                if (td > preferredStopDist) {
+                if (td > preferredStopDist && z.abilityWindup <= 0.01f) {
                     moveDirX = tx / td
                     moveDirZ = tz / td
                     speed = z.variant.chaseSpeed
@@ -701,6 +720,24 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                     z.specialCooldown <= 0f
                 ) {
                     triggerScreamerShriek(z, distHoriz)
+                }
+                // Boomer telegraphed bile spit: swells gut over 0.80s, then blinds & scents player
+                if (z.variant.spewsBile &&
+                    !z.body.isDestroyed(LimbZone.HEAD) &&
+                    distHoriz <= 6.2f &&
+                    abs(dyP) <= 3.5f &&
+                    z.specialCooldown <= 0f &&
+                    hasLineOfSight(z.x, z.y + 1.35f, z.z, sim.playerX, sim.playerY + 1.1f, sim.playerZ)
+                ) {
+                    z.abilityWindup = (z.abilityWindup + dt / 0.80f).coerceAtMost(1f)
+                    if (sim.rng.nextFloat() < dt * 7f) {
+                        sim.spawnBlockParticles(z.x, z.y + 1.35f, z.z, CddaTileId.ZOMBIE_BOOMER_BILE, 2, 0.5f)
+                    }
+                    if (z.abilityWindup >= 1f) {
+                        triggerBoomerBileSpit(z, distHoriz)
+                    }
+                } else if (z.variant.spewsBile && z.abilityWindup > 0f) {
+                    z.abilityWindup = (z.abilityWindup - dt * 2.2f).coerceAtLeast(0f)
                 }
                 // Ranged mutant specials (Spitter acid glob & Shocker electric arc)
                 if (z.variant.spitsAcid &&
@@ -721,7 +758,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                     launchShockerElectricBolt(z, dxP, dyP, dzP, distHoriz)
                 }
                 // Melee strike if close enough and unobstructed by a solid barrier
-                if (distHoriz <= z.variant.attackRange && abs(dyP) <= 1.8f && z.attackCooldown <= 0f && clearMeleeLos) {
+                if (distHoriz <= z.variant.attackRange && abs(dyP) <= 1.8f && z.attackCooldown <= 0f && clearMeleeLos && z.abilityWindup <= 0.05f) {
                     performZombieMeleeAttack(z, dxP, dzP)
                 }
             }
@@ -756,6 +793,24 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                 moveDirX = z.wanderDirX
                 moveDirZ = z.wanderDirZ
                 speed = if (moveDirX != 0f || moveDirZ != 0f) z.variant.walkSpeed else 0f
+            }
+        }
+
+        // Necromancer channeling: revives nearest unpulped corpse within 11.5 blocks
+        if (z.variant.revivesCorpses && !z.body.isDestroyed(LimbZone.HEAD) && z.specialCooldown <= 0f) {
+            val targetCorpse = findNearestRevivableCorpse(z.x, z.y, z.z, maxDist = 11.5f)
+            if (targetCorpse != null && zombies.size < 14) {
+                speed = 0f
+                z.abilityWindup = (z.abilityWindup + dt / 1.10f).coerceAtMost(1f)
+                if (sim.rng.nextFloat() < dt * 8f) {
+                    sim.spawnBlockParticles(z.x, z.y + 1.75f, z.z, CddaTileId.ZOMBIE_NECRO_RUNE, 2, 0.95f)
+                    sim.spawnBlockParticles(targetCorpse.x, targetCorpse.y + 0.45f, targetCorpse.z, CddaTileId.ZOMBIE_NECRO_RUNE, 2, 0.95f)
+                }
+                if (z.abilityWindup >= 1f) {
+                    reviveCorpseByNecromancer(z, targetCorpse)
+                }
+            } else if (z.abilityWindup > 0f) {
+                z.abilityWindup = (z.abilityWindup - dt * 2f).coerceAtLeast(0f)
             }
         }
 
@@ -983,6 +1038,84 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                 sim.showToast("SCREAMER SHRIEK! Nearby zombies alerted & ears ringing!", 0xFFF43F5E)
             }
         }
+    }
+
+    /** Boomer pressurized bile spit: blinds player with lime bile & draws nearby zombies via scent. */
+    private fun triggerBoomerBileSpit(z: ZombieEntityState, distHoriz: Float) {
+        z.abilityWindup = 0f
+        z.specialCooldown = 6.5f
+        z.swingAnim = 1.0f
+        sim.audio.playHurt()
+        sim.spawnBlockParticles(z.x, z.y + 1.45f, z.z, CddaTileId.ZOMBIE_BOOMER_BILE, 12, 0.75f)
+        emitNoise(z.x, z.y + 1.2f, z.z, 44f, ignoreZombieId = z.id)
+        if (distHoriz <= 6.5f) {
+            sim.aimHazardHandler.applyBoomerBile(com.example.game.core.CddaHazardRules.BILE_BLIND_DEFAULT_SEC)
+        }
+    }
+
+    /** Boomer explosive death burst: pops on defeat, splattering bile across 3.6 blocks. */
+    private fun triggerBoomerDeathBurst(z: ZombieEntityState) {
+        sim.spawnBlockParticles(z.x, z.y + 0.95f, z.z, CddaTileId.ZOMBIE_BOOMER_BILE, 18, 0.85f)
+        emitNoise(z.x, z.y + 0.9f, z.z, 64f, ignoreZombieId = z.id)
+        val dx = sim.playerX - z.x
+        val dy = sim.playerY - z.y
+        val dz = sim.playerZ - z.z
+        val dist = sqrt(dx * dx + dz * dz)
+        if (dist <= 3.6f && abs(dy) <= 2.4f) {
+            sim.aimHazardHandler.applyBoomerBile(16f)
+        }
+    }
+
+    fun findNearestRevivableCorpse(x: Float, y: Float, z: Float, maxDist: Float = 11.5f): ZombieCorpseState? {
+        var best: ZombieCorpseState? = null
+        var bestD2 = maxDist * maxDist
+        for (c in corpses) {
+            if (c.isPulped) continue
+            if (abs(c.y - y) > 3.0f) continue
+            val dx = c.x - x
+            val dz = c.z - z
+            val d2 = dx * dx + dz * dz
+            if (d2 < bestD2) {
+                bestD2 = d2
+                best = c
+            }
+        }
+        return best
+    }
+
+    /** Necromancer dark pulse: raises a fallen unpulped corpse back into active combat with rising animation. */
+    fun reviveCorpseByNecromancer(necro: ZombieEntityState, corpse: ZombieCorpseState): ZombieEntityState? {
+        if (corpse.isPulped) return null
+        corpses.remove(corpse)
+        necro.abilityWindup = 0f
+        necro.specialCooldown = 7.5f
+        necro.swingAnim = 1.0f
+        val revived = ZombieEntityState(
+            id = nextEntityId++,
+            variant = corpse.variant,
+            x = corpse.x,
+            y = corpse.y,
+            z = corpse.z,
+            yaw = corpse.yaw,
+            hp = corpse.variant.maxHp * 0.78f,
+            aiState = ZombieAiState.CHASING,
+            targetX = sim.playerX,
+            targetY = sim.playerY,
+            targetZ = sim.playerZ,
+            investigateTimer = 10f,
+            appearanceSeed = corpse.appearanceSeed,
+            reviveRiseAnim = 1.0f,
+        ).also {
+            it.body.applyDestroyedMask(corpse.destroyedLimbMask, intactRatio = 0.78f)
+        }
+        zombies.add(revived)
+        sim.spawnBlockParticles(necro.x, necro.y + 1.65f, necro.z, CddaTileId.ZOMBIE_NECRO_RUNE, 10, 1.0f)
+        sim.spawnBlockParticles(corpse.x, corpse.y + 0.55f, corpse.z, CddaTileId.ZOMBIE_NECRO_RUNE, 16, 1.0f)
+        emitNoise(corpse.x, corpse.y + 0.8f, corpse.z, 34f, ignoreZombieId = necro.id)
+        sim.audio.playLevelUp()
+        sim.showToast("Necromancer revived a fallen ${corpse.variant.label}!", 0xFFA855F7)
+        sim.saveDirty = true
+        return revived
     }
 
     private fun isBlockedByNoStepUpObstacle(ax: Float, baseY: Float, az: Float): Boolean {
@@ -1405,6 +1538,17 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             }
             z.variant == ZombieVariant.SCREAMER && sim.rng.nextFloat() < 0.45f -> {
                 sim.spawnLootDrop(z.x, z.y + 0.4f, z.z, ItemId.EARPLUGS, 1)
+            }
+            z.variant == ZombieVariant.BOOMER -> {
+                triggerBoomerDeathBurst(z)
+                if (sim.rng.nextFloat() < 0.45f) {
+                    sim.spawnLootDrop(z.x, z.y + 0.4f, z.z, ItemId.ANTISEPTIC_VIAL, 1)
+                }
+            }
+            z.variant == ZombieVariant.NECROMANCER -> {
+                sim.spawnBlockParticles(z.x, z.y + 1.1f, z.z, CddaTileId.ZOMBIE_NECRO_RUNE, 16, 0.95f)
+                val dropId = if (sim.rng.nextBoolean()) ItemId.PRUSSIAN_BLUE else ItemId.POTASSIUM_IODIDE
+                sim.spawnLootDrop(z.x, z.y + 0.45f, z.z, dropId, 1)
             }
             z.variant == ZombieVariant.BRUTE || sim.rng.nextFloat() < 0.22f -> {
                 val medDrop = if (sim.rng.nextFloat() < 0.5f) ItemId.PAINKILLERS else ItemId.BANDAGE

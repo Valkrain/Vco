@@ -89,6 +89,14 @@ internal object CddaItemMeshes {
             ItemId.COMPOUND_CROSSBOW,
             ItemId.WOOD_ARROW,
             ItemId.STEEL_BOLT,
+            ItemId.GEIGER_COUNTER,
+            ItemId.PRUSSIAN_BLUE,
+            ItemId.POTASSIUM_IODIDE,
+            ItemId.BOOK_MA_BRAWLING,
+            ItemId.BOOK_MA_BOXING,
+            ItemId.BOOK_MA_KRAV_MAGA,
+            ItemId.BOOK_MA_ESKRIMA,
+            ItemId.BOOK_MA_SWORDSMANSHIP,
             -> true
             else -> CddaGearAndTechMeshes.hasCustomMesh(id)
         }
@@ -602,6 +610,54 @@ internal object CddaItemMeshes {
                 box(b, 0f, 0.22f, 0f, 0.065f, 0.09f, 0.05f, TileId.SWATCH_DIAMOND, em)
                 box(b, 0f, -0.18f, 0f, 0.08f, 0.09f, 0.02f, TileId.SWATCH_GOLD)
             }
+            ItemId.GEIGER_COUNTER -> {
+                // Yellow handheld chassis + dark meter screen + side probe wand + green status LED
+                box(b, -0.02f, 0f, 0f, 0.20f, 0.28f, 0.10f, TileId.SWATCH_GOLD)
+                box(b, -0.02f, 0.05f, 0.055f, 0.14f, 0.09f, 0.02f, iron)
+                box(b, 0.03f, -0.06f, 0.055f, 0.04f, 0.04f, 0.02f, TileId.SWATCH_GLOW_GREEN, 0.85f)
+                box(b, 0.12f, 0.04f, 0f, 0.06f, 0.24f, 0.06f, steel)
+            }
+            ItemId.PRUSSIAN_BLUE -> {
+                // Metallic blister card with vivid cobalt blue capsules
+                box(b, 0f, 0f, 0f, 0.22f, 0.28f, 0.04f, steel)
+                box(b, -0.04f, 0.06f, 0.03f, 0.06f, 0.04f, 0.03f, TileId.SWATCH_DIAMOND, 0.35f)
+                box(b, 0.04f, 0.06f, 0.03f, 0.06f, 0.04f, 0.03f, TileId.SWATCH_DIAMOND, 0.35f)
+                box(b, -0.04f, -0.04f, 0.03f, 0.06f, 0.04f, 0.03f, TileId.SWATCH_DIAMOND, 0.35f)
+                box(b, 0.04f, -0.04f, 0.03f, 0.06f, 0.04f, 0.03f, TileId.SWATCH_DIAMOND, 0.35f)
+            }
+            ItemId.POTASSIUM_IODIDE -> {
+                // White pharmacy bottle + ribbed amber cap + amber shield band
+                box(b, 0f, -0.03f, 0f, 0.16f, 0.24f, 0.16f, TileId.SNOW)
+                box(b, 0f, -0.02f, 0f, 0.17f, 0.09f, 0.17f, TileId.SWATCH_GOLD, 0.2f)
+                box(b, 0f, 0.12f, 0f, 0.12f, 0.06f, 0.12f, brass)
+            }
+            ItemId.BOOK_MA_BRAWLING,
+            ItemId.BOOK_MA_BOXING,
+            ItemId.BOOK_MA_KRAV_MAGA,
+            ItemId.BOOK_MA_ESKRIMA,
+            ItemId.BOOK_MA_SWORDSMANSHIP -> {
+                val coverTile = when (def.id) {
+                    ItemId.BOOK_MA_BRAWLING -> crimson
+                    ItemId.BOOK_MA_BOXING -> TileId.SWATCH_DIAMOND
+                    ItemId.BOOK_MA_KRAV_MAGA -> olive
+                    ItemId.BOOK_MA_ESKRIMA -> TileId.SWATCH_GOLD
+                    else -> TileId.SWATCH_VOID
+                }
+                val emblemTile = when (def.id) {
+                    ItemId.BOOK_MA_BRAWLING -> TileId.SWATCH_GOLD
+                    ItemId.BOOK_MA_BOXING -> TileId.SNOW
+                    ItemId.BOOK_MA_KRAV_MAGA -> emerald
+                    ItemId.BOOK_MA_ESKRIMA -> leather
+                    else -> TileId.SWATCH_GOLD
+                }
+                // Hardcover manual: cream page block + colored cover + leather spine + embossed emblem plate
+                box(b, 0.01f, 0f, 0f, 0.24f, 0.30f, 0.06f, TileId.SAND)
+                box(b, 0f, 0f, 0.035f, 0.26f, 0.32f, 0.018f, coverTile)
+                box(b, 0f, 0f, -0.035f, 0.26f, 0.32f, 0.018f, coverTile)
+                box(b, -0.12f, 0f, 0f, 0.04f, 0.32f, 0.085f, leather)
+                box(b, 0.01f, 0.02f, 0.05f, 0.11f, 0.11f, 0.012f, emblemTile, 0.28f)
+            }
         }
     }
 }
+

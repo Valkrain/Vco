@@ -682,5 +682,14 @@ object CddaWeightAndEncumbrance {
         ItemId.COMPOUND_CROSSBOW to ItemPhysicalSpec(2_850, 2_400),
         ItemId.WOOD_ARROW to ItemPhysicalSpec(38, 28),
         ItemId.STEEL_BOLT to ItemPhysicalSpec(46, 26),
+        // Radiation Instrumentation, Antirad Meds & Martial Arts Manuals (615..622)
+        ItemId.GEIGER_COUNTER to ItemPhysicalSpec(780, 620),
+        ItemId.PRUSSIAN_BLUE to ItemPhysicalSpec(85, 75),
+        ItemId.POTASSIUM_IODIDE to ItemPhysicalSpec(65, 60),
+        ItemId.BOOK_MA_BRAWLING to ItemPhysicalSpec(580, 640),
+        ItemId.BOOK_MA_BOXING to ItemPhysicalSpec(620, 680),
+        ItemId.BOOK_MA_KRAV_MAGA to ItemPhysicalSpec(640, 700),
+        ItemId.BOOK_MA_ESKRIMA to ItemPhysicalSpec(560, 620),
+        ItemId.BOOK_MA_SWORDSMANSHIP to ItemPhysicalSpec(760, 780),
     )
 }
