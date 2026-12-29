@@ -309,4 +309,50 @@ class CddaBuildingInteriorsAndDoorsTest {
         val res0Lot = captureLot(seed, UrbanDistrict.RESIDENTIAL, res0Cell.first, res0Cell.second)
         assertTrue("RES v0 should retain at least 2 kitchen counters", res0Lot.count(BlockId.KITCHEN_COUNTER) >= 2)
     }
+
+    @Test
+    fun gabledHousesHaveSolidCeilingsAboveLampsAndStairGuardRails() {
+        val seed = 918273L
+        val residentialVariants = listOf(0, 1, 2, 3)
+        for (variant in residentialVariants) {
+            val cell = findCellForVariant(seed, UrbanDistrict.RESIDENTIAL, variant)
+            assertNotNull("Expected a cell for RES v$variant", cell)
+            val lot = captureLot(seed, UrbanDistrict.RESIDENTIAL, cell!!.first, cell.second)
+            val lamps = lot.voxels.filterValues { it == BlockId.CEILING_LAMP }.keys
+            assertTrue("RES v$variant should have ceiling lamps", lamps.isNotEmpty())
+            for (lamp in lamps) {
+                val above = lot.get(lamp.x, lamp.y + 1, lamp.z)
+                assertTrue(
+                    "RES v$variant ceiling lamp at $lamp must sit flush under a solid ceiling block, found $above",
+                    above != BlockId.AIR,
+                )
+            }
+            val secondFloorLamps = lamps.filter { it.y >= 5 }
+            assertTrue("RES v$variant should have second-floor lamps mounted at y=7", secondFloorLamps.all { it.y == 7 })
+            val secondFloorRails = lot.voxels.entries.count { (k, id) -> k.y == 5 && id == BlockId.FENCE }
+            assertTrue("RES v$variant should have stairwell fence guard rails on second floor", secondFloorRails >= 2)
+        }
+
+        // Rural gabled houses with ceilings should also mount every ceiling lamp under a solid ceiling block
+        val ruralGabledHouses = listOf(
+            Triple("FARM v1", UrbanDistrict.FARM, 1),
+            Triple("RANCH v1", UrbanDistrict.RANCH, 1),
+            Triple("FOREST v0", UrbanDistrict.FOREST, 0),
+        )
+        for ((label, district, variant) in ruralGabledHouses) {
+            val cell = findCellForVariant(seed, district, variant)
+            assertNotNull("Expected a cell for $label", cell)
+            val lot = captureLot(seed, district, cell!!.first, cell.second)
+            val lamps = lot.voxels.filterValues { it == BlockId.CEILING_LAMP }.keys
+            assertTrue("$label should have ceiling lamps", lamps.isNotEmpty())
+            for (lamp in lamps) {
+                val above = lot.get(lamp.x, lamp.y + 1, lamp.z)
+                assertTrue(
+                    "$label ceiling lamp at $lamp must sit flush under a solid ceiling block, found $above",
+                    above != BlockId.AIR,
+                )
+            }
+        }
+    }
 }
+

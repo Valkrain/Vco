@@ -299,6 +299,12 @@ internal object VoxelShapeMeshers {
             else -> TileId.MAT_FORGED_IRON
         }
 
+        val isTwoTall = isUpper || hasUpperAbove
+        val doorVMin = if (isTwoTall) (if (isUpper) 0.5f else 0f) else 0f
+        val doorVMax = if (isTwoTall) (if (isUpper) 1f else 0.5f) else 1f
+        val skipTopCap = !isUpper && hasUpperAbove
+        val skipBottomCap = isUpper
+
         if (isOpen) {
             // Swung 90 degrees open along its side hinge so the doorway center is passable across both vertical blocks
             emitRotatedBox(
@@ -311,6 +317,10 @@ internal object VoxelShapeMeshers {
                 fullFaceUv = true,
                 facing = facing,
                 backTile = def.topTile,
+                sideVMin = doorVMin,
+                sideVMax = doorVMax,
+                skipTop = skipTopCap,
+                skipBottom = skipBottomCap,
             )
             // Waist-height lever/knob on lower half of swung door
             if (!isUpper) {
@@ -334,17 +344,21 @@ internal object VoxelShapeMeshers {
                 fullFaceUv = true,
                 facing = facing,
                 backTile = def.frontTile,
+                sideVMin = doorVMin,
+                sideVMax = doorVMax,
+                skipTop = skipTopCap,
+                skipBottom = skipBottomCap,
             )
-            // Architectural framing trim: kick-plate on lower half, solid cross-rail + top lintel on upper half
+            // Architectural framing trim: kick-plate + waist handle on lower half, clean top lintel on upper half
             if (!isUpper) {
                 emitRotatedBox(
                     sink = sink, wx = wx, wy = wy, wz = wz,
                     x0 = 0.03f, y0 = 0.01f, z0 = -0.015f,
-                    x1 = 0.97f, y1 = 0.12f, z1 = 0.205f,
+                    x1 = 0.97f, y1 = 0.10f, z1 = 0.205f,
                     topTile = trimTile, sideTile = trimTile, bottomTile = trimTile, frontTile = trimTile,
                     emissive = 0f, fullFaceUv = false, facing = facing,
                 )
-                // Waist-height door handle / knob (sits near mid-door seam on 2-tall doors)
+                // Waist-height door handle / knob (sits cleanly near mid-door waist height on 2-tall doors)
                 val handleY0 = if (hasUpperAbove) 0.86f else 0.45f
                 emitRotatedBox(
                     sink = sink, wx = wx, wy = wy, wz = wz,
@@ -354,18 +368,11 @@ internal object VoxelShapeMeshers {
                     emissive = 0.08f, fullFaceUv = false, facing = facing,
                 )
             } else {
-                // Solid upper horizontal brace & top lintel rail (completely opaque, zero window cutouts)
+                // Clean top lintel cap on upper half (100% solid opaque leaf, no distracting mid-bar)
                 emitRotatedBox(
                     sink = sink, wx = wx, wy = wy, wz = wz,
-                    x0 = 0.03f, y0 = 0.88f, z0 = -0.015f,
+                    x0 = 0.03f, y0 = 0.90f, z0 = -0.015f,
                     x1 = 0.97f, y1 = 0.99f, z1 = 0.205f,
-                    topTile = trimTile, sideTile = trimTile, bottomTile = trimTile, frontTile = trimTile,
-                    emissive = 0f, fullFaceUv = false, facing = facing,
-                )
-                emitRotatedBox(
-                    sink = sink, wx = wx, wy = wy, wz = wz,
-                    x0 = 0.06f, y0 = 0.44f, z0 = -0.015f,
-                    x1 = 0.94f, y1 = 0.54f, z1 = 0.205f,
                     topTile = trimTile, sideTile = trimTile, bottomTile = trimTile, frontTile = trimTile,
                     emissive = 0f, fullFaceUv = false, facing = facing,
                 )
@@ -805,6 +812,10 @@ internal object VoxelShapeMeshers {
         fullFaceUv: Boolean,
         facing: Int,
         backTile: Int = sideTile,
+        sideVMin: Float = 0f,
+        sideVMax: Float = 1f,
+        skipTop: Boolean = false,
+        skipBottom: Boolean = false,
     ) {
         val rx0: Float
         val rx1: Float
@@ -849,6 +860,10 @@ internal object VoxelShapeMeshers {
             tilePx = tilePx, tileNx = tileNx, tilePz = tilePz, tileNz = tileNz,
             emissive = emissive,
             fullFaceUv = fullFaceUv,
+            sideVMin = sideVMin,
+            sideVMax = sideVMax,
+            skipTop = skipTop,
+            skipBottom = skipBottom,
         )
     }
 
@@ -900,6 +915,10 @@ internal object VoxelShapeMeshers {
         tileNz: Int,
         emissive: Float,
         fullFaceUv: Boolean,
+        sideVMin: Float = 0f,
+        sideVMax: Float = 1f,
+        skipTop: Boolean = false,
+        skipBottom: Boolean = false,
     ) {
         val bx0 = wx + x0
         val by0 = wy + y0
@@ -908,15 +927,17 @@ internal object VoxelShapeMeshers {
         val by1 = wy + y1
         val bz1 = wz + z1
 
-        fun uvRect(tile: Int, uStart: Float, uEnd: Float, vStart: Float, vEnd: Float): FloatArray {
+        fun uvRect(tile: Int, uStart: Float, uEnd: Float, vStart: Float, vEnd: Float, remapV: Boolean = false): FloatArray {
             val tx = (tile % 16) * UV_TILE
             val ty = (tile / 16) * UV_TILE_Y
             val span = UV_TILE - 2f * UV_INSET
             val spanY = UV_TILE_Y - 2f * UV_INSET_Y
             val us = if (fullFaceUv) 0f else uStart
             val ue = if (fullFaceUv) 1f else uEnd
-            val vs = if (fullFaceUv) 0f else vStart
-            val ve = if (fullFaceUv) 1f else vEnd
+            val rawVs = if (fullFaceUv) 0f else vStart
+            val rawVe = if (fullFaceUv) 1f else vEnd
+            val vs = if (remapV) sideVMin + rawVs * (sideVMax - sideVMin) else rawVs
+            val ve = if (remapV) sideVMin + rawVe * (sideVMax - sideVMin) else rawVe
             return floatArrayOf(
                 tx + UV_INSET + us * span,
                 ty + UV_INSET_Y + (1f - vs) * spanY, // bottom V
@@ -926,22 +947,26 @@ internal object VoxelShapeMeshers {
         }
 
         // +X (East)
-        val uPx = uvRect(tilePx, z0, z1, y0, y1)
+        val uPx = uvRect(tilePx, z0, z1, y0, y1, remapV = true)
         sink.putQuad(bx1, by0, bz1, bx1, by0, bz0, bx1, by1, bz0, bx1, by1, bz1, 1f, 0f, 0f, uPx[0], uPx[1], uPx[2], uPx[3], emissive, FACE_LIGHT[0])
         // -X (West)
-        val uNx = uvRect(tileNx, z0, z1, y0, y1)
+        val uNx = uvRect(tileNx, z0, z1, y0, y1, remapV = true)
         sink.putQuad(bx0, by0, bz0, bx0, by0, bz1, bx0, by1, bz1, bx0, by1, bz0, -1f, 0f, 0f, uNx[0], uNx[1], uNx[2], uNx[3], emissive, FACE_LIGHT[1])
         // +Y (Top)
-        val uPy = uvRect(topTile, x0, x1, z0, z1)
-        sink.putQuad(bx0, by1, bz1, bx1, by1, bz1, bx1, by1, bz0, bx0, by1, bz0, 0f, 1f, 0f, uPy[0], uPy[1], uPy[2], uPy[3], emissive, FACE_LIGHT[2])
+        if (!skipTop) {
+            val uPy = uvRect(topTile, x0, x1, z0, z1)
+            sink.putQuad(bx0, by1, bz1, bx1, by1, bz1, bx1, by1, bz0, bx0, by1, bz0, 0f, 1f, 0f, uPy[0], uPy[1], uPy[2], uPy[3], emissive, FACE_LIGHT[2])
+        }
         // -Y (Bottom)
-        val uNy = uvRect(bottomTile, x0, x1, z0, z1)
-        sink.putQuad(bx0, by0, bz0, bx1, by0, bz0, bx1, by0, bz1, bx0, by0, bz1, 0f, -1f, 0f, uNy[0], uNy[1], uNy[2], uNy[3], emissive, FACE_LIGHT[3])
+        if (!skipBottom) {
+            val uNy = uvRect(bottomTile, x0, x1, z0, z1)
+            sink.putQuad(bx0, by0, bz0, bx1, by0, bz0, bx1, by0, bz1, bx0, by0, bz1, 0f, -1f, 0f, uNy[0], uNy[1], uNy[2], uNy[3], emissive, FACE_LIGHT[3])
+        }
         // +Z (South/Front)
-        val uPz = uvRect(tilePz, x0, x1, y0, y1)
+        val uPz = uvRect(tilePz, x0, x1, y0, y1, remapV = true)
         sink.putQuad(bx0, by0, bz1, bx1, by0, bz1, bx1, by1, bz1, bx0, by1, bz1, 0f, 0f, 1f, uPz[0], uPz[1], uPz[2], uPz[3], emissive, FACE_LIGHT[4])
         // -Z (North/Back)
-        val uNz = uvRect(tileNz, x0, x1, y0, y1)
+        val uNz = uvRect(tileNz, x0, x1, y0, y1, remapV = true)
         sink.putQuad(bx1, by0, bz0, bx0, by0, bz0, bx0, by1, bz0, bx1, by1, bz0, 0f, 0f, -1f, uNz[0], uNz[1], uNz[2], uNz[3], emissive, FACE_LIGHT[5])
     }
 }

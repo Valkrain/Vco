@@ -51,7 +51,7 @@ internal object CddaRuralWildBiomeBuilder {
                     floor = BlockId.OAK_PLANKS, window = BlockId.CRACKED_GLASS,
                     roof = BlockId.AIR, doorU = 3, doorWidth = 2, skylight = false,
                 )
-                c.gabledRoof(1, bU1, 1, d - 5, baseY = 6, roofMat = BlockId.CORRUGATED_STEEL, gableMat = BlockId.BARN_PLANK)
+                c.gabledRoof(1, bU1, 1, d - 5, baseY = 6, roofMat = BlockId.CORRUGATED_STEEL, gableMat = BlockId.BARN_PLANK, ceilingMat = BlockId.AIR)
                 c.put(2, 1, 2, BlockId.SUPPLY_CRATE)
                 c.put(bU1 - 1, 1, 2, BlockId.TOOL_BIN)
                 // Cylindrical-ish cinder silo beside barn
@@ -275,7 +275,7 @@ internal object CddaRuralWildBiomeBuilder {
                 c.room(1, w / 2, 1, d - 3, height = 5, outerWall = BlockId.BARN_PLANK, innerWall = BlockId.OAK_PLANKS,
                     floor = BlockId.COARSE_DIRT, window = BlockId.AIR, roof = BlockId.AIR,
                     doorU = 3, doorWidth = 2, openFront = true, skylight = false)
-                c.gabledRoof(1, w / 2, 1, d - 3, baseY = 6, roofMat = BlockId.CORRUGATED_STEEL, gableMat = BlockId.BARN_PLANK)
+                c.gabledRoof(1, w / 2, 1, d - 3, baseY = 6, roofMat = BlockId.CORRUGATED_STEEL, gableMat = BlockId.BARN_PLANK, ceilingMat = BlockId.AIR)
                 c.put(2, 1, 2, BlockId.TOOL_BIN)
                 c.put(3, 1, 2, BlockId.PLYWOOD_BARRICADE)
                 val pU0 = (w / 2) + 1
@@ -342,7 +342,7 @@ internal object CddaRuralWildBiomeBuilder {
                 c.room(3, 9, 3, 8, height = 4, outerWall = BlockId.SPRUCE_LOG, innerWall = BlockId.OAK_PLANKS,
                     floor = BlockId.OAK_PLANKS, window = BlockId.CRACKED_GLASS, roof = BlockId.AIR,
                     doorU = 6, doorWidth = 1, skylight = false)
-                c.gabledRoof(3, 9, 3, 8, baseY = 5, roofMat = BlockId.SPRUCE_PLANKS, gableMat = BlockId.SPRUCE_LOG)
+                c.gabledRoof(3, 9, 3, 8, baseY = 5, roofMat = BlockId.SPRUCE_PLANKS, gableMat = BlockId.SPRUCE_LOG, ceilingMat = BlockId.OAK_PLANKS)
                 c.placeDoorInOpening(6, 1, 8, BlockId.WOOD_DOOR, BlockOrientation.FACING_SOUTH, salt = 7300, isExterior = true)
                 c.putCurtainOrGlass(6, 2, 3, BlockOrientation.FACING_SOUTH, salt = 7302, curtainChance = 55)
                 c.putCurtainOrGlass(3, 2, 5, BlockOrientation.FACING_EAST, salt = 7303, curtainChance = 55)

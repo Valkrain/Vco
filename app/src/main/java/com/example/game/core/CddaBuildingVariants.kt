@@ -256,7 +256,11 @@ object CddaBuildingVariants {
             }
         }
 
-        /** Adds a stepped pitched gable roof running along the U axis with triangular gable end walls. */
+        /**
+         * Adds a stepped pitched gable roof running along the U axis with triangular gable end walls.
+         * When [ceilingMat] is non-air, also installs a flat interior ceiling slab at [baseY] so upper-floor
+         * partition walls enclose rooms cleanly and ceiling lamps mount flush instead of floating in an open attic.
+         */
         fun gabledRoof(
             u0: Int,
             u1: Int,
@@ -265,6 +269,7 @@ object CddaBuildingVariants {
             baseY: Int,
             roofMat: Byte,
             gableMat: Byte,
+            ceilingMat: Byte = BlockId.DRYWALL,
         ) {
             val midV = (v0 + v1) / 2
             val halfSpan = (v1 - midV).coerceAtLeast(1)
@@ -278,6 +283,8 @@ object CddaBuildingVariants {
                         for (y in baseY until (baseY + rise)) {
                             put(u, y, v, gableMat)
                         }
+                    } else if (!isEnd && rise > 0 && ceilingMat != BlockId.AIR) {
+                        put(u, baseY, v, ceilingMat)
                     }
                 }
             }
@@ -864,6 +871,8 @@ object CddaBuildingVariants {
                 // Upper-floor rooms (wall starts at v=6 so stair hall v=4 is 100% open!)
                 c.partitionWallU(8, 6, v1 - 1, 5, 7, BlockId.DRYWALL, doorVs = listOf(8), saltBase = 2200)
                 c.partitionWallV(7, u0 + 1, 7, 5, 7, BlockId.DRYWALL, doorUs = listOf(5), saltBase = 2220)
+                // Stairwell safety guard rail along south drop edge (keeps top landing open)
+                for (su in (u1 - 5)..(u1 - 3)) c.put(su, 5, v0 + 3, BlockId.FENCE)
                 // Upper NW Master Bedroom
                 c.putOriented(u0 + 1, 5, v0 + 1, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
                 c.putOriented(u0 + 3, 5, v0 + 1, BlockId.DRESSER_CABINET, BlockOrientation.FACING_SOUTH)
@@ -918,8 +927,8 @@ object CddaBuildingVariants {
                 c.putCurtainOrGlass(0, 2, 5, BlockOrientation.FACING_EAST, salt = 2320, curtainChance = 50)
                 c.putCurtainOrGlass(0, 2, 10, BlockOrientation.FACING_EAST, salt = 2321, curtainChance = 50)
                 c.fillRect(2, 3, 0, d - 2, d - 1, BlockId.SIDEWALK)
-                // East house (two-story home; keep stair u=14, v=4..9 completely clear!)
-                c.room(midU + 1, w - 1, 1, d - 3, height = 6, outerWall = wOuter2, innerWall = BlockId.DRYWALL,
+                // East house (two-story home with full 3-block second-floor headroom; stair at u=14, v=4..9 clear!)
+                c.room(midU + 1, w - 1, 1, d - 3, height = 7, outerWall = wOuter2, innerWall = BlockId.DRYWALL,
                     floor = floor, window = BlockId.CRACKED_GLASS, roof = BlockId.AIR,
                     doorU = midU + 3, doorWidth = 2, skylight = false)
                 c.floorSlab(midU + 2, w - 2, 2, d - 4, y = 4, mat = BlockId.PLYWOOD_BARRICADE)
@@ -931,9 +940,9 @@ object CddaBuildingVariants {
                     bottomFloorY = 0,
                     topFloorY = 4,
                     stairBlock = BlockId.WOOD_STAIRS,
-                    headroomTopY = 6,
+                    headroomTopY = 7,
                 )
-                c.gabledRoof(midU + 1, w - 1, 1, d - 3, baseY = 7, roofMat = BlockId.URBAN_BRICK, gableMat = wOuter2)
+                c.gabledRoof(midU + 1, w - 1, 1, d - 3, baseY = 8, roofMat = BlockId.URBAN_BRICK, gableMat = wOuter2)
                 c.placeDoorInOpening(midU + 3, 1, d - 3, BlockId.WOOD_DOOR, BlockOrientation.FACING_SOUTH, salt = 2330, isExterior = true)
                 c.placeDoorInOpening(midU + 4, 1, d - 3, BlockId.WOOD_DOOR, BlockOrientation.FACING_SOUTH, salt = 2331, isExterior = true)
                 c.partitionWallV(6, midU + 2, w - 3, 1, 3, BlockId.DRYWALL, doorUs = listOf(midU + 3), saltBase = 2340)
@@ -943,14 +952,16 @@ object CddaBuildingVariants {
                 c.put(midU + 4, 1, 10, BlockId.WOODEN_TABLE)
                 c.putOriented(midU + 4, 1, 11, BlockId.WOODEN_CHAIR, BlockOrientation.FACING_NORTH)
                 c.put(midU + 3, 3, 9, BlockId.CEILING_LAMP)
-                // Upper floor east house
-                c.partitionWallV(7, midU + 2, w - 3, 5, 6, BlockId.DRYWALL, doorUs = listOf(midU + 3), saltBase = 2350)
+                // Upper floor east house (3-block walls y=5..7 sealed flush to ceiling at y=8)
+                c.partitionWallV(7, midU + 2, w - 3, 5, 7, BlockId.DRYWALL, doorUs = listOf(midU + 3), saltBase = 2350)
+                c.put(w - 3, 5, 8, BlockId.FENCE)
+                c.put(w - 3, 5, 6, BlockId.FENCE)
                 c.putOriented(midU + 2, 5, 2, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
                 c.putOriented(midU + 2, 5, 4, BlockId.DRESSER_CABINET, BlockOrientation.FACING_EAST)
                 c.putOriented(midU + 2, 5, 10, BlockId.OFFICE_DESK, BlockOrientation.FACING_EAST)
                 c.putOriented(midU + 3, 5, 10, BlockId.WOODEN_CHAIR, BlockOrientation.FACING_WEST)
-                c.put(midU + 3, 6, 4, BlockId.CEILING_LAMP)
-                c.put(midU + 3, 6, 10, BlockId.CEILING_LAMP)
+                c.put(midU + 3, 7, 4, BlockId.CEILING_LAMP)
+                c.put(midU + 3, 7, 10, BlockId.CEILING_LAMP)
                 c.putCurtainOrGlass(w - 1, 2, 10, BlockOrientation.FACING_WEST, salt = 2360, curtainChance = 50)
                 c.fillRect(midU + 3, midU + 4, 0, d - 2, d - 1, BlockId.SIDEWALK)
                 // Rear shared yard fence
@@ -960,7 +971,7 @@ object CddaBuildingVariants {
                 // Two-Story Corner Townhouse (L-shape) with pitched roofs & porch (keep stair u=2, v=5..10 clear!)
                 c.fillRect(0, w - 1, 0, 0, d - 1, BlockId.DEAD_TURF)
                 val u1 = (w * 2) / 3
-                c.room(1, u1, 1, d - 3, height = 6, outerWall = outer, innerWall = inner, floor = floor,
+                c.room(1, u1, 1, d - 3, height = 7, outerWall = outer, innerWall = inner, floor = floor,
                     window = BlockId.CRACKED_GLASS, roof = BlockId.AIR, doorU = 3, doorWidth = 2, skylight = false)
                 c.floorSlab(2, u1 - 1, 2, d - 4, y = 4, mat = BlockId.PLYWOOD_BARRICADE)
                 c.staircase(
@@ -971,9 +982,9 @@ object CddaBuildingVariants {
                     bottomFloorY = 0,
                     topFloorY = 4,
                     stairBlock = BlockId.WOOD_STAIRS,
-                    headroomTopY = 6,
+                    headroomTopY = 7,
                 )
-                c.gabledRoof(1, u1, 1, d - 3, baseY = 7, roofMat = roof, gableMat = outer)
+                c.gabledRoof(1, u1, 1, d - 3, baseY = 8, roofMat = roof, gableMat = outer)
                 // Side wing garage / workshop sunroom
                 c.room(u1, w - 2, midV - 1, d - 3, height = 4, outerWall = outer, innerWall = inner, floor = floor,
                     window = BlockId.CRACKED_GLASS, roof = BlockId.AIR, doorU = u1 + 1, doorWidth = 2, skylight = false)
@@ -1000,14 +1011,15 @@ object CddaBuildingVariants {
                 c.put(4, 3, 4, BlockId.CEILING_LAMP)
                 c.put(8, 3, 9, BlockId.CEILING_LAMP)
                 c.put(u1 + 2, 3, midV + 2, BlockId.LAB_FLUORESCENT)
-                // Upper floor rooms
-                c.partitionWallV(7, 4, u1 - 1, 5, 6, BlockId.DRYWALL, doorUs = listOf(6), saltBase = 2430)
+                // Upper floor rooms (3-block walls y=5..7 sealed flush to ceiling at y=8 + stairwell railing)
+                c.partitionWallV(7, 4, u1 - 1, 5, 7, BlockId.DRYWALL, doorUs = listOf(6), saltBase = 2430)
+                for (sv in 7..9) c.put(3, 5, sv, BlockId.FENCE)
                 c.putOriented(u1 - 2, 5, 2, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
                 c.putOriented(u1 - 1, 5, 4, BlockId.DRESSER_CABINET, BlockOrientation.FACING_WEST)
                 c.putOriented(u1 - 1, 5, 10, BlockId.OFFICE_DESK, BlockOrientation.FACING_WEST)
                 c.putOriented(u1 - 2, 5, 10, BlockId.WOODEN_CHAIR, BlockOrientation.FACING_EAST)
-                c.put(6, 6, 4, BlockId.CEILING_LAMP)
-                c.put(6, 6, 10, BlockId.CEILING_LAMP)
+                c.put(6, 7, 4, BlockId.CEILING_LAMP)
+                c.put(6, 7, 10, BlockId.CEILING_LAMP)
                 c.putCurtainOrGlass(u1, 5, 4, BlockOrientation.FACING_WEST, salt = 2440, curtainChance = 55)
                 c.fillRect(3, 4, 0, d - 2, d - 1, BlockId.SIDEWALK)
             }
@@ -1026,8 +1038,8 @@ object CddaBuildingVariants {
                     c.put(0, 1, v, BlockId.CHAINLINK_FENCE)
                     c.put(w - 1, 1, v, BlockId.CHAINLINK_FENCE)
                 }
-                c.room(2, w - 3, 2, d - 3, height = 6, outerWall = BlockId.CINDER_BLOCK, innerWall = outer,
-                    floor = floor, window = BlockId.PLYWOOD_BARRICADE, roof = BlockId.SCRAP_PANEL,
+                c.room(2, w - 3, 2, d - 3, height = 7, outerWall = BlockId.CINDER_BLOCK, innerWall = outer,
+                    floor = floor, window = BlockId.PLYWOOD_BARRICADE, roof = BlockId.AIR,
                     doorU = midU, doorWidth = 2, skylight = false)
                 c.floorSlab(3, w - 4, 3, d - 4, y = 4, mat = BlockId.PLYWOOD_BARRICADE)
                 c.staircase(
@@ -1038,9 +1050,9 @@ object CddaBuildingVariants {
                     bottomFloorY = 0,
                     topFloorY = 4,
                     stairBlock = BlockId.WOOD_STAIRS,
-                    headroomTopY = 6,
+                    headroomTopY = 7,
                 )
-                c.gabledRoof(2, w - 3, 2, d - 3, baseY = 7, roofMat = BlockId.SCRAP_PANEL, gableMat = BlockId.CINDER_BLOCK)
+                c.gabledRoof(2, w - 3, 2, d - 3, baseY = 8, roofMat = BlockId.SCRAP_PANEL, gableMat = BlockId.CINDER_BLOCK)
                 // Exterior reinforced doors (higher chance locked/barricaded!)
                 c.placeDoorInOpening(midU, 1, d - 3, BlockId.REINFORCED_DOOR, BlockOrientation.FACING_SOUTH, salt = 2500, isExterior = true, isSecurity = true)
                 c.placeDoorInOpening(midU + 1, 1, d - 3, BlockId.REINFORCED_DOOR, BlockOrientation.FACING_SOUTH, salt = 2501, isExterior = true, isSecurity = true)
@@ -1057,14 +1069,15 @@ object CddaBuildingVariants {
                 c.put(5, 3, 6, BlockId.CEILING_LAMP)
                 c.put(10, 3, 5, BlockId.EMERGENCY_LIGHT_RED)
                 c.put(10, 3, 10, BlockId.CEILING_LAMP)
-                // Upper rooms: Quarters + Watch Room
-                c.partitionWallV(7, 5, w - 4, 5, 6, BlockId.DRYWALL, doorUs = listOf(8), saltBase = 2530)
+                // Upper rooms: Quarters + Watch Room (3-block walls y=5..7 sealed flush to ceiling at y=8 + stair guard rail)
+                c.partitionWallV(7, 5, w - 4, 5, 7, BlockId.DRYWALL, doorUs = listOf(8), saltBase = 2530)
+                for (sv in 7..9) c.put(4, 5, sv, BlockId.FENCE)
                 c.putOriented(w - 4, 5, 3, BlockId.BED_FRAME, BlockOrientation.FACING_WEST)
                 c.putOriented(w - 4, 5, 5, BlockId.DRESSER_CABINET, BlockOrientation.FACING_WEST)
                 c.putOriented(w - 4, 5, 10, BlockId.OFFICE_DESK, BlockOrientation.FACING_WEST)
                 c.putOriented(w - 5, 5, 10, BlockId.WOODEN_CHAIR, BlockOrientation.FACING_EAST)
-                c.put(9, 6, 4, BlockId.CEILING_LAMP)
-                c.put(9, 6, 10, BlockId.CEILING_LAMP)
+                c.put(9, 7, 4, BlockId.CEILING_LAMP)
+                c.put(9, 7, 10, BlockId.CEILING_LAMP)
                 c.put(midU - 2, 1, d - 2, BlockId.TOOL_BIN)
             }
         }
@@ -1401,7 +1414,7 @@ object CddaBuildingVariants {
                 c.room(0, w - 1, 0, d - 1, height = 7, outerWall = BlockId.CORRUGATED_STEEL, innerWall = BlockId.CINDER_BLOCK,
                     floor = BlockId.INDUSTRIAL_FLOOR, window = BlockId.CRACKED_GLASS, roof = BlockId.AIR,
                     doorU = midU - 2, doorWidth = 4, doorOnNorth = true, skylight = false)
-                c.gabledRoof(0, w - 1, 0, d - 1, baseY = 8, roofMat = BlockId.SCRAP_PANEL, gableMat = BlockId.CORRUGATED_STEEL)
+                c.gabledRoof(0, w - 1, 0, d - 1, baseY = 8, roofMat = BlockId.SCRAP_PANEL, gableMat = BlockId.CORRUGATED_STEEL, ceilingMat = BlockId.AIR)
                 for (u in (midU - 3)..(midU + 3)) c.put(u, 4, d - 1, BlockId.SCRAP_PANEL)
                 c.put(2, 1, 3, BlockId.TOOL_BIN)
                 c.put(3, 1, 3, BlockId.SUPPLY_CRATE)

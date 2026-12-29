@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.rounded.Water
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.game.HudDrawer
@@ -86,10 +89,17 @@ internal fun BoxScope.HudTopChrome(
     onToggleDrawer: (HudDrawer) -> Unit,
     onTogglePause: () -> Unit,
 ) {
-    // Top-left Phase Progress card (Classic/Traditional/Sky) or CDDA Zone Info card (Cataclysm)
+    // Top Chrome Row: Left Phase/CDDA Status Column (weight 1f) + Right Quick Actions Row so pills wrap cleanly before buttons
     val isCdda = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG
+    Row(
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
     Column(
-        modifier = Modifier.align(Alignment.TopStart),
+        modifier = Modifier.weight(1f),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (!isCdda) {
@@ -158,7 +168,7 @@ internal fun BoxScope.HudTopChrome(
             }
             Row(
                 modifier = Modifier
-                    .widthIn(max = 260.dp)
+                    .widthIn(max = 340.dp)
                     .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
                     .border(1.dp, districtAccent.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -558,10 +568,93 @@ internal fun BoxScope.HudTopChrome(
         }
     }
 
+    // Top-Right Quick Actions Row (48dp touch targets)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val showMedicalButton = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG ||
+            hud.bodyMedical.limbs.any { it.needsAttention }
+        if (showMedicalButton) {
+            val medicalAlerts = hud.bodyMedical.urgentAlertCount
+            Box {
+                HudIconButton(
+                    icon = Icons.Rounded.MedicalServices,
+                    contentDesc = stringResource(R.string.hud_cd_body_medical),
+                    tag = "btn_open_medical",
+                    tint = if (medicalAlerts > 0) Color(0xFFFB7185) else VoidEmerald,
+                    onClick = { onToggleDrawer(HudDrawer.MEDICAL) },
+                )
+                if (medicalAlerts > 0) {
+                    Text(
+                        text = "$medicalAlerts",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrispIvory,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(2.dp)
+                            .background(Color(0xFFDC2626), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 4.dp),
+                    )
+                }
+            }
+        }
+        if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            HudIconButton(
+                icon = Icons.Rounded.MilitaryTech,
+                contentDesc = stringResource(R.string.hud_cd_skills),
+                tag = "btn_open_skills",
+                tint = SolarGold,
+                onClick = { onToggleDrawer(HudDrawer.SKILLS) },
+            )
+        }
+        HudIconButton(
+            icon = Icons.Rounded.Construction,
+            contentDesc = stringResource(R.string.hud_cd_craft_pack),
+            tag = "btn_open_craft",
+            tint = SolarGold,
+            onClick = { onToggleDrawer(HudDrawer.CRAFT) },
+        )
+        HudIconButton(
+            icon = Icons.Rounded.Public,
+            contentDesc = stringResource(
+                if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) R.string.hud_cd_tactical_overmap else R.string.hud_cd_biome_atlas,
+            ),
+            tag = "btn_open_biomes",
+            tint = if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) Color(0xFF38BDF8) else VoidEmerald,
+            onClick = { onToggleDrawer(HudDrawer.BIOMES) },
+        )
+        if (hud.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
+            HudIconButton(
+                icon = Icons.Rounded.AutoAwesome,
+                contentDesc = stringResource(R.string.hud_cd_altar_portal),
+                tag = "btn_open_altar",
+                tint = ArcaneAmethyst,
+                onClick = { onToggleDrawer(HudDrawer.ALTAR) },
+            )
+        }
+        HudIconButton(
+            icon = if (hud.cameraMode == CameraMode.FIRST_PERSON) Icons.Rounded.Videocam else Icons.Rounded.Person,
+            contentDesc = stringResource(R.string.hud_cd_toggle_camera),
+            tag = "btn_toggle_camera",
+            tint = CrispIvory,
+            onClick = { onCommand(GameCommand.ToggleCamera) },
+        )
+        HudIconButton(
+            icon = Icons.Rounded.Pause,
+            contentDesc = stringResource(R.string.hud_cd_pause),
+            tag = "btn_pause",
+            tint = MutedMist,
+            onClick = onTogglePause,
+        )
+    }
+    }
+
     // Top-Center Boss / Dragon Health Bar & Toast
     Column(
         modifier = Modifier
             .align(Alignment.TopCenter)
+            .padding(top = if (isCdda) 54.dp else 0.dp)
             .widthIn(max = 320.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -776,88 +869,6 @@ internal fun BoxScope.HudTopChrome(
         }
     }
 
-    // Top-Right Quick Actions Row (48dp touch targets)
-    Row(
-        modifier = Modifier.align(Alignment.TopEnd),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        val showMedicalButton = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG ||
-            hud.bodyMedical.limbs.any { it.needsAttention }
-        if (showMedicalButton) {
-            val medicalAlerts = hud.bodyMedical.urgentAlertCount
-            Box {
-                HudIconButton(
-                    icon = Icons.Rounded.MedicalServices,
-                    contentDesc = stringResource(R.string.hud_cd_body_medical),
-                    tag = "btn_open_medical",
-                    tint = if (medicalAlerts > 0) Color(0xFFFB7185) else VoidEmerald,
-                    onClick = { onToggleDrawer(HudDrawer.MEDICAL) },
-                )
-                if (medicalAlerts > 0) {
-                    Text(
-                        text = "$medicalAlerts",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CrispIvory,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(2.dp)
-                            .background(Color(0xFFDC2626), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 4.dp),
-                    )
-                }
-            }
-        }
-        if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
-            HudIconButton(
-                icon = Icons.Rounded.MilitaryTech,
-                contentDesc = stringResource(R.string.hud_cd_skills),
-                tag = "btn_open_skills",
-                tint = SolarGold,
-                onClick = { onToggleDrawer(HudDrawer.SKILLS) },
-            )
-        }
-        HudIconButton(
-            icon = Icons.Rounded.Construction,
-            contentDesc = stringResource(R.string.hud_cd_craft_pack),
-            tag = "btn_open_craft",
-            tint = SolarGold,
-            onClick = { onToggleDrawer(HudDrawer.CRAFT) },
-        )
-        HudIconButton(
-            icon = Icons.Rounded.Public,
-            contentDesc = stringResource(
-                if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) R.string.hud_cd_tactical_overmap else R.string.hud_cd_biome_atlas,
-            ),
-            tag = "btn_open_biomes",
-            tint = if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) Color(0xFF38BDF8) else VoidEmerald,
-            onClick = { onToggleDrawer(HudDrawer.BIOMES) },
-        )
-        if (hud.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
-            HudIconButton(
-                icon = Icons.Rounded.AutoAwesome,
-                contentDesc = stringResource(R.string.hud_cd_altar_portal),
-                tag = "btn_open_altar",
-                tint = ArcaneAmethyst,
-                onClick = { onToggleDrawer(HudDrawer.ALTAR) },
-            )
-        }
-        HudIconButton(
-            icon = if (hud.cameraMode == CameraMode.FIRST_PERSON) Icons.Rounded.Videocam else Icons.Rounded.Person,
-            contentDesc = stringResource(R.string.hud_cd_toggle_camera),
-            tag = "btn_toggle_camera",
-            tint = CrispIvory,
-            onClick = { onCommand(GameCommand.ToggleCamera) },
-        )
-        HudIconButton(
-            icon = Icons.Rounded.Pause,
-            contentDesc = stringResource(R.string.hud_cd_pause),
-            tag = "btn_pause",
-            tint = MutedMist,
-            onClick = onTogglePause,
-        )
-    }
-
     // Context-sensitive pop-up pill + Targeted Furniture Action Strip + CDDA Tier 2 Tactical Pills above hotbar
     val activePlacement = hud.activeBlueprintPlacement
     val targetedFurniture = hud.targetedFurnitureActions
@@ -875,188 +886,113 @@ internal fun BoxScope.HudTopChrome(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 96.dp),
+                .padding(bottom = 86.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (showCddaTacticalRow) {
                 Row(
                     modifier = Modifier
+                        .widthIn(max = 520.dp)
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     if (tac.isGrabbed) {
-                        Row(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(Color(0xFF991B1B))
-                                .border(2.dp, CrimsonHeart, RoundedCornerShape(24.dp))
-                                .testTag("cdda_break_free_button")
-                                .clickable { onCommand(GameCommand.BreakFreeFromGrab) }
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.hud_break_free),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = CrispIvory,
-                            )
-                        }
+                        CddaTacticalPill(
+                            text = stringResource(R.string.hud_break_free),
+                            textColor = CrispIvory,
+                            backgroundColor = Color(0xFF991B1B),
+                            borderColor = CrimsonHeart,
+                            borderWidth = 1.75.dp,
+                            tag = "cdda_break_free_button",
+                            onClick = { onCommand(GameCommand.BreakFreeFromGrab) },
+                        )
                     }
                     if (tac.heldGunJammed) {
-                        Row(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(Color(0xFF7F1D1D))
-                                .border(2.dp, SolarGold, RoundedCornerShape(24.dp))
-                                .testTag("cdda_clear_jam_button")
-                                .clickable { onCommand(GameCommand.ClearFirearmJam()) }
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.hud_clear_jam),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = SolarGold,
-                            )
-                        }
+                        CddaTacticalPill(
+                            text = stringResource(R.string.hud_clear_jam),
+                            textColor = SolarGold,
+                            backgroundColor = Color(0xFF7F1D1D),
+                            borderColor = SolarGold,
+                            borderWidth = 1.75.dp,
+                            tag = "cdda_clear_jam_button",
+                            onClick = { onCommand(GameCommand.ClearFirearmJam()) },
+                        )
                     }
                     if (tac.canPeekHere || tac.isPeeking) {
-                        Row(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(if (tac.isPeeking) Color(0xFF0C4A6E) else ObsidianSlatePanel.copy(alpha = 0.94f))
-                                .border(1.5.dp, Color(0xFF38BDF8), RoundedCornerShape(24.dp))
-                                .testTag("cdda_peek_button")
-                                .clickable { onCommand(GameCommand.TogglePeek) }
-                                .padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = if (tac.isPeeking) {
-                                    stringResource(R.string.hud_unpeek, tac.peekLabel)
-                                } else {
-                                    stringResource(R.string.hud_peek)
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color(0xFF38BDF8),
-                            )
-                        }
+                        CddaTacticalPill(
+                            text = if (tac.isPeeking) {
+                                stringResource(R.string.hud_unpeek, tac.peekLabel)
+                            } else {
+                                stringResource(R.string.hud_peek)
+                            },
+                            textColor = Color(0xFF38BDF8),
+                            backgroundColor = if (tac.isPeeking) Color(0xFF0C4A6E) else ObsidianSlatePanel.copy(alpha = 0.90f),
+                            borderColor = Color(0xFF38BDF8),
+                            tag = "cdda_peek_button",
+                            onClick = { onCommand(GameCommand.TogglePeek) },
+                        )
                     }
                     // Strictly visible ONLY while wearing a backpack
                     if (tac.isWearingBackpack) {
-                        Row(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(ObsidianSlatePanel.copy(alpha = 0.94f))
-                                .border(1.5.dp, SolarGold, RoundedCornerShape(24.dp))
-                                .testTag("cdda_drop_pack_button")
-                                .clickable { onCommand(GameCommand.DropBackpack) }
-                                .padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.hud_drop_pack),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = SolarGold,
-                            )
-                        }
+                        CddaTacticalPill(
+                            text = stringResource(R.string.hud_drop_pack),
+                            textColor = SolarGold,
+                            backgroundColor = ObsidianSlatePanel.copy(alpha = 0.90f),
+                            borderColor = SolarGold,
+                            tag = "cdda_drop_pack_button",
+                            onClick = { onCommand(GameCommand.DropBackpack) },
+                        )
                     }
                     if (tac.wearingHolster) {
-                        Row(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(ObsidianSlatePanel.copy(alpha = 0.94f))
-                                .border(1.5.dp, VoidEmerald, RoundedCornerShape(24.dp))
-                                .testTag("cdda_holster_button")
-                                .clickable { onCommand(GameCommand.QuickDrawHolster) }
-                                .padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = tac.holsteredItemName.ifBlank { stringResource(R.string.hud_holster) },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = VoidEmerald,
-                            )
-                        }
+                        CddaTacticalPill(
+                            text = tac.holsteredItemName.ifBlank { stringResource(R.string.hud_holster) },
+                            textColor = VoidEmerald,
+                            backgroundColor = ObsidianSlatePanel.copy(alpha = 0.90f),
+                            borderColor = VoidEmerald,
+                            tag = "cdda_holster_button",
+                            onClick = { onCommand(GameCommand.QuickDrawHolster) },
+                        )
                     }
                     if (tac.wearingSheath) {
-                        Row(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(ObsidianSlatePanel.copy(alpha = 0.94f))
-                                .border(1.5.dp, VoidEmerald, RoundedCornerShape(24.dp))
-                                .testTag("cdda_sheath_button")
-                                .clickable { onCommand(GameCommand.QuickDrawSheath) }
-                                .padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = tac.sheathedItemName.ifBlank { stringResource(R.string.hud_sheath) },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = VoidEmerald,
-                            )
-                        }
+                        CddaTacticalPill(
+                            text = tac.sheathedItemName.ifBlank { stringResource(R.string.hud_sheath) },
+                            textColor = VoidEmerald,
+                            backgroundColor = ObsidianSlatePanel.copy(alpha = 0.90f),
+                            borderColor = VoidEmerald,
+                            tag = "cdda_sheath_button",
+                            onClick = { onCommand(GameCommand.QuickDrawSheath) },
+                        )
                     }
                     // Close-quarters Shove
-                    Row(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(ObsidianSlatePanel.copy(alpha = if (tac.shoveCooldown > 0f) 0.55f else 0.94f))
-                            .border(
-                                1.5.dp,
-                                if (tac.shoveCooldown > 0f) MutedMist else Color(0xFFF97316),
-                                RoundedCornerShape(24.dp),
-                            )
-                            .testTag("cdda_shove_button")
-                            .clickable(enabled = tac.shoveCooldown <= 0f) { onCommand(GameCommand.PerformShove) }
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.hud_shove),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (tac.shoveCooldown > 0f) MutedMist else Color(0xFFF97316),
-                        )
-                    }
+                    CddaTacticalPill(
+                        text = stringResource(R.string.hud_shove),
+                        textColor = if (tac.shoveCooldown > 0f) MutedMist else Color(0xFFF97316),
+                        backgroundColor = ObsidianSlatePanel.copy(alpha = if (tac.shoveCooldown > 0f) 0.55f else 0.90f),
+                        borderColor = if (tac.shoveCooldown > 0f) MutedMist else Color(0xFFF97316),
+                        tag = "cdda_shove_button",
+                        enabled = tac.shoveCooldown <= 0f,
+                        onClick = { onCommand(GameCommand.PerformShove) },
+                    )
                     // Active Block / Timed Parry guard toggle
-                    Row(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(if (tac.isBlocking) Color(0xFF0E7490) else ObsidianSlatePanel.copy(alpha = 0.94f))
-                            .border(
-                                if (tac.isBlocking) 2.dp else 1.5.dp,
-                                Color(0xFF22D3EE),
-                                RoundedCornerShape(24.dp),
-                            )
-                            .testTag("cdda_block_button")
-                            .clickable { onCommand(GameCommand.ToggleBlock) }
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (tac.isBlocking) stringResource(R.string.hud_blocking) else stringResource(R.string.hud_block),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (tac.isBlocking) CrispIvory else Color(0xFF22D3EE),
-                        )
-                    }
+                    CddaTacticalPill(
+                        text = if (tac.isBlocking) stringResource(R.string.hud_blocking) else stringResource(R.string.hud_block),
+                        textColor = if (tac.isBlocking) CrispIvory else Color(0xFF22D3EE),
+                        backgroundColor = if (tac.isBlocking) Color(0xFF0E7490) else ObsidianSlatePanel.copy(alpha = 0.90f),
+                        borderColor = Color(0xFF22D3EE),
+                        borderWidth = if (tac.isBlocking) 1.75.dp else 1.25.dp,
+                        tag = "cdda_block_button",
+                        onClick = { onCommand(GameCommand.ToggleBlock) },
+                    )
                     if (tac.armedC4Count > 0) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Color(0xFF7C2D12))
-                                .border(1.5.dp, Color(0xFFF97316), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .border(1.25.dp, Color(0xFFF97316), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                                 .testTag("cdda_c4_armed_badge"),
                         ) {
                             Text(
@@ -1337,3 +1273,44 @@ private fun TargetCreatureBodyStrip(target: TargetedCreatureHudState) {
         }
     }
 }
+
+@Composable
+private fun CddaTacticalPill(
+    text: String,
+    textColor: Color,
+    backgroundColor: Color,
+    borderColor: Color,
+    tag: String,
+    borderWidth: Dp = 1.25.dp,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .testTag(tag)
+            .minimumInteractiveComponentSize()
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .height(30.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(backgroundColor)
+                .border(borderWidth, borderColor, RoundedCornerShape(15.dp))
+                .padding(horizontal = 9.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = textColor,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
