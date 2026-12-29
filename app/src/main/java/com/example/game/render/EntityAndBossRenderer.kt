@@ -110,6 +110,47 @@ internal class EntityAndBossRenderer(
             batch.addBox(flare.x + 0.12f, flare.y + 0.08f, flare.z, 0.11f * flicker, 0.14f * flicker, 0.11f * flicker, TileId.SWATCH_FIRE, TileId.SWATCH_FIRE, TileId.SWATCH_GOLD, emissive = 1.0f)
         }
 
+        // Dropped floor backpacks (CDDA tactical pack drop)
+        for (pack in sim.droppedPacks) {
+            val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, pack.x, pack.y + 0.25f, pack.z)
+            batch.setLight(sl, bl)
+            val packTile = if (pack.packSlot.itemId == com.example.game.core.ItemId.HIKING_PACK) TileId.MAT_OLIVE_DRAB else TileId.MAT_LEATHER_WRAP
+            batch.addBox(pack.x, pack.y + 0.22f, pack.z, 0.44f, 0.44f, 0.28f, packTile, packTile, packTile, emissive = 0.08f)
+            batch.addBox(pack.x, pack.y + 0.46f, pack.z, 0.34f, 0.08f, 0.22f, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, emissive = 0.12f)
+        }
+
+        // Armed blinking C4 breaching charges
+        for (c4 in sim.armedC4Charges) {
+            val blinkOn = ((sim.simTime * (if (c4.remainingSec <= 1.2f) 14f else 5f)).toInt() % 2 == 0)
+            val wx = c4.x + 0.5f
+            val wy = c4.y + 0.65f
+            val wz = c4.z + 0.5f
+            val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, wx, wy, wz)
+            batch.setLight(sl, bl)
+            batch.addBox(wx, wy, wz, 0.32f, 0.22f, 0.32f, TileId.MAT_OLIVE_DRAB, TileId.MAT_OLIVE_DRAB, TileId.MAT_OLIVE_DRAB, emissive = 0.15f)
+            val ledTile = if (blinkOn) TileId.MAT_CRIMSON_LACQUER else TileId.MAT_FORGED_IRON
+            batch.addBox(wx, wy + 0.13f, wz, 0.11f, 0.07f, 0.11f, ledTile, ledTile, ledTile, emissive = if (blinkOn) 1.0f else 0.1f)
+        }
+
+        // Active wind-up noisemaker lures
+        for (nm in sim.activeNoisemakers) {
+            val pulse = 1f + sin(sim.simTime * 18f + nm.x) * 0.12f
+            val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, nm.x, nm.y + 0.15f, nm.z)
+            batch.setLight(sl, bl)
+            batch.addBox(nm.x, nm.y + 0.12f, nm.z, 0.24f * pulse, 0.20f, 0.24f * pulse, TileId.GOLD_BLOCK, TileId.MAT_BRASS, TileId.MAT_FORGED_IRON, emissive = 0.45f)
+        }
+
+        // Persistent tactical & Smoker smoke clouds
+        for (cloud in sim.cddaFireAndSmoke.activeSmokeClouds) {
+            val lifeRatio = (cloud.remainingSec / cloud.totalDurationSec.coerceAtLeast(1f)).coerceIn(0.15f, 1f)
+            val puffR = (cloud.radius * 0.46f * (0.75f + 0.25f * lifeRatio)).coerceIn(0.6f, 2.2f)
+            val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, cloud.x, cloud.y + 0.8f, cloud.z)
+            batch.setLight(sl, bl)
+            val drift = sin(sim.simTime * 1.4f + cloud.x) * 0.18f
+            batch.addBox(cloud.x + drift, cloud.y + 0.65f, cloud.z, puffR, puffR * 0.85f, puffR, TileId.COBBLE, TileId.COBBLE, TileId.COBBLE, emissive = 0.05f)
+            batch.addBox(cloud.x - drift * 0.7f, cloud.y + 1.35f, cloud.z + drift * 0.5f, puffR * 0.78f, puffR * 0.72f, puffR * 0.78f, TileId.STONE, TileId.STONE, TileId.STONE, emissive = 0.04f)
+        }
+
         // Void Core glowing floating mini rune frame around (0,0,0) (hidden on the flat single-block debug plain)
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
             batch.setLight(1f, 1f)
@@ -143,13 +184,20 @@ internal class EntityAndBossRenderer(
         // Sculpted spinning & bobbing dropped 3D world loot models
         drawDroppedLoot()
 
-        // Velocity-aligned player Arrows, Bullet tracers & Frag Grenades
+        // Velocity-aligned player Arrows, Bullet tracers, Throwables & Bolts
         for (p in sim.projectiles) {
             if (!p.fromPlayer) continue
             when (p.kind) {
-                ProjectileKind.ARROW -> drawArrowProjectile(p)
+                ProjectileKind.ARROW,
+                ProjectileKind.WOOD_ARROW,
+                ProjectileKind.STEEL_BOLT,
+                -> drawArrowProjectile(p)
                 ProjectileKind.BULLET -> drawBulletProjectile(p)
-                ProjectileKind.GRENADE -> drawGrenadeProjectile(p)
+                ProjectileKind.GRENADE,
+                ProjectileKind.MOLOTOV,
+                ProjectileKind.SMOKE_CANISTER,
+                ProjectileKind.NOISEMAKER,
+                -> drawGrenadeProjectile(p)
                 else -> Unit
             }
         }

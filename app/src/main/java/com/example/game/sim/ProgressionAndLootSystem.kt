@@ -219,6 +219,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         }
         sim.refreshCddaMovementStats()
         val scaledDuration = com.example.game.core.CddaMovementAndTime.scaleDurationForSpeed(preview.durationSeconds, sim.cddaSpeed)
+        val targetY = if (BlockId.isDoorBlock(blockId)) sim.redstoneAndUtilitySystem.doorBaseY(bx, by, bz) else by
         sim.activeCraft = ActiveCraftState(
             recipeId = "lock_${blockId.toInt() and 0xFF}",
             station = CraftStation.INVENTORY,
@@ -228,7 +229,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             actionKind = kind,
             labelOverride = label,
             targetX = bx,
-            targetY = by,
+            targetY = targetY,
             targetZ = bz,
             targetBlockId = blockId,
             lockPreview = preview,
@@ -1471,6 +1472,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         if (s.isEmpty) return
         val def = ItemRegistry.get(s.itemId) ?: return
         val isCdda = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
+        if (isCdda && (s.itemId == ItemId.PISTOL_HOLSTER || s.itemId == ItemId.UTILITY_SHEATH)) {
+            sim.roomClearingHandler.equipQuickDrawWearable(slotIndex)
+            return
+        }
         if (def.armorSlot != null) {
             if (!isCdda || immediate) {
                 performEquipArmorImmediate(slotIndex)

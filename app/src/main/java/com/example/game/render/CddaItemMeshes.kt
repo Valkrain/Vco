@@ -79,6 +79,16 @@ internal object CddaItemMeshes {
             ItemId.SHOTGUN_HULL,
             ItemId.CHARCOAL_TABS,
             ItemId.ANTIPARASITIC_MEDS,
+            ItemId.PISTOL_HOLSTER,
+            ItemId.UTILITY_SHEATH,
+            ItemId.MOLOTOV_COCKTAIL,
+            ItemId.SMOKE_GRENADE,
+            ItemId.WINDUP_NOISEMAKER,
+            ItemId.C4_BREACHING_CHARGE,
+            ItemId.SURVIVAL_LONGBOW,
+            ItemId.COMPOUND_CROSSBOW,
+            ItemId.WOOD_ARROW,
+            ItemId.STEEL_BOLT,
             -> true
             else -> CddaGearAndTechMeshes.hasCustomMesh(id)
         }
@@ -90,6 +100,10 @@ internal object CddaItemMeshes {
         ItemId.SCRAP_SHOVEL,
         ItemId.GLOWSTICK,
         ItemId.ANIMAL_BONE,
+        ItemId.SURVIVAL_LONGBOW,
+        ItemId.COMPOUND_CROSSBOW,
+        ItemId.WOOD_ARROW,
+        ItemId.STEEL_BOLT,
         -> ViewmodelBuilder.GripStyle.SHAFT
         ItemId.CDDA_CAMPFIRE,
         ItemId.CDDA_SNARE_TRAP,
@@ -535,6 +549,58 @@ internal object CddaItemMeshes {
                 box(b, 0f, 0f, 0f, 0.16f, 0.24f, 0.16f, TileId.SNOW)
                 box(b, 0f, 0.14f, 0f, 0.14f, 0.06f, 0.14f, steel)
                 box(b, 0f, 0f, 0.085f, 0.12f, 0.08f, 0.02f, TileId.AMETHYST, em)
+            }
+            ItemId.PISTOL_HOLSTER -> {
+                box(b, 0f, 0f, 0f, 0.22f, 0.28f, 0.12f, leather)
+                box(b, 0f, 0.10f, 0.06f, 0.18f, 0.05f, 0.04f, brass, em)
+                box(b, -0.06f, -0.10f, 0f, 0.08f, 0.12f, 0.11f, leather)
+            }
+            ItemId.UTILITY_SHEATH -> {
+                rbox(b, 0f, 0f, 0f, 0.10f, 0.42f, 0.08f, 0f, 0f, -12f, leather)
+                box(b, -0.02f, 0.14f, 0f, 0.13f, 0.06f, 0.10f, brass, em)
+            }
+            ItemId.MOLOTOV_COCKTAIL -> {
+                box(b, 0f, -0.06f, 0f, 0.18f, 0.28f, 0.18f, TileId.MAT_BRUSHED_COPPER, em)
+                box(b, 0f, 0.12f, 0f, 0.09f, 0.12f, 0.09f, TileId.VOID_GLASS)
+                box(b, 0f, 0.22f, 0f, 0.08f, 0.10f, 0.08f, TileId.SWATCH_FIRE, 0.9f)
+            }
+            ItemId.SMOKE_GRENADE -> {
+                box(b, 0f, -0.02f, 0f, 0.16f, 0.28f, 0.16f, olive)
+                box(b, 0f, 0.02f, 0f, 0.17f, 0.06f, 0.17f, TileId.COBBLE, em)
+                box(b, 0f, 0.15f, 0f, 0.10f, 0.06f, 0.10f, steel)
+            }
+            ItemId.WINDUP_NOISEMAKER -> {
+                box(b, 0f, 0f, 0f, 0.20f, 0.18f, 0.14f, brass, em)
+                box(b, -0.08f, 0.12f, 0f, 0.08f, 0.08f, 0.08f, steel)
+                box(b, 0.08f, 0.12f, 0f, 0.08f, 0.08f, 0.08f, steel)
+            }
+            ItemId.C4_BREACHING_CHARGE -> {
+                box(b, 0f, 0f, 0f, 0.28f, 0.18f, 0.16f, olive)
+                box(b, 0f, 0.04f, 0.09f, 0.12f, 0.08f, 0.04f, iron)
+                box(b, 0.04f, 0.06f, 0.11f, 0.04f, 0.04f, 0.02f, crimson, 0.95f)
+            }
+            ItemId.SURVIVAL_LONGBOW -> {
+                rbox(b, 0f, 0.24f, 0.04f, 0.06f, 0.34f, 0.06f, -18f, 0f, 0f, wood)
+                rbox(b, 0f, -0.24f, 0.04f, 0.06f, 0.34f, 0.06f, 18f, 0f, 0f, wood)
+                box(b, 0f, 0f, 0f, 0.07f, 0.18f, 0.07f, leather)
+                box(b, 0f, 0f, 0.10f, 0.02f, 0.72f, 0.02f, TileId.SNOW)
+            }
+            ItemId.COMPOUND_CROSSBOW -> {
+                box(b, 0f, -0.02f, 0f, 0.09f, 0.11f, 0.56f, iron)
+                box(b, 0f, 0.04f, -0.20f, 0.52f, 0.05f, 0.07f, steel)
+                box(b, -0.25f, 0.04f, -0.20f, 0.07f, 0.07f, 0.07f, brass, em)
+                box(b, 0.25f, 0.04f, -0.20f, 0.07f, 0.07f, 0.07f, brass, em)
+                box(b, 0f, 0.08f, -0.05f, 0.04f, 0.04f, 0.34f, TileId.SWATCH_DIAMOND, em)
+            }
+            ItemId.WOOD_ARROW -> {
+                box(b, 0f, 0f, 0f, 0.03f, 0.54f, 0.03f, wood)
+                box(b, 0f, 0.28f, 0f, 0.06f, 0.08f, 0.04f, steel)
+                box(b, 0f, -0.24f, 0f, 0.08f, 0.10f, 0.02f, crimson)
+            }
+            ItemId.STEEL_BOLT -> {
+                box(b, 0f, 0f, 0f, 0.035f, 0.42f, 0.035f, steel)
+                box(b, 0f, 0.22f, 0f, 0.065f, 0.09f, 0.05f, TileId.SWATCH_DIAMOND, em)
+                box(b, 0f, -0.18f, 0f, 0.08f, 0.09f, 0.02f, TileId.SWATCH_GOLD)
             }
         }
     }

@@ -643,6 +643,13 @@
     <string name="hud_reach_2_tiles">2-TILE REACH</string>
     <string name="hud_smoke_choking">CHOKING SMOKE — COUGHING</string>
     <string name="hud_smoke_filtered">GAS MASK FILTERING SMOKE</string>
+    <string name="hud_drop_pack">DROP PACK</string>
+    <string name="hud_holster">HOLSTER</string>
+    <string name="hud_sheath">SHEATH</string>
+    <string name="hud_shove">SHOVE</string>
+    <string name="hud_block">BLOCK</string>
+    <string name="hud_blocking">GUARD UP</string>
+    <string name="hud_c4_armed">C4 ARMED (%1$d)</string>
 
     <!-- CDDA Tier 3A: Character Creator, Multi-Character Roster, Legacy Gating & Tailoring -->
     <string name="action_back">Back</string>

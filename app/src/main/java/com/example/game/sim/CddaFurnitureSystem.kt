@@ -316,9 +316,23 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
 
         val packed = GrowthNode.packCoord(bx, by, bz)
         val state = BlockOrientation.withFacing(0, active.facing)
-        if (state != 0) sim.blockStates[packed] = state else sim.blockStates.remove(packed)
-        sim.world.setBlock(bx, by, bz, bp.blockId)
-        sim.blockDamageSystem.clearDamage(bx, by, bz)
+        if (BlockId.isDoorBlock(bp.blockId)) {
+            if (!sim.world.inBounds(bx, by + 1, bz) || !isReplaceableAir(sim.world.getBlock(bx, by + 1, bz))) {
+                refundRecipeDrops(active.ingredients, bx, by, bz)
+                sim.showToast("${bp.name} needs 2 blocks headroom — materials returned", 0xFFF59E0B)
+                sim.pushHudSnapshot()
+                return
+            }
+            sim.world.setBlock(bx, by, bz, bp.blockId)
+            sim.world.setBlock(bx, by + 1, bz, bp.blockId)
+            sim.redstoneAndUtilitySystem.syncDoorState(bx, by, bz, state)
+            sim.blockDamageSystem.clearDamage(bx, by, bz)
+            sim.blockDamageSystem.clearDamage(bx, by + 1, bz)
+        } else {
+            if (state != 0) sim.blockStates[packed] = state else sim.blockStates.remove(packed)
+            sim.world.setBlock(bx, by, bz, bp.blockId)
+            sim.blockDamageSystem.clearDamage(bx, by, bz)
+        }
         if (bp.containerSlots > 0) {
             sim.chestInventories[packed] = Array(bp.containerSlots) { InventorySlot() }
         }
@@ -440,6 +454,9 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         sim.growthNodes.remove(packed)
         sim.signTexts.remove(packed)
         sim.blockDamageSystem.clearDamage(bx, by, bz)
+        if (BlockId.isDoorBlock(bid)) {
+            sim.redstoneAndUtilitySystem.removePairedDoorHalf(bx, by, bz, bid)
+        }
         val def = BlockRegistry.get(bid)
         sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, def.sideTile, 10, def.emissive)
         sim.audio.playBreak(def.sound)
@@ -640,13 +657,16 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             sim.notifyTooFarToInteract("Move closer to operate door")
             return
         }
-        val packed = GrowthNode.packCoord(x, y, z)
-        if (com.example.game.core.ContainerCoord(x, y, z) in sim.lockedDownDoors) {
+        val baseY = sim.redstoneAndUtilitySystem.doorBaseY(x, y, z)
+        val packed = GrowthNode.packCoord(x, baseY, z)
+        if (com.example.game.core.ContainerCoord(x, baseY, z) in sim.lockedDownDoors ||
+            com.example.game.core.ContainerCoord(x, baseY + 1, z) in sim.lockedDownDoors
+        ) {
             sim.audio.playLeverClick()
             sim.showToast("Door sealed by terminal lockdown", 0xFFEF4444)
             return
         }
-        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, y, z)
+        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, baseY, z)
         if (BlockOrientation.isDoorBarricadedBit(cur)) {
             sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
             sim.showToast("Door is barricaded — pry off planks first", 0xFFF59E0B)
@@ -664,15 +684,14 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         } else {
             cur xor BlockOrientation.DOOR_OPEN_BIT
         }
-        sim.blockStates[packed] = next
-        sim.world.markCoordDirty(x, y, z)
+        sim.redstoneAndUtilitySystem.syncDoorState(x, baseY, z, next)
         sim.audio.playDoorToggle()
         if (wasLatched) sim.showToast("Unlatched & opened Reinforced Door", 0xFFEA8C55)
         sim.saveDirty = true
         sim.pushHudSnapshot()
     }
 
-    /** Pries timber barricade planks off a door, yielding planks/nails with a tool or kindling by hand. */
+    /** Pries timber barricade planks off a 2-block-tall door, yielding planks/nails with a tool or kindling by hand. */
     fun pryDoorBarricade(x: Int, y: Int, z: Int): Boolean {
         if (!sim.world.inBounds(x, y, z)) return false
         if (!sim.isBlockInteractable(x, y, z)) {
@@ -681,12 +700,12 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         }
         val bid = sim.world.getBlock(x, y, z)
         if (!BlockId.isDoorBlock(bid)) return false
-        val packed = GrowthNode.packCoord(x, y, z)
-        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, y, z)
+        val baseY = sim.redstoneAndUtilitySystem.doorBaseY(x, y, z)
+        val packed = GrowthNode.packCoord(x, baseY, z)
+        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, baseY, z)
         if (!BlockOrientation.isDoorBarricadedBit(cur)) return false
         val next = BlockOrientation.withDoorBarricaded(cur, false)
-        sim.blockStates[packed] = next
-        sim.world.markCoordDirty(x, y, z)
+        sim.redstoneAndUtilitySystem.syncDoorState(x, baseY, z, next)
         val heldId = sim.slots.getOrNull(sim.selectedHotbarIndex)?.itemId ?: 0
         val hasPryTool = heldId == ItemId.CROWBAR ||
             heldId == ItemId.REINFORCED_CROWBAR ||
@@ -694,14 +713,14 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             heldId == ItemId.WRENCH ||
             com.example.game.core.ItemRegistry.get(heldId)?.toolType == com.example.game.core.ToolType.AXE
         if (hasPryTool) {
-            sim.spawnLootDrop(x + 0.5f, y + 0.55f, z + 0.5f, ItemId.WOOD_PLANK, 2)
-            sim.spawnLootDrop(x + 0.5f, y + 0.55f, z + 0.5f, ItemId.NAILS, 2)
+            sim.spawnLootDrop(x + 0.5f, baseY + 0.55f, z + 0.5f, ItemId.WOOD_PLANK, 2)
+            sim.spawnLootDrop(x + 0.5f, baseY + 0.55f, z + 0.5f, ItemId.NAILS, 2)
         } else {
-            sim.spawnLootDrop(x + 0.5f, y + 0.55f, z + 0.5f, ItemId.KINDLING, 2)
+            sim.spawnLootDrop(x + 0.5f, baseY + 0.55f, z + 0.5f, ItemId.KINDLING, 2)
         }
-        sim.spawnBlockParticles(x + 0.5f, y + 0.5f, z + 0.5f, com.example.game.core.CddaTileId.BENCH_WOOD, 10, 0f)
+        sim.spawnBlockParticles(x + 0.5f, baseY + 0.9f, z + 0.5f, com.example.game.core.CddaTileId.BENCH_WOOD, 10, 0f)
         sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
-        sim.zombieAndStealthSystem.emitNoise(x + 0.5f, y + 0.5f, z + 0.5f, 32f)
+        sim.zombieAndStealthSystem.emitNoise(x + 0.5f, baseY + 0.5f, z + 0.5f, 32f)
         val stillLocked = BlockOrientation.isDoorLockedBit(next)
         sim.showToast(
             if (stillLocked) "Pried off barricade — door is still locked" else "Pried off barricade planks",
@@ -712,16 +731,16 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         return true
     }
 
-    /** Clears a door's lock bit while preserving facing, open, latch, and barricade flags. */
+    /** Clears a door's lock bit across both lower and upper halves while preserving facing, open, latch, and barricade flags. */
     fun unlockDoor(x: Int, y: Int, z: Int): Boolean {
         if (!sim.world.inBounds(x, y, z)) return false
         val bid = sim.world.getBlock(x, y, z)
         if (!BlockId.isDoorBlock(bid)) return false
-        val packed = GrowthNode.packCoord(x, y, z)
-        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, y, z)
+        val baseY = sim.redstoneAndUtilitySystem.doorBaseY(x, y, z)
+        val packed = GrowthNode.packCoord(x, baseY, z)
+        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, baseY, z)
         if (!BlockOrientation.isDoorLockedBit(cur)) return false
-        sim.blockStates[packed] = BlockOrientation.withDoorLocked(cur, false)
-        sim.world.markCoordDirty(x, y, z)
+        sim.redstoneAndUtilitySystem.syncDoorState(x, baseY, z, BlockOrientation.withDoorLocked(cur, false))
         sim.saveDirty = true
         return true
     }
@@ -734,21 +753,23 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         }
         val bid = sim.world.getBlock(x, y, z)
         if (!BlockId.isDoorBlock(bid)) return
-        if (com.example.game.core.ContainerCoord(x, y, z) in sim.lockedDownDoors) {
+        val baseY = sim.redstoneAndUtilitySystem.doorBaseY(x, y, z)
+        if (com.example.game.core.ContainerCoord(x, baseY, z) in sim.lockedDownDoors ||
+            com.example.game.core.ContainerCoord(x, baseY + 1, z) in sim.lockedDownDoors
+        ) {
             sim.audio.playLeverClick()
             sim.showToast("Door sealed by terminal lockdown", 0xFFEF4444)
             return
         }
-        val packed = GrowthNode.packCoord(x, y, z)
-        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, y, z)
+        val packed = GrowthNode.packCoord(x, baseY, z)
+        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, baseY, z)
         if (BlockOrientation.isDoorBarricadedBit(cur) || BlockOrientation.isDoorLockedBit(cur)) {
             sim.audio.playLeverClick()
             sim.showToast("Door is already secured", 0xFFF59E0B)
             return
         }
         val nextLatched = !BlockOrientation.isDoorLatchedBit(cur)
-        sim.blockStates[packed] = BlockOrientation.withDoorLatched(cur, nextLatched)
-        sim.world.markCoordDirty(x, y, z)
+        sim.redstoneAndUtilitySystem.syncDoorState(x, baseY, z, BlockOrientation.withDoorLatched(cur, nextLatched))
         sim.audio.playLeverClick()
         sim.showToast(
             if (nextLatched) "Door closed & latched!" else "Door unlatched",
@@ -802,9 +823,9 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         }
     }
 
-    /** Computes a safe tactical peek camera offset around a corner or down/up a stair shaft without moving collider. */
-    fun computeBestPeekVector(): Pair<Triple<Float, Float, Float>, String>? {
-        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return null
+    /** Computes all valid safe tactical peek camera offsets around corners, doorways, or stair shafts without moving collider. */
+    fun computePeekCandidates(): List<Pair<Triple<Float, Float, Float>, String>> {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return emptyList()
         val yawRad = Math.toRadians(sim.yaw.toDouble()).toFloat()
         val fwdX = kotlin.math.sin(yawRad)
         val fwdZ = -kotlin.math.cos(yawRad)
@@ -812,14 +833,18 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         val rightZ = fwdX
         val eyeBaseY = sim.playerY + if (sim.input.isSneaking) GameSimulation.CROUCH_EYE_OFFSET else GameSimulation.STAND_EYE_OFFSET
 
-        fun isAirAt(wx: Float, wy: Float, wz: Float): Boolean {
+        fun isPassableForCamera(wx: Float, wy: Float, wz: Float): Boolean {
             val bx = floor(wx).toInt()
             val by = floor(wy).toInt()
             val bz = floor(wz).toInt()
-            return sim.world.inBounds(bx, by, bz) && !BlockRegistry.isOpaque(sim.world.getBlock(bx, by, bz))
+            if (!sim.world.inBounds(bx, by, bz)) return false
+            val bid = sim.world.getBlock(bx, by, bz)
+            if (BlockId.isDoorBlock(bid)) return sim.redstoneAndUtilitySystem.isDoorOpen(bx, by, bz)
+            return !BlockRegistry.isOpaque(bid)
         }
 
-        // 1. Check stair/manhole edge directly ahead (peek down or up a level safely)
+        val out = ArrayList<Pair<Triple<Float, Float, Float>, String>>(4)
+        // 1. Stair/manhole shaft directly ahead (peek down or up a level safely)
         val aheadX = sim.playerX + fwdX * 0.95f
         val aheadZ = sim.playerZ + fwdZ * 0.95f
         val aheadBx = floor(aheadX).toInt()
@@ -827,34 +852,58 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         val footY = floor(sim.playerY).toInt()
         if (sim.world.inBounds(aheadBx, footY - 1, aheadBz)) {
             val belowAhead = sim.world.getBlock(aheadBx, footY - 1, aheadBz)
-            if (!BlockRegistry.isSolid(belowAhead) && isAirAt(aheadX, eyeBaseY - 0.55f, aheadZ)) {
-                return Triple(fwdX * 0.85f, -0.55f, fwdZ * 0.85f) to "Peeking Down"
+            if (!BlockRegistry.isSolid(belowAhead) && isPassableForCamera(aheadX, eyeBaseY - 0.55f, aheadZ)) {
+                out += Triple(fwdX * 0.85f, -0.55f, fwdZ * 0.85f) to "Peeking Down"
             }
         }
-        // 2. Check left/right corner peek (standing behind cover or beside doorway)
-        val candidates = listOf(
-            Triple(rightX * 0.88f, 0f, rightZ * 0.88f) to "Peeking Right",
-            Triple(-rightX * 0.88f, 0f, -rightZ * 0.88f) to "Peeking Left",
+        if (sim.world.inBounds(aheadBx, footY + 2, aheadBz)) {
+            val aboveAhead = sim.world.getBlock(aheadBx, footY + 2, aheadBz)
+            val blockAhead = sim.world.getBlock(aheadBx, footY, aheadBz)
+            val isStairOrLadder = blockAhead == BlockId.LADDER || BlockMechanics.isStairBlock(blockAhead)
+            if (isStairOrLadder && !BlockRegistry.isOpaque(aboveAhead) && isPassableForCamera(aheadX, eyeBaseY + 0.72f, aheadZ)) {
+                out += Triple(fwdX * 0.72f, 0.72f, fwdZ * 0.72f) to "Peeking Up"
+            }
+        }
+        // 2. Left/right corner & doorway lean (keeps physical player body hidden behind cover)
+        val lateralCandidates = listOf(
+            Triple(rightX * 0.90f, 0f, rightZ * 0.90f) to "Peeking Right",
+            Triple(-rightX * 0.90f, 0f, -rightZ * 0.90f) to "Peeking Left",
             Triple(fwdX * 0.72f, 0.25f, fwdZ * 0.72f) to "Peeking Over",
         )
-        for (cand in candidates) {
+        for (cand in lateralCandidates) {
             val (ox, oy, oz) = cand.first
-            if (isAirAt(sim.playerX + ox, eyeBaseY + oy, sim.playerZ + oz)) {
-                return cand
+            if (isPassableForCamera(sim.playerX + ox, eyeBaseY + oy, sim.playerZ + oz)) {
+                out += cand
             }
         }
-        return null
+        return out
     }
+
+    /** Computes a safe tactical peek camera offset around a corner or down/up a stair shaft without moving collider. */
+    fun computeBestPeekVector(): Pair<Triple<Float, Float, Float>, String>? =
+        computePeekCandidates().firstOrNull()
 
     fun canPeekHere(): Boolean = sim.peekDirLabel != null || computeBestPeekVector() != null
 
     fun togglePeek(): Boolean {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        val candidates = computePeekCandidates()
         if (sim.peekDirLabel != null) {
+            val curIdx = candidates.indexOfFirst { it.second == sim.peekDirLabel }
+            if (curIdx >= 0 && curIdx + 1 < candidates.size) {
+                val (vec, label) = candidates[curIdx + 1]
+                sim.peekOffsetX = vec.first
+                sim.peekOffsetY = vec.second
+                sim.peekOffsetZ = vec.third
+                sim.peekDirLabel = label
+                sim.showToast("$label (body stays hidden in cover)", 0xFF38BDF8)
+                sim.pushHudSnapshot()
+                return true
+            }
             cancelPeek(silent = false)
             return false
         }
-        val best = computeBestPeekVector()
+        val best = candidates.firstOrNull()
         if (best == null) {
             sim.showToast("No open sightline to peek around here", 0xFFF59E0B)
             return false
@@ -879,6 +928,93 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
             sim.showToast("Pulled back from peek", 0xFF94A3B8)
         }
         sim.pushHudSnapshot()
+    }
+
+    /**
+     * Quietly presses an ear to a closed door for ~1 second to detect nearby zombies on the far side.
+     * Emits zero noise and reports count, proximity, and distinctive vocal/movement cues.
+     */
+    fun listenAtDoor(bx: Int, by: Int, bz: Int): String? {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return null
+        if (!sim.world.inBounds(bx, by, bz)) return null
+        val bid = sim.world.getBlock(bx, by, bz)
+        if (!BlockId.isDoorBlock(bid)) return null
+        val baseY = sim.redstoneAndUtilitySystem.doorBaseY(bx, by, bz)
+        if (sim.redstoneAndUtilitySystem.isDoorOpen(bx, baseY, bz)) {
+            sim.showToast("Door is already open", 0xFF94A3B8)
+            return null
+        }
+        if (!sim.isBlockWithinCloseReach(bx, baseY, bz)) {
+            sim.notifyTooFarToInteract("Move closer to listen at the door")
+            return null
+        }
+
+        val doorCenterX = bx + 0.5f
+        val doorCenterZ = bz + 0.5f
+        // Vector pointing from player through the door into the room beyond
+        var throughX = doorCenterX - sim.playerX
+        var throughZ = doorCenterZ - sim.playerZ
+        val throughLen = kotlin.math.sqrt(throughX * throughX + throughZ * throughZ).coerceAtLeast(0.01f)
+        throughX /= throughLen
+        throughZ /= throughLen
+
+        val hearingRadius = 8.5f
+        var detectedCount = 0
+        var nearestDist = Float.POSITIVE_INFINITY
+        var hasHeavy = false
+        var hasRaspy = false
+        var hasShrill = false
+        for (z in sim.zombieAndStealthSystem.zombies) {
+            if (z.hp <= 0f) continue
+            val dy = kotlin.math.abs(z.y - baseY.toFloat())
+            if (dy > 2.6f) continue
+            val dx = z.x - doorCenterX
+            val dz = z.z - doorCenterZ
+            val dist = kotlin.math.sqrt(dx * dx + dz * dz)
+            if (dist > hearingRadius) continue
+            // Count zombies on the far side of the door plane (or right against the door)
+            val sideDot = dx * throughX + dz * throughZ
+            if (sideDot < -0.35f) continue
+            detectedCount++
+            if (dist < nearestDist) nearestDist = dist
+            when (z.variant) {
+                com.example.game.core.ZombieVariant.BRUTE,
+                com.example.game.core.ZombieVariant.HULK -> hasHeavy = true
+                com.example.game.core.ZombieVariant.SMOKER -> hasRaspy = true
+                com.example.game.core.ZombieVariant.SCREAMER -> hasShrill = true
+                else -> Unit
+            }
+        }
+
+        val readout = when {
+            detectedCount == 0 -> "Quiet beyond the door — no movement heard."
+            else -> {
+                val proximity = when {
+                    nearestDist <= 2.4f -> "right behind the door"
+                    nearestDist <= 5.2f -> "close inside"
+                    else -> "further inside"
+                }
+                val cues = buildList {
+                    if (hasShrill) add("shrill chattering")
+                    if (hasRaspy) add("wet raspy wheezing")
+                    if (hasHeavy) add("heavy thudding")
+                    if (isEmpty()) add(if (detectedCount == 1) "soft shuffling" else "multiple shuffling footsteps")
+                }.joinToString(", ")
+                "You hear $cues $proximity (~$detectedCount ${if (detectedCount == 1) "zombie" else "zombies"})."
+            }
+        }
+
+        val listenSec = com.example.game.core.CddaMovementAndTime.scaleDurationForSpeed(1.0f, sim.cddaSpeed)
+        sim.advanceCddaTime(listenSec)
+        sim.lastDoorListenReadout = readout
+        val color = when {
+            detectedCount == 0 -> 0xFF34D399
+            nearestDist <= 2.4f || hasShrill || hasHeavy -> 0xFFEF4444
+            else -> 0xFFF59E0B
+        }
+        sim.showToast(readout, color)
+        sim.pushHudSnapshot()
+        return readout
     }
 
     fun spawnSmashedFurnitureDrops(x: Int, y: Int, z: Int, blockId: Byte) {

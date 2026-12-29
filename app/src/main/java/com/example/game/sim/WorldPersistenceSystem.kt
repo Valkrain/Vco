@@ -138,6 +138,14 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.terminalFlags.clear()
         sim.lockedDownDoors.clear()
         sim.silencedAlarms.clear()
+        sim.droppedPacks.clear()
+        sim.quickDrawRig = com.example.game.core.QuickDrawRigState()
+        sim.armedC4Charges.clear()
+        sim.activeNoisemakers.clear()
+        sim.isBlocking = false
+        sim.blockRaisedTimer = 0f
+        sim.shoveCooldown = 0f
+        sim.lastDoorListenReadout = ""
         sim.inspectedPowerNodeCoord = null
         sim.isGrippingLadder = false
         sim.grippedLadderCoord = null
@@ -521,6 +529,21 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.lockedDownDoors.addAll(decodeCoordSet(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "LKD")))
             sim.silencedAlarms.clear()
             sim.silencedAlarms.addAll(decodeCoordSet(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "SAL")))
+            sim.droppedPacks.clear()
+            sim.droppedPacks.addAll(
+                com.example.game.core.CddaRoomClearingRules.deserializeDroppedPacks(
+                    com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "PACK"),
+                ),
+            )
+            sim.quickDrawRig = com.example.game.core.CddaRoomClearingRules.deserializeQuickDrawRig(
+                com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "HLST"),
+            )
+            sim.armedC4Charges.clear()
+            sim.activeNoisemakers.clear()
+            sim.isBlocking = false
+            sim.blockRaisedTimer = 0f
+            sim.shoveCooldown = 0f
+            sim.lastDoorListenReadout = ""
             sim.inspectedPowerNodeCoord = null
             sim.refreshCddaMovementStats()
             sim.syncScalarHealthFromLimbs()
@@ -550,6 +573,14 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.terminalFlags.clear()
             sim.lockedDownDoors.clear()
             sim.silencedAlarms.clear()
+            sim.droppedPacks.clear()
+            sim.quickDrawRig = com.example.game.core.QuickDrawRigState()
+            sim.armedC4Charges.clear()
+            sim.activeNoisemakers.clear()
+            sim.isBlocking = false
+            sim.blockRaisedTimer = 0f
+            sim.shoveCooldown = 0f
+            sim.lastDoorListenReadout = ""
             sim.inspectedPowerNodeCoord = null
         }
         sim.terminalLockouts.clear()
@@ -995,6 +1026,12 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 darkenedLightsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) encodeCoordSet(sim.world.darkenedLightCoords) else "",
                 lockedDownDoorsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) encodeCoordSet(sim.lockedDownDoors) else "",
                 silencedAlarmsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) encodeCoordSet(sim.silencedAlarms) else "",
+                droppedPacksBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    com.example.game.core.CddaRoomClearingRules.serializeDroppedPacks(sim.droppedPacks)
+                } else "",
+                quickDrawRigBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    com.example.game.core.CddaRoomClearingRules.serializeQuickDrawRig(sim.quickDrawRig)
+                } else "",
             ),
         )
         sim.onRequestSave(
@@ -1233,6 +1270,17 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                         ),
                         gasMaskEquipped = sim.farmingAndFireSystem.hasGasMaskEquipped() ||
                             sim.cddaFireAndSmoke.lastSmokeExposure.isProtectedByMask,
+                        isWearingBackpack = sim.isWearingBackpack(),
+                        droppedPackCount = sim.droppedPacks.size,
+                        wearingHolster = sim.quickDrawRig.wearingHolster,
+                        holsteredItemName = sim.quickDrawRig.holsteredSlot.takeIf { !it.isEmpty }
+                            ?.let { ItemRegistry.nameOf(it.itemId) }.orEmpty(),
+                        wearingSheath = sim.quickDrawRig.wearingSheath,
+                        sheathedItemName = sim.quickDrawRig.sheathedSlot.takeIf { !it.isEmpty }
+                            ?.let { ItemRegistry.nameOf(it.itemId) }.orEmpty(),
+                        isBlocking = sim.isBlocking,
+                        shoveCooldown = sim.shoveCooldown,
+                        armedC4Count = sim.armedC4Charges.size,
                     )
                 } else {
                     com.example.game.core.CddaTacticalHudState()

@@ -1270,6 +1270,70 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                     }
                     continue
                 }
+                if (p.kind == ProjectileKind.MOLOTOV) {
+                    p.fuseTimer -= dt
+                    val bx = floor(p.x).toInt()
+                    val by = floor(p.y).toInt()
+                    val bz = floor(p.z).toInt()
+                    val hitSolid = sim.world.inBounds(bx, by, bz) && BlockRegistry.isSolid(sim.world.getBlock(bx, by, bz))
+                    val hitZ = sim.zombieAndStealthSystem.zombies.any { z ->
+                        val zdx = p.x - z.x; val zdy = p.y - (z.y + 0.9f); val zdz = p.z - z.z
+                        zdx * zdx + zdz * zdz < 0.85f && abs(zdy) < 1.15f
+                    }
+                    if (hitSolid || hitZ || p.fuseTimer <= 0f || p.life <= 0f) {
+                        sim.scavengerItemsHandler.detonateMolotov(p)
+                        pit.remove()
+                    }
+                    continue
+                }
+                if (p.kind == ProjectileKind.SMOKE_CANISTER) {
+                    p.fuseTimer -= dt
+                    val bx = floor(p.x).toInt()
+                    val by = floor(p.y).toInt()
+                    val bz = floor(p.z).toInt()
+                    if (sim.world.inBounds(bx, by, bz) && BlockRegistry.isSolid(sim.world.getBlock(bx, by, bz))) {
+                        if (p.bouncesLeft > 0) {
+                            p.bouncesLeft--
+                            p.y = by + 1.08f
+                            p.vy = kotlin.math.abs(p.vy) * 0.42f
+                            p.vx *= 0.58f
+                            p.vz *= 0.58f
+                        } else {
+                            sim.scavengerItemsHandler.detonateSmokeCanister(p)
+                            pit.remove()
+                            continue
+                        }
+                    }
+                    if (p.fuseTimer <= 0f || p.life <= 0f) {
+                        sim.scavengerItemsHandler.detonateSmokeCanister(p)
+                        pit.remove()
+                    }
+                    continue
+                }
+                if (p.kind == ProjectileKind.NOISEMAKER) {
+                    p.fuseTimer -= dt
+                    val bx = floor(p.x).toInt()
+                    val by = floor(p.y).toInt()
+                    val bz = floor(p.z).toInt()
+                    if (sim.world.inBounds(bx, by, bz) && BlockRegistry.isSolid(sim.world.getBlock(bx, by, bz))) {
+                        if (p.bouncesLeft > 0) {
+                            p.bouncesLeft--
+                            p.y = by + 1.06f
+                            p.vy = kotlin.math.abs(p.vy) * 0.35f
+                            p.vx *= 0.45f
+                            p.vz *= 0.45f
+                        } else {
+                            sim.roomClearingHandler.spawnActiveNoisemaker(p.x, by + 1.04f, p.z)
+                            pit.remove()
+                            continue
+                        }
+                    }
+                    if (p.fuseTimer <= 0f || p.life <= 0f) {
+                        sim.roomClearingHandler.spawnActiveNoisemaker(p.x, p.y.coerceAtLeast(0.15f), p.z)
+                        pit.remove()
+                    }
+                    continue
+                }
                 val bx = floor(p.x).toInt()
                 val by = floor(p.y).toInt()
                 val bz = floor(p.z).toInt()
@@ -1333,6 +1397,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                         }
                     } else {
                         sim.spawnBlockParticles(p.x, p.y, p.z, p.tileId, 4, 0f)
+                        tryDropRecoverableAmmo(p, p.x - p.vx * dt * 0.5f, p.y.coerceAtLeast(0.2f), p.z - p.vz * dt * 0.5f)
                     }
                     pit.remove()
                     continue
@@ -1360,6 +1425,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                             entityWidth = 1.35f * boss.def.scale,
                         )
                         applyDamageToBoss(boss, dmg, hitZone = bossZone, isCrit = p.isCrit)
+                        tryDropRecoverableAmmo(p, boss.x, boss.y + 0.35f, boss.z)
                         pit.remove()
                         continue
                     }
@@ -1420,6 +1486,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                         hitZone = zZone,
                         ammoVariant = if (p.kind == ProjectileKind.BULLET || p.kind == ProjectileKind.PELLET) p.ammoVariant else null,
                     )
+                    tryDropRecoverableAmmo(p, hitZombie.x, hitZombie.y + 0.3f, hitZombie.z)
                     pit.remove()
                     continue
                 }
@@ -1440,6 +1507,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                     } else {
                         awardRangedHitXp(p)
                         applyDamageToAnimal(hitAnimal, p.damage, hitZone = aZone, isCrit = p.isCrit)
+                        tryDropRecoverableAmmo(p, hitAnimal.x, hitAnimal.y + 0.3f, hitAnimal.z)
                     }
                     pit.remove()
                     continue
@@ -1549,6 +1617,22 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 }
             }
             if (s.radius >= s.maxRadius) sit.remove()
+        }
+    }
+
+    private fun tryDropRecoverableAmmo(p: Projectile, x: Float, y: Float, z: Float) {
+        when (p.kind) {
+            ProjectileKind.WOOD_ARROW -> {
+                if (sim.rng.nextFloat() < 0.72f) {
+                    sim.spawnLootDrop(x, y, z, ItemId.WOOD_ARROW, 1)
+                }
+            }
+            ProjectileKind.STEEL_BOLT -> {
+                if (sim.rng.nextFloat() < 0.78f) {
+                    sim.spawnLootDrop(x, y, z, ItemId.STEEL_BOLT, 1)
+                }
+            }
+            else -> Unit
         }
     }
 }

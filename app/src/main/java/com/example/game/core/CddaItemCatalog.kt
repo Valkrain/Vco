@@ -1225,6 +1225,17 @@ object CddaItemCatalog {
         ItemDef(ItemId.SHOTGUN_HULL, "Shotgun Hull", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFFDC2626.toInt(), secondaryColor = 0xFFC89E44.toInt(), iconStyle = IconStyle.SHOTGUN_HULL, scope = ContentScope.CDDA),
         ItemDef(ItemId.CHARCOAL_TABS, "Charcoal Tabs", ItemCategory.FOOD, maxStack = 16, primaryColor = 0xFF84CC16.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.CHARCOAL_TABS, scope = ContentScope.CDDA),
         ItemDef(ItemId.ANTIPARASITIC_MEDS, "Antiparasitic Meds", ItemCategory.FOOD, maxStack = 12, primaryColor = 0xFFA855F7.toInt(), secondaryColor = 0xFFE2E8F0.toInt(), iconStyle = IconStyle.ANTIPARASITIC_MEDS, scope = ContentScope.CDDA),
+        // Room-Clearing & Breaching Gear (605..614)
+        ItemDef(ItemId.PISTOL_HOLSTER, "Pistol Holster", ItemCategory.ARMOR, maxStack = 1, primaryColor = 0xFF6B4423.toInt(), secondaryColor = 0xFF3E2716.toInt(), iconStyle = IconStyle.PISTOL_HOLSTER, scope = ContentScope.CDDA),
+        ItemDef(ItemId.UTILITY_SHEATH, "Utility Sheath", ItemCategory.ARMOR, maxStack = 1, primaryColor = 0xFF4F5D4B.toInt(), secondaryColor = 0xFF283226.toInt(), iconStyle = IconStyle.UTILITY_SHEATH, scope = ContentScope.CDDA),
+        ItemDef(ItemId.MOLOTOV_COCKTAIL, "Molotov Cocktail", ItemCategory.WEAPON, maxStack = 8, attackDamage = 4.0f, primaryColor = 0xFFF97316.toInt(), secondaryColor = 0xFF5D9468.toInt(), iconStyle = IconStyle.MOLOTOV_COCKTAIL, scope = ContentScope.CDDA),
+        ItemDef(ItemId.SMOKE_GRENADE, "Smoke Grenade", ItemCategory.WEAPON, maxStack = 8, attackDamage = 2.0f, primaryColor = 0xFF64748B.toInt(), secondaryColor = 0xFFCBD5E1.toInt(), iconStyle = IconStyle.SMOKE_GRENADE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.WINDUP_NOISEMAKER, "Wind-Up Noisemaker", ItemCategory.TOOL, maxStack = 8, primaryColor = 0xFFF59E0B.toInt(), secondaryColor = 0xFF475569.toInt(), iconStyle = IconStyle.WINDUP_NOISEMAKER, scope = ContentScope.CDDA),
+        ItemDef(ItemId.C4_BREACHING_CHARGE, "C4 Breaching Charge", ItemCategory.WEAPON, maxStack = 4, primaryColor = 0xFFD6C7A1.toInt(), secondaryColor = 0xFFEF4444.toInt(), iconStyle = IconStyle.C4_BREACHING_CHARGE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.SURVIVAL_LONGBOW, "Survival Longbow", ItemCategory.WEAPON, maxStack = 1, attackDamage = 9.0f, primaryColor = 0xFF9C6D46.toInt(), secondaryColor = 0xFFE2D4B7.toInt(), iconStyle = IconStyle.SURVIVAL_LONGBOW, scope = ContentScope.CDDA),
+        ItemDef(ItemId.COMPOUND_CROSSBOW, "Compound Crossbow", ItemCategory.WEAPON, maxStack = 1, attackDamage = 13.5f, primaryColor = 0xFF334155.toInt(), secondaryColor = 0xFFF59E0B.toInt(), iconStyle = IconStyle.COMPOUND_CROSSBOW, scope = ContentScope.CDDA),
+        ItemDef(ItemId.WOOD_ARROW, "Wood Arrow", ItemCategory.MATERIAL, maxStack = 48, primaryColor = 0xFF9C6D46.toInt(), secondaryColor = 0xFFEF4444.toInt(), iconStyle = IconStyle.WOOD_ARROW, scope = ContentScope.CDDA),
+        ItemDef(ItemId.STEEL_BOLT, "Steel Crossbow Bolt", ItemCategory.MATERIAL, maxStack = 48, primaryColor = 0xFF94A3B8.toInt(), secondaryColor = 0xFF22D3EE.toInt(), iconStyle = IconStyle.STEEL_BOLT, scope = ContentScope.CDDA),
     ) + BionicId.entries.map { b ->
         ItemDef(
             id = b.itemId,

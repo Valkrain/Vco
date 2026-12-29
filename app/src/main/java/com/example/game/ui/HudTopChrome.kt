@@ -6,6 +6,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Gamepad
+import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.MedicalServices
@@ -56,6 +59,7 @@ import com.example.R
 import com.example.game.HudDrawer
 import com.example.game.core.CameraMode
 import com.example.game.core.CompassHudState
+import com.example.game.core.ContextActionKind
 import com.example.game.core.FishingStateKind
 import com.example.game.core.GameCommand
 import com.example.game.core.HudSnapshot
@@ -858,8 +862,7 @@ internal fun BoxScope.HudTopChrome(
     val activePlacement = hud.activeBlueprintPlacement
     val targetedFurniture = hud.targetedFurnitureActions
     val tac = hud.tacticalHud
-    val showCddaTacticalRow = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG &&
-        (tac.isGrabbed || tac.heldGunJammed || tac.canPeekHere || tac.isPeeking || tac.heldWeaponReachTiles >= 2)
+    val showCddaTacticalRow = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG
     if (activePlacement != null) {
         CddaBlueprintPlacementBanner(
             placement = activePlacement,
@@ -868,7 +871,7 @@ internal fun BoxScope.HudTopChrome(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 96.dp),
         )
-    } else if (hud.contextPrompt != null || targetedFurniture != null || showCddaTacticalRow) {
+    } else if (hud.contextPrompt != null || hud.secondaryContextPrompt != null || targetedFurniture != null || showCddaTacticalRow) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -878,6 +881,9 @@ internal fun BoxScope.HudTopChrome(
         ) {
             if (showCddaTacticalRow) {
                 Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -942,6 +948,124 @@ internal fun BoxScope.HudTopChrome(
                             )
                         }
                     }
+                    // Strictly visible ONLY while wearing a backpack
+                    if (tac.isWearingBackpack) {
+                        Row(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(ObsidianSlatePanel.copy(alpha = 0.94f))
+                                .border(1.5.dp, SolarGold, RoundedCornerShape(24.dp))
+                                .testTag("cdda_drop_pack_button")
+                                .clickable { onCommand(GameCommand.DropBackpack) }
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.hud_drop_pack),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = SolarGold,
+                            )
+                        }
+                    }
+                    if (tac.wearingHolster) {
+                        Row(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(ObsidianSlatePanel.copy(alpha = 0.94f))
+                                .border(1.5.dp, VoidEmerald, RoundedCornerShape(24.dp))
+                                .testTag("cdda_holster_button")
+                                .clickable { onCommand(GameCommand.QuickDrawHolster) }
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = tac.holsteredItemName.ifBlank { stringResource(R.string.hud_holster) },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = VoidEmerald,
+                            )
+                        }
+                    }
+                    if (tac.wearingSheath) {
+                        Row(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(ObsidianSlatePanel.copy(alpha = 0.94f))
+                                .border(1.5.dp, VoidEmerald, RoundedCornerShape(24.dp))
+                                .testTag("cdda_sheath_button")
+                                .clickable { onCommand(GameCommand.QuickDrawSheath) }
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = tac.sheathedItemName.ifBlank { stringResource(R.string.hud_sheath) },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = VoidEmerald,
+                            )
+                        }
+                    }
+                    // Close-quarters Shove
+                    Row(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(ObsidianSlatePanel.copy(alpha = if (tac.shoveCooldown > 0f) 0.55f else 0.94f))
+                            .border(
+                                1.5.dp,
+                                if (tac.shoveCooldown > 0f) MutedMist else Color(0xFFF97316),
+                                RoundedCornerShape(24.dp),
+                            )
+                            .testTag("cdda_shove_button")
+                            .clickable(enabled = tac.shoveCooldown <= 0f) { onCommand(GameCommand.PerformShove) }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.hud_shove),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (tac.shoveCooldown > 0f) MutedMist else Color(0xFFF97316),
+                        )
+                    }
+                    // Active Block / Timed Parry guard toggle
+                    Row(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(if (tac.isBlocking) Color(0xFF0E7490) else ObsidianSlatePanel.copy(alpha = 0.94f))
+                            .border(
+                                if (tac.isBlocking) 2.dp else 1.5.dp,
+                                Color(0xFF22D3EE),
+                                RoundedCornerShape(24.dp),
+                            )
+                            .testTag("cdda_block_button")
+                            .clickable { onCommand(GameCommand.ToggleBlock) }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (tac.isBlocking) stringResource(R.string.hud_blocking) else stringResource(R.string.hud_block),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (tac.isBlocking) CrispIvory else Color(0xFF22D3EE),
+                        )
+                    }
+                    if (tac.armedC4Count > 0) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF7C2D12))
+                                .border(1.5.dp, Color(0xFFF97316), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("cdda_c4_armed_badge"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.hud_c4_armed, tac.armedC4Count),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CrispIvory,
+                            )
+                        }
+                    }
                     if (tac.heldWeaponReachTiles >= 2) {
                         Box(
                             modifier = Modifier
@@ -960,7 +1084,7 @@ internal fun BoxScope.HudTopChrome(
                     }
                 }
             }
-            if (hud.contextPrompt != null || targetedFurniture != null) {
+            if (hud.contextPrompt != null || hud.secondaryContextPrompt != null || targetedFurniture != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1006,7 +1130,12 @@ internal fun BoxScope.HudTopChrome(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Icon(Icons.Rounded.LocalGasStation, contentDescription = null, tint = SolarGold, modifier = Modifier.size(18.dp))
+                                val secIcon = if (prompt.kind == ContextActionKind.LISTEN_DOOR) {
+                                    Icons.Rounded.Hearing
+                                } else {
+                                    Icons.Rounded.LocalGasStation
+                                }
+                                Icon(secIcon, contentDescription = null, tint = SolarGold, modifier = Modifier.size(18.dp))
                                 Text(prompt.text.asString(), style = MaterialTheme.typography.labelLarge, color = SolarGold)
                             }
                         }

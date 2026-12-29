@@ -27,15 +27,28 @@ data class SmokeExposureState(
     val isCoughing: Boolean = false,
 )
 
+/** Persistent smoke cloud emitted by smoke grenades or Smoker zombies. */
+data class ActiveSmokeCloud(
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val radius: Float = 4.6f,
+    val peakDensity: Float = 0.92f,
+    val remainingSec: Float = 22.0f,
+    val totalDurationSec: Float = 22.0f,
+)
+
 /**
  * Bounded hybrid fire spread & indoor smoke hazard engine for Cataclysm v4.
  * - Real destructive spread across flammable wood/foliage/furniture/barricade blocks.
  * - Stone, concrete, brick, metal, dirt, and water act as natural firebreaks.
  * - Active burning cell set and per-tick spread count are strictly capped for mobile frame rate.
  * - Enclosed indoor smoke lingers thicker and causes coughing/inhalation harm unless wearing a Gas Mask.
+ * - Also tracks bounded tactical/Smoker smoke clouds that obscure zombie sightlines and drift with wind.
  */
 class CddaFireAndSmokeEngine {
     val activeFires: LinkedHashMap<ContainerCoord, ActiveFireCell> = LinkedHashMap()
+    val activeSmokeClouds: MutableList<ActiveSmokeCloud> = ArrayList()
 
     /** Cooldown accumulator between spread pulses. */
     private var spreadAccumSec: Float = 0f
@@ -46,9 +59,78 @@ class CddaFireAndSmokeEngine {
 
     fun reset() {
         activeFires.clear()
+        activeSmokeClouds.clear()
         spreadAccumSec = 0f
         coughAccumSec = 0f
         lastSmokeExposure = SmokeExposureState()
+    }
+
+    /** Spawns a bounded persistent smoke cloud (used by smoke grenades and Smoker zombies). */
+    fun spawnSmokeCloud(
+        x: Float,
+        y: Float,
+        z: Float,
+        radius: Float = 4.6f,
+        durationSec: Float = 22.0f,
+        peakDensity: Float = 0.92f,
+    ) {
+        if (activeSmokeClouds.size >= MAX_SMOKE_CLOUDS) {
+            activeSmokeClouds.removeAt(0)
+        }
+        val dur = durationSec.coerceAtLeast(2.0f)
+        activeSmokeClouds += ActiveSmokeCloud(
+            x = x,
+            y = y,
+            z = z,
+            radius = radius.coerceIn(1.8f, 7.5f),
+            peakDensity = peakDensity.coerceIn(0.25f, 1.0f),
+            remainingSec = dur,
+            totalDurationSec = dur,
+        )
+    }
+
+    /** Advances persistent smoke clouds with gentle wind drift and fade-out. */
+    fun tickSmokeClouds(
+        dtSeconds: Float,
+        windDirX: Float = 0f,
+        windDirZ: Float = 0f,
+        windSpeedMps: Float = 0f,
+    ) {
+        if (dtSeconds <= 0f || activeSmokeClouds.isEmpty()) return
+        val drift = (windSpeedMps * 0.045f).coerceIn(0f, 0.45f) * dtSeconds
+        val it = activeSmokeClouds.listIterator()
+        while (it.hasNext()) {
+            val c = it.next()
+            val nextRem = c.remainingSec - dtSeconds
+            if (nextRem <= 0f) {
+                it.remove()
+            } else {
+                it.set(
+                    c.copy(
+                        x = c.x + windDirX * drift,
+                        z = c.z + windDirZ * drift,
+                        remainingSec = nextRem,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Samples smoke density contributed strictly by tactical/Smoker smoke clouds at a world point. */
+    fun sampleSmokeCloudDensityAt(wx: Float, wy: Float, wz: Float): Float {
+        if (activeSmokeClouds.isEmpty()) return 0f
+        var sum = 0f
+        for (c in activeSmokeClouds) {
+            val dx = wx - c.x
+            val dy = (wy - c.y) * 1.15f
+            val dz = wz - c.z
+            val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist >= c.radius) continue
+            val lifeFade = (c.remainingSec / (c.totalDurationSec * 0.25f).coerceAtLeast(1f)).coerceIn(0.15f, 1f)
+            val falloff = (1f - dist / c.radius).coerceIn(0f, 1f)
+            sum += c.peakDensity * falloff * lifeFade
+        }
+        return sum.coerceIn(0f, 1f)
     }
 
     /** Attempts to ignite a flammable coordinate if within bounded active cap. */
@@ -152,7 +234,7 @@ class CddaFireAndSmokeEngine {
     }
 
     /**
-     * Evaluates smoke density at player head height from nearby active fires or campfires.
+     * Evaluates smoke density at player head height from nearby active fires, campfires, or tactical smoke clouds.
      * Enclosed indoor rooms retain thicker smoke that dissipates slowly.
      */
     fun sampleSmokeExposure(
@@ -196,7 +278,8 @@ class CddaFireAndSmokeEngine {
             }
         }
         val envFactor = if (isIndoors) 1.55f else 0.72f
-        val density = (raw * envFactor).coerceIn(0f, 1f)
+        val cloudDensity = sampleSmokeCloudDensityAt(playerX, playerY, playerZ)
+        val density = (raw * envFactor + cloudDensity).coerceIn(0f, 1f)
         val protected = wornFilterDefense >= GAS_MASK_THRESHOLD
         val coughing = density >= COUGH_DENSITY_THRESHOLD && !protected
         lastSmokeExposure = SmokeExposureState(
@@ -244,6 +327,7 @@ class CddaFireAndSmokeEngine {
 
     companion object {
         const val MAX_ACTIVE_FIRES = 48
+        const val MAX_SMOKE_CLOUDS = 16
         const val MAX_SPREADS_PER_TICK = 2
         const val SPREAD_INTERVAL_SECONDS = 3.5f
         const val DEFAULT_BURN_DURATION_SEC = 14f

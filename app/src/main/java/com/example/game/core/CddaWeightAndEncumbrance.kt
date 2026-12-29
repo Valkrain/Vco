@@ -671,5 +671,16 @@ object CddaWeightAndEncumbrance {
         ItemId.ITEM_DARKNESS_SENSOR to ItemPhysicalSpec(850, 950),
         ItemId.ITEM_MOTION_SENSOR to ItemPhysicalSpec(920, 1_050),
         ItemId.ITEM_TIMER_RELAY to ItemPhysicalSpec(980, 1_100),
+        // Room-Clearing & Breaching Gear (605..614)
+        ItemId.PISTOL_HOLSTER to ItemPhysicalSpec(260, 320),
+        ItemId.UTILITY_SHEATH to ItemPhysicalSpec(220, 260),
+        ItemId.MOLOTOV_COCKTAIL to ItemPhysicalSpec(640, 520),
+        ItemId.SMOKE_GRENADE to ItemPhysicalSpec(460, 340),
+        ItemId.WINDUP_NOISEMAKER to ItemPhysicalSpec(310, 260),
+        ItemId.C4_BREACHING_CHARGE to ItemPhysicalSpec(780, 480),
+        ItemId.SURVIVAL_LONGBOW to ItemPhysicalSpec(1_050, 1_650),
+        ItemId.COMPOUND_CROSSBOW to ItemPhysicalSpec(2_850, 2_400),
+        ItemId.WOOD_ARROW to ItemPhysicalSpec(38, 28),
+        ItemId.STEEL_BOLT to ItemPhysicalSpec(46, 26),
     )
 }

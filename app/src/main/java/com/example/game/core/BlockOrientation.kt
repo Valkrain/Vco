@@ -24,6 +24,7 @@ object BlockOrientation {
     const val DOOR_LATCH_BIT = 0x02
     const val DOOR_LOCKED_BIT = 0x04
     const val DOOR_BARRICADED_BIT = 0x08
+    const val DOOR_UPPER_HALF_BIT = 0x40
 
     fun isDoorOpenBit(state: Int): Boolean = (state and DOOR_OPEN_BIT) != 0
 
@@ -32,6 +33,11 @@ object BlockOrientation {
     fun isDoorLockedBit(state: Int): Boolean = (state and DOOR_LOCKED_BIT) != 0
 
     fun isDoorBarricadedBit(state: Int): Boolean = (state and DOOR_BARRICADED_BIT) != 0
+
+    fun isDoorUpperHalf(state: Int): Boolean = (state and DOOR_UPPER_HALF_BIT) != 0
+
+    fun withDoorUpperHalf(state: Int, upper: Boolean): Int =
+        if (upper) (state or DOOR_UPPER_HALF_BIT) else (state and DOOR_UPPER_HALF_BIT.inv())
 
     fun withDoorLatched(state: Int, latched: Boolean): Int =
         if (latched) (state or DOOR_LATCH_BIT) and DOOR_OPEN_BIT.inv() else state and DOOR_LATCH_BIT.inv()

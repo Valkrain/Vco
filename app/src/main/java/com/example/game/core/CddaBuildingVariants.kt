@@ -61,13 +61,15 @@ object CddaBuildingVariants {
         }
 
         /**
-         * Places a properly rotated door block with [stateBits] (open/latch/locked/barricaded)
-         * and clears the upper doorway block (`y + 1`) to AIR.
+         * Places a solid two-block-tall rotated door spanning [y] (lower half) and `[y] + 1` (upper half)
+         * with synchronized [stateBits] (open/latch/locked/barricaded).
          */
         fun putDoor(u: Int, y: Int, v: Int, doorBlock: Byte, localFacing: Int, stateBits: Int = 0) {
             if (u !in 0 until sizeU || v !in 0 until sizeV) return
-            putOriented(u, y, v, doorBlock, localFacing, stateBits)
-            put(u, y + 1, v, BlockId.AIR)
+            val lowerBits = BlockOrientation.withDoorUpperHalf(stateBits, false)
+            val upperBits = BlockOrientation.withDoorUpperHalf(stateBits, true)
+            putOriented(u, y, v, doorBlock, localFacing, lowerBits)
+            putOriented(u, y + 1, v, doorBlock, localFacing, upperBits)
         }
 
         /**

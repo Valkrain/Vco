@@ -155,8 +155,19 @@ object CddaTileId {
     const val BATHTUB_PORCELAIN = 400
     const val DESK_TOP = 401
     const val CEILING_LAMP_GLOW = 402
+    // Dedicated Screamer & Smoker zombie textures (403..412)
+    const val ZOMBIE_SCREAMER_FACE = 403
+    const val ZOMBIE_SCREAMER_SKIN = 404
+    const val ZOMBIE_SCREAMER_TORSO = 405
+    const val ZOMBIE_SCREAMER_PANTS = 406
+    const val ZOMBIE_SCREAMER_THROAT = 407
+    const val ZOMBIE_SMOKER_FACE = 408
+    const val ZOMBIE_SMOKER_SKIN = 409
+    const val ZOMBIE_SMOKER_TORSO = 410
+    const val ZOMBIE_SMOKER_PANTS = 411
+    const val ZOMBIE_SMOKER_COAL = 412
     const val FIRST = 256
-    const val LAST = 402
+    const val LAST = 412
 }
 
 /** Content scope separates fantasy Skyblock/Survival content from grounded CDDA urban content. */

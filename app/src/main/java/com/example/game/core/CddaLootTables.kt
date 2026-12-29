@@ -154,6 +154,11 @@ object CddaLootTables {
             PoolEntry(ItemId.SERUM_ALPHA, 1, 1, 6),
             PoolEntry(ItemId.SERUM_MEDICAL, 1, 1, 6),
             PoolEntry(ItemId.PURIFIER_VIAL, 1, 1, 8),
+            PoolEntry(ItemId.C4_BREACHING_CHARGE, 1, 2, 7),
+            PoolEntry(ItemId.SMOKE_GRENADE, 1, 2, 9),
+            PoolEntry(ItemId.COMPOUND_CROSSBOW, 1, 1, 5),
+            PoolEntry(ItemId.STEEL_BOLT, 6, 12, 9),
+            PoolEntry(ItemId.PISTOL_HOLSTER, 1, 1, 7),
         )
         BlockId.COMPUTER_TERMINAL -> listOf(
             PoolEntry(ItemId.CIRCUIT_BOARD, 2, 4, 20),
@@ -211,6 +216,8 @@ object CddaLootTables {
             PoolEntry(ItemId.ITEM_BATTERY_BANK, 1, 1, 4),
             PoolEntry(ItemId.SCREWDRIVER, 1, 1, 11),
             PoolEntry(ItemId.COOKING_POT, 1, 1, 5),
+            PoolEntry(ItemId.UTILITY_SHEATH, 1, 1, 7),
+            PoolEntry(ItemId.WINDUP_NOISEMAKER, 1, 2, 7),
         )
         BlockId.STORE_SHELF -> listOf(
             PoolEntry(ItemId.CANNED_FOOD, 1, 3, 22),
@@ -278,6 +285,14 @@ object CddaLootTables {
             PoolEntry(ItemId.STEEL_HELMET, 1, 1, 6),
             PoolEntry(ItemId.METAL_CANTEEN, 1, 1, 8),
             PoolEntry(ItemId.SCREWDRIVER, 1, 1, 7),
+            PoolEntry(ItemId.PISTOL_HOLSTER, 1, 1, 8),
+            PoolEntry(ItemId.UTILITY_SHEATH, 1, 1, 8),
+            PoolEntry(ItemId.SMOKE_GRENADE, 1, 2, 9),
+            PoolEntry(ItemId.MOLOTOV_COCKTAIL, 1, 2, 7),
+            PoolEntry(ItemId.WINDUP_NOISEMAKER, 1, 2, 7),
+            PoolEntry(ItemId.SURVIVAL_LONGBOW, 1, 1, 5),
+            PoolEntry(ItemId.WOOD_ARROW, 6, 14, 9),
+            PoolEntry(ItemId.STEEL_BOLT, 4, 10, 7),
         )
         else -> when (district) {
             UrbanDistrict.INDUSTRIAL -> listOf(

@@ -519,6 +519,214 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
         }
     }
 
+    fun tryThrowMolotov(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Boolean {
+        if (sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return false
+        }
+        val held = sim.slots[sim.selectedHotbarIndex]
+        if (held.itemId != ItemId.MOLOTOV_COCKTAIL || held.count <= 0) return false
+        val profile = com.example.game.core.CombatSkillResolver.rangedProfile(ItemId.FRAG_GRENADE, sim.skills)
+        val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.001f)
+        val ndx = dx / len; val ndy = dy / len; val ndz = dz / len
+        val speed = 13.5f * profile.velocityMultiplier
+        val m = Projectile(
+            x = ox + ndx * 0.6f, y = oy + ndy * 0.6f, z = oz + ndz * 0.6f,
+            vx = ndx * speed, vy = ndy * speed + 2.5f, vz = ndz * speed,
+            damage = 14f * profile.damageMultiplier,
+            life = 3.2f,
+            tileId = TileId.SWATCH_FIRE,
+            fromPlayer = true,
+            gravity = 13.5f,
+            kind = ProjectileKind.MOLOTOV,
+            fuseTimer = 2.6f,
+            bouncesLeft = 0,
+            sourceItemId = ItemId.MOLOTOV_COCKTAIL,
+        )
+        m.recordTrailPoint(m.x, m.y, m.z)
+        sim.projectiles.add(m)
+        sim.adjustSkillXp(com.example.game.core.SkillId.THROWING, 5, announce = false)
+        consumeOne(held)
+        sim.swingProgress = 1f
+        sim.audio.playSword()
+        return true
+    }
+
+    fun detonateMolotov(p: Projectile) {
+        val bx = kotlin.math.floor(p.x).toInt()
+        val by = kotlin.math.floor(p.y).toInt()
+        val bz = kotlin.math.floor(p.z).toInt()
+        sim.farmingAndFireSystem.spawnMolotovSplash(bx, by, bz)
+        sim.spawnBlockParticles(p.x, p.y + 0.2f, p.z, TileId.FIRE, 20, 1.0f)
+        sim.audio.playHit(com.example.game.core.SoundKind.GLASS)
+        sim.zombieAndStealthSystem.emitNoise(p.x, p.y, p.z, 48f)
+        val burnRadius = 2.8f
+        for (z in sim.zombieAndStealthSystem.zombies.toList()) {
+            val d = sqrt((z.x - p.x) * (z.x - p.x) + (z.y + 0.7f - p.y) * (z.y + 0.7f - p.y) + (z.z - p.z) * (z.z - p.z))
+            if (d <= burnRadius) {
+                val falloff = (1f - d / burnRadius).coerceIn(0.3f, 1f)
+                sim.zombieAndStealthSystem.damageZombie(z, p.damage * falloff)
+            }
+        }
+        sim.showToast("Molotov shattered — fire spreading!", 0xFFF97316)
+    }
+
+    fun tryThrowSmokeGrenade(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Boolean {
+        if (sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return false
+        }
+        val held = sim.slots[sim.selectedHotbarIndex]
+        if (held.itemId != ItemId.SMOKE_GRENADE || held.count <= 0) return false
+        val profile = com.example.game.core.CombatSkillResolver.rangedProfile(ItemId.FRAG_GRENADE, sim.skills)
+        val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.001f)
+        val ndx = dx / len; val ndy = dy / len; val ndz = dz / len
+        val speed = 13.0f * profile.velocityMultiplier
+        val g = Projectile(
+            x = ox + ndx * 0.6f, y = oy + ndy * 0.6f, z = oz + ndz * 0.6f,
+            vx = ndx * speed, vy = ndy * speed + 2.4f, vz = ndz * speed,
+            damage = 0f,
+            life = 3.4f,
+            tileId = TileId.COBBLE,
+            fromPlayer = true,
+            gravity = 13.5f,
+            kind = ProjectileKind.SMOKE_CANISTER,
+            fuseTimer = 1.1f,
+            bouncesLeft = 2,
+            sourceItemId = ItemId.SMOKE_GRENADE,
+        )
+        g.recordTrailPoint(g.x, g.y, g.z)
+        sim.projectiles.add(g)
+        sim.adjustSkillXp(com.example.game.core.SkillId.THROWING, 4, announce = false)
+        consumeOne(held)
+        sim.swingProgress = 1f
+        sim.audio.playSword()
+        return true
+    }
+
+    fun detonateSmokeCanister(p: Projectile) {
+        sim.farmingAndFireSystem.spawnTacticalSmokeCloud(
+            x = p.x,
+            y = p.y.coerceAtLeast(0.2f),
+            z = p.z,
+            radius = com.example.game.core.CddaRoomClearingRules.SMOKE_GRENADE_RADIUS,
+            durationSec = com.example.game.core.CddaRoomClearingRules.SMOKE_GRENADE_DURATION_SEC,
+            peakDensity = 0.94f,
+        )
+        sim.audio.playLeverClick()
+        sim.zombieAndStealthSystem.emitNoise(p.x, p.y, p.z, 22f)
+        sim.showToast("Smoke screen deployed — sightlines blocked!", 0xFF94A3B8)
+    }
+
+    fun tryThrowNoisemaker(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Boolean {
+        if (sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return false
+        }
+        val held = sim.slots[sim.selectedHotbarIndex]
+        if (held.itemId != ItemId.WINDUP_NOISEMAKER || held.count <= 0) return false
+        val profile = com.example.game.core.CombatSkillResolver.rangedProfile(ItemId.FRAG_GRENADE, sim.skills)
+        val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.001f)
+        val ndx = dx / len; val ndy = dy / len; val ndz = dz / len
+        val speed = 12.0f * profile.velocityMultiplier
+        val n = Projectile(
+            x = ox + ndx * 0.6f, y = oy + ndy * 0.6f, z = oz + ndz * 0.6f,
+            vx = ndx * speed, vy = ndy * speed + 2.2f, vz = ndz * speed,
+            damage = 0f,
+            life = 3.0f,
+            tileId = TileId.GOLD_BLOCK,
+            fromPlayer = true,
+            gravity = 14.0f,
+            kind = ProjectileKind.NOISEMAKER,
+            fuseTimer = 1.6f,
+            bouncesLeft = 1,
+            sourceItemId = ItemId.WINDUP_NOISEMAKER,
+        )
+        n.recordTrailPoint(n.x, n.y, n.z)
+        sim.projectiles.add(n)
+        sim.adjustSkillXp(com.example.game.core.SkillId.THROWING, 4, announce = false)
+        consumeOne(held)
+        sim.swingProgress = 1f
+        sim.audio.playLeverClick()
+        return true
+    }
+
+    /** Fires the silent Survival Longbow (Wood Arrow, 11 dB) or Compound Crossbow (Steel Bolt, 14 dB). */
+    fun tryFireCddaBowOrCrossbow(
+        itemId: Int,
+        ox: Float,
+        oy: Float,
+        oz: Float,
+        dx: Float,
+        dy: Float,
+        dz: Float,
+    ): Boolean {
+        if (sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return false
+        }
+        val isCrossbow = itemId == ItemId.COMPOUND_CROSSBOW
+        if (!isCrossbow && itemId != ItemId.SURVIVAL_LONGBOW) return false
+        if (sim.bowCooldown > 0f) return false
+
+        val ammoId = if (isCrossbow) ItemId.STEEL_BOLT else ItemId.WOOD_ARROW
+        if (InventoryOps.countOf(sim.slots, ammoId) <= 0) {
+            sim.showToast("Out of ${ItemRegistry.nameOf(ammoId)}!", 0xFFF59E0B)
+            return false
+        }
+        if (!InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(ammoId, 1)))) return false
+
+        val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.001f)
+        val ndx = dx / len; val ndy = dy / len; val ndz = dz / len
+        val profile = com.example.game.core.CombatSkillResolver.rangedProfile(ItemId.BOW, sim.skills)
+        val baseDmg = if (isCrossbow) 16.5f else 11.5f
+        val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
+            baseDmg, profile.damageMultiplier, profile.critChance + if (isCrossbow) 0.08f else 0.04f, profile.critMultiplier, sim.rng,
+        )
+        val speed = (if (isCrossbow) 36f else 27f) * profile.velocityMultiplier
+        val proj = Projectile(
+            x = ox + ndx * 0.65f,
+            y = oy + ndy * 0.65f - 0.03f,
+            z = oz + ndz * 0.65f,
+            vx = ndx * speed,
+            vy = ndy * speed + if (isCrossbow) 0.7f else 1.5f,
+            vz = ndz * speed,
+            damage = dmg,
+            life = 3.5f,
+            tileId = if (isCrossbow) TileId.MAT_WORN_STEEL else TileId.SWATCH_WOOD,
+            fromPlayer = true,
+            gravity = if (isCrossbow) 5.5f else 9.5f,
+            kind = if (isCrossbow) ProjectileKind.STEEL_BOLT else ProjectileKind.WOOD_ARROW,
+            sourceItemId = itemId,
+            isCrit = crit,
+        )
+        proj.recordTrailPoint(proj.x, proj.y, proj.z)
+        sim.projectiles.add(proj)
+
+        // Quiet stealth noise: well below firearms (78-94 dB)
+        val noiseDb = if (isCrossbow) 14f else 11f
+        sim.zombieAndStealthSystem.emitNoise(proj.x, proj.y, proj.z, noiseDb)
+        sim.adjustSkillXp(com.example.game.core.SkillId.ARCHERY, if (isCrossbow) 4 else 6, announce = false)
+        sim.adjustSkillXp(com.example.game.core.SkillId.MARKSMANSHIP, 4, announce = false)
+        sim.adjustProficiencyXp(com.example.game.core.ProficiencyId.MARKSMANS_EYE, 3, announce = false)
+
+        val held = sim.slots[sim.selectedHotbarIndex]
+        if (held.itemId == itemId && held.durability > 0) {
+            val nd = held.durability - 1
+            sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
+                sim.showToast("${ItemRegistry.nameOf(itemId)} broke!", 0xFFEF4444)
+                InventorySlot()
+            } else {
+                held.copy(durability = nd)
+            }
+        }
+        sim.bowCooldown = (if (isCrossbow) 0.72f else 0.48f) * profile.cooldownMultiplier
+        sim.swingProgress = 1f
+        sim.audio.playSword()
+        sim.saveDirty = true
+        return true
+    }
+
     /** Returns true if the held item was recognized and handled as a scavenger utility or ration. */
     fun tryUseUtilityOrSupply(itemId: Int): Boolean {
         if (sim.isHandsOccupiedForTraversal()) {

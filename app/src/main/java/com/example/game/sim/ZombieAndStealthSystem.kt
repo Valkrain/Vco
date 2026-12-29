@@ -245,6 +245,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             if (!sim.world.inBounds(sx, sy, sz)) continue
             val b = sim.world.getBlock(sx, sy, sz)
             if (BlockRegistry.blocksSight(b)) return false
+            if (BlockId.isDoorBlock(b) && !sim.redstoneAndUtilitySystem.isDoorOpen(sx, sy, sz)) return false
             if (sim.farmingAndFireSystem.sampleSmokeDensityAt(sx + 0.5f, sy + 0.5f, sz + 0.5f) >= 0.55f) return false
         }
         return true
@@ -443,6 +444,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             if (z.attackCooldown > 0f) z.attackCooldown = (z.attackCooldown - dt).coerceAtLeast(0f)
             if (z.specialCooldown > 0f) z.specialCooldown = (z.specialCooldown - dt).coerceAtLeast(0f)
             if (z.bashCooldown > 0f) z.bashCooldown = (z.bashCooldown - dt).coerceAtLeast(0f)
+            if (z.staggerTimer > 0f) z.staggerTimer = (z.staggerTimer - dt).coerceAtLeast(0f)
             val prevTrapCd = zombieTrapCooldowns[z.id] ?: 0f
             if (prevTrapCd > 0f) {
                 val nextTrapCd = prevTrapCd - dt
@@ -643,6 +645,36 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         var moveDirZ = 0f
         var speed = 0f
 
+        // Staggered zombies cannot advance, attack, or trigger specials until they recover
+        if (z.staggerTimer > 0f) {
+            z.isMoving = false
+            z.vy = (z.vy - 22f * dt).coerceAtLeast(-20f)
+            val nextY = z.y + z.vy * dt
+            if (z.vy <= 0f && collidesZombie(z.x, nextY, z.z)) {
+                val groundCell = floor(nextY).toInt() + 1
+                if (!collidesZombie(z.x, groundCell.toFloat(), z.z)) z.y = groundCell.toFloat()
+                z.vy = 0f
+            } else if (z.vy > 0f && collidesZombie(z.x, nextY, z.z)) {
+                z.vy = 0f
+            } else {
+                z.y = nextY
+            }
+            return
+        }
+
+        // Smoker continuously billows choking ash smoke that blocks sightlines while active nearby
+        if (z.variant.emitsSmoke && z.specialCooldown <= 0f && (z.aiState == ZombieAiState.CHASING || distHoriz <= 14f)) {
+            z.specialCooldown = 4.5f
+            sim.farmingAndFireSystem.spawnTacticalSmokeCloud(
+                x = z.x,
+                y = z.y + 0.8f,
+                z = z.z,
+                radius = 3.6f,
+                durationSec = 10f,
+                peakDensity = 0.78f,
+            )
+        }
+
         when (z.aiState) {
             ZombieAiState.CHASING -> {
                 val tx = z.targetX - z.x
@@ -661,6 +693,15 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                     speed = z.variant.chaseSpeed
                 }
                 z.yaw = Math.toDegrees(atan2(dxP.toDouble(), (-dzP).toDouble())).toFloat()
+                // Screamer shriek: emits an 85 dB piercing alert calling nearby zombies and rattling unprotected ears
+                if (z.variant.shrieksAlert &&
+                    !z.body.isDestroyed(LimbZone.HEAD) &&
+                    distHoriz <= 14.5f &&
+                    abs(dyP) <= 5.0f &&
+                    z.specialCooldown <= 0f
+                ) {
+                    triggerScreamerShriek(z, distHoriz)
+                }
                 // Ranged mutant specials (Spitter acid glob & Shocker electric arc)
                 if (z.variant.spitsAcid &&
                     !z.body.isDestroyed(LimbZone.HEAD) &&
@@ -924,6 +965,26 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         emitNoise(z.x, z.y, z.z, 36f)
     }
 
+    /** Screamer piercing shriek: alerts nearby zombies with 85 dB noise and shocks unprotected player ears. */
+    private fun triggerScreamerShriek(z: ZombieEntityState, distHoriz: Float) {
+        z.specialCooldown = 9.5f
+        z.swingAnim = 1.0f
+        emitNoise(z.x, z.y + 1.4f, z.z, 85f, ignoreZombieId = z.id)
+        sim.spawnBlockParticles(z.x, z.y + 1.55f, z.z, TileId.MAT_CRIMSON_LACQUER, 10, 0.9f)
+        sim.audio.playHurt()
+        if (distHoriz <= 12f) {
+            if (sim.cddaSurvival.earplugsActive) {
+                sim.showToast("Screamer shriek muffled by your Earplugs!", 0xFF22D3EE)
+            } else {
+                sim.cddaSurvival.tinnitusSeconds = maxOf(sim.cddaSurvival.tinnitusSeconds, 5.5f)
+                    .coerceAtMost(com.example.game.core.CddaAcousticAndSensory.MAX_TINNITUS_SECONDS)
+                sim.cddaSurvival.pain = (sim.cddaSurvival.pain + 5f).coerceAtMost(100f)
+                sim.screenShake = maxOf(sim.screenShake, 0.36f)
+                sim.showToast("SCREAMER SHRIEK! Nearby zombies alerted & ears ringing!", 0xFFF43F5E)
+            }
+        }
+    }
+
     private fun isBlockedByNoStepUpObstacle(ax: Float, baseY: Float, az: Float): Boolean {
         val minX = floor(ax - ZOMBIE_HALF_WIDTH).toInt()
         val maxX = floor(ax + ZOMBIE_HALF_WIDTH).toInt()
@@ -1066,6 +1127,9 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         sim.signTexts.remove(packed)
         if (sim.activeSignCoord == packed) sim.activeSignCoord = null
         sim.world.setBlock(bx, by, bz, BlockId.AIR)
+        if (BlockId.isDoorBlock(bid)) {
+            sim.redstoneAndUtilitySystem.removePairedDoorHalf(bx, by, bz, bid)
+        }
         sim.worldInteractionSystem.resolveSupportCascade(listOf(Triple(bx, by, bz)))
         sim.reconcileWaterFlow(allowResumeExpand = true)
         if (BlockRegistry.isBuildingBlock(bid)) {
@@ -1105,22 +1169,28 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         if (dodged) return
 
         val atkMult = z.body.attackDamageMultiplier()
+        val rawDmg = z.variant.attackDamage * atkMult
+        val (defendedDmg, parried) = sim.roomClearingHandler.resolveIncomingMeleeDefense(z, rawDmg)
+        if (parried) return
+
         val hitKind = if (z.variant == ZombieVariant.BRUTE || z.variant == ZombieVariant.HULK) {
             com.example.game.core.DamageKind.BASH
         } else {
             com.example.game.core.DamageKind.CUT
         }
+        val wasBlocking = sim.isBlocking
         val hit = sim.applyCddaArmorMitigatedHit(
-            rawDamage = z.variant.attackDamage * atkMult,
+            rawDamage = defendedDmg,
             damageKind = hitKind,
-            bleedChance = z.variant.bleedChance,
-            heavyBleedChance = z.variant.heavyBleedChance,
-            deepBiteChance = z.variant.deepBiteChance,
-            bluntFractureBonus = if (z.variant.smashesHeavyWalls) 2.2f else if (z.variant.knocksBack && atkMult >= 0.65f) 1.5f else 0f,
+            bleedChance = if (wasBlocking) z.variant.bleedChance * 0.25f else z.variant.bleedChance,
+            heavyBleedChance = if (wasBlocking) 0f else z.variant.heavyBleedChance,
+            deepBiteChance = if (wasBlocking) 0f else z.variant.deepBiteChance,
+            bluntFractureBonus = if (wasBlocking) 0f else if (z.variant.smashesHeavyWalls) 2.2f else if (z.variant.knocksBack && atkMult >= 0.65f) 1.5f else 0f,
         )
         sim.syncScalarHealthFromLimbs()
-        sim.hitFlashAlpha = 0.68f
+        sim.hitFlashAlpha = if (wasBlocking) 0.28f else 0.68f
         val shake = when {
+            wasBlocking -> 0.14f
             z.variant == ZombieVariant.HULK -> 0.58f
             z.variant.knocksBack && atkMult >= 0.65f -> 0.42f
             else -> 0.22f
@@ -1129,7 +1199,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         sim.audio.playHurt()
         emitNoise(sim.playerX, sim.playerY, sim.playerZ, if (z.variant == ZombieVariant.HULK) 42f else 28f)
 
-        if (z.variant.grabsPlayer && z.body.canGrab()) {
+        if (!wasBlocking && z.variant.grabsPlayer && z.body.canGrab()) {
             sim.cddaSurvival.grabbedTimer = maxOf(sim.cddaSurvival.grabbedTimer, if (z.variant == ZombieVariant.HULK) 3.2f else 2.8f)
             sim.showToast("${z.variant.label} latched onto your ${hit.limb.label}!", 0xFFFB7185)
         } else if (hit.brokeLimb) {
@@ -1321,6 +1391,20 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             }
             z.variant == ZombieVariant.SPITTER && sim.rng.nextFloat() < 0.5f -> {
                 sim.spawnLootDrop(z.x, z.y + 0.4f, z.z, ItemId.ANTISEPTIC_VIAL, 1)
+            }
+            z.variant == ZombieVariant.SMOKER -> {
+                sim.farmingAndFireSystem.spawnTacticalSmokeCloud(
+                    x = z.x,
+                    y = z.y + 0.6f,
+                    z = z.z,
+                    radius = 4.6f,
+                    durationSec = 14f,
+                    peakDensity = 0.90f,
+                )
+                sim.spawnLootDrop(z.x, z.y + 0.4f, z.z, ItemId.COAL, 2)
+            }
+            z.variant == ZombieVariant.SCREAMER && sim.rng.nextFloat() < 0.45f -> {
+                sim.spawnLootDrop(z.x, z.y + 0.4f, z.z, ItemId.EARPLUGS, 1)
             }
             z.variant == ZombieVariant.BRUTE || sim.rng.nextFloat() < 0.22f -> {
                 val medDrop = if (sim.rng.nextFloat() < 0.5f) ItemId.PAINKILLERS else ItemId.BANDAGE

@@ -289,8 +289,18 @@ internal object VoxelShapeMeshers {
         val state = world.getBlockState(wx, wy, wz)
         val isOpen = (state and 1) != 0
         val facing = BlockOrientation.facingFromState(state)
+        val isUpper = BlockOrientation.isDoorUpperHalf(state) ||
+            (wy > world.minY && world.getBlock(wx, wy - 1, wz) == def.id)
+        val hasUpperAbove = !isUpper && wy < world.maxY && world.getBlock(wx, wy + 1, wz) == def.id
+        val handleTile = if (def.id == BlockId.WOOD_DOOR) TileId.MAT_BRASS else TileId.MAT_WORN_STEEL
+        val trimTile = when (def.id) {
+            BlockId.WOOD_DOOR -> CddaTileId.BENCH_WOOD
+            BlockId.REINFORCED_DOOR -> TileId.MAT_WORN_STEEL
+            else -> TileId.MAT_FORGED_IRON
+        }
+
         if (isOpen) {
-            // Swung 90 degrees open along its side hinge so the doorway center is passable
+            // Swung 90 degrees open along its side hinge so the doorway center is passable across both vertical blocks
             emitRotatedBox(
                 sink = sink,
                 wx = wx, wy = wy, wz = wz,
@@ -302,8 +312,18 @@ internal object VoxelShapeMeshers {
                 facing = facing,
                 backTile = def.topTile,
             )
+            // Waist-height lever/knob on lower half of swung door
+            if (!isUpper) {
+                emitRotatedBox(
+                    sink = sink, wx = wx, wy = wy, wz = wz,
+                    x0 = -0.04f, y0 = if (hasUpperAbove) 0.86f else 0.46f, z0 = 0.78f,
+                    x1 = 0.23f, y1 = if (hasUpperAbove) 0.94f else 0.56f, z1 = 0.88f,
+                    topTile = handleTile, sideTile = handleTile, bottomTile = handleTile, frontTile = handleTile,
+                    emissive = 0.06f, fullFaceUv = false, facing = facing,
+                )
+            }
         } else {
-            // Thin full-height doorway panel resting flush along the rear edge facing the player
+            // Solid full-width opaque door leaf resting flush along the rear edge facing the player
             emitRotatedBox(
                 sink = sink,
                 wx = wx, wy = wy, wz = wz,
@@ -315,67 +335,113 @@ internal object VoxelShapeMeshers {
                 facing = facing,
                 backTile = def.frontTile,
             )
-            // Interior sliding steel latch bar when a Reinforced Door is bolted shut
-            if (def.id == BlockId.REINFORCED_DOOR && BlockOrientation.isDoorLatchedBit(state)) {
+            // Architectural framing trim: kick-plate on lower half, solid cross-rail + top lintel on upper half
+            if (!isUpper) {
+                emitRotatedBox(
+                    sink = sink, wx = wx, wy = wy, wz = wz,
+                    x0 = 0.03f, y0 = 0.01f, z0 = -0.015f,
+                    x1 = 0.97f, y1 = 0.12f, z1 = 0.205f,
+                    topTile = trimTile, sideTile = trimTile, bottomTile = trimTile, frontTile = trimTile,
+                    emissive = 0f, fullFaceUv = false, facing = facing,
+                )
+                // Waist-height door handle / knob (sits near mid-door seam on 2-tall doors)
+                val handleY0 = if (hasUpperAbove) 0.86f else 0.45f
+                emitRotatedBox(
+                    sink = sink, wx = wx, wy = wy, wz = wz,
+                    x0 = 0.76f, y0 = handleY0, z0 = -0.045f,
+                    x1 = 0.90f, y1 = handleY0 + 0.08f, z1 = 0.235f,
+                    topTile = handleTile, sideTile = handleTile, bottomTile = handleTile, frontTile = handleTile,
+                    emissive = 0.08f, fullFaceUv = false, facing = facing,
+                )
+            } else {
+                // Solid upper horizontal brace & top lintel rail (completely opaque, zero window cutouts)
+                emitRotatedBox(
+                    sink = sink, wx = wx, wy = wy, wz = wz,
+                    x0 = 0.03f, y0 = 0.88f, z0 = -0.015f,
+                    x1 = 0.97f, y1 = 0.99f, z1 = 0.205f,
+                    topTile = trimTile, sideTile = trimTile, bottomTile = trimTile, frontTile = trimTile,
+                    emissive = 0f, fullFaceUv = false, facing = facing,
+                )
+                emitRotatedBox(
+                    sink = sink, wx = wx, wy = wy, wz = wz,
+                    x0 = 0.06f, y0 = 0.44f, z0 = -0.015f,
+                    x1 = 0.94f, y1 = 0.54f, z1 = 0.205f,
+                    topTile = trimTile, sideTile = trimTile, bottomTile = trimTile, frontTile = trimTile,
+                    emissive = 0f, fullFaceUv = false, facing = facing,
+                )
+            }
+
+            // Interior sliding steel latch bar when a Reinforced Door is bolted shut (drawn at waist height on lower half)
+            if (!isUpper && def.id == BlockId.REINFORCED_DOOR && BlockOrientation.isDoorLatchedBit(state)) {
+                val latchY = if (hasUpperAbove) 0.78f else 0.44f
                 emitRotatedBox(
                     sink = sink,
                     wx = wx, wy = wy, wz = wz,
-                    x0 = 0.12f, y0 = 0.44f, z0 = 0.1875f,
-                    x1 = 0.88f, y1 = 0.54f, z1 = 0.27f,
+                    x0 = 0.12f, y0 = latchY, z0 = 0.1875f,
+                    x1 = 0.88f, y1 = latchY + 0.10f, z1 = 0.27f,
                     topTile = TileId.MAT_BRASS, sideTile = TileId.MAT_WORN_STEEL, bottomTile = TileId.MAT_WORN_STEEL, frontTile = TileId.MAT_BRASS,
                     emissive = 0.15f,
                     fullFaceUv = false,
                     facing = facing,
                 )
             }
-            // Brass padlock plate visible on both faces when locked
+            // Brass padlock body on lower seam + steel shackle rising into upper seam when locked
             if (BlockOrientation.isDoorLockedBit(state)) {
-                emitRotatedBox(
-                    sink = sink,
-                    wx = wx, wy = wy, wz = wz,
-                    x0 = 0.72f, y0 = 0.36f, z0 = -0.05f,
-                    x1 = 0.87f, y1 = 0.52f, z1 = 0.24f,
-                    topTile = TileId.MAT_BRASS, sideTile = TileId.MAT_BRASS, bottomTile = TileId.MAT_WORN_STEEL, frontTile = TileId.MAT_BRASS,
-                    emissive = 0.12f,
-                    fullFaceUv = false,
-                    facing = facing,
-                )
-                emitRotatedBox(
-                    sink = sink,
-                    wx = wx, wy = wy, wz = wz,
-                    x0 = 0.75f, y0 = 0.52f, z0 = -0.03f,
-                    x1 = 0.84f, y1 = 0.59f, z1 = 0.22f,
-                    topTile = TileId.MAT_WORN_STEEL, sideTile = TileId.MAT_WORN_STEEL, bottomTile = TileId.MAT_WORN_STEEL, frontTile = TileId.MAT_WORN_STEEL,
-                    emissive = 0.05f,
-                    fullFaceUv = false,
-                    facing = facing,
-                )
+                if (!isUpper) {
+                    val lockY = if (hasUpperAbove) 0.80f else 0.36f
+                    emitRotatedBox(
+                        sink = sink,
+                        wx = wx, wy = wy, wz = wz,
+                        x0 = 0.71f, y0 = lockY, z0 = -0.055f,
+                        x1 = 0.88f, y1 = lockY + 0.17f, z1 = 0.245f,
+                        topTile = TileId.MAT_BRASS, sideTile = TileId.MAT_BRASS, bottomTile = TileId.MAT_WORN_STEEL, frontTile = TileId.MAT_BRASS,
+                        emissive = 0.12f,
+                        fullFaceUv = false,
+                        facing = facing,
+                    )
+                    if (!hasUpperAbove) {
+                        emitRotatedBox(
+                            sink = sink,
+                            wx = wx, wy = wy, wz = wz,
+                            x0 = 0.75f, y0 = lockY + 0.17f, z0 = -0.03f,
+                            x1 = 0.84f, y1 = lockY + 0.24f, z1 = 0.22f,
+                            topTile = TileId.MAT_WORN_STEEL, sideTile = TileId.MAT_WORN_STEEL, bottomTile = TileId.MAT_WORN_STEEL, frontTile = TileId.MAT_WORN_STEEL,
+                            emissive = 0.05f,
+                            fullFaceUv = false,
+                            facing = facing,
+                        )
+                    }
+                } else {
+                    emitRotatedBox(
+                        sink = sink,
+                        wx = wx, wy = wy, wz = wz,
+                        x0 = 0.75f, y0 = 0.0f, z0 = -0.035f,
+                        x1 = 0.84f, y1 = 0.09f, z1 = 0.225f,
+                        topTile = TileId.MAT_WORN_STEEL, sideTile = TileId.MAT_WORN_STEEL, bottomTile = TileId.MAT_WORN_STEEL, frontTile = TileId.MAT_WORN_STEEL,
+                        emissive = 0.05f,
+                        fullFaceUv = false,
+                        facing = facing,
+                    )
+                }
             }
-            // Heavy nailed timber cross-planks across both sides when barricaded
+            // Full-height nailed timber barricade planks spanning both lower and upper door halves
             if (BlockOrientation.isDoorBarricadedBit(state)) {
                 val plankTile = CddaTileId.BENCH_WOOD
                 val nailTile = TileId.MAT_FORGED_IRON
-                emitRotatedBox(
-                    sink = sink, wx = wx, wy = wy, wz = wz,
-                    x0 = -0.02f, y0 = 0.62f, z0 = -0.07f,
-                    x1 = 1.02f, y1 = 0.76f, z1 = 0.26f,
-                    topTile = plankTile, sideTile = plankTile, bottomTile = plankTile, frontTile = plankTile,
-                    emissive = 0f, fullFaceUv = false, facing = facing,
-                )
-                emitRotatedBox(
-                    sink = sink, wx = wx, wy = wy, wz = wz,
-                    x0 = -0.02f, y0 = 0.24f, z0 = -0.07f,
-                    x1 = 1.02f, y1 = 0.38f, z1 = 0.26f,
-                    topTile = plankTile, sideTile = plankTile, bottomTile = plankTile, frontTile = plankTile,
-                    emissive = 0f, fullFaceUv = false, facing = facing,
-                )
-                // Steel nail heads on outer plank ends
-                for (nx in listOf(0.06f, 0.88f)) {
-                    for (ny in listOf(0.28f, 0.66f)) {
+                val barYs = if (!isUpper) listOf(0.24f, 0.66f) else listOf(0.18f, 0.62f)
+                for (by0 in barYs) {
+                    emitRotatedBox(
+                        sink = sink, wx = wx, wy = wy, wz = wz,
+                        x0 = -0.02f, y0 = by0, z0 = -0.07f,
+                        x1 = 1.02f, y1 = by0 + 0.14f, z1 = 0.26f,
+                        topTile = plankTile, sideTile = plankTile, bottomTile = plankTile, frontTile = plankTile,
+                        emissive = 0f, fullFaceUv = false, facing = facing,
+                    )
+                    for (nx in listOf(0.06f, 0.88f)) {
                         emitRotatedBox(
                             sink = sink, wx = wx, wy = wy, wz = wz,
-                            x0 = nx, y0 = ny, z0 = -0.09f,
-                            x1 = nx + 0.06f, y1 = ny + 0.06f, z1 = 0.28f,
+                            x0 = nx, y0 = by0 + 0.04f, z0 = -0.09f,
+                            x1 = nx + 0.06f, y1 = by0 + 0.10f, z1 = 0.28f,
                             topTile = nailTile, sideTile = nailTile, bottomTile = nailTile, frontTile = nailTile,
                             emissive = 0f, fullFaceUv = false, facing = facing,
                         )

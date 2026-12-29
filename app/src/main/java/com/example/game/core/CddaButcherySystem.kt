@@ -408,6 +408,20 @@ object ButcheryResolver {
                 drops += ButcheryDrop(ItemId.LEATHER_PATCH, 1)
                 drops += ButcheryDrop(ItemId.FAT_TALLOW, 1)
             }
+            ZombieVariant.SMOKER -> {
+                drops += ButcheryDrop(ItemId.COAL, 2 + rng.nextInt(2))
+                drops += ButcheryDrop(ItemId.CHEMICAL_REAGENT, 1)
+                secondarySkill = SkillId.APPLIED_SCIENCE
+                secondaryXp = 22
+            }
+            ZombieVariant.SCREAMER -> {
+                drops += ButcheryDrop(ItemId.SINEW, 1)
+                if (rng.nextFloat() < 0.24f) {
+                    drops += ButcheryDrop(ItemId.MUTAGEN_VIAL, 1)
+                }
+                secondarySkill = SkillId.HEALTH_CARE
+                secondaryXp = 20
+            }
             else -> {
                 if (rng.nextFloat() < 0.12f) {
                     drops += ButcheryDrop(ItemId.MUTAGEN_VIAL, 1)

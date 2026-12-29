@@ -456,8 +456,14 @@ internal class WorldOverlayAndViewmodelRenderer(
                 ProjectileKind.BULLET -> 2.4f
                 ProjectileKind.PELLET -> 1.8f
                 ProjectileKind.GRENADE -> 3.4f
+                ProjectileKind.MOLOTOV -> 3.6f
+                ProjectileKind.SMOKE_CANISTER -> 3.2f
+                ProjectileKind.NOISEMAKER -> 3.0f
                 ProjectileKind.SNOWBALL -> 2.5f
-                ProjectileKind.ARROW -> 3.0f
+                ProjectileKind.ARROW,
+                ProjectileKind.WOOD_ARROW,
+                ProjectileKind.STEEL_BOLT,
+                -> 3.0f
                 ProjectileKind.ACID_SPIT -> 3.2f
                 ProjectileKind.ELECTRIC_BOLT -> 2.8f
             }
@@ -486,8 +492,14 @@ internal class WorldOverlayAndViewmodelRenderer(
                     ProjectileKind.BULLET -> Triple(0.56f, 0.90f, 1.00f)
                     ProjectileKind.PELLET -> Triple(0.76f, 0.92f, 0.99f)
                     ProjectileKind.GRENADE -> Triple(0.32f, 0.78f, 0.96f)
+                    ProjectileKind.MOLOTOV -> Triple(1.00f, 0.48f, 0.14f)
+                    ProjectileKind.SMOKE_CANISTER -> Triple(0.74f, 0.78f, 0.84f)
+                    ProjectileKind.NOISEMAKER -> Triple(0.98f, 0.80f, 0.22f)
                     ProjectileKind.SNOWBALL -> Triple(0.72f, 0.90f, 0.99f)
-                    ProjectileKind.ARROW -> Triple(0.38f, 0.80f, 0.99f)
+                    ProjectileKind.ARROW,
+                    ProjectileKind.WOOD_ARROW,
+                    -> Triple(0.38f, 0.80f, 0.99f)
+                    ProjectileKind.STEEL_BOLT -> Triple(0.76f, 0.88f, 0.96f)
                     ProjectileKind.ACID_SPIT -> Triple(0.52f, 0.94f, 0.14f)
                     ProjectileKind.ELECTRIC_BOLT -> Triple(0.22f, 0.85f, 1.00f)
                 }

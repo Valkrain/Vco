@@ -62,10 +62,60 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
 
     fun jukeboxTitle(track: Int): String = JUKEBOX_TITLES.getOrElse(track) { "Track $track" }
 
+    /** Resolves the lower-half Y anchor of a 2-block-tall door (handles taps on either lower or upper half). */
+    fun doorBaseY(x: Int, y: Int, z: Int): Int {
+        if (!sim.world.inBounds(x, y, z)) return y
+        val b = sim.world.getBlock(x, y, z)
+        if (!BlockId.isDoorBlock(b)) return y
+        val st = sim.blockStates[GrowthNode.packCoord(x, y, z)] ?: sim.world.getBlockState(x, y, z)
+        if (BlockOrientation.isDoorUpperHalf(st) && sim.world.inBounds(x, y - 1, z) && sim.world.getBlock(x, y - 1, z) == b) {
+            return y - 1
+        }
+        if (sim.world.inBounds(x, y - 1, z) && sim.world.getBlock(x, y - 1, z) == b) {
+            val belowSt = sim.blockStates[GrowthNode.packCoord(x, y - 1, z)] ?: sim.world.getBlockState(x, y - 1, z)
+            if (!BlockOrientation.isDoorUpperHalf(belowSt)) return y - 1
+        }
+        return y
+    }
+
+    /** Writes [baseState] to the lower door half and mirrors matching facing/open/lock/barricade bits to the upper half. */
+    fun syncDoorState(x: Int, y: Int, z: Int, baseState: Int) {
+        val baseY = doorBaseY(x, y, z)
+        if (!sim.world.inBounds(x, baseY, z)) return
+        val b = sim.world.getBlock(x, baseY, z)
+        if (!BlockId.isDoorBlock(b)) return
+        val lowerSt = BlockOrientation.withDoorUpperHalf(baseState, false)
+        sim.blockStates[GrowthNode.packCoord(x, baseY, z)] = lowerSt
+        sim.world.markCoordDirty(x, baseY, z)
+        if (sim.world.inBounds(x, baseY + 1, z) && sim.world.getBlock(x, baseY + 1, z) == b) {
+            val upperSt = BlockOrientation.withDoorUpperHalf(baseState, true)
+            sim.blockStates[GrowthNode.packCoord(x, baseY + 1, z)] = upperSt
+            sim.world.markCoordDirty(x, baseY + 1, z)
+        }
+    }
+
+    /** Clears the paired upper or lower half when either voxel of a 2-block-tall door is destroyed or deconstructed. */
+    fun removePairedDoorHalf(x: Int, y: Int, z: Int, brokenDoorId: Byte) {
+        if (!BlockId.isDoorBlock(brokenDoorId)) return
+        val candidates = intArrayOf(y + 1, y - 1)
+        for (ny in candidates) {
+            if (!sim.world.inBounds(x, ny, z)) continue
+            if (sim.world.getBlock(x, ny, z) == brokenDoorId) {
+                val packed = GrowthNode.packCoord(x, ny, z)
+                sim.blockStates.remove(packed)
+                sim.blockDamage.remove(com.example.game.core.ContainerCoord(x, ny, z))
+                sim.lockedDownDoors.remove(com.example.game.core.ContainerCoord(x, ny, z))
+                sim.world.setBlock(x, ny, z, BlockId.AIR)
+                break
+            }
+        }
+    }
+
     fun isDoorOpen(x: Int, y: Int, z: Int): Boolean {
         val b = sim.world.getBlock(x, y, z)
         if (!BlockId.isDoorBlock(b)) return false
-        val st = sim.blockStates[GrowthNode.packCoord(x, y, z)] ?: sim.world.getBlockState(x, y, z)
+        val baseY = doorBaseY(x, y, z)
+        val st = sim.blockStates[GrowthNode.packCoord(x, baseY, z)] ?: sim.world.getBlockState(x, baseY, z)
         return (st and 1) != 0
     }
 
@@ -74,13 +124,16 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             sim.notifyTooFarToInteract("Move closer to operate door")
             return
         }
-        if (com.example.game.core.ContainerCoord(x, y, z) in sim.lockedDownDoors) {
+        val baseY = doorBaseY(x, y, z)
+        if (com.example.game.core.ContainerCoord(x, baseY, z) in sim.lockedDownDoors ||
+            com.example.game.core.ContainerCoord(x, baseY + 1, z) in sim.lockedDownDoors
+        ) {
             sim.audio.playLeverClick()
             sim.showToast("Door sealed by terminal lockdown", 0xFFEF4444)
             return
         }
-        val packed = GrowthNode.packCoord(x, y, z)
-        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, y, z)
+        val packed = GrowthNode.packCoord(x, baseY, z)
+        val cur = sim.blockStates[packed] ?: sim.world.getBlockState(x, baseY, z)
         if (BlockOrientation.isDoorBarricadedBit(cur)) {
             sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
             sim.showToast("Door is barricaded — pry off planks first", 0xFFF59E0B)
@@ -92,8 +145,7 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             return
         }
         val next = cur xor 1
-        sim.blockStates[packed] = next
-        sim.world.markCoordDirty(x, y, z)
+        syncDoorState(x, baseY, z, next)
         sim.audio.playDoorToggle()
         sim.saveDirty = true
         sim.pushHudSnapshot()
@@ -399,12 +451,18 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             val x = GrowthNode.unpackX(p); val y = GrowthNode.unpackY(p); val z = GrowthNode.unpackZ(p)
             when (sim.world.getBlock(x, y, z)) {
                 BlockId.IRON_DOOR -> {
-                    val wantOpen = if (p in sim.poweredCoords) 1 else 0
-                    val cur = (sim.blockStates[p] ?: 0) and 1
-                    if (cur != wantOpen) {
-                        sim.blockStates[p] = (sim.blockStates[p] ?: 0) xor 1
-                        sim.world.markCoordDirty(x, y, z)
-                        sim.audio.playDoorToggle()
+                    val baseY = doorBaseY(x, y, z)
+                    if (y == baseY) {
+                        val upperPacked = GrowthNode.packCoord(x, baseY + 1, z)
+                        val wantOpen = if (p in sim.poweredCoords || upperPacked in sim.poweredCoords) 1 else 0
+                        val fullSt = sim.blockStates[p] ?: sim.world.getBlockState(x, baseY, z)
+                        if (!BlockOrientation.isDoorLockedBit(fullSt) && !BlockOrientation.isDoorBarricadedBit(fullSt)) {
+                            val cur = fullSt and 1
+                            if (cur != wantOpen) {
+                                syncDoorState(x, baseY, z, fullSt xor 1)
+                                sim.audio.playDoorToggle()
+                            }
+                        }
                     }
                 }
                 BlockId.TNT -> {

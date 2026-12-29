@@ -10,12 +10,14 @@ import org.junit.Test
 
 class ZombieTexturesTest {
 
-    private val zombieTileRange = CddaTileId.ZOMBIE_SHAMBLER_FACE..CddaTileId.ZOMBIE_BONE_SPIKE
+    private val dedicatedZombieTiles: Set<Int> =
+        (CddaTileId.ZOMBIE_SHAMBLER_FACE..CddaTileId.ZOMBIE_BONE_SPIKE).toSet() +
+            (CddaTileId.ZOMBIE_SCREAMER_FACE..CddaTileId.ZOMBIE_SMOKER_COAL).toSet()
 
     @Test
     fun allSevenZombieVariantsHaveUniqueDedicatedFaceTorsoSkinPantsAndAccentTextures() {
         val variants = ZombieVariant.entries
-        assertEquals(7, variants.size)
+        assertEquals(9, variants.size)
 
         val faces = HashSet<Int>()
         val skins = HashSet<Int>()
@@ -25,12 +27,12 @@ class ZombieTexturesTest {
 
         for (v in variants) {
             val primary = ZombieRigRenderer.paletteFor(v, 0)
-            assertTrue("$v faceTile ${primary.faceTile} must be a dedicated zombie tile", primary.faceTile in zombieTileRange)
-            assertTrue("$v skinTile ${primary.skinTile} must be a dedicated zombie tile", primary.skinTile in zombieTileRange)
-            assertTrue("$v shirtTile ${primary.shirtTile} must be a dedicated zombie tile", primary.shirtTile in zombieTileRange)
-            assertTrue("$v torsoSideTile ${primary.torsoSideTile} must be a dedicated zombie tile", primary.torsoSideTile in zombieTileRange)
-            assertTrue("$v pantsTile ${primary.pantsTile} must be a dedicated zombie tile", primary.pantsTile in zombieTileRange)
-            assertTrue("$v accentTile ${primary.accentTile} must be a dedicated zombie tile", primary.accentTile in zombieTileRange)
+            assertTrue("$v faceTile ${primary.faceTile} must be a dedicated zombie tile", primary.faceTile in dedicatedZombieTiles)
+            assertTrue("$v skinTile ${primary.skinTile} must be a dedicated zombie tile", primary.skinTile in dedicatedZombieTiles)
+            assertTrue("$v shirtTile ${primary.shirtTile} must be a dedicated zombie tile", primary.shirtTile in dedicatedZombieTiles)
+            assertTrue("$v torsoSideTile ${primary.torsoSideTile} must be a dedicated zombie tile", primary.torsoSideTile in dedicatedZombieTiles)
+            assertTrue("$v pantsTile ${primary.pantsTile} must be a dedicated zombie tile", primary.pantsTile in dedicatedZombieTiles)
+            assertTrue("$v accentTile ${primary.accentTile} must be a dedicated zombie tile", primary.accentTile in dedicatedZombieTiles)
 
             faces.add(primary.faceTile)
             skins.add(primary.skinTile)
@@ -44,17 +46,17 @@ class ZombieTexturesTest {
             for (pal in seedPalettes) {
                 assertEquals("$v must keep its signature face across seeds", primary.faceTile, pal.faceTile)
                 assertEquals("$v must keep its signature accent across seeds", primary.accentTile, pal.accentTile)
-                assertTrue("$v seed skin must use dedicated zombie tile", pal.skinTile in zombieTileRange)
-                assertTrue("$v seed shirt must use dedicated zombie tile", pal.shirtTile in zombieTileRange)
-                assertTrue("$v seed pants must use dedicated zombie tile", pal.pantsTile in zombieTileRange)
+                assertTrue("$v seed skin must use dedicated zombie tile", pal.skinTile in dedicatedZombieTiles)
+                assertTrue("$v seed shirt must use dedicated zombie tile", pal.shirtTile in dedicatedZombieTiles)
+                assertTrue("$v seed pants must use dedicated zombie tile", pal.pantsTile in dedicatedZombieTiles)
             }
         }
 
-        assertEquals("All 7 zombie variants must have distinct face textures", 7, faces.size)
-        assertEquals("All 7 zombie variants must have distinct primary skin textures", 7, skins.size)
-        assertEquals("All 7 zombie variants must have distinct primary torso textures", 7, shirts.size)
-        assertEquals("All 7 zombie variants must have distinct primary pants textures", 7, pants.size)
-        assertEquals("All 7 zombie variants must have distinct accent/mutation textures", 7, accents.size)
+        assertEquals("All 9 zombie variants must have distinct face textures", 9, faces.size)
+        assertEquals("All 9 zombie variants must have distinct primary skin textures", 9, skins.size)
+        assertEquals("All 9 zombie variants must have distinct primary torso textures", 9, shirts.size)
+        assertEquals("All 9 zombie variants must have distinct primary pants textures", 9, pants.size)
+        assertEquals("All 9 zombie variants must have distinct accent/mutation textures", 9, accents.size)
     }
 
     @Test
@@ -69,7 +71,7 @@ class ZombieTexturesTest {
         assertTrue("Zombie tile range must stay below 512 atlas limit", CddaTileId.LAST < 512)
 
         val tileHashes = HashMap<Long, Int>()
-        for (tid in zombieTileRange) {
+        for (tid in dedicatedZombieTiles.sorted()) {
             val tx = (tid % grid) * tileSize
             val ty = (tid / grid) * tileSize
             var opaque = 0

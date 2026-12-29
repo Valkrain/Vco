@@ -79,6 +79,8 @@ class CddaWeatherThermalSpoilageTest {
         assertEquals(expectedHalf, sim.dayTime, 1e-4f)
 
         // Rest for 8 hours should advance dayTime by 8/24 = 1/3 day, CDDA clock by 8h (28800s), and spoilage by 800s * rate
+        sim.zombieAndStealthSystem.clearAll()
+        sim.weatherState.forceWeather(WeatherKind.CLEAR, CddaSeason.SPRING, dayInSeason = 1, dayTime = sim.dayTime)
         val beforeRestDay = sim.dayTime
         val beforeRestElapsed = sim.worldElapsedSeconds
         sim.slots[0] = InventorySlot(ItemId.COOKED_RATION, 1, spoilSeconds = 0f)

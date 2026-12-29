@@ -30,6 +30,8 @@ internal object ProceduralAtlasMutantZombieTextures {
         paintShocker(c)
         paintHulk(c)
         paintSharedDetails(c)
+        paintScreamer(c)
+        paintSmoker(c)
     }
 
     // -------------------------------------------------------------------------
@@ -375,6 +377,175 @@ internal object ProceduralAtlasMutantZombieTextures {
                 c.paintHeightLine64(t, rx + 2f, 2f, rx + 4f, 54f, 2.6f, 0.86f)
             }
             c.paintBevel64(t, 0xFFF5EFE0.toInt(), 0xFF5C4E3A.toInt(), 2)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. SCREAMER ZOMBIE (403..407) — Pallid bruised howl-jaw + ruptured vocal sac
+    // -------------------------------------------------------------------------
+
+    private fun paintScreamer(c: AtlasCanvas) {
+        // 403: Screamer Face — stretched pale-violet cheeks + huge gaping howling jaw
+        val face = CddaTileId.ZOMBIE_SCREAMER_FACE
+        paintSkinBase(
+            c, face,
+            dark = 0xFF6B6573.toInt(), mid = 0xFF8C8496.toInt(), light = 0xFFB0A8BC.toInt(),
+            bruise = 0xFF4F384A.toInt(), vein = 0xFFB91C1C.toInt(), seed = 4901, veinCount = 7,
+        )
+        paintEyeSockets(
+            c, face,
+            socketOuter = 0xFF2B1B28.toInt(), socketInner = 0xFF140912.toInt(),
+            browHighlight = 0xFFC7BFD4.toInt(),
+        )
+        // Wide gaping howling mouth cavity
+        c.paintRect64(face, 14f, 34f, 50f, 60f, 6f, 0xFF5A101B.toInt())
+        c.paintRect64(face, 17f, 37f, 47f, 57f, 5f, 0xFF260509.toInt())
+        c.paintHeightRect64(face, 16f, 36f, 48f, 58f, 5f, 0.16f)
+        // Exposed pale teeth along top & bottom jaw
+        for (tx in listOf(20f, 26f, 32f, 38f, 44f)) {
+            c.paintRect64(face, tx - 1.8f, 37f, tx + 1.8f, 42f, 1f, 0xFFE5DEC9.toInt())
+            c.paintRect64(face, tx - 1.6f, 52f, tx + 1.6f, 57f, 1f, 0xFFD6CEB8.toInt())
+        }
+        // Tear-streaked crimson cheek fissures
+        c.paintLine64(face, 10f, 42f, 17f, 46f, 2.4f, 0xFF991B1B.toInt())
+        c.paintLine64(face, 54f, 42f, 47f, 46f, 2.4f, 0xFF991B1B.toInt())
+        c.paintBevel64(face, 0xFFC9C1D6.toInt(), 0xFF3E3545.toInt(), 2)
+
+        // 404: Screamer Skin — pale ashen-lavender bruised skin with strained tendons
+        val skin = CddaTileId.ZOMBIE_SCREAMER_SKIN
+        paintSkinBase(
+            c, skin,
+            dark = 0xFF66606E.toInt(), mid = 0xFF867E91.toInt(), light = 0xFFA8A0B5.toInt(),
+            bruise = 0xFF4E3449.toInt(), vein = 0xFF9F1239.toInt(), seed = 4902, veinCount = 8,
+        )
+        for (tx in listOf(18f, 32f, 46f)) {
+            c.paintLine64(skin, tx, 6f, tx + 2f, 58f, 2.2f, 0xFF5B4A61.toInt())
+            c.paintHeightLine64(skin, tx, 6f, tx + 2f, 58f, 2.6f, 0.78f)
+        }
+        c.paintBevel64(skin, 0xFFBEB6CC.toInt(), 0xFF3D3445.toInt(), 2)
+
+        // 405: Screamer Torso — blood-spattered torn crimson/plum windbreaker + collar
+        run {
+            val t = CddaTileId.ZOMBIE_SCREAMER_TORSO
+            c.fillCelBands(t, 0xFF4A1826.toInt(), 0xFF6E2236.toInt(), 0xFF94304B.toInt(), 4903, period = 4)
+            c.fillHeightBands(t, 4903, period = 4, base = 0.50f, amp = 0.14f)
+            // Torn open front V-neck revealing strained throat
+            c.paintPolyXY(t, floatArrayOf(18f, 0f, 46f, 0f, 36f, 28f, 28f, 28f), 0xFF8C1D2E.toInt())
+            c.paintHeightPolyXY(t, floatArrayOf(18f, 0f, 46f, 0f, 36f, 28f, 28f, 28f), 0.34f)
+            // Vertical zipper seam & tattered hem
+            c.paintLine64(t, 32f, 28f, 32f, 62f, 2.4f, 0xFF2B0E17.toInt())
+            c.paintHeightLine64(t, 32f, 28f, 32f, 62f, 2.4f, 0.72f)
+            for ((sx, sy, sr) in listOf(Triple(16f, 36f, 5.2f), Triple(48f, 26f, 4.6f), Triple(44f, 48f, 5.6f))) {
+                c.paintCircle64(t, sx, sy, sr, 0xFF3B0912.toInt(), aa = 1.6f)
+            }
+            c.paintBevel64(t, 0xFFB0435E.toInt(), 0xFF2B0D16.toInt(), 2)
+        }
+
+        // 406: Screamer Pants — dark plum-slate torn track pants
+        paintPantsBase(
+            c, CddaTileId.ZOMBIE_SCREAMER_PANTS,
+            dark = 0xFF272133.toInt(), mid = 0xFF3A314A.toInt(), light = 0xFF514666.toInt(),
+            seamColor = 0xFF1A1524.toInt(), grimeColor = 0xFF6B1626.toInt(), tearSkin = 0xFF867E91.toInt(), seed = 4904,
+        )
+
+        // 407: Screamer Vocal Sac / Ruptured Throat Accent
+        run {
+            val t = CddaTileId.ZOMBIE_SCREAMER_THROAT
+            c.fillCelBands(t, 0xFF7F1D1D.toInt(), 0xFFB91C1C.toInt(), 0xFFEF4444.toInt(), 4905, period = 3)
+            c.fillHeightBands(t, 4905, period = 3, base = 0.56f, amp = 0.20f)
+            for (ry in listOf(14f, 26f, 38f, 50f)) {
+                c.paintLine64(t, 4f, ry, 60f, ry, 3.0f, 0xFF450A0A.toInt())
+                c.paintLine64(t, 4f, ry + 3f, 60f, ry + 3f, 1.8f, 0xFFFCA5A5.toInt())
+                c.paintHeightLine64(t, 4f, ry + 2f, 60f, ry + 2f, 3.6f, 0.88f)
+            }
+            c.paintBevel64(t, 0xFFF87171.toInt(), 0xFF450A0A.toInt(), 2)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. SMOKER ZOMBIE (408..412) — Soot-charred skin + smoldering ember vents
+    // -------------------------------------------------------------------------
+
+    private fun paintSmoker(c: AtlasCanvas) {
+        // 408: Smoker Face — charred ash-grey face with glowing orange ember vents
+        val face = CddaTileId.ZOMBIE_SMOKER_FACE
+        paintSkinBase(
+            c, face,
+            dark = 0xFF26272B.toInt(), mid = 0xFF3A3C42.toInt(), light = 0xFF52555E.toInt(),
+            bruise = 0xFF17181B.toInt(), vein = 0xFFF97316.toInt(), seed = 4911, veinCount = 6,
+        )
+        paintEyeSockets(
+            c, face,
+            socketOuter = 0xFF141416.toInt(), socketInner = 0xFF0A0A0B.toInt(),
+            browHighlight = 0xFF6B6F7A.toInt(),
+        )
+        paintGrimaceMouth(
+            c, face,
+            gumColor = 0xFF18181B.toInt(), cavityColor = 0xFF431407.toInt(), toothColor = 0xFFFB923C.toInt(),
+        )
+        // Smoldering cheek fissures
+        c.paintLine64(face, 10f, 34f, 20f, 40f, 2.2f, 0xFFEA580C.toInt())
+        c.paintLine64(face, 54f, 32f, 44f, 39f, 2.2f, 0xFFEA580C.toInt())
+        c.paintHeightLine64(face, 10f, 34f, 20f, 40f, 2.4f, 0.28f)
+        c.paintBevel64(face, 0xFF686C78.toInt(), 0xFF141518.toInt(), 2)
+
+        // 409: Smoker Skin — cracked charcoal soot crust with dim ember lines
+        val skin = CddaTileId.ZOMBIE_SMOKER_SKIN
+        paintSkinBase(
+            c, skin,
+            dark = 0xFF222327.toInt(), mid = 0xFF34363C.toInt(), light = 0xFF4B4E57.toInt(),
+            bruise = 0xFF131417.toInt(), vein = 0xFFEA580C.toInt(), seed = 4912, veinCount = 7,
+        )
+        for ((ax, ay, ar) in listOf(Triple(18f, 20f, 4.4f), Triple(46f, 36f, 5.0f), Triple(26f, 50f, 3.8f))) {
+            c.paintCircle64(skin, ax, ay, ar, 0xFF17181B.toInt())
+            c.paintCircle64(skin, ax, ay, ar * 0.55f, 0xFFF97316.toInt())
+            c.paintHeightDome64(skin, ax, ay, ar, 0.36f, 0.78f)
+        }
+        c.paintBevel64(skin, 0xFF5F636E.toInt(), 0xFF121316.toInt(), 2)
+
+        // 410: Smoker Torso — charred soot coat with glowing respiratory vent slits
+        run {
+            val t = CddaTileId.ZOMBIE_SMOKER_TORSO
+            c.fillCelBands(t, 0xFF1F2024.toInt(), 0xFF303238.toInt(), 0xFF454852.toInt(), 4913, period = 4)
+            c.fillHeightBands(t, 4913, period = 4, base = 0.48f, amp = 0.16f)
+            // High-vis singed stripe across waist
+            c.paintRect64(t, 0f, 45f, 64f, 52f, 0f, 0xFF78716C.toInt())
+            c.paintRect64(t, 0f, 47f, 64f, 50f, 0f, 0xFFA8A29E.toInt())
+            // Glowing chest smoke vents
+            for (vy in listOf(16f, 26f, 36f)) {
+                c.paintRect64(t, 12f, vy, 28f, vy + 5f, 2f, 0xFF111113.toInt())
+                c.paintRect64(t, 14f, vy + 1.2f, 26f, vy + 3.8f, 1f, 0xFFFB923C.toInt())
+                c.paintRect64(t, 36f, vy, 52f, vy + 5f, 2f, 0xFF111113.toInt())
+                c.paintRect64(t, 38f, vy + 1.2f, 50f, vy + 3.8f, 1f, 0xFFFB923C.toInt())
+                c.paintHeightRect64(t, 12f, vy, 28f, vy + 5f, 2f, 0.25f)
+                c.paintHeightRect64(t, 36f, vy, 52f, vy + 5f, 2f, 0.25f)
+            }
+            c.paintBevel64(t, 0xFF5C606C.toInt(), 0xFF111214.toInt(), 2)
+        }
+
+        // 411: Smoker Pants — singed dark ash trousers
+        paintPantsBase(
+            c, CddaTileId.ZOMBIE_SMOKER_PANTS,
+            dark = 0xFF1A1B1E.toInt(), mid = 0xFF2A2C31.toInt(), light = 0xFF3E4148.toInt(),
+            seamColor = 0xFF101114.toInt(), grimeColor = 0xFF78716C.toInt(), tearSkin = 0xFF34363C.toInt(), seed = 4914,
+        )
+
+        // 412: Smoker Coal / Smoldering Smoke Vent Accent
+        run {
+            val t = CddaTileId.ZOMBIE_SMOKER_COAL
+            c.fillCelBands(t, 0xFF1C1917.toInt(), 0xFF292524.toInt(), 0xFF44403C.toInt(), 4915, period = 3)
+            c.fillHeightBands(t, 4915, period = 3, base = 0.52f, amp = 0.22f)
+            val r = Random(4915)
+            for (i in 0 until 8) {
+                val x0 = 6f + r.nextFloat() * 44f
+                val y0 = 6f + r.nextFloat() * 44f
+                val x1 = (x0 + 8f + r.nextFloat() * 14f).coerceAtMost(58f)
+                val y1 = (y0 + (r.nextFloat() - 0.5f) * 16f).coerceIn(6f, 58f)
+                c.paintLine64(t, x0, y0, x1, y1, 3.2f, 0xFFEA580C.toInt())
+                c.paintLine64(t, x0, y0, x1, y1, 1.5f, 0xFFFDE047.toInt())
+                c.paintHeightLine64(t, x0, y0, x1, y1, 3.0f, 0.24f)
+            }
+            c.paintBevel64(t, 0xFF57534E.toInt(), 0xFF0C0A09.toInt(), 2)
         }
     }
 }

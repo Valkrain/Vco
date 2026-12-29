@@ -60,8 +60,9 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
 
     /** Samples cumulative choking smoke density in [0f..1f] at world position ([x],[y],[z]). */
     fun sampleSmokeDensityAt(x: Float, y: Float, z: Float): Float {
-        if (smokeClouds.isEmpty()) return 0f
-        var sum = 0f
+        var sum = sim.cddaFireAndSmoke.sampleSmokeCloudDensityAt(x, y, z)
+        if (sum >= 1f) return 1f
+        if (smokeClouds.isEmpty()) return sum.coerceIn(0f, 1f)
         val rSqMax = SMOKE_SAMPLE_RADIUS * SMOKE_SAMPLE_RADIUS
         for (c in smokeClouds) {
             val dx = c.x - x
@@ -84,6 +85,58 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
             smokeClouds.removeAt(0)
         }
         smokeClouds.add(SmokeCloudNode(x, y, z, density.coerceIn(0.2f, 1f), ttl, ttl))
+    }
+
+    /** Spawns a persistent ground-hugging tactical/Smoker smoke cloud that obscures zombie sightlines and lingers. */
+    fun spawnTacticalSmokeCloud(
+        x: Float,
+        y: Float,
+        z: Float,
+        radius: Float = com.example.game.core.CddaRoomClearingRules.SMOKE_GRENADE_RADIUS,
+        durationSec: Float = com.example.game.core.CddaRoomClearingRules.SMOKE_GRENADE_DURATION_SEC,
+        peakDensity: Float = 0.94f,
+    ) {
+        sim.cddaFireAndSmoke.spawnSmokeCloud(x, y, z, radius, durationSec, peakDensity)
+        spawnSmokeCloud(x, y + 0.5f, z, density = peakDensity, ttl = (durationSec * 0.55f).coerceIn(5f, 14f))
+        sim.spawnBlockParticles(x, y + 0.6f, z, TileId.COBBLE, 14, 0f)
+    }
+
+    /** Splashes burning fuel from a Molotov cocktail across a 3x3 impact patch, lighting air tiles and flammable blocks. */
+    fun spawnMolotovSplash(cx: Int, cy: Int, cz: Int): Int {
+        var lit = 0
+        for (dz in -1..1) {
+            for (dx in -1..1) {
+                if (dx * dx + dz * dz > 2) continue
+                val tx = cx + dx
+                val tz = cz + dz
+                // Find floor/air cell near impact height
+                var placed = false
+                for (dy in 1 downTo -1) {
+                    val ty = cy + dy
+                    if (!sim.world.inBounds(tx, ty, tz)) continue
+                    val cur = sim.world.getBlock(tx, ty, tz)
+                    if (com.example.game.core.CddaFireAndSmokeEngine.isFlammable(cur)) {
+                        sim.cddaFireAndSmoke.ignite(tx, ty, tz, cur, durationSeconds = 16f)
+                        lit++
+                        placed = true
+                        break
+                    }
+                    if (cur == BlockId.AIR && sim.world.inBounds(tx, ty - 1, tz) &&
+                        BlockRegistry.isSolid(sim.world.getBlock(tx, ty - 1, tz))
+                    ) {
+                        sim.world.setBlock(tx, ty, tz, BlockId.FIRE)
+                        sim.activeFireTimers[GrowthNode.packCoord(tx, ty, tz)] = 14f
+                        lit++
+                        placed = true
+                        break
+                    }
+                }
+                if (placed) {
+                    sim.spawnBlockParticles(tx + 0.5f, cy + 0.6f, tz + 0.5f, TileId.FIRE, 6, 0.95f)
+                }
+            }
+        }
+        return lit
     }
 
     fun tryIgniteFire(fx: Int, fy: Int, fz: Int): Boolean {
@@ -439,7 +492,13 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
     fun updateSmokeClouds(dt: Float) {
         if (dt <= 0f) return
         if (smokeCoughCooldown > 0f) smokeCoughCooldown = (smokeCoughCooldown - dt).coerceAtLeast(0f)
-        if (smokeClouds.isEmpty()) return
+        sim.cddaFireAndSmoke.tickSmokeClouds(
+            dtSeconds = dt,
+            windDirX = sim.weatherState.windDirX(),
+            windDirZ = sim.weatherState.windDirZ(),
+            windSpeedMps = sim.weatherState.windSpeedMps,
+        )
+        if (smokeClouds.isEmpty() && sim.cddaFireAndSmoke.activeSmokeClouds.isEmpty()) return
         val windSpeedScale = (sim.weatherState.windSpeedMps / 4.5f).coerceIn(0.35f, 2.6f)
         val windX = sim.weatherState.windDirX() * 0.28f * windSpeedScale
         val windZ = sim.weatherState.windDirZ() * 0.28f * windSpeedScale

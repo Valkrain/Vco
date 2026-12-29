@@ -23,6 +23,7 @@ object CddaSubsurfaceGenerator {
         worldSeed: Long,
         getBlock: (wx: Int, wy: Int, wz: Int) -> Byte,
         put: (wx: Int, wy: Int, wz: Int, id: Byte) -> Unit,
+        putState: ((wx: Int, wy: Int, wz: Int, state: Int) -> Unit)? = null,
     ) {
         val minOmX = CddaDistrictGenerator.cellCoord(ox - 8)
         val maxOmX = CddaDistrictGenerator.cellCoord(xEnd + 8)
@@ -32,6 +33,12 @@ object CddaSubsurfaceGenerator {
         fun setClip(wx: Int, wy: Int, wz: Int, id: Byte) {
             if (wx in ox..xEnd && wz in oz..zEnd && wy in minY..maxY) {
                 put(wx, wy, wz, id)
+            }
+        }
+
+        fun setStateClip(wx: Int, wy: Int, wz: Int, state: Int) {
+            if (wx in ox..xEnd && wz in oz..zEnd && wy in minY..maxY) {
+                putState?.invoke(wx, wy, wz, state)
             }
         }
 
@@ -52,11 +59,11 @@ object CddaSubsurfaceGenerator {
                 }
 
                 if (tile.special == OvermapSpecialKind.MILITARY_BUNKER && minY <= -16) {
-                    carveMilitaryBunker(omX, omZ, ox, oz, xEnd, zEnd, minY, maxY, ::setClip)
+                    carveMilitaryBunker(omX, omZ, ox, oz, xEnd, zEnd, minY, maxY, ::setClip, ::setStateClip)
                 }
 
                 if (tile.special == OvermapSpecialKind.SCIENCE_LAB && minY <= -16) {
-                    carveScienceLab(omX, omZ, ox, oz, xEnd, zEnd, minY, maxY, worldSeed, ::setClip)
+                    carveScienceLab(omX, omZ, ox, oz, xEnd, zEnd, minY, maxY, worldSeed, ::setClip, ::setStateClip)
                 }
             }
         }
@@ -317,6 +324,7 @@ object CddaSubsurfaceGenerator {
         minY: Int,
         maxY: Int,
         put: (Int, Int, Int, Byte) -> Unit,
+        putState: (Int, Int, Int, Int) -> Unit,
     ) {
         val bx0 = OvermapBlueprint.lotMinX(omX)
         val bx1 = OvermapBlueprint.lotMaxX(omX)
@@ -340,15 +348,23 @@ object CddaSubsurfaceGenerator {
 
                 for (wy in -23..-17) {
                     if (wy in minY..maxY) {
+                        val isBunkerDoor = isPartition && isDoorway && (wy == -23 || wy == -22) && wx > midX
                         val b = when {
                             isOuter -> BlockId.REINFORCED_FRAME
-                            isPartition && isDoorway && wy in -23..-21 -> {
-                                if (wy == -23 && wx > midX) BlockId.BUNKER_DOOR else BlockId.AIR
-                            }
+                            isBunkerDoor -> BlockId.BUNKER_DOOR
+                            isPartition && isDoorway && wy in -23..-22 -> BlockId.AIR
                             isPartition -> BlockId.CONCRETE_BRICK
                             else -> BlockId.AIR
                         }
                         put(wx, wy, wz, b)
+                        if (isBunkerDoor) {
+                            val facing = if (wx == midX) BlockOrientation.FACING_WEST else BlockOrientation.FACING_SOUTH
+                            val st = BlockOrientation.withFacing(
+                                BlockOrientation.withDoorUpperHalf(0, wy == -22),
+                                facing,
+                            )
+                            putState(wx, wy, wz, st)
+                        }
                     }
                 }
                 if (-16 in minY..maxY) {
@@ -394,6 +410,7 @@ object CddaSubsurfaceGenerator {
         maxY: Int,
         worldSeed: Long,
         put: (Int, Int, Int, Byte) -> Unit,
+        putState: (Int, Int, Int, Int) -> Unit,
     ) {
         val lx0 = OvermapBlueprint.lotMinX(omX)
         val lx1 = OvermapBlueprint.lotMaxX(omX)
@@ -433,16 +450,23 @@ object CddaSubsurfaceGenerator {
                     }
                     for (wy in (tier.floorY + 1) until tier.ceilY) {
                         if (wy !in minY..maxY) continue
+                        val isVaultDoorHere = isVaultDoor && (wy == tier.floorY + 1 || wy == tier.floorY + 2)
+                        val isPassageDoorHere = isRoomDivider && isPassage && (wy == tier.floorY + 1 || wy == tier.floorY + 2)
                         val blk = when {
                             isOuter -> BlockId.REINFORCED_FRAME
-                            isVaultDoor && wy <= tier.floorY + 2 -> if (wy == tier.floorY + 1) BlockId.BUNKER_DOOR else BlockId.AIR
+                            isVaultDoorHere -> BlockId.BUNKER_DOOR
                             isVaultWall -> BlockId.REINFORCED_FRAME
-                            isRoomDivider && isPassage && wy <= tier.floorY + 2 ->
-                                if (wy == tier.floorY + 1) BlockId.REINFORCED_DOOR else BlockId.AIR
+                            isPassageDoorHere -> BlockId.REINFORCED_DOOR
                             isRoomDivider -> BlockId.CINDER_BLOCK
                             else -> BlockId.AIR
                         }
                         put(wx, wy, wz, blk)
+                        if (isVaultDoorHere || isPassageDoorHere) {
+                            val facing = if (isVaultDoorHere || wz == midZ) BlockOrientation.FACING_SOUTH else BlockOrientation.FACING_WEST
+                            val upper = wy == tier.floorY + 2
+                            val lockBit = if (isVaultDoorHere) BlockOrientation.DOOR_LOCKED_BIT else 0
+                            putState(wx, wy, wz, BlockOrientation.withFacing(BlockOrientation.withDoorUpperHalf(lockBit, upper), facing))
+                        }
                     }
                     if (tier.ceilY in minY..maxY) {
                         val isFluorescent = !isOuter && abs(wx - midX) % 4 == 1 && abs(wz - midZ) % 4 == 1

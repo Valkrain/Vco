@@ -133,14 +133,16 @@ internal class CddaTerminalHandler(private val sim: GameSimulation) {
                             }
                         }
                         BlockId.BUNKER_DOOR, BlockId.REINFORCED_DOOR, BlockId.WOOD_DOOR -> {
-                            val packed = GrowthNode.packCoord(wx, wy, wz)
-                            val cur = sim.blockStates[packed] ?: sim.world.getBlockState(wx, wy, wz)
+                            val baseY = sim.redstoneAndUtilitySystem.doorBaseY(wx, wy, wz)
+                            if (wy != baseY) continue
+                            val packed = GrowthNode.packCoord(wx, baseY, wz)
+                            val cur = sim.blockStates[packed] ?: sim.world.getBlockState(wx, baseY, wz)
                             val isBarricaded = BlockOrientation.isDoorBarricadedBit(cur)
                             val isLocked = BlockOrientation.isDoorLockedBit(cur)
                             if (isLocked || (!isBarricaded && (!BlockOrientation.isDoorOpenBit(cur) || BlockOrientation.isDoorLatchedBit(cur)))) {
                                 val unlocked = cur and (BlockOrientation.DOOR_LATCH_BIT or BlockOrientation.DOOR_LOCKED_BIT).inv()
-                                sim.blockStates[packed] = if (isBarricaded) unlocked else (unlocked or BlockOrientation.DOOR_OPEN_BIT)
-                                sim.world.markCoordDirty(wx, wy, wz)
+                                val next = if (isBarricaded) unlocked else (unlocked or BlockOrientation.DOOR_OPEN_BIT)
+                                sim.redstoneAndUtilitySystem.syncDoorState(wx, baseY, wz, next)
                                 unlockedDoors++
                             }
                         }
@@ -274,7 +276,8 @@ internal class CddaTerminalHandler(private val sim: GameSimulation) {
                     val wx = coord.x + dx
                     if (!sim.world.inBounds(wx, wy, wz)) continue
                     if (isAutomatableDoorBlock(sim.world.getBlock(wx, wy, wz))) {
-                        coords += ContainerCoord(wx, wy, wz)
+                        val baseY = sim.redstoneAndUtilitySystem.doorBaseY(wx, wy, wz)
+                        if (wy == baseY) coords += ContainerCoord(wx, baseY, wz)
                     }
                 }
             }
@@ -282,15 +285,13 @@ internal class CddaTerminalHandler(private val sim: GameSimulation) {
         val locking = coords.isNotEmpty() && coords.none { it in sim.lockedDownDoors }
         for (c in coords) {
             val packed = GrowthNode.packCoord(c.x, c.y, c.z)
-            val cur = sim.blockStates[packed] ?: 0
+            val cur = sim.blockStates[packed] ?: sim.world.getBlockState(c.x, c.y, c.z)
             if (locking) {
                 sim.lockedDownDoors.add(c)
-                sim.blockStates[packed] = BlockOrientation.withDoorLatched(cur, true)
-                sim.world.markCoordDirty(c.x, c.y, c.z)
+                sim.redstoneAndUtilitySystem.syncDoorState(c.x, c.y, c.z, BlockOrientation.withDoorLatched(cur, true))
             } else {
                 sim.lockedDownDoors.remove(c)
-                sim.blockStates[packed] = BlockOrientation.withDoorLatched(cur, false)
-                sim.world.markCoordDirty(c.x, c.y, c.z)
+                sim.redstoneAndUtilitySystem.syncDoorState(c.x, c.y, c.z, BlockOrientation.withDoorLatched(cur, false))
             }
         }
         sim.audio.playDoorToggle()
@@ -371,7 +372,7 @@ internal class CddaTerminalHandler(private val sim: GameSimulation) {
                         lightCount++
                         if (tc in sim.world.darkenedLightCoords) darkLightCount++
                     }
-                    if (isAutomatableDoorBlock(bid)) {
+                    if (isAutomatableDoorBlock(bid) && wy == sim.redstoneAndUtilitySystem.doorBaseY(wx, wy, wz)) {
                         doorCount++
                         if (tc in sim.lockedDownDoors) lockedDoorCount++
                     }
@@ -383,8 +384,9 @@ internal class CddaTerminalHandler(private val sim: GameSimulation) {
                         BlockId.isCddaTrap(bid) -> trapCount++
                         (bid == BlockId.SECURITY_SAFE || bid == BlockId.METAL_LOCKER || bid == BlockId.TOOL_BIN) &&
                             CddaLockSystem.isLocked(sim.world.worldSeed, wx, wy, wz, bid, sim.unlockedContainers) -> lockedCount++
-                        bid == BlockId.BUNKER_DOOR || bid == BlockId.REINFORCED_DOOR -> {
-                            val st = sim.blockStates[GrowthNode.packCoord(wx, wy, wz)] ?: 0
+                        (bid == BlockId.BUNKER_DOOR || bid == BlockId.REINFORCED_DOOR) &&
+                            wy == sim.redstoneAndUtilitySystem.doorBaseY(wx, wy, wz) -> {
+                            val st = sim.blockStates[GrowthNode.packCoord(wx, wy, wz)] ?: sim.world.getBlockState(wx, wy, wz)
                             if (!BlockOrientation.isDoorOpenBit(st) || BlockOrientation.isDoorLatchedBit(st)) lockedCount++
                         }
                     }

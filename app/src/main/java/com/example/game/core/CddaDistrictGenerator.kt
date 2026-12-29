@@ -731,6 +731,7 @@ object CddaDistrictGenerator {
             worldSeed = worldSeed,
             getBlock = { wx, wy, wz -> getBlock(wx, wy, wz) },
             put = { wx, wy, wz, id -> put(wx, wy, wz, id) },
+            putState = { wx, wy, wz, state -> putState(wx, wy, wz, state) },
         )
 
         // 3. Natural trees, swamp reeds, wild grass tufts, and foraging bushes across the column

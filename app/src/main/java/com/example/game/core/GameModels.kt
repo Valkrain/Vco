@@ -543,6 +543,15 @@ sealed interface GameCommand {
     data class SiphonFuelFixture(val x: Int, val y: Int, val z: Int) : GameCommand
     data class RefuelFuelBarrel(val x: Int, val y: Int, val z: Int) : GameCommand
     data class SiphonGeneratorFuel(val x: Int, val y: Int, val z: Int) : GameCommand
+    // Room-Clearing & Breaching: Pack Drop, Quick-Draw Holsters & CQC Shove/Block
+    data object DropBackpack : GameCommand
+    data class RetrieveDroppedPack(val packId: Int = -1) : GameCommand
+    data object QuickDrawHolster : GameCommand
+    data object QuickDrawSheath : GameCommand
+    data class UnequipQuickDrawRig(val isHolster: Boolean) : GameCommand
+    data object PerformShove : GameCommand
+    data class SetBlocking(val active: Boolean) : GameCommand
+    data object ToggleBlock : GameCommand
 }
 
 enum class SewingKitChoice {
@@ -590,6 +599,15 @@ data class CddaTacticalHudState(
     val canPeekHere: Boolean = false,
     val smokeDensity: Float = 0f,
     val gasMaskEquipped: Boolean = false,
+    val isWearingBackpack: Boolean = false,
+    val droppedPackCount: Int = 0,
+    val wearingHolster: Boolean = false,
+    val holsteredItemName: String = "",
+    val wearingSheath: Boolean = false,
+    val sheathedItemName: String = "",
+    val isBlocking: Boolean = false,
+    val shoveCooldown: Float = 0f,
+    val armedC4Count: Int = 0,
 )
 
 data class HudToast(

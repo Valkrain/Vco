@@ -68,6 +68,16 @@ internal object CddaTier3BSprites {
             IconStyle.SHOTGUN_HULL -> paintShotgunHullIcon(b)
             IconStyle.CHARCOAL_TABS -> paintPillBottleIcon(b, bodyColor = 0xFF334155.toInt(), bandColor = 0xFF84CC16.toInt(), crossColor = 0xFFECFCCB.toInt())
             IconStyle.ANTIPARASITIC_MEDS -> paintPillBottleIcon(b, bodyColor = 0xFFE2E8F0.toInt(), bandColor = 0xFFA855F7.toInt(), crossColor = 0xFFFEF3C7.toInt())
+            IconStyle.PISTOL_HOLSTER -> paintHolsterIcon(b)
+            IconStyle.UTILITY_SHEATH -> paintSheathIcon(b)
+            IconStyle.MOLOTOV_COCKTAIL -> paintMolotovIcon(b)
+            IconStyle.SMOKE_GRENADE -> paintSmokeGrenadeIcon(b)
+            IconStyle.WINDUP_NOISEMAKER -> paintNoisemakerIcon(b)
+            IconStyle.C4_BREACHING_CHARGE -> paintC4ChargeIcon(b)
+            IconStyle.SURVIVAL_LONGBOW -> paintSurvivalLongbowIcon(b)
+            IconStyle.COMPOUND_CROSSBOW -> paintCompoundCrossbowIcon(b)
+            IconStyle.WOOD_ARROW -> paintArrowBoltIcon(b, shaftColor = 0xFF9C6D46.toInt(), fletchColor = CRIMSON, tipColor = STEEL_HI)
+            IconStyle.STEEL_BOLT -> paintArrowBoltIcon(b, shaftColor = STEEL_MID, fletchColor = CYAN, tipColor = STEEL_SPEC)
             else -> return false
         }
         return true
@@ -820,5 +830,166 @@ internal object CddaTier3BSprites {
         b.fillRoundRect(30f, 33f, 34f, 41f, 0.8f, crossColor)
         b.fillRoundRect(27f, 35.5f, 37f, 38.5f, 0.8f, crossColor)
         b.line(21f, 25f, 21f, 47f, 1.8f, STEEL_SPEC)
+    }
+
+    private fun paintHolsterIcon(b: ItemIconSprites.SpriteBuf) {
+        val leatherDark = 0xFF3E2716.toInt()
+        val leatherMid = 0xFF6B4423.toInt()
+        val leatherHi = 0xFF9C6639.toInt()
+        // Belt strap across top
+        b.fillRoundRect(12f, 12f, 52f, 22f, 3f, INK)
+        b.fillRoundRect(14f, 14f, 50f, 20f, 2f, leatherDark)
+        b.fillRoundRect(26f, 13f, 38f, 21f, 2f, BRASS)
+        // Angled leather pistol pouch
+        b.fillRoundRect(18f, 20f, 44f, 53f, 7f, INK)
+        b.fillRoundRect(20.5f, 22.5f, 41.5f, 50.5f, 5.5f, leatherDark)
+        b.fillRoundRect(22f, 24f, 39f, 47f, 4.5f, leatherMid)
+        // Retention snap strap & stitching highlight
+        b.line(24f, 27f, 38f, 27f, 3.5f, INK)
+        b.line(24f, 27f, 38f, 27f, 2f, leatherHi)
+        b.fillCircle(31f, 27f, 2.5f, BRASS)
+        b.line(23f, 31f, 23f, 45f, 1.6f, leatherHi)
+    }
+
+    private fun paintSheathIcon(b: ItemIconSprites.SpriteBuf) {
+        val oliveDark = 0xFF283226.toInt()
+        val oliveMid = 0xFF4F5D4B.toInt()
+        val oliveHi = 0xFF7B8C76.toInt()
+        // Diagonal tactical blade sheath with riveted welt
+        b.line(18f, 49f, 47f, 16f, 15f, INK)
+        b.line(18f, 49f, 47f, 16f, 11f, oliveDark)
+        b.line(19f, 48f, 45f, 17f, 7.5f, oliveMid)
+        b.line(21f, 45f, 42f, 20f, 2.2f, oliveHi)
+        // Belt loop & brass rivets
+        b.fillRoundRect(36f, 11f, 53f, 22f, 3f, INK)
+        b.fillRoundRect(38f, 13f, 51f, 20f, 2f, oliveMid)
+        b.fillCircle(24f, 46f, 2.2f, BRASS)
+        b.fillCircle(33f, 35f, 2.2f, BRASS)
+        b.fillCircle(42f, 24f, 2.2f, BRASS)
+    }
+
+    private fun paintMolotovIcon(b: ItemIconSprites.SpriteBuf) {
+        val glassDark = 0xFF2E5939.toInt()
+        val glassMid = 0xFF5D9468.toInt()
+        val flameOrange = 0xFFF97316.toInt()
+        val flameYellow = 0xFFFDE047.toInt()
+        // Glass bottle body
+        b.fillRoundRect(20f, 25f, 44f, 56f, 6f, INK)
+        b.fillRoundRect(22f, 27f, 42f, 54f, 4.5f, glassDark)
+        b.fillRoundRect(23.5f, 36f, 40.5f, 52.5f, 3.5f, 0xFFD97706.toInt())
+        b.fillRoundRect(23.5f, 28.5f, 40.5f, 36f, 2f, glassMid)
+        // Bottle neck
+        b.fillRoundRect(26f, 16f, 38f, 28f, 3f, INK)
+        b.fillRoundRect(28f, 18f, 36f, 26f, 2f, glassMid)
+        // Lit cloth rag wick + flame
+        b.line(32f, 19f, 38f, 11f, 5f, INK)
+        b.line(32f, 19f, 38f, 11f, 3f, 0xFFE2D4B7.toInt())
+        b.fillCircle(40f, 10f, 6.5f, flameOrange)
+        b.fillCircle(39f, 10f, 3.5f, flameYellow)
+        b.line(25f, 30f, 25f, 50f, 1.8f, STEEL_SPEC)
+    }
+
+    private fun paintSmokeGrenadeIcon(b: ItemIconSprites.SpriteBuf) {
+        // Cylindrical military smoke canister with white smoke band + pin ring
+        b.fillRoundRect(19f, 17f, 45f, 54f, 6f, INK)
+        b.fillRoundRect(21.5f, 19.5f, 42.5f, 51.5f, 4.5f, STEEL_DARK)
+        b.fillRoundRect(23f, 21f, 40f, 49.5f, 4f, STEEL_MID)
+        // High-contrast light smoke band across middle
+        b.fillRoundRect(21.5f, 30f, 42.5f, 41f, 1.5f, INK)
+        b.fillRoundRect(23f, 31.5f, 41f, 39.5f, 1f, 0xFFCBD5E1.toInt())
+        // Fuse cap & pull ring
+        b.fillRoundRect(25f, 11f, 39f, 19f, 2.5f, INK)
+        b.fillRoundRect(27f, 13f, 37f, 17f, 1.5f, STEEL_HI)
+        b.fillCircle(44f, 15f, 5f, INK)
+        b.fillCircle(44f, 15f, 3f, AMBER)
+        b.line(25f, 22f, 25f, 48f, 1.8f, STEEL_SPEC)
+    }
+
+    private fun paintNoisemakerIcon(b: ItemIconSprites.SpriteBuf) {
+        // Tin canister body with brass wind-up key & sound arcs
+        b.fillRoundRect(17f, 20f, 43f, 52f, 6f, INK)
+        b.fillRoundRect(19.5f, 22.5f, 40.5f, 49.5f, 4.5f, STEEL_DARK)
+        b.fillRoundRect(21f, 24f, 38f, 47f, 3.5f, AMBER)
+        b.fillRoundRect(24f, 29f, 35f, 41f, 2f, STEEL_DARK)
+        // Wind-up butterfly key on right
+        b.line(42f, 36f, 52f, 36f, 4.5f, INK)
+        b.line(42f, 36f, 52f, 36f, 2.5f, BRASS)
+        b.fillCircle(52f, 31f, 4f, BRASS)
+        b.fillCircle(52f, 41f, 4f, BRASS)
+        // Acoustic pulse dots above
+        b.fillCircle(24f, 13f, 2.6f, CYAN)
+        b.fillCircle(31f, 11f, 3f, CYAN)
+        b.fillCircle(38f, 13f, 2.6f, CYAN)
+    }
+
+    private fun paintC4ChargeIcon(b: ItemIconSprites.SpriteBuf) {
+        val putty = 0xFFD6C7A1.toInt()
+        val puttyDark = 0xFFA69672.toInt()
+        // Wrapped C4 plastic explosive block with duct tape & LED detonator
+        b.fillRoundRect(13f, 17f, 51f, 49f, 5f, INK)
+        b.fillRoundRect(15.5f, 19.5f, 48.5f, 46.5f, 3.5f, puttyDark)
+        b.fillRoundRect(17f, 21f, 46f, 44f, 3f, putty)
+        // Strapping tape bands
+        b.fillRoundRect(15.5f, 26f, 48.5f, 31f, 1f, STEEL_DARK)
+        b.fillRoundRect(15.5f, 38f, 48.5f, 42.5f, 1f, STEEL_DARK)
+        // Electronic detonator module + blinking red LED
+        b.fillRoundRect(24f, 23f, 40f, 41f, 2.5f, INK)
+        b.fillRoundRect(26f, 25f, 38f, 39f, 1.5f, STEEL_MID)
+        b.fillCircle(32f, 31f, 3.5f, CRIMSON)
+        b.fillCircle(31f, 30f, 1.4f, 0xFFFCA5A5.toInt())
+        b.line(36f, 23f, 44f, 13f, 2.5f, CYAN)
+    }
+
+    private fun paintSurvivalLongbowIcon(b: ItemIconSprites.SpriteBuf) {
+        val woodDark = 0xFF5C3A21.toInt()
+        val woodMid = 0xFF9C6D46.toInt()
+        val woodHi = 0xFFC89B6E.toInt()
+        // Curved wooden bow stave
+        b.line(18f, 52f, 24f, 34f, 7f, INK)
+        b.line(24f, 34f, 44f, 14f, 7f, INK)
+        b.line(18f, 52f, 24f, 34f, 4.5f, woodMid)
+        b.line(24f, 34f, 44f, 14f, 4.5f, woodMid)
+        b.line(20f, 49f, 25f, 34f, 1.8f, woodHi)
+        b.line(25f, 34f, 42f, 16f, 1.8f, woodHi)
+        // Leather grip wrap
+        b.line(22f, 37f, 29f, 29f, 5.5f, woodDark)
+        // Bowstring
+        b.line(18f, 52f, 44f, 14f, 2f, 0xFFE2D4B7.toInt())
+    }
+
+    private fun paintCompoundCrossbowIcon(b: ItemIconSprites.SpriteBuf) {
+        // Tactical stock + horizontal prod limbs + pulley cams
+        b.line(15f, 49f, 47f, 17f, 8f, INK)
+        b.line(15f, 49f, 47f, 17f, 5f, STEEL_MID)
+        b.line(27f, 14f, 50f, 37f, 7.5f, INK)
+        b.line(27f, 14f, 50f, 37f, 4.5f, STEEL_DARK)
+        // Cams at limb tips
+        b.fillCircle(27f, 14f, 4.5f, INK)
+        b.fillCircle(27f, 14f, 2.8f, AMBER)
+        b.fillCircle(50f, 37f, 4.5f, INK)
+        b.fillCircle(50f, 37f, 2.8f, AMBER)
+        // Drawn string & loaded bolt highlight
+        b.line(27f, 14f, 29f, 35f, 1.8f, STEEL_SPEC)
+        b.line(50f, 37f, 29f, 35f, 1.8f, STEEL_SPEC)
+        b.line(29f, 35f, 49f, 15f, 2.2f, CYAN)
+    }
+
+    private fun paintArrowBoltIcon(
+        b: ItemIconSprites.SpriteBuf,
+        shaftColor: Int,
+        fletchColor: Int,
+        tipColor: Int,
+    ) {
+        // Pair of diagonal arrows/bolts with crisp fletching & metal broadheads
+        for ((ox, oy) in listOf(-4f to -4f, 5f to 5f)) {
+            b.line(16f + ox, 46f + oy, 45f + ox, 17f + oy, 5.2f, INK)
+            b.line(16f + ox, 46f + oy, 45f + ox, 17f + oy, 2.8f, shaftColor)
+            // Broadhead tip
+            b.fillCircle(46f + ox, 16f + oy, 4.2f, INK)
+            b.fillCircle(46f + ox, 16f + oy, 2.6f, tipColor)
+            // Fletching feathers
+            b.line(15f + ox, 47f + oy, 22f + ox, 47f + oy, 3.2f, fletchColor)
+            b.line(15f + ox, 47f + oy, 15f + ox, 40f + oy, 3.2f, fletchColor)
+        }
     }
 }

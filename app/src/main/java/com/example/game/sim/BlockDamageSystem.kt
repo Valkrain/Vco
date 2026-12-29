@@ -210,6 +210,9 @@ internal class BlockDamageSystem(private val sim: GameSimulation) {
                 }
                 sim.growthNodes.remove(packed)
                 sim.world.setBlock(x, y, z, BlockId.AIR)
+                if (BlockId.isDoorBlock(bid)) {
+                    sim.redstoneAndUtilitySystem.removePairedDoorHalf(x, y, z, bid)
+                }
                 if (BlockId.isForageBush(bid)) {
                     sim.bushRegrowthTimers.remove(GameSimulation.BushCoord(x, y, z))
                 }

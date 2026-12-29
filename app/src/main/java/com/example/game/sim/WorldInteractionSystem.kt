@@ -766,6 +766,17 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             ContextActionKind.CLEAN_BLOOD -> sim.cddaBloodDecals.findNearestWithin(sim.playerX, sim.playerY, sim.playerZ, maxDist = 1.9f)?.let { d ->
                 sim.tier5Handler.cleanBloodDecal(d.id)
             }
+            ContextActionKind.LISTEN_DOOR -> hit?.let {
+                sim.furnitureSystem.listenAtDoor(it.x, it.y, it.z)
+            }
+            ContextActionKind.RETRIEVE_PACK -> {
+                sim.findNearestDroppedPack(maxDist = 2.2f)?.let { pack ->
+                    sim.retrieveDroppedPack(pack.id)
+                }
+            }
+            ContextActionKind.PLANT_C4 -> hit?.let {
+                sim.plantC4Charge(it.x, it.y, it.z)
+            }
             ContextActionKind.NONE -> Unit
         }
     }
@@ -776,6 +787,9 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         if (!sim.isBlockWithinCloseReach(hit.x, hit.y, hit.z)) return null
         if (!sim.world.inBounds(hit.x, hit.y, hit.z)) return null
         val bid = sim.world.getBlock(hit.x, hit.y, hit.z)
+        if (BlockId.isDoorBlock(bid) && !sim.redstoneAndUtilitySystem.isDoorOpen(hit.x, hit.y, hit.z)) {
+            return ContextActionPrompt(ContextActionKind.LISTEN_DOOR, "LISTEN AT DOOR")
+        }
         if (bid == BlockId.FUEL_BARREL) {
             val st = sim.cddaFuelFixtures.stateFor(hit.x, hit.y, hit.z, bid) ?: return null
             if (st.charges in 1 until st.maxCharges) {
@@ -789,6 +803,7 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         val prompt = computeSecondaryContextPrompt() ?: return
         val hit = sim.targetHit ?: return
         when (prompt.kind) {
+            ContextActionKind.LISTEN_DOOR -> sim.furnitureSystem.listenAtDoor(hit.x, hit.y, hit.z)
             ContextActionKind.REFUEL_FUEL_BARREL -> sim.tier5Handler.refuelFuelBarrel(hit.x, hit.y, hit.z)
             else -> Unit
         }
@@ -910,6 +925,15 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
         val hit = sim.targetHit?.takeIf { sim.isBlockInteractable(it.x, it.y, it.z) }
         if (hit != null) {
             val hitBlock = sim.world.getBlock(hit.x, hit.y, hit.z)
+            if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG &&
+                heldId == ItemId.C4_BREACHING_CHARGE &&
+                hitBlock != BlockId.AIR && hitBlock != BlockId.BEDROCK
+            ) {
+                return ContextActionPrompt(
+                    ContextActionKind.PLANT_C4,
+                    if (BlockId.isDoorBlock(hitBlock)) "PLANT C4 ON DOOR" else "PLANT C4 CHARGE",
+                )
+            }
             if (BlockMechanics.shouldBypassInteract(sim.input.isSneaking, hitBlock, heldPlaceBlockId)) {
                 return ContextActionPrompt(
                     ContextActionKind.PLACE_ON_FACE,
@@ -971,8 +995,9 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     UiText.Resource(R.string.prompt_edit_sign, fallback = "EDIT SIGN"),
                 )
                 BlockId.WOOD_DOOR -> {
-                    val state = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)]
-                        ?: sim.world.getBlockState(hit.x, hit.y, hit.z)
+                    val baseY = sim.redstoneAndUtilitySystem.doorBaseY(hit.x, hit.y, hit.z)
+                    val state = sim.blockStates[GrowthNode.packCoord(hit.x, baseY, hit.z)]
+                        ?: sim.world.getBlockState(hit.x, baseY, hit.z)
                     return when {
                         BlockOrientation.isDoorBarricadedBit(state) -> ContextActionPrompt(
                             ContextActionKind.TOGGLE_DOOR,
@@ -993,8 +1018,9 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     }
                 }
                 BlockId.REINFORCED_DOOR -> {
-                    val state = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)]
-                        ?: sim.world.getBlockState(hit.x, hit.y, hit.z)
+                    val baseY = sim.redstoneAndUtilitySystem.doorBaseY(hit.x, hit.y, hit.z)
+                    val state = sim.blockStates[GrowthNode.packCoord(hit.x, baseY, hit.z)]
+                        ?: sim.world.getBlockState(hit.x, baseY, hit.z)
                     return when {
                         BlockOrientation.isDoorBarricadedBit(state) -> ContextActionPrompt(
                             ContextActionKind.TOGGLE_DOOR,
@@ -1019,8 +1045,9 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     }
                 }
                 BlockId.BUNKER_DOOR -> {
-                    val state = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)]
-                        ?: sim.world.getBlockState(hit.x, hit.y, hit.z)
+                    val baseY = sim.redstoneAndUtilitySystem.doorBaseY(hit.x, hit.y, hit.z)
+                    val state = sim.blockStates[GrowthNode.packCoord(hit.x, baseY, hit.z)]
+                        ?: sim.world.getBlockState(hit.x, baseY, hit.z)
                     return when {
                         BlockOrientation.isDoorBarricadedBit(state) -> ContextActionPrompt(
                             ContextActionKind.TOGGLE_DOOR,
@@ -1041,8 +1068,9 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     }
                 }
                 BlockId.IRON_DOOR -> {
-                    val state = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)]
-                        ?: sim.world.getBlockState(hit.x, hit.y, hit.z)
+                    val baseY = sim.redstoneAndUtilitySystem.doorBaseY(hit.x, hit.y, hit.z)
+                    val state = sim.blockStates[GrowthNode.packCoord(hit.x, baseY, hit.z)]
+                        ?: sim.world.getBlockState(hit.x, baseY, hit.z)
                     if (BlockOrientation.isDoorBarricadedBit(state)) {
                         return ContextActionPrompt(ContextActionKind.TOGGLE_DOOR, "PRY BARRICADE")
                     }
@@ -1056,22 +1084,6 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                         ContextActionKind.TOGGLE_MANHOLE,
                         if (isOpen) "CLOSE MANHOLE" else "OPEN MANHOLE",
                     )
-                }
-                BlockId.CRACKED_GLASS, BlockId.VOID_GLASS, BlockId.SOLAR_GLASS -> {
-                    if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
-                        return ContextActionPrompt(
-                            ContextActionKind.TOGGLE_CURTAIN,
-                            "CLOSE CURTAIN",
-                        )
-                    }
-                }
-                BlockId.WINDOW_CURTAIN_CLOSED -> {
-                    if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
-                        return ContextActionPrompt(
-                            ContextActionKind.TOGGLE_CURTAIN,
-                            "OPEN CURTAIN",
-                        )
-                    }
                 }
                 BlockId.CRACKED_GLASS, BlockId.VOID_GLASS, BlockId.SOLAR_GLASS -> {
                     if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
@@ -1272,6 +1284,11 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             }
         }
         if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+            val nearPack = sim.findNearestDroppedPack(maxDist = 2.2f)
+            if (nearPack != null) {
+                val packName = ItemRegistry.get(nearPack.packSlot.itemId)?.name?.uppercase() ?: "PACK"
+                return ContextActionPrompt(ContextActionKind.RETRIEVE_PACK, "PICK UP $packName")
+            }
             val animalCorpse = sim.cddaButchery.findNearestGroundCorpse(sim.playerX, sim.playerY, sim.playerZ)
             if (animalCorpse != null) {
                 val actLabel = when (animalCorpse.stage) {
@@ -1541,6 +1558,9 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             BlockMechanics.trySproutSurfaceFlora(sim.world, sim.rng, sim.waterSources)
         } else {
             sim.world.setBlock(bx, by, bz, replaceBlock)
+            if (replaceBlock == BlockId.AIR && BlockId.isDoorBlock(blockId)) {
+                sim.redstoneAndUtilitySystem.removePairedDoorHalf(bx, by, bz, blockId)
+            }
             if (replaceBlock == BlockId.WATER) {
                 sim.registerWaterSource(bx, by, bz)
             } else if (replaceBlock == BlockId.AIR) {

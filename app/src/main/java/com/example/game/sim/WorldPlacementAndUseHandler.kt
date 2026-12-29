@@ -211,6 +211,30 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             sim.scavengerItemsHandler.tryThrowGrenade(ox, oy, oz, dx, dy, dz)
             return
         }
+        if (held.itemId == ItemId.MOLOTOV_COCKTAIL) {
+            sim.scavengerItemsHandler.tryThrowMolotov(ox, oy, oz, dx, dy, dz)
+            return
+        }
+        if (held.itemId == ItemId.SMOKE_GRENADE) {
+            sim.scavengerItemsHandler.tryThrowSmokeGrenade(ox, oy, oz, dx, dy, dz)
+            return
+        }
+        if (held.itemId == ItemId.WINDUP_NOISEMAKER) {
+            sim.scavengerItemsHandler.tryThrowNoisemaker(ox, oy, oz, dx, dy, dz)
+            return
+        }
+        if (held.itemId == ItemId.C4_BREACHING_CHARGE) {
+            if (hitOverride != null && sim.isBlockInteractable(hitOverride.x, hitOverride.y, hitOverride.z)) {
+                sim.plantC4Charge(hitOverride.x, hitOverride.y, hitOverride.z)
+            } else {
+                sim.showToast("Aim at a door, barricade, or wall to plant C4", 0xFFF59E0B)
+            }
+            return
+        }
+        if (held.itemId == ItemId.SURVIVAL_LONGBOW || held.itemId == ItemId.COMPOUND_CROSSBOW) {
+            sim.scavengerItemsHandler.tryFireCddaBowOrCrossbow(held.itemId, ox, oy, oz, dx, dy, dz)
+            return
+        }
         if (heldDef != null && heldDef.category == ItemCategory.FOOD) {
             if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
                 if (sim.consumeCddaFoodSlot(sim.selectedHotbarIndex)) {
@@ -293,6 +317,12 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     sim.showToast(R.string.toast_bamboo_placement, 0xFF84CC16, fallback = "Bamboo must be placed on a solid block or Bamboo!")
                     return
                 }
+                if (BlockId.isDoorBlock(heldDef.placeBlockId) &&
+                    (!sim.world.inBounds(ax, ay + 1, az) || sim.world.getBlock(ax, ay + 1, az) != BlockId.AIR)
+                ) {
+                    sim.showToast("Need 2 blocks clearance for door!", 0xFFF59E0B)
+                    return
+                }
                 applyPlacementOrientation(
                     blockId = heldDef.placeBlockId,
                     heldItemId = held.itemId,
@@ -301,6 +331,11 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     lookDx = dx, lookDz = dz,
                 )
                 sim.world.setBlock(ax, ay, az, heldDef.placeBlockId)
+                if (BlockId.isDoorBlock(heldDef.placeBlockId)) {
+                    val baseSt = sim.blockStates[GrowthNode.packCoord(ax, ay, az)] ?: 0
+                    sim.world.setBlock(ax, ay + 1, az, heldDef.placeBlockId)
+                    sim.redstoneAndUtilitySystem.syncDoorState(ax, ay, az, baseSt)
+                }
                 sim.revertFarmlandBelowIfSolid(ax, ay, az, heldDef.placeBlockId)
                 if (BlockRegistry.get(heldDef.placeBlockId).gravity) BlockMechanics.applyGravityAt(sim.world, ax, ay, az)
                 sim.reconcileWaterFlow(allowResumeExpand = false)
@@ -438,23 +473,25 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 BlockId.CHEST -> { sim.redstoneAndUtilitySystem.openChest(hit.x, hit.y, hit.z); return }
                 BlockId.SIGN -> { sim.redstoneAndUtilitySystem.openSign(hit.x, hit.y, hit.z); return }
                 BlockId.WOOD_DOOR, BlockId.BUNKER_DOOR, BlockId.REINFORCED_DOOR -> {
-                    val st = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)]
-                        ?: sim.world.getBlockState(hit.x, hit.y, hit.z)
+                    val baseY = sim.redstoneAndUtilitySystem.doorBaseY(hit.x, hit.y, hit.z)
+                    val st = sim.blockStates[GrowthNode.packCoord(hit.x, baseY, hit.z)]
+                        ?: sim.world.getBlockState(hit.x, baseY, hit.z)
                     when {
-                        BlockOrientation.isDoorBarricadedBit(st) -> sim.furnitureSystem.pryDoorBarricade(hit.x, hit.y, hit.z)
-                        BlockOrientation.isDoorLockedBit(st) -> sim.progressionAndLootSystem.startLockAction(hit.x, hit.y, hit.z, hitBlock)
-                        hitBlock == BlockId.REINFORCED_DOOR -> sim.furnitureSystem.toggleReinforcedDoor(hit.x, hit.y, hit.z)
-                        else -> sim.redstoneAndUtilitySystem.toggleWoodDoor(hit.x, hit.y, hit.z)
+                        BlockOrientation.isDoorBarricadedBit(st) -> sim.furnitureSystem.pryDoorBarricade(hit.x, baseY, hit.z)
+                        BlockOrientation.isDoorLockedBit(st) -> sim.progressionAndLootSystem.startLockAction(hit.x, baseY, hit.z, hitBlock)
+                        hitBlock == BlockId.REINFORCED_DOOR -> sim.furnitureSystem.toggleReinforcedDoor(hit.x, baseY, hit.z)
+                        else -> sim.redstoneAndUtilitySystem.toggleWoodDoor(hit.x, baseY, hit.z)
                     }
                     return
                 }
                 BlockId.MANHOLE_HATCH -> { sim.redstoneAndUtilitySystem.toggleManhole(hit.x, hit.y, hit.z); return }
                 BlockId.IRON_DOOR -> {
-                    val st = sim.blockStates[GrowthNode.packCoord(hit.x, hit.y, hit.z)]
-                        ?: sim.world.getBlockState(hit.x, hit.y, hit.z)
+                    val baseY = sim.redstoneAndUtilitySystem.doorBaseY(hit.x, hit.y, hit.z)
+                    val st = sim.blockStates[GrowthNode.packCoord(hit.x, baseY, hit.z)]
+                        ?: sim.world.getBlockState(hit.x, baseY, hit.z)
                     when {
-                        BlockOrientation.isDoorBarricadedBit(st) -> sim.furnitureSystem.pryDoorBarricade(hit.x, hit.y, hit.z)
-                        BlockOrientation.isDoorLockedBit(st) -> sim.progressionAndLootSystem.startLockAction(hit.x, hit.y, hit.z, hitBlock)
+                        BlockOrientation.isDoorBarricadedBit(st) -> sim.furnitureSystem.pryDoorBarricade(hit.x, baseY, hit.z)
+                        BlockOrientation.isDoorLockedBit(st) -> sim.progressionAndLootSystem.startLockAction(hit.x, baseY, hit.z, hitBlock)
                         else -> sim.showToast(
                             R.string.toast_iron_door_redstone,
                             0xFF94A3B8,
@@ -642,6 +679,13 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             return
         }
 
+        if (BlockId.isDoorBlock(heldDef.placeBlockId) &&
+            (!sim.world.inBounds(px, py + 1, pz) || sim.world.getBlock(px, py + 1, pz) != BlockId.AIR)
+        ) {
+            sim.showToast("Need 2 blocks clearance for door!", 0xFFF59E0B)
+            return
+        }
+
         applyPlacementOrientation(
             blockId = heldDef.placeBlockId,
             heldItemId = held.itemId,
@@ -650,6 +694,11 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             lookDx = dx, lookDz = dz,
         )
         sim.world.setBlock(px, py, pz, heldDef.placeBlockId)
+        if (BlockId.isDoorBlock(heldDef.placeBlockId)) {
+            val baseSt = sim.blockStates[GrowthNode.packCoord(px, py, pz)] ?: 0
+            sim.world.setBlock(px, py + 1, pz, heldDef.placeBlockId)
+            sim.redstoneAndUtilitySystem.syncDoorState(px, py, pz, baseSt)
+        }
         sim.revertFarmlandBelowIfSolid(px, py, pz, heldDef.placeBlockId)
         if (heldDef.placeBlockId == BlockId.CACTUS ||
             heldDef.placeBlockId == BlockId.SUGAR_CANE ||

@@ -263,6 +263,10 @@ class GameSimulation(
     var peekOffsetY = 0f
     var peekOffsetZ = 0f
     var peekDirLabel: String? = null
+    var lastDoorListenReadout: String? = null
+    var isBlocking: Boolean = false
+    var blockRaisedTimer: Float = 0f
+    var shoveCooldown: Float = 0f
 
     // Player stats & settings
     @Volatile var loaded = false
@@ -370,6 +374,23 @@ class GameSimulation(
     internal val tier3BHandler = CddaTier3BHandler(this)
     internal val tier5Handler = CddaTier5Handler(this)
     internal val terminalHandler = CddaTerminalHandler(this)
+    internal val roomClearingHandler = CddaRoomClearingHandler(this)
+    val droppedPacks = ArrayList<com.example.game.core.DroppedPackState>()
+    var nextDroppedPackId: Int = 1
+    var quickDrawRig = com.example.game.core.QuickDrawRigState()
+    val armedC4Charges = ArrayList<com.example.game.core.ArmedC4Charge>()
+    val activeNoisemakers = ArrayList<com.example.game.core.ActiveNoisemaker>()
+    var nextRoomClearingEntityId: Int = 1
+
+    fun isWearingBackpack(): Boolean = roomClearingHandler.isWearingBackpack()
+    fun dropWornBackpack(): Boolean = roomClearingHandler.dropWornBackpack()
+    fun findNearestDroppedPack(maxDist: Float = 2.2f) = roomClearingHandler.findNearestDroppedPack(maxDist)
+    fun retrieveDroppedPack(packId: Int): Boolean = roomClearingHandler.retrieveDroppedPack(packId)
+    fun quickDrawHolster(): Boolean = roomClearingHandler.quickDrawHolster()
+    fun quickDrawSheath(): Boolean = roomClearingHandler.quickDrawSheath()
+    fun plantC4Charge(bx: Int, by: Int, bz: Int): Boolean = roomClearingHandler.plantC4Charge(bx, by, bz)
+    fun performShove(): Boolean = roomClearingHandler.performShove()
+    fun setActiveBlock(active: Boolean) = roomClearingHandler.setBlocking(active)
     val weatherState = com.example.game.core.WeatherAndSeasonState()
     val overmapState = com.example.game.core.OvermapState()
     private var lastOvermapOmX: Int = Int.MIN_VALUE
@@ -2208,6 +2229,9 @@ class GameSimulation(
             waterFlowSystem.updateWaterFlow(simDt)
             farmingAndFireSystem.updateFarmland(simDt)
             farmingAndFireSystem.updateFire(simDt)
+            if (worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                roomClearingHandler.tick(simDt)
+            }
             if (worldMode != WorldMode.TIME_FREEZE_DEBUG) {
                 combatAndAiSystem.updateBoss(simDt)
                 combatAndAiSystem.updateDragon(simDt)
@@ -2628,6 +2652,17 @@ class GameSimulation(
                 GameCommand.ToggleLadderGrip -> handleToggleLadderGrip()
                 is GameCommand.ClimbFence -> progressionAndLootSystem.startClimbFence(cmd.x, cmd.y, cmd.z)
                 is GameCommand.OpenTerminal -> terminalHandler.openTerminal(cmd.x, cmd.y, cmd.z)
+                GameCommand.DropBackpack -> roomClearingHandler.dropWornBackpack()
+                is GameCommand.RetrieveDroppedPack -> {
+                    val targetId = if (cmd.packId > 0) cmd.packId else (roomClearingHandler.findNearestDroppedPack(2.6f)?.id ?: -1)
+                    if (targetId > 0) roomClearingHandler.retrieveDroppedPack(targetId)
+                }
+                GameCommand.QuickDrawHolster -> roomClearingHandler.quickDrawHolster()
+                GameCommand.QuickDrawSheath -> roomClearingHandler.quickDrawSheath()
+                is GameCommand.UnequipQuickDrawRig -> roomClearingHandler.unequipQuickDrawWearable(cmd.isHolster)
+                GameCommand.PerformShove -> roomClearingHandler.performShove()
+                is GameCommand.SetBlocking -> roomClearingHandler.setBlocking(cmd.active)
+                GameCommand.ToggleBlock -> roomClearingHandler.setBlocking(!isBlocking)
                 is GameCommand.ExecuteTerminalAction -> terminalHandler.executeAction(cmd.x, cmd.y, cmd.z, cmd.action)
                 GameCommand.DismissTerminal -> terminalHandler.dismissTerminal()
                 is GameCommand.UseRepairKitOnSlot -> CddaFieldUtilities.useRepairKitOnSlot(this, cmd.kitSlotIndex, cmd.targetSlotIndex)

@@ -255,6 +255,8 @@ object CddaLockSystem {
         darkenedLightsBlob: String = "",
         lockedDownDoorsBlob: String = "",
         silencedAlarmsBlob: String = "",
+        droppedPacksBlob: String = "",
+        quickDrawRigBlob: String = "",
     ): String {
         val unlockedPart = encodeUnlocked(unlocked)
         val base = when {
@@ -299,6 +301,8 @@ object CddaLockSystem {
         if (darkenedLightsBlob.isNotBlank()) sb.append(";DLT=").append(darkenedLightsBlob)
         if (lockedDownDoorsBlob.isNotBlank()) sb.append(";LKD=").append(lockedDownDoorsBlob)
         if (silencedAlarmsBlob.isNotBlank()) sb.append(";SAL=").append(silencedAlarmsBlob)
+        if (droppedPacksBlob.isNotBlank()) sb.append(";PACK=").append(droppedPacksBlob)
+        if (quickDrawRigBlob.isNotBlank()) sb.append(";HLST=").append(quickDrawRigBlob)
         return sb.toString()
     }
 

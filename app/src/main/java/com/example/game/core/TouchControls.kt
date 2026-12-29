@@ -115,6 +115,9 @@ enum class ContextActionKind {
     REFUEL_FUEL_BARREL,
     GATHER_BRASS,
     CLEAN_BLOOD,
+    LISTEN_DOOR,
+    RETRIEVE_PACK,
+    PLANT_C4,
 }
 
 data class ContextActionPrompt(

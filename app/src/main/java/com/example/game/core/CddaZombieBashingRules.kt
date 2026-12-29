@@ -167,10 +167,12 @@ object CddaZombieBashingRules {
     /** Discrete bash cadence (seconds between impacts) for animation, audio, debris, and noise. */
     fun bashSwingIntervalSeconds(variant: ZombieVariant): Float = when (variant) {
         ZombieVariant.RUNNER -> 0.95f
-        ZombieVariant.GRABBER -> 1.15f
+        ZombieVariant.GRABBER,
+        ZombieVariant.SCREAMER -> 1.15f
         ZombieVariant.SHOCKER -> 1.20f
         ZombieVariant.SHAMBLER,
-        ZombieVariant.SPITTER -> 1.25f
+        ZombieVariant.SPITTER,
+        ZombieVariant.SMOKER -> 1.25f
         ZombieVariant.BRUTE -> 1.35f
         ZombieVariant.HULK -> 1.45f
     }
