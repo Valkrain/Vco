@@ -1245,6 +1245,13 @@ object CddaItemCatalog {
         ItemDef(ItemId.BOOK_MA_KRAV_MAGA, "Krav Maga Field Manual", ItemCategory.MATERIAL, maxStack = 1, primaryColor = 0xFF4D7C0F.toInt(), secondaryColor = 0xFFD9F99D.toInt(), iconStyle = IconStyle.BOOK_MA_KRAV_MAGA, scope = ContentScope.CDDA),
         ItemDef(ItemId.BOOK_MA_ESKRIMA, "Eskrima Stick & Blade", ItemCategory.MATERIAL, maxStack = 1, primaryColor = 0xFFB45309.toInt(), secondaryColor = 0xFFFDE68A.toInt(), iconStyle = IconStyle.BOOK_MA_ESKRIMA, scope = ContentScope.CDDA),
         ItemDef(ItemId.BOOK_MA_SWORDSMANSHIP, "Fior di Battaglia", ItemCategory.MATERIAL, maxStack = 1, primaryColor = 0xFF6B21A8.toInt(), secondaryColor = 0xFFE9D5FF.toInt(), iconStyle = IconStyle.BOOK_MA_SWORDSMANSHIP, scope = ContentScope.CDDA),
+        // Hygiene Washing & Survival Stimulants (623..628)
+        ItemDef(ItemId.WASHBOARD, "Washboard", ItemCategory.TOOL, maxStack = 1, attackDamage = 3.2f, primaryColor = 0xFF9C6B3B.toInt(), secondaryColor = 0xFF94A3B8.toInt(), iconStyle = IconStyle.WASHBOARD, scope = ContentScope.CDDA),
+        ItemDef(ItemId.SOAP_BAR, "Soap Bar", ItemCategory.MATERIAL, maxStack = 16, primaryColor = 0xFFE2F5EA.toInt(), secondaryColor = 0xFF6EE7B7.toInt(), iconStyle = IconStyle.SOAP_BAR, scope = ContentScope.CDDA),
+        ItemDef(ItemId.LIQUID_DETERGENT, "Liquid Detergent", ItemCategory.MATERIAL, maxStack = 8, primaryColor = 0xFF2563EB.toInt(), secondaryColor = 0xFFFACC15.toInt(), iconStyle = IconStyle.LIQUID_DETERGENT, scope = ContentScope.CDDA),
+        ItemDef(ItemId.BREWED_COFFEE, "Brewed Coffee", ItemCategory.FOOD, maxStack = 8, hungerAmount = 2.0f, primaryColor = 0xFF5C3A21.toInt(), secondaryColor = 0xFFD97706.toInt(), iconStyle = IconStyle.BREWED_COFFEE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.ENERGY_DRINK, "Energy Drink", ItemCategory.FOOD, maxStack = 8, hungerAmount = 2.5f, primaryColor = 0xFF84CC16.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.ENERGY_DRINK, scope = ContentScope.CDDA),
+        ItemDef(ItemId.COMBAT_STIM_INJECTOR, "Combat Adrenaline Stim", ItemCategory.MATERIAL, maxStack = 6, primaryColor = 0xFFF97316.toInt(), secondaryColor = 0xFFEF4444.toInt(), iconStyle = IconStyle.COMBAT_STIM_INJECTOR, scope = ContentScope.CDDA),
     ) + BionicId.entries.map { b ->
         ItemDef(
             id = b.itemId,

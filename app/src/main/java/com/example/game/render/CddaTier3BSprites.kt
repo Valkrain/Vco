@@ -86,6 +86,12 @@ internal object CddaTier3BSprites {
             IconStyle.BOOK_MA_KRAV_MAGA -> paintMartialArtsManualIcon(b, 0xFF365314.toInt(), 0xFF65A30D.toInt(), 0xFFD9F99D.toInt(), emblem = 2)
             IconStyle.BOOK_MA_ESKRIMA -> paintMartialArtsManualIcon(b, 0xFF92400E.toInt(), 0xFFD97706.toInt(), 0xFFFDE68A.toInt(), emblem = 3)
             IconStyle.BOOK_MA_SWORDSMANSHIP -> paintMartialArtsManualIcon(b, 0xFF581C87.toInt(), 0xFF9333EA.toInt(), 0xFFE9D5FF.toInt(), emblem = 4)
+            IconStyle.WASHBOARD -> paintWashboardIcon(b)
+            IconStyle.SOAP_BAR -> paintSoapBarIcon(b)
+            IconStyle.LIQUID_DETERGENT -> paintLiquidDetergentIcon(b)
+            IconStyle.BREWED_COFFEE -> paintBrewedCoffeeIcon(b)
+            IconStyle.ENERGY_DRINK -> paintEnergyDrinkIcon(b)
+            IconStyle.COMBAT_STIM_INJECTOR -> paintCombatStimIcon(b)
             else -> return false
         }
         return true
@@ -1140,5 +1146,102 @@ internal object CddaTier3BSprites {
             }
         }
     }
+
+    private fun paintWashboardIcon(b: ItemIconSprites.SpriteBuf) {
+        val woodDark = 0xFF5C3A21.toInt()
+        val woodMid = 0xFF9C6B3B.toInt()
+        val woodHi = 0xFFC89B62.toInt()
+        // Cedar outer frame + arched top cutout
+        b.fillRoundRect(12f, 8f, 52f, 56f, 5f, INK)
+        b.fillRoundRect(14f, 10f, 50f, 54f, 4f, woodMid)
+        b.fillRect(14, 10, 50, 18, woodHi)
+        b.fillRoundRect(22f, 12f, 42f, 17f, 2.5f, INK)
+        // Corrugated galvanized steel scrub ribs
+        b.fillRect(18, 21, 46, 49, STEEL_DARK)
+        for (ry in 23..47 step 4) {
+            b.fillRect(19, ry, 45, ry + 2, STEEL_HI)
+            b.line(19f, (ry + 2.5f), 45f, (ry + 2.5f), 1.2f, INK)
+        }
+        b.fillRect(14, 50, 50, 54, woodDark)
+    }
+
+    private fun paintSoapBarIcon(b: ItemIconSprites.SpriteBuf) {
+        // Beveled mint-ivory soap bar + floating foam bubbles
+        b.fillRoundRect(11f, 22f, 53f, 48f, 10f, INK)
+        b.fillRoundRect(13f, 24f, 51f, 46f, 8.5f, 0xFF6EE7B7.toInt())
+        b.fillRoundRect(15f, 25f, 49f, 42f, 7f, 0xFFECFDF5.toInt())
+        b.fillRoundRect(20f, 29f, 44f, 38f, 4f, 0xFFA7F3D0.toInt())
+        b.fillRoundRect(22f, 31f, 42f, 36f, 3f, 0xFFECFDF5.toInt())
+        // Cel bubbles
+        b.fillCircle(17f, 16f, 5f, INK)
+        b.fillCircle(17f, 16f, 3.5f, 0xFFE0F2FE.toInt())
+        b.fillCircle(47f, 14f, 4f, INK)
+        b.fillCircle(47f, 14f, 2.7f, 0xFFBAE6FD.toInt())
+        b.fillCircle(53f, 21f, 3f, 0xFFE0F2FE.toInt())
+    }
+
+    private fun paintLiquidDetergentIcon(b: ItemIconSprites.SpriteBuf) {
+        val blueDark = 0xFF1D4ED8.toInt()
+        val blueMid = 0xFF2563EB.toInt()
+        val blueHi = 0xFF60A5FA.toInt()
+        // Cobalt detergent jug with side handle & yellow measuring cap
+        b.fillRoundRect(24f, 7f, 40f, 16f, 3f, INK)
+        b.fillRoundRect(26f, 9f, 38f, 15f, 2f, 0xFFFACC15.toInt())
+        b.fillRoundRect(14f, 16f, 50f, 56f, 7f, INK)
+        b.fillRoundRect(16f, 18f, 48f, 54f, 5.5f, blueMid)
+        b.fillRect(17, 19, 24, 53, blueHi)
+        b.fillRect(42, 19, 47, 53, blueDark)
+        // Molded handle cutout
+        b.fillRoundRect(39f, 23f, 46f, 38f, 2.5f, INK)
+        // Crisp white bubble label
+        b.fillRoundRect(19f, 28f, 37f, 47f, 3f, 0xFFF8FAFC.toInt())
+        b.fillCircle(28f, 37f, 5.5f, 0xFF38BDF8.toInt())
+        b.fillCircle(26f, 35f, 2.2f, 0xFFFFFFFF.toInt())
+    }
+
+    private fun paintBrewedCoffeeIcon(b: ItemIconSprites.SpriteBuf) {
+        // Steaming tin camp mug with rich dark roast crema
+        b.fillCircle(47f, 35f, 9f, INK)
+        b.fillCircle(47f, 35f, 6.2f, 0xFF475569.toInt())
+        b.fillCircle(47f, 35f, 3.6f, 0x00000000)
+        b.fillRoundRect(13f, 21f, 45f, 54f, 6f, INK)
+        b.fillRoundRect(15f, 23f, 43f, 52f, 4.5f, 0xFFE2E8F0.toInt())
+        b.fillRect(15, 23, 43, 28, 0xFF5C3A21.toInt())
+        b.fillRect(17, 24, 41, 26, 0xFFD97706.toInt())
+        b.fillRect(16, 34, 42, 42, 0xFF92400E.toInt())
+        // Rising steam curls
+        b.line(22f, 18f, 25f, 10f, 2.4f, 0xFFF1F5F9.toInt())
+        b.line(31f, 17f, 29f, 8f, 2.4f, 0xFFF1F5F9.toInt())
+        b.line(38f, 18f, 41f, 11f, 2.4f, 0xFFF1F5F9.toInt())
+    }
+
+    private fun paintEnergyDrinkIcon(b: ItemIconSprites.SpriteBuf) {
+        // Obsidian & neon-lime tallboy aluminum can with lightning bolt
+        b.fillRoundRect(19f, 9f, 45f, 56f, 5f, INK)
+        b.fillRoundRect(21f, 11f, 43f, 54f, 4f, 0xFF0F172A.toInt())
+        b.fillRect(21, 11, 43, 16, STEEL_HI)
+        b.fillRect(21, 50, 43, 54, STEEL_MID)
+        b.fillRect(21, 19, 43, 22, 0xFF84CC16.toInt())
+        b.fillRect(21, 45, 43, 48, 0xFF84CC16.toInt())
+        // Bright neon-lime lightning bolt emblem
+        b.line(35f, 23f, 27f, 35f, 4.2f, 0xFFBEF264.toInt())
+        b.line(27f, 35f, 37f, 35f, 3.6f, 0xFFBEF264.toInt())
+        b.line(37f, 35f, 29f, 45f, 4.2f, 0xFF84CC16.toInt())
+    }
+
+    private fun paintCombatStimIcon(b: ItemIconSprites.SpriteBuf) {
+        // Diagonal titanium adrenaline auto-injector pen with crimson safety cap & glowing amber window
+        b.line(15f, 49f, 49f, 15f, 14f, INK)
+        b.line(16f, 48f, 48f, 16f, 10f, STEEL_HI)
+        // Crimson plunger cap at top-right
+        b.line(41f, 23f, 50f, 14f, 11f, CRIMSON)
+        // Glowing amber ampoule chamber
+        b.line(25f, 39f, 37f, 27f, 7.5f, 0xFFF97316.toInt())
+        b.line(26f, 38f, 36f, 28f, 3.2f, 0xFFFEF08A.toInt())
+        // Tapered needle guard at bottom-left
+        b.line(11f, 53f, 18f, 46f, 5.5f, INK)
+        b.line(12f, 52f, 17f, 47f, 3.0f, STEEL_SPEC)
+    }
 }
+
 

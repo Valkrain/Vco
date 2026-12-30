@@ -11,6 +11,7 @@ class LootDrop(
     var age: Float = 0f,
     var active: Boolean = true,
     val id: Long = 0L,
+    val enchant: Int = com.example.game.core.ToolEnchant.NONE,
 ) : com.example.game.core.PooledGroundDrop
 
 class Particle(

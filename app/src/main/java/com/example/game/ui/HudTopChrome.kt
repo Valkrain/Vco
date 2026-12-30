@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Construction
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Hearing
@@ -46,6 +48,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,6 +97,8 @@ internal fun BoxScope.HudTopChrome(
 ) {
     // Top Chrome Row: Left Phase/CDDA Status Column (weight 1f) + Right Quick Actions Row so pills wrap cleanly before buttons
     val isCdda = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG
+    var telemetryExpanded by remember { mutableStateOf(false) }
+    var telemetryExpanded by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .align(Alignment.TopStart)
@@ -167,45 +175,85 @@ internal fun BoxScope.HudTopChrome(
                 com.example.game.core.OvermapZTier.DEEP_SUB -> "Z-2"
             }
             Row(
-                modifier = Modifier
-                    .widthIn(max = 340.dp)
-                    .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
-                    .border(1.dp, districtAccent.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                    .testTag("hud_cdda_zone_card"),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(
-                    Icons.Rounded.Explore,
-                    contentDescription = stringResource(R.string.hud_cd_cdda_zone),
-                    tint = districtAccent,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = zoneHeadline,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = districtAccent,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Row(
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .testTag("hud_district_pill"),
-                )
-                Text(
-                    text = stringResource(
-                        R.string.hud_cdda_zone_meta,
-                        zShort,
-                        om.currentOmX,
-                        om.currentOmZ,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MutedMist,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.testTag("hud_cdda_zone_detail"),
-                )
+                        .widthIn(max = 310.dp)
+                        .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
+                        .border(1.dp, districtAccent.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .testTag("hud_cdda_zone_card"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.Explore,
+                        contentDescription = stringResource(R.string.hud_cd_cdda_zone),
+                        tint = districtAccent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = zoneHeadline,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = districtAccent,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .testTag("hud_district_pill"),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.hud_cdda_zone_meta,
+                            zShort,
+                            om.currentOmX,
+                            om.currentOmZ,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedMist,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.testTag("hud_cdda_zone_detail"),
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .testTag("hud_top_telemetry_toggle")
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(ObsidianSlatePanel.copy(alpha = 0.90f))
+                        .border(
+                            1.dp,
+                            if (telemetryExpanded) Color(0xFF38BDF8) else SteelBorder,
+                            RoundedCornerShape(6.dp),
+                        )
+                        .clickable { telemetryExpanded = !telemetryExpanded }
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (telemetryExpanded) R.string.hud_top_telemetry_less else R.string.hud_top_telemetry_more,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (telemetryExpanded) Color(0xFF38BDF8) else CrispIvory,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Icon(
+                        imageVector = if (telemetryExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = stringResource(R.string.hud_cd_top_telemetry_toggle),
+                        tint = if (telemetryExpanded) Color(0xFF38BDF8) else MutedMist,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
             }
         }
         FlowRow(
@@ -266,24 +314,6 @@ internal fun BoxScope.HudTopChrome(
                         softWrap = false,
                     )
                 }
-                Text(
-                    text = stringResource(
-                        R.string.hud_cdda_stats,
-                        hud.cddaSpeed,
-                        hud.cddaMoveCost,
-                        hud.cddaMoveModeLabel,
-                        hud.cddaClockLabel,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = CrispIvory,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .testTag("hud_cdda_speed_pill")
-                        .background(ObsidianSlateDeep.copy(alpha = 0.82f), RoundedCornerShape(4.dp))
-                        .border(1.dp, SteelBorder, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 1.dp),
-                )
                 val w = hud.weather
                 val weatherAccent = Color(w.weather.accentHex)
                 val microTag = when {
@@ -319,18 +349,6 @@ internal fun BoxScope.HudTopChrome(
                         .background(ObsidianSlateDeep.copy(alpha = 0.84f), RoundedCornerShape(4.dp))
                         .border(1.dp, weatherAccent.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 6.dp, vertical = 1.dp),
-                )
-                Text(
-                    text = "${w.windDirectionLabel} ${w.windSpeedKmh} km/h",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFBAE6FD),
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .testTag("hud_wind_pill")
-                        .background(ObsidianSlateDeep.copy(alpha = 0.84f), RoundedCornerShape(4.dp))
-                        .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.55f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
                 if (hud.isHaulingCorpse) {
                     Text(
@@ -518,29 +536,54 @@ internal fun BoxScope.HudTopChrome(
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                     )
                 }
-                val activeMa = topTac.activeMartialArt
-                if (activeMa != null) {
-                    val showingTech = topTac.lastTechniqueLabel.isNotBlank()
-                    val maAccent = if (showingTech) Color(topTac.lastTechniqueAccentHex) else Color(activeMa.accentHex)
-                    val maLabel = if (showingTech) {
-                        "${activeMa.shortLabel} · ${topTac.lastTechniqueLabel.uppercase()}"
-                    } else {
-                        activeMa.shortLabel
+                if (topTac.filthyWornCount > 0) {
+                    Text(
+                        text = stringResource(R.string.hud_filthy_worn_pill, topTac.filthyWornCount),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ObsidianSlateDeep,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .testTag("hud_filthy_pill")
+                            .background(Color(0xFF84CC16), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+                val stimHud = topTac.stimulantHud
+                if (stimHud.isWithdrawing || stimHud.isCrashing || stimHud.isBoosted) {
+                    val stimAccent = when {
+                        stimHud.isWithdrawing -> CrimsonHeart
+                        stimHud.isCrashing -> SolarGold
+                        stimHud.adrenalineLevel >= 20 -> Color(0xFFF97316)
+                        else -> Color(0xFF38BDF8)
                     }
                     Text(
-                        text = maLabel,
+                        text = stimHud.statusLabel.uppercase(),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (showingTech) ObsidianSlateDeep else maAccent,
+                        color = ObsidianSlateDeep,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .testTag("hud_stim_pill")
+                            .background(stimAccent, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+                val activeMa = topTac.activeMartialArt
+                if (activeMa != null && topTac.lastTechniqueLabel.isNotBlank()) {
+                    val maAccent = Color(topTac.lastTechniqueAccentHex)
+                    Text(
+                        text = "${activeMa.shortLabel} · ${topTac.lastTechniqueLabel.uppercase()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ObsidianSlateDeep,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier
                             .testTag("hud_martial_art_pill")
-                            .background(
-                                if (showingTech) maAccent else ObsidianSlateDeep.copy(alpha = 0.86f),
-                                RoundedCornerShape(4.dp),
-                            )
-                            .border(1.dp, maAccent.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                            .background(maAccent, RoundedCornerShape(4.dp))
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                     )
                 }
@@ -654,6 +697,87 @@ internal fun BoxScope.HudTopChrome(
                         .background(ObsidianSlateDeep.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
+            }
+        }
+        if (isCdda) {
+            AnimatedVisibility(
+                visible = telemetryExpanded,
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                val w = hud.weather
+                val topTac = hud.tacticalHud
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("hud_top_telemetry_details"),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.hud_cdda_stats,
+                            hud.cddaSpeed,
+                            hud.cddaMoveCost,
+                            hud.cddaMoveModeLabel,
+                            hud.cddaClockLabel,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrispIvory,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .testTag("hud_cdda_speed_pill")
+                            .background(ObsidianSlateDeep.copy(alpha = 0.86f), RoundedCornerShape(4.dp))
+                            .border(1.dp, SteelBorder, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                    Text(
+                        text = "${w.windDirectionLabel} ${w.windSpeedKmh} km/h",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFBAE6FD),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .testTag("hud_wind_pill")
+                            .background(ObsidianSlateDeep.copy(alpha = 0.86f), RoundedCornerShape(4.dp))
+                            .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                    val activeMa = topTac.activeMartialArt
+                    if (activeMa != null && topTac.lastTechniqueLabel.isBlank()) {
+                        val maAccent = Color(activeMa.accentHex)
+                        Text(
+                            text = activeMa.shortLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = maAccent,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .testTag("hud_martial_art_pill")
+                                .background(ObsidianSlateDeep.copy(alpha = 0.86f), RoundedCornerShape(4.dp))
+                                .border(1.dp, maAccent.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
+                    if (topTac.nearbyWildCount > 0) {
+                        Text(
+                            text = stringResource(R.string.hud_wild_nearby_pill, topTac.nearbyWildCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFA3E635),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .testTag("hud_wild_nearby_pill")
+                                .background(ObsidianSlateDeep.copy(alpha = 0.86f), RoundedCornerShape(4.dp))
+                                .border(1.dp, Color(0xFF84CC16).copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -964,6 +1088,13 @@ internal fun BoxScope.HudTopChrome(
     val targetedFurniture = hud.targetedFurnitureActions
     val tac = hud.tacticalHud
     val showCddaTacticalRow = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG
+    val hasOverlayPromptCard = hud.powerGridInspector != null ||
+        hud.targetedTrap != null ||
+        hud.targetedPreservation != null ||
+        hud.targetedButchery != null ||
+        hud.targetedHeatStation != null ||
+        hud.targetedCrop != null ||
+        hud.isHandsOccupied
     if (activePlacement != null) {
         CddaBlueprintPlacementBanner(
             placement = activePlacement,
@@ -980,6 +1111,12 @@ internal fun BoxScope.HudTopChrome(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (showCddaTacticalRow && !hasOverlayPromptCard) {
+                CddaCompactLogTicker(
+                    hud = hud,
+                    onOpenDrawer = { onToggleDrawer(HudDrawer.LOG_VICINITY) },
+                )
+            }
             if (showCddaTacticalRow) {
                 Row(
                     modifier = Modifier

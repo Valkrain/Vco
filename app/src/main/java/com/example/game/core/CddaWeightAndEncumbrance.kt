@@ -691,5 +691,12 @@ object CddaWeightAndEncumbrance {
         ItemId.BOOK_MA_KRAV_MAGA to ItemPhysicalSpec(640, 700),
         ItemId.BOOK_MA_ESKRIMA to ItemPhysicalSpec(560, 620),
         ItemId.BOOK_MA_SWORDSMANSHIP to ItemPhysicalSpec(760, 780),
+        // Hygiene Washing & Survival Stimulants (623..628)
+        ItemId.WASHBOARD to ItemPhysicalSpec(1_150, 1_400),
+        ItemId.SOAP_BAR to ItemPhysicalSpec(120, 110),
+        ItemId.LIQUID_DETERGENT to ItemPhysicalSpec(880, 920),
+        ItemId.BREWED_COFFEE to ItemPhysicalSpec(340, 320),
+        ItemId.ENERGY_DRINK to ItemPhysicalSpec(460, 470),
+        ItemId.COMBAT_STIM_INJECTOR to ItemPhysicalSpec(95, 85),
     )
 }

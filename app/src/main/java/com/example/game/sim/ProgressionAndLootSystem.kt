@@ -1518,6 +1518,11 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             } else if (isCdda && def.id == ItemId.POTASSIUM_IODIDE) {
                 sim.aimHazardHandler.takePotassiumIodide()
                 return
+            } else if (isCdda && (def.id == ItemId.BREWED_COFFEE || def.id == ItemId.ENERGY_DRINK ||
+                    def.id == ItemId.PAINKILLERS || def.id == ItemId.COMBAT_STIM_INJECTOR)
+            ) {
+                sim.wildHygieneHandler.consumeStimulant(def.id, slotIndex)
+                return
             } else if (isCdda && com.example.game.core.CddaLiquidSystem.isMultiChargeVessel(def.id)) {
                 sim.tier5Handler.drinkLiquidSlot(slotIndex)
                 return
@@ -2002,7 +2007,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.pushHudSnapshot()
             return
         }
-        val added = sim.addCddaItem(d.itemId, d.count)
+        val added = sim.addCddaItem(d.itemId, d.count, d.enchant)
         if (added <= 0) {
             val state = sim.cddaEncumbrance
             val spec = com.example.game.core.CddaWeightAndEncumbrance.specFor(d.itemId)
@@ -2046,7 +2051,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             val dz = sim.playerZ - d.z
             val dist = sqrt(dx * dx + dy * dy + dz * dz)
             if (dist > maxDist) continue
-            val added = sim.addCddaItem(d.itemId, d.count)
+            val added = sim.addCddaItem(d.itemId, d.count, d.enchant)
             if (added > 0) {
                 totalPicked += added
                 stacksPicked++
@@ -2467,10 +2472,17 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         sim.pushHudSnapshot()
     }
 
-    fun spawnLootDrop(x: Float, y: Float, z: Float, itemId: Int, count: Int) {
+    fun spawnLootDrop(
+        x: Float,
+        y: Float,
+        z: Float,
+        itemId: Int,
+        count: Int,
+        enchant: Int = com.example.game.core.ToolEnchant.NONE,
+    ) {
         val ang = sim.rng.nextFloat() * 2f * PI.toFloat()
         val spd = if (sim.worldMode == WorldMode.CLASSIC) 0.4f + sim.rng.nextFloat() * 0.55f else 1.0f + sim.rng.nextFloat() * 1.1f
-        sim.drops.add(LootDrop(x, y, z, cos(ang) * spd, 4.2f, sin(ang) * spd, itemId, count, id = sim.nextDropId++))
+        sim.drops.add(LootDrop(x, y, z, cos(ang) * spd, 4.2f, sin(ang) * spd, itemId, count, id = sim.nextDropId++, enchant = enchant))
     }
 
     fun spawnBlockParticles(x: Float, y: Float, z: Float, tileId: Int, count: Int, emissive: Float) {

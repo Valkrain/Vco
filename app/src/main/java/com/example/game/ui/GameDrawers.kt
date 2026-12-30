@@ -29,6 +29,8 @@ import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.automirrored.rounded.ListAlt
+import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MedicalServices
@@ -678,6 +680,11 @@ fun DrawerHost(
                             R.string.drawer_title_medical,
                             if (hud.bodyMedical.urgentAlertCount > 0) Color(0xFFFB7185) else VoidEmerald,
                         )
+                        HudDrawer.LOG_VICINITY -> Triple(
+                            Icons.AutoMirrored.Rounded.ListAlt,
+                            R.string.drawer_title_log_vicinity,
+                            Color(0xFF38BDF8),
+                        )
                     }
                     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                     val activeChestTitle = hud.activeChest?.title
@@ -745,6 +752,7 @@ fun DrawerHost(
                 HudDrawer.SIGN -> SignEditorContent(hud, onCommand, onClose)
                 HudDrawer.SKILLS -> SkillsOverlayContent(hud, onCommand)
                 HudDrawer.MEDICAL -> BodyMedicalDrawerContent(hud, onCommand)
+                HudDrawer.LOG_VICINITY -> CddaLogAndVicinityDrawer(hud, onCommand)
             }
         }
     }

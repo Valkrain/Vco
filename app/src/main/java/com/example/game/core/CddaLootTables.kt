@@ -264,6 +264,11 @@ object CddaLootTables {
             PoolEntry(ItemId.PRUSSIAN_BLUE, 1, 2, 6),
             PoolEntry(ItemId.BOOK_MA_BRAWLING, 1, 1, 5),
             PoolEntry(ItemId.BOOK_MA_BOXING, 1, 1, 5),
+            PoolEntry(ItemId.WASHBOARD, 1, 1, 7),
+            PoolEntry(ItemId.SOAP_BAR, 1, 3, 12),
+            PoolEntry(ItemId.LIQUID_DETERGENT, 1, 2, 9),
+            PoolEntry(ItemId.BREWED_COFFEE, 1, 2, 10),
+            PoolEntry(ItemId.ENERGY_DRINK, 1, 2, 10),
         )
         BlockId.METAL_LOCKER -> listOf(
             PoolEntry(ItemId.AMMO_9MM, 6, 14, 16),
@@ -309,6 +314,9 @@ object CddaLootTables {
             PoolEntry(ItemId.POTASSIUM_IODIDE, 1, 2, 7),
             PoolEntry(ItemId.BOOK_MA_KRAV_MAGA, 1, 1, 6),
             PoolEntry(ItemId.BOOK_MA_ESKRIMA, 1, 1, 6),
+            PoolEntry(ItemId.ENERGY_DRINK, 1, 2, 8),
+            PoolEntry(ItemId.COMBAT_STIM_INJECTOR, 1, 2, 7),
+            PoolEntry(ItemId.SOAP_BAR, 1, 2, 6),
         )
         else -> when (district) {
             UrbanDistrict.INDUSTRIAL -> listOf(

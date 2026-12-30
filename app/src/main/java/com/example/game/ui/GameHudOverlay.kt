@@ -278,6 +278,9 @@ fun GameHudOverlay(
                 }
             }
         }
+        if (isCddaHud && tacHud.soundArcs.isNotEmpty()) {
+            DirectionalSoundArcsOverlay(arcs = tacHud.soundArcs)
+        }
 
         // 3. Center Crosshair / Staged Firearm Aim Reticle & Break Arc
         Box(modifier = Modifier.align(Alignment.Center)) {

@@ -182,7 +182,8 @@ fun BodyMedicalDrawerContent(
                                 modifier = Modifier
                                     .weight(0.55f)
                                     .fillMaxHeight()
-                                    .verticalScroll(rememberScrollState()),
+                                    .verticalScroll(rememberScrollState())
+                                    .testTag("medical_status_column"),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 SelectedLimbTreatmentCard(
@@ -205,6 +206,14 @@ fun BodyMedicalDrawerContent(
                                         itemCounts = itemCounts,
                                         onCommand = onCommand,
                                     )
+                                    FilthyGearHygieneCard(
+                                        hud = hud,
+                                        onCommand = onCommand,
+                                    )
+                                    StimulantsAndDependenceCard(
+                                        hud = hud,
+                                        onCommand = onCommand,
+                                    )
                                 }
                                 SurvivalVitalsAndRestCard(
                                     hud = hud,
@@ -217,7 +226,8 @@ fun BodyMedicalDrawerContent(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .verticalScroll(rememberScrollState()),
+                                .verticalScroll(rememberScrollState())
+                                .testTag("medical_status_column"),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             LimbSilhouettePanel(
@@ -243,6 +253,14 @@ fun BodyMedicalDrawerContent(
                                 RadiationAndHazardsCard(
                                     hud = hud,
                                     itemCounts = itemCounts,
+                                    onCommand = onCommand,
+                                )
+                                FilthyGearHygieneCard(
+                                    hud = hud,
+                                    onCommand = onCommand,
+                                )
+                                StimulantsAndDependenceCard(
+                                    hud = hud,
                                     onCommand = onCommand,
                                 )
                             }
@@ -438,6 +456,412 @@ private fun RadiationAndHazardsCard(
                 count = kiCount,
                 tag = "btn_potassium_iodide",
                 onClick = { onCommand(GameCommand.TakePotassiumIodide) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilthyGearHygieneCard(
+    hud: HudSnapshot,
+    onCommand: (GameCommand) -> Unit,
+) {
+    val tac = hud.tacticalHud
+    val hasFilthy = tac.filthyTotalCount > 0
+    val accent = if (tac.filthyWornCount > 0) Color(0xFF84CC16) else if (hasFilthy) SolarGold else VoidEmerald
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.5.dp, if (hasFilthy) accent else SteelBorder, RoundedCornerShape(8.dp))
+            .padding(10.dp)
+            .testTag("filthy_hygiene_card"),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.medical_hygiene_header),
+                style = MaterialTheme.typography.labelLarge,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+            )
+            StatusBadgeChip(
+                text = if (hasFilthy) {
+                    stringResource(R.string.medical_hygiene_filthy_badge, tac.filthyTotalCount, tac.filthyWornCount)
+                } else {
+                    stringResource(R.string.medical_hygiene_clean_badge)
+                },
+                accent = accent,
+                tag = "medical_hygiene_badge",
+            )
+        }
+        Text(
+            text = stringResource(if (hasFilthy) R.string.medical_hygiene_penalty_hint else R.string.medical_hygiene_clean_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = MutedMist,
+        )
+        if (hasFilthy) {
+            if (!tac.canWashFilthyNow && tac.washBlockedReason.isNotBlank()) {
+                Text(
+                    text = tac.washBlockedReason,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SolarGold,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("medical_wash_blocked_reason"),
+                )
+            }
+            Button(
+                onClick = { onCommand(GameCommand.WashFilthyGarment(-1)) },
+                enabled = tac.canWashFilthyNow,
+                colors = ButtonDefaults.buttonColors(containerColor = VoidEmerald, contentColor = ObsidianSlateDeep),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_wash_filthy_gear"),
+            ) {
+                Text(
+                    text = stringResource(R.string.medical_btn_wash_filthy),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StimulantsAndDependenceCard(
+    hud: HudSnapshot,
+    onCommand: (GameCommand) -> Unit,
+) {
+    val stim = hud.tacticalHud.stimulantHud
+    val accent = when {
+        stim.isWithdrawing -> CrimsonHeart
+        stim.isCrashing -> SolarGold
+        stim.adrenalineLevel > 0 -> Color(0xFFF97316)
+        stim.caffeineLevel > 0 -> Color(0xFF84CC16)
+        stim.painkillerLevel > 0 -> HydrationCyan
+        else -> SteelBorder
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.5.dp, accent, RoundedCornerShape(8.dp))
+            .padding(10.dp)
+            .testTag("stimulants_card"),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.medical_stim_header),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (accent == SteelBorder) HydrationCyan else accent,
+                fontWeight = FontWeight.Bold,
+            )
+            StatusBadgeChip(
+                text = stim.statusLabel.uppercase(),
+                accent = if (accent == SteelBorder) VoidEmerald else accent,
+                tag = "medical_stim_status_badge",
+            )
+        }
+        if (stim.isCrashing || stim.isWithdrawing) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (stim.isCrashing) {
+                    StatusBadgeChip(
+                        text = stringResource(R.string.medical_stim_crash_badge, stim.crashSecondsRemaining),
+                        accent = SolarGold,
+                        tag = "medical_stim_crash_badge",
+                    )
+                }
+                if (stim.isWithdrawing) {
+                    StatusBadgeChip(
+                        text = stringResource(R.string.medical_stim_withdrawal_badge, stim.withdrawalSeverity),
+                        accent = CrimsonHeart,
+                        tag = "medical_stim_withdrawal_badge",
+                    )
+                }
+            }
+        }
+        VitalBarRow(
+            label = stringResource(R.string.medical_stim_caffeine_bar, stim.caffeineTolerance),
+            valueText = "${stim.caffeineLevel}%",
+            progress = (stim.caffeineLevel / 100f).coerceIn(0f, 1f),
+            accent = Color(0xFF84CC16),
+        )
+        VitalBarRow(
+            label = stringResource(R.string.medical_stim_painkiller_bar, stim.painkillerTolerance),
+            valueText = "${stim.painkillerLevel}%",
+            progress = (stim.painkillerLevel / 100f).coerceIn(0f, 1f),
+            accent = HydrationCyan,
+        )
+        VitalBarRow(
+            label = stringResource(R.string.medical_stim_adrenaline_bar, stim.adrenalineTolerance),
+            valueText = "${stim.adrenalineLevel}%",
+            progress = (stim.adrenalineLevel / 100f).coerceIn(0f, 1f),
+            accent = Color(0xFFF97316),
+        )
+        Text(
+            text = stringResource(R.string.medical_stim_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = MutedMist,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            MedicalActionButton(
+                itemId = ItemId.BREWED_COFFEE,
+                label = ItemRegistry.nameOf(ItemId.BREWED_COFFEE),
+                count = stim.coffeeCount,
+                tag = "btn_use_coffee",
+                onClick = { onCommand(GameCommand.ConsumeStimulant(ItemId.BREWED_COFFEE)) },
+                modifier = Modifier.weight(1f),
+            )
+            MedicalActionButton(
+                itemId = ItemId.ENERGY_DRINK,
+                label = ItemRegistry.nameOf(ItemId.ENERGY_DRINK),
+                count = stim.energyDrinkCount,
+                tag = "btn_use_energy_drink",
+                onClick = { onCommand(GameCommand.ConsumeStimulant(ItemId.ENERGY_DRINK)) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            MedicalActionButton(
+                itemId = ItemId.PAINKILLERS,
+                label = ItemRegistry.nameOf(ItemId.PAINKILLERS),
+                count = stim.painkillerCount,
+                tag = "btn_use_painkillers",
+                onClick = { onCommand(GameCommand.ConsumeStimulant(ItemId.PAINKILLERS)) },
+                modifier = Modifier.weight(1f),
+            )
+            MedicalActionButton(
+                itemId = ItemId.COMBAT_STIM_INJECTOR,
+                label = ItemRegistry.nameOf(ItemId.COMBAT_STIM_INJECTOR),
+                count = stim.combatStimCount,
+                tag = "btn_use_combat_stim",
+                onClick = { onCommand(GameCommand.ConsumeStimulant(ItemId.COMBAT_STIM_INJECTOR)) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilthyGearHygieneCard(
+    hud: HudSnapshot,
+    onCommand: (GameCommand) -> Unit,
+) {
+    val tac = hud.tacticalHud
+    val hasFilthy = tac.filthyTotalCount > 0
+    val accent = if (tac.filthyWornCount > 0) Color(0xFF84CC16) else if (hasFilthy) SolarGold else VoidEmerald
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.5.dp, if (hasFilthy) accent else SteelBorder, RoundedCornerShape(8.dp))
+            .padding(10.dp)
+            .testTag("filthy_hygiene_card"),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.medical_hygiene_header),
+                style = MaterialTheme.typography.labelLarge,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+            )
+            StatusBadgeChip(
+                text = if (hasFilthy) {
+                    stringResource(R.string.medical_hygiene_filthy_badge, tac.filthyTotalCount, tac.filthyWornCount)
+                } else {
+                    stringResource(R.string.medical_hygiene_clean_badge)
+                },
+                accent = accent,
+                tag = "medical_hygiene_badge",
+            )
+        }
+        Text(
+            text = stringResource(if (hasFilthy) R.string.medical_hygiene_penalty_hint else R.string.medical_hygiene_clean_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = MutedMist,
+        )
+        if (hasFilthy) {
+            if (!tac.canWashFilthyNow && tac.washBlockedReason.isNotBlank()) {
+                Text(
+                    text = tac.washBlockedReason,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SolarGold,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("medical_wash_blocked_reason"),
+                )
+            }
+            Button(
+                onClick = { onCommand(GameCommand.WashFilthyGarment(-1)) },
+                enabled = tac.canWashFilthyNow,
+                colors = ButtonDefaults.buttonColors(containerColor = VoidEmerald, contentColor = ObsidianSlateDeep),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_wash_filthy_gear"),
+            ) {
+                Text(
+                    text = stringResource(R.string.medical_btn_wash_filthy),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StimulantsAndDependenceCard(
+    hud: HudSnapshot,
+    onCommand: (GameCommand) -> Unit,
+) {
+    val stim = hud.tacticalHud.stimulantHud
+    val accent = when {
+        stim.isWithdrawing -> CrimsonHeart
+        stim.isCrashing -> SolarGold
+        stim.adrenalineLevel > 0 -> Color(0xFFF97316)
+        stim.caffeineLevel > 0 -> Color(0xFF84CC16)
+        stim.painkillerLevel > 0 -> HydrationCyan
+        else -> SteelBorder
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.5.dp, accent, RoundedCornerShape(8.dp))
+            .padding(10.dp)
+            .testTag("stimulants_card"),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.medical_stim_header),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (accent == SteelBorder) HydrationCyan else accent,
+                fontWeight = FontWeight.Bold,
+            )
+            StatusBadgeChip(
+                text = stim.statusLabel.uppercase(),
+                accent = if (accent == SteelBorder) VoidEmerald else accent,
+                tag = "medical_stim_status_badge",
+            )
+        }
+        if (stim.isCrashing || stim.isWithdrawing) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (stim.isCrashing) {
+                    StatusBadgeChip(
+                        text = stringResource(R.string.medical_stim_crash_badge, stim.crashSecondsRemaining),
+                        accent = SolarGold,
+                        tag = "medical_stim_crash_badge",
+                    )
+                }
+                if (stim.isWithdrawing) {
+                    StatusBadgeChip(
+                        text = stringResource(R.string.medical_stim_withdrawal_badge, stim.withdrawalSeverity),
+                        accent = CrimsonHeart,
+                        tag = "medical_stim_withdrawal_badge",
+                    )
+                }
+            }
+        }
+        VitalBarRow(
+            label = stringResource(R.string.medical_stim_caffeine_bar, stim.caffeineTolerance),
+            valueText = "${stim.caffeineLevel}%",
+            progress = (stim.caffeineLevel / 100f).coerceIn(0f, 1f),
+            accent = Color(0xFF84CC16),
+        )
+        VitalBarRow(
+            label = stringResource(R.string.medical_stim_painkiller_bar, stim.painkillerTolerance),
+            valueText = "${stim.painkillerLevel}%",
+            progress = (stim.painkillerLevel / 100f).coerceIn(0f, 1f),
+            accent = HydrationCyan,
+        )
+        VitalBarRow(
+            label = stringResource(R.string.medical_stim_adrenaline_bar, stim.adrenalineTolerance),
+            valueText = "${stim.adrenalineLevel}%",
+            progress = (stim.adrenalineLevel / 100f).coerceIn(0f, 1f),
+            accent = Color(0xFFF97316),
+        )
+        Text(
+            text = stringResource(R.string.medical_stim_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = MutedMist,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            MedicalActionButton(
+                itemId = ItemId.BREWED_COFFEE,
+                label = ItemRegistry.nameOf(ItemId.BREWED_COFFEE),
+                count = stim.coffeeCount,
+                tag = "btn_use_coffee",
+                onClick = { onCommand(GameCommand.ConsumeStimulant(ItemId.BREWED_COFFEE)) },
+                modifier = Modifier.weight(1f),
+            )
+            MedicalActionButton(
+                itemId = ItemId.ENERGY_DRINK,
+                label = ItemRegistry.nameOf(ItemId.ENERGY_DRINK),
+                count = stim.energyDrinkCount,
+                tag = "btn_use_energy_drink",
+                onClick = { onCommand(GameCommand.ConsumeStimulant(ItemId.ENERGY_DRINK)) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            MedicalActionButton(
+                itemId = ItemId.PAINKILLERS,
+                label = ItemRegistry.nameOf(ItemId.PAINKILLERS),
+                count = stim.painkillerCount,
+                tag = "btn_use_painkillers",
+                onClick = { onCommand(GameCommand.ConsumeStimulant(ItemId.PAINKILLERS)) },
+                modifier = Modifier.weight(1f),
+            )
+            MedicalActionButton(
+                itemId = ItemId.COMBAT_STIM_INJECTOR,
+                label = ItemRegistry.nameOf(ItemId.COMBAT_STIM_INJECTOR),
+                count = stim.combatStimCount,
+                tag = "btn_use_combat_stim",
+                onClick = { onCommand(GameCommand.ConsumeStimulant(ItemId.COMBAT_STIM_INJECTOR)) },
                 modifier = Modifier.weight(1f),
             )
         }

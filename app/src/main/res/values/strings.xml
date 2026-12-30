@@ -797,4 +797,43 @@
     <string name="medical_rad_iodine_shield">POTASSIUM IODIDE SHIELD ACTIVE</string>
     <string name="medical_rad_bile_active">Boomer bile in eyes (%1$ds)</string>
     <string name="medical_btn_wipe_eyes">WIPE EYES</string>
+
+    <!-- CDDA Tactical Log, Vicinity Loot, Directional Sound Arcs, Filthy Hygiene & Stimulants -->
+    <string name="drawer_title_log_vicinity">LOG &amp; VICINITY</string>
+    <string name="hud_cd_log_vicinity">Open Tactical Log and Vicinity Loot</string>
+    <string name="hud_cd_top_telemetry_toggle">Expand or collapse secondary telemetry</string>
+    <string name="hud_top_telemetry_more">MORE</string>
+    <string name="hud_top_telemetry_less">HIDE</string>
+    <string name="hud_filthy_worn_pill">FILTHY ×%1$d</string>
+    <string name="hud_wild_nearby_pill">WILD ×%1$d</string>
+    <string name="hud_log_ticker_empty">Quiet — tap for Log &amp; Vicinity</string>
+    <string name="hud_log_ticker_vicinity_badge">%1$d NEAR</string>
+    <string name="log_tab_title">MESSAGE LOG (%1$d)</string>
+    <string name="vicinity_tab_title">VICINITY (%1$d)</string>
+    <string name="log_filter_all">ALL</string>
+    <string name="log_empty_title">No tactical events recorded</string>
+    <string name="log_empty_body">Combat hits, off-screen sounds, wildlife calls, hygiene updates, and loot events appear here.</string>
+    <string name="vicinity_take_all">TAKE ALL (%1$d)</string>
+    <string name="vicinity_action_take">TAKE</string>
+    <string name="vicinity_action_pulp">PULP</string>
+    <string name="vicinity_action_dissect">DISSECT</string>
+    <string name="vicinity_action_butcher">BUTCHER</string>
+    <string name="vicinity_badge_filthy">FILTHY</string>
+    <string name="vicinity_badge_spoiled">SPOILED</string>
+    <string name="vicinity_badge_pulped">PULPED</string>
+    <string name="vicinity_empty_title">Nothing within reach (3.4m)</string>
+    <string name="vicinity_empty_body">Nearby ground loot, zombie bodies to pulp, and wildlife carcasses to butcher appear here.</string>
+    <string name="medical_hygiene_header">HYGIENE &amp; FILTHY GEAR</string>
+    <string name="medical_hygiene_clean_badge">CLEAN</string>
+    <string name="medical_hygiene_filthy_badge">%1$d FILTHY (%2$d WORN)</string>
+    <string name="medical_hygiene_penalty_hint">Wearing filthy zombie clothing lowers morale and accelerates wound infections. Wash with Washboard + Soap/Detergent + Clean Water.</string>
+    <string name="medical_hygiene_clean_hint">All carried and worn garments are clean.</string>
+    <string name="medical_btn_wash_filthy">WASH FILTHY GARMENT</string>
+    <string name="medical_stim_header">STIMULANTS &amp; TOLERANCE</string>
+    <string name="medical_stim_caffeine_bar">Caffeine (Tol %1$d%%)</string>
+    <string name="medical_stim_painkiller_bar">Painkillers (Tol %1$d%%)</string>
+    <string name="medical_stim_adrenaline_bar">Adrenaline (Tol %1$d%%)</string>
+    <string name="medical_stim_crash_badge">CRASH %1$ds</string>
+    <string name="medical_stim_withdrawal_badge">WITHDRAWAL %1$d%%</string>
+    <string name="medical_stim_hint">Frequent use builds tolerance, triggers post-boost crashes, and causes withdrawal tremors when dry.</string>
 </resources>

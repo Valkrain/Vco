@@ -97,6 +97,12 @@ internal object CddaItemMeshes {
             ItemId.BOOK_MA_KRAV_MAGA,
             ItemId.BOOK_MA_ESKRIMA,
             ItemId.BOOK_MA_SWORDSMANSHIP,
+            ItemId.WASHBOARD,
+            ItemId.SOAP_BAR,
+            ItemId.LIQUID_DETERGENT,
+            ItemId.BREWED_COFFEE,
+            ItemId.ENERGY_DRINK,
+            ItemId.COMBAT_STIM_INJECTOR,
             -> true
             else -> CddaGearAndTechMeshes.hasCustomMesh(id)
         }
@@ -656,6 +662,48 @@ internal object CddaItemMeshes {
                 box(b, 0f, 0f, -0.035f, 0.26f, 0.32f, 0.018f, coverTile)
                 box(b, -0.12f, 0f, 0f, 0.04f, 0.32f, 0.085f, leather)
                 box(b, 0.01f, 0.02f, 0.05f, 0.11f, 0.11f, 0.012f, emblemTile, 0.28f)
+            }
+            ItemId.WASHBOARD -> {
+                // Cedar wooden washboard frame with corrugated steel scrubbing ribs
+                box(b, -0.14f, 0f, 0f, 0.04f, 0.38f, 0.05f, wood)
+                box(b, 0.14f, 0f, 0f, 0.04f, 0.38f, 0.05f, wood)
+                box(b, 0f, 0.17f, 0f, 0.32f, 0.05f, 0.05f, wood)
+                box(b, 0f, -0.16f, 0f, 0.32f, 0.04f, 0.05f, wood)
+                box(b, 0f, -0.01f, 0f, 0.24f, 0.26f, 0.024f, steel)
+                for (i in -2..2) {
+                    box(b, 0f, i * 0.045f, 0.016f, 0.22f, 0.018f, 0.016f, iron)
+                }
+            }
+            ItemId.SOAP_BAR -> {
+                // Clean beveled ivory-mint bar of soap
+                box(b, 0f, 0f, 0f, 0.22f, 0.08f, 0.14f, TileId.SNOW)
+                box(b, 0f, 0.042f, 0f, 0.16f, 0.016f, 0.09f, TileId.SWATCH_GLOW_GREEN, 0.18f)
+            }
+            ItemId.LIQUID_DETERGENT -> {
+                // Cobalt jug with side handle & yellow measuring cap
+                box(b, -0.02f, -0.02f, 0f, 0.22f, 0.28f, 0.14f, TileId.SWATCH_DIAMOND)
+                box(b, 0.11f, 0.02f, 0f, 0.05f, 0.16f, 0.05f, TileId.SWATCH_DIAMOND)
+                box(b, -0.02f, 0.15f, 0f, 0.09f, 0.07f, 0.09f, TileId.SWATCH_GOLD, 0.15f)
+                box(b, -0.04f, -0.02f, 0.075f, 0.14f, 0.14f, 0.012f, TileId.SNOW)
+            }
+            ItemId.BREWED_COFFEE -> {
+                // Camp tin mug filled with dark steaming coffee + side loop handle
+                box(b, 0f, -0.02f, 0f, 0.18f, 0.20f, 0.18f, TileId.SNOW)
+                box(b, 0f, 0.065f, 0f, 0.15f, 0.04f, 0.15f, leather)
+                box(b, 0.12f, -0.02f, 0f, 0.06f, 0.12f, 0.04f, steel)
+            }
+            ItemId.ENERGY_DRINK -> {
+                // Tall obsidian-and-lime aluminum energy can
+                box(b, 0f, 0f, 0f, 0.13f, 0.28f, 0.13f, iron)
+                box(b, 0f, 0.145f, 0f, 0.12f, 0.025f, 0.12f, steel)
+                box(b, 0f, 0.02f, 0f, 0.136f, 0.09f, 0.136f, TileId.SWATCH_GLOW_GREEN, 0.35f)
+            }
+            ItemId.COMBAT_STIM_INJECTOR -> {
+                // Brushed titanium adrenaline auto-injector pen with crimson plunger & amber ampoule
+                rbox(b, 0f, 0f, 0f, 0.065f, 0.30f, 0.065f, 0f, 0f, -24f, steel)
+                rbox(b, 0.06f, 0.14f, 0f, 0.075f, 0.07f, 0.075f, 0f, 0f, -24f, crimson)
+                rbox(b, -0.01f, -0.01f, 0f, 0.072f, 0.11f, 0.072f, 0f, 0f, -24f, TileId.SWATCH_GOLD, 0.45f)
+                rbox(b, -0.065f, -0.15f, 0f, 0.03f, 0.07f, 0.03f, 0f, 0f, -24f, iron)
             }
         }
     }

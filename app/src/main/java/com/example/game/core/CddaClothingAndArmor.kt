@@ -130,6 +130,7 @@ sealed interface TailoringActionCheck {
 object CddaClothingAndArmor {
     const val REINFORCED_BIT = 0x200
     const val SHREDDED_BIT = 0x400
+    const val FILTHY_BIT = 0x800
 
     private val LAYER_OUTER_TO_INNER = listOf(
         ClothingLayer.STRAPPED,
@@ -326,6 +327,14 @@ object CddaClothingAndArmor {
 
     fun isShredded(slot: InventorySlot): Boolean = (slot.enchant and SHREDDED_BIT) != 0
 
+    fun isFilthy(slot: InventorySlot): Boolean = isGarment(slot.itemId) && (slot.enchant and FILTHY_BIT) != 0
+
+    fun markFilthy(slot: InventorySlot): InventorySlot =
+        if (!isGarment(slot.itemId)) slot else slot.copy(enchant = slot.enchant or FILTHY_BIT)
+
+    fun cleanFilthy(slot: InventorySlot): InventorySlot =
+        if (!isGarment(slot.itemId)) slot else slot.copy(enchant = slot.enchant and FILTHY_BIT.inv())
+
     fun maxDurabilityFor(slot: InventorySlot): Int {
         val spec = specFor(slot.itemId) ?: return 0
         return if (isReinforced(slot)) (spec.maxDurability * 1.15f).roundToInt() else spec.maxDurability
@@ -338,9 +347,10 @@ object CddaClothingAndArmor {
         return if (slot.durability <= 0) maxDur else slot.durability.coerceIn(0, maxDur)
     }
 
-    fun initializedSlot(itemId: Int, reinforced: Boolean = false): InventorySlot {
+    fun initializedSlot(itemId: Int, reinforced: Boolean = false, filthy: Boolean = false): InventorySlot {
         val spec = specFor(itemId)
-        val enchant = if (reinforced) REINFORCED_BIT else ToolEnchant.NONE
+        var enchant = if (reinforced) REINFORCED_BIT else ToolEnchant.NONE
+        if (filthy && spec != null) enchant = enchant or FILTHY_BIT
         val maxDur = if (spec != null) {
             if (reinforced) (spec.maxDurability * 1.15f).roundToInt() else spec.maxDurability
         } else {

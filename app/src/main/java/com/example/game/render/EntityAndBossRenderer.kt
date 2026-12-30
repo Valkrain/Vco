@@ -207,9 +207,15 @@ internal class EntityAndBossRenderer(
             drawPassiveAnimal(animal)
         }
 
-        // Articulated Cataclysm Zombies & Downed/Pulped Corpses
+        // Articulated Cataclysm Zombies, Corpses & Non-Zombie Wildlife / Rival Threats
         if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
             ZombieRigRenderer.drawZombiesAndCorpses(host, sim)
+            CddaWildRigRenderer.render(
+                host,
+                sim,
+                sim.wildHygieneHandler.wildEntities,
+                sim.wildHygieneHandler.wildCorpses,
+            )
         }
 
         // Articulated Third-Person Player Rig

@@ -116,6 +116,40 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             ),
         )
         if (decibels > lastNoiseDb) lastNoiseDb = decibels
+        // Forward acoustic cues to wildlife fear and the directional edge-arc sound radar
+        sim.wildHygieneHandler.notifyLoudSound(x, z, decibels)
+        val dxP = x - sim.playerX
+        val dzP = z - sim.playerZ
+        if (dxP * dxP + dzP * dzP > 2.25f) {
+            val cat = when {
+                fromZombieBash -> com.example.game.core.SoundArcCategory.FOOTSTEP_OR_BASH
+                decibels >= 55f -> com.example.game.core.SoundArcCategory.SCREAM_OR_GUNFIRE
+                else -> com.example.game.core.SoundArcCategory.FOOTSTEP_OR_BASH
+            }
+            val label = when {
+                fromZombieBash -> "Something bashing nearby"
+                decibels >= 68f -> "Loud roar or blast"
+                else -> "Movement heard"
+            }
+            sim.wildHygieneHandler.emitDirectionalSound(x, z, decibels, cat, label, alsoLog = fromZombieBash || decibels >= 58f)
+        }
+        // Forward acoustic cues to wildlife fear and the directional edge-arc sound radar
+        sim.wildHygieneHandler.notifyLoudSound(x, z, decibels)
+        val dxP = x - sim.playerX
+        val dzP = z - sim.playerZ
+        if (dxP * dxP + dzP * dzP > 2.25f) {
+            val cat = when {
+                fromZombieBash -> com.example.game.core.SoundArcCategory.FOOTSTEP_OR_BASH
+                decibels >= 55f -> com.example.game.core.SoundArcCategory.SCREAM_OR_GUNFIRE
+                else -> com.example.game.core.SoundArcCategory.FOOTSTEP_OR_BASH
+            }
+            val label = when {
+                fromZombieBash -> "Something bashing nearby"
+                decibels >= 68f -> "Loud roar or blast"
+                else -> "Movement heard"
+            }
+            sim.wildHygieneHandler.emitDirectionalSound(x, z, decibels, cat, label, alsoLog = fromZombieBash || decibels >= 58f)
+        }
         // Immediately wake/alert zombies within effective hearing radius so gunfire/breaches feel snappy
         for (zEntity in zombies) {
             if (ignoreZombieId != null && zEntity.id == ignoreZombieId) continue
@@ -1555,11 +1589,22 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                 sim.spawnLootDrop(z.x, z.y + 0.4f, z.z, medDrop, 1)
             }
         }
+        sim.wildHygieneHandler.maybeDropFilthyZombieGarment(z.x, z.y, z.z)
         sim.addXp(z.variant.combatXp)
         sim.recordTargetCreatureHud(null)
         if (decapitated) {
+            sim.wildHygieneHandler.log(
+                com.example.game.core.TacticalLogCategory.COMBAT,
+                "${z.variant.label} head destroyed — will not revive.",
+                0xFF34D399,
+            )
             sim.showToast("${z.variant.label} HEAD DESTROYED — won't revive!", 0xFF34D399)
         } else {
+            sim.wildHygieneHandler.log(
+                com.example.game.core.TacticalLogCategory.COMBAT,
+                "Downed ${z.variant.label} — pulp corpse to prevent revival.",
+                z.variant.accentHex,
+            )
             sim.showToast("${z.variant.label} downed — pulp the corpse so it can't rise!", z.variant.accentHex)
         }
         sim.saveDirty = true

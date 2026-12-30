@@ -117,6 +117,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.cddaBionics.reset()
         sim.cddaMutations.reset()
         sim.aimHazardHandler.resetForNewCharacter()
+        sim.wildHygieneHandler.reset()
         sim.furnitureSystem.releaseGrabbedFurniture(silent = true)
         sim.cddaTraps.clear()
         sim.cddaPowerGrid.clear()
@@ -543,6 +544,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.aimHazardHandler.resetForNewCharacter()
             sim.aimHazardHandler.restoreMartialArts(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "MART"))
             sim.aimHazardHandler.restoreHazards(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "HAZD"))
+            sim.wildHygieneHandler.reset()
+            sim.wildHygieneHandler.stimulantState.decode(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "STIM"))
             sim.furnitureSystem.releaseGrabbedFurniture(silent = true)
             sim.armedC4Charges.clear()
             sim.activeNoisemakers.clear()
@@ -582,6 +585,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.droppedPacks.clear()
             sim.quickDrawRig = com.example.game.core.QuickDrawRigState()
             sim.aimHazardHandler.resetForNewCharacter()
+            sim.wildHygieneHandler.reset()
             sim.furnitureSystem.releaseGrabbedFurniture(silent = true)
             sim.armedC4Charges.clear()
             sim.activeNoisemakers.clear()
@@ -1046,6 +1050,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 hazardBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                     sim.aimHazardHandler.encodeHazards()
                 } else "",
+                stimulantBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.wildHygieneHandler.stimulantState.encode()
+                } else "",
             ),
         )
         sim.onRequestSave(
@@ -1312,6 +1319,20 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                         bileBlindnessSec = sim.aimHazardHandler.hazardState.bileBlindnessSec,
                         hasPrussianBlue = sim.aimHazardHandler.hasPrussianBlue(),
                         hasPotassiumIodide = sim.aimHazardHandler.hasPotassiumIodide(),
+                        tickerEntries = sim.wildHygieneHandler.logBuffer.recentTickerEntries(3),
+                        logEntries = sim.wildHygieneHandler.logBuffer.allEntriesNewestFirst(),
+                        vicinityEntries = sim.wildHygieneHandler.vicinitySnapshot,
+                        soundArcs = sim.wildHygieneHandler.activeSoundArcs,
+                        filthyWornCount = com.example.game.core.CddaHygieneRules.countFilthyWornGarments(sim.slots),
+                        filthyTotalCount = com.example.game.core.CddaHygieneRules.findAllFilthyGarmentSlots(sim.slots).size,
+                        canWashFilthyNow = com.example.game.core.CddaHygieneRules.findAllFilthyGarmentSlots(sim.slots).firstOrNull()?.let { idx ->
+                            com.example.game.core.CddaHygieneRules.checkWashAction(sim.slots, idx) is com.example.game.core.WashActionCheck.Ready
+                        } ?: false,
+                        washBlockedReason = com.example.game.core.CddaHygieneRules.findAllFilthyGarmentSlots(sim.slots).firstOrNull()?.let { idx ->
+                            (com.example.game.core.CddaHygieneRules.checkWashAction(sim.slots, idx) as? com.example.game.core.WashActionCheck.Blocked)?.reason ?: ""
+                        } ?: "",
+                        stimulantHud = sim.wildHygieneHandler.stimulantState.hudSnapshot(sim.slots),
+                        nearbyWildCount = sim.wildHygieneHandler.wildEntities.count { !it.isDead },
                     )
                 } else {
                     com.example.game.core.CddaTacticalHudState()

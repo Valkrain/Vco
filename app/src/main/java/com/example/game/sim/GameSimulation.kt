@@ -376,6 +376,8 @@ class GameSimulation(
     internal val terminalHandler = CddaTerminalHandler(this)
     internal val roomClearingHandler = CddaRoomClearingHandler(this)
     internal val aimHazardHandler = CddaAimMartialArtsHazardHandler(this)
+    internal val wildHygieneHandler = CddaWildAndHygieneHandler(this)
+    internal val wildHygieneHandler = CddaWildAndHygieneHandler(this)
     val droppedPacks = ArrayList<com.example.game.core.DroppedPackState>()
     var nextDroppedPackId: Int = 1
     var quickDrawRig = com.example.game.core.QuickDrawRigState()
@@ -1616,7 +1618,7 @@ class GameSimulation(
             slowActive = slowTimer > 0f,
             speedBonus = ath.speedBonus + mMod.speedBonus,
         )
-        val metabSpeed = (baseSpeed * cddaMetabolism.moveSpeedMultiplier).toInt()
+        val metabSpeed = (baseSpeed * cddaMetabolism.moveSpeedMultiplier * wildHygieneHandler.activeStimEffects.speedMultiplier).toInt()
         val radPenalty = aimHazardHandler.hazardState.radiationTier.speedPenalty
         cddaSpeed = (metabSpeed - cddaSurvival.speedPenaltyPoints() - radPenalty)
             .coerceIn(com.example.game.core.CddaMovementAndTime.MIN_SPEED, com.example.game.core.CddaMovementAndTime.MAX_SPEED)
@@ -2232,6 +2234,7 @@ class GameSimulation(
         }
         if (worldMode == WorldMode.TIME_FREEZE_DEBUG) {
             aimHazardHandler.tickAiming(realDt)
+            wildHygieneHandler.tickRealTimeHud(realDt)
         }
         if (simDt > 0f) {
             progressionAndLootSystem.updateLootDrops(simDt)
@@ -2244,6 +2247,7 @@ class GameSimulation(
                 roomClearingHandler.tick(simDt)
                 furnitureSystem.tickGrabbedFurniture(simDt)
                 aimHazardHandler.tickHazardsAndStances(simDt)
+                wildHygieneHandler.tickWorld(simDt)
             }
             if (worldMode != WorldMode.TIME_FREEZE_DEBUG) {
                 combatAndAiSystem.updateBoss(simDt)
@@ -2714,6 +2718,22 @@ class GameSimulation(
                 GameCommand.WipeBile -> aimHazardHandler.wipeBile()
                 GameCommand.TakePrussianBlue -> aimHazardHandler.takePrussianBlue()
                 GameCommand.TakePotassiumIodide -> aimHazardHandler.takePotassiumIodide()
+                is GameCommand.PulpVicinityCorpse -> {
+                    wildHygieneHandler.pulpVicinityCorpse(cmd.corpseId)
+                    pushHudSnapshot()
+                }
+                is GameCommand.ButcherVicinityCorpse -> {
+                    wildHygieneHandler.butcherVicinityCorpse(cmd.kind, cmd.corpseId)
+                    pushHudSnapshot()
+                }
+                is GameCommand.WashFilthyGarment -> {
+                    wildHygieneHandler.washFilthyGarment(cmd.slotIndex)
+                    pushHudSnapshot()
+                }
+                is GameCommand.ConsumeStimulant -> {
+                    wildHygieneHandler.consumeStimulant(cmd.itemId, cmd.slotIndex)
+                    pushHudSnapshot()
+                }
             }
         }
     }
@@ -2919,8 +2939,14 @@ class GameSimulation(
         }
     }
     internal fun addXp(amount: Int) = progressionAndLootSystem.addXp(amount)
-    internal fun spawnLootDrop(x: Float, y: Float, z: Float, itemId: Int, count: Int) =
-        progressionAndLootSystem.spawnLootDrop(x, y, z, itemId, count)
+    internal fun spawnLootDrop(
+        x: Float,
+        y: Float,
+        z: Float,
+        itemId: Int,
+        count: Int,
+        enchant: Int = com.example.game.core.ToolEnchant.NONE,
+    ) = progressionAndLootSystem.spawnLootDrop(x, y, z, itemId, count, enchant)
     fun spawnBlockParticles(x: Float, y: Float, z: Float, tileId: Int, count: Int, emissive: Float) =
         progressionAndLootSystem.spawnBlockParticles(x, y, z, tileId, count, emissive)
 

@@ -443,10 +443,20 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     sim.combatAndAiSystem.strikeAnimal(hitAnimal, hitZone = aimZone)
                 }
                 else -> {
-                    val nearbyCorpse = if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                    val hitWild = if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                        sim.wildHygieneHandler.findWildTargetAlongRay(mox, moy, moz, mdx, mdy, mdz, maxDist = 3.4f)
+                    } else null
+                    val nearbyCorpse = if (hitWild == null && sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
                         sim.zombieAndStealthSystem.findNearbyUnpulpedCorpse(maxDist = 2.4f)
                     } else null
-                    if (nearbyCorpse != null) {
+                    if (hitWild != null && sim.attackCooldown <= 0f) {
+                        val heldDef = ItemRegistry.get(heldId)
+                        val dmg = (heldDef?.attackDamage ?: 3.5f) * sim.effectiveStats.meleeDamageMultiplier
+                        sim.attackCooldown = 0.34f
+                        sim.swingProgress = 1f
+                        sim.audio.playSword()
+                        sim.wildHygieneHandler.damageWildEntity(hitWild, dmg, fromPlayer = true)
+                    } else if (nearbyCorpse != null) {
                         sim.progressionAndLootSystem.startPulpCorpse(nearbyCorpse)
                     } else {
                         val profile = com.example.game.core.CombatSkillResolver.meleeProfile(heldId, sim.skills)

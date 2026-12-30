@@ -160,7 +160,7 @@ internal class CddaAimMartialArtsHazardHandler(private val sim: GameSimulation) 
         val modStats = CddaFirearmMods.effectiveStats(heldSlot)
         val sightBonus = (1f - modStats.spreadMult).coerceIn(0f, 0.35f)
         val recoilProg = sim.skills.getProficiencyProgress(ProficiencyId.RECOIL_CONTROL).progress
-        return CddaFirearmAimRules.evaluateShot(
+        val baseParams = CddaFirearmAimRules.evaluateShot(
             itemId = heldSlot.itemId,
             aimProgress = aimProgress,
             recoilPenalty = aimRecoilKick + (sim.firearmRecoilClimbDeg / 10f).coerceIn(0f, 1.2f),
@@ -171,6 +171,12 @@ internal class CddaAimMartialArtsHazardHandler(private val sim: GameSimulation) 
             recoilControlProgress = recoilProg,
             isBileBlinded = hazardState.bileBlindnessSec > 0f,
         )
+        val tremor = sim.wildHygieneHandler.activeStimEffects.aimTremorDeg
+        return if (tremor > 0f) {
+            baseParams.copy(dispersionDeg = (baseParams.dispersionDeg + tremor).coerceAtMost(18f))
+        } else {
+            baseParams
+        }
     }
 
     /** Evaluates current shot parameters and applies recoil disruption to aim steadiness. */

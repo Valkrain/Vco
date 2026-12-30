@@ -758,6 +758,16 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
             } else {
                 "${maOutcome.styleName} · ${maOutcome.technique.label}!"
             }
+            sim.wildHygieneHandler.log(
+                com.example.game.core.TacticalLogCategory.COMBAT,
+                "$tag (${dmg.toInt()} dmg to ${z.variant.label})",
+                maOutcome.technique.accentHex,
+            )
+            sim.wildHygieneHandler.log(
+                com.example.game.core.TacticalLogCategory.COMBAT,
+                "$tag (${dmg.toInt()} dmg to ${z.variant.label})",
+                maOutcome.technique.accentHex,
+            )
             sim.showToast(tag, maOutcome.technique.accentHex)
             sim.spawnBlockParticles(z.x, z.y + 1.1f * z.variant.bodyScale, z.z, TileId.SWATCH_GOLD, 5, 0.7f)
         }
@@ -1502,6 +1512,23 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                         ammoVariant = if (p.kind == ProjectileKind.BULLET || p.kind == ProjectileKind.PELLET) p.ammoVariant else null,
                     )
                     tryDropRecoverableAmmo(p, hitZombie.x, hitZombie.y + 0.3f, hitZombie.z)
+                    pit.remove()
+                    continue
+                }
+                val hitWild = if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.wildHygieneHandler.wildEntities.firstOrNull { w ->
+                        if (w.isDead) return@firstOrNull false
+                        val wdx = p.x - w.x
+                        val wdy = p.y - (w.y + 0.72f + w.species.hoverHeight)
+                        val wdz = p.z - w.z
+                        val wr = 0.70f * w.species.widthScale
+                        wdx * wdx + wdz * wdz < wr * wr && abs(wdy) < 0.95f * w.species.bodyScale
+                    }
+                } else null
+                if (hitWild != null) {
+                    if (!p.isSnowball) awardRangedHitXp(p)
+                    sim.wildHygieneHandler.damageWildEntity(hitWild, if (p.isSnowball) 1.0f else p.damage, fromPlayer = true)
+                    tryDropRecoverableAmmo(p, hitWild.x, hitWild.y + 0.3f, hitWild.z)
                     pit.remove()
                     continue
                 }

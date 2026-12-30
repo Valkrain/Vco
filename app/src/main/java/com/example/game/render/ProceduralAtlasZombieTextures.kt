@@ -33,6 +33,7 @@ internal object ProceduralAtlasZombieTextures {
         paintGrabber(c)
         paintBrute(c)
         ProceduralAtlasMutantZombieTextures.paint(c)
+        ProceduralAtlasCddaWildTextures.paint(c)
     }
 
     // -------------------------------------------------------------------------

@@ -177,8 +177,25 @@ object CddaTileId {
     const val ZOMBIE_NECRO_ROBE = 420
     const val ZOMBIE_NECRO_SKIRT = 421
     const val ZOMBIE_NECRO_RUNE = 422
+    // Dedicated CDDA Wildlife & Cataclysm Rival textures (423..438)
+    const val WILD_DEER_FACE = 423
+    const val WILD_DEER_COAT = 424
+    const val WILD_DEER_BELLY = 425
+    const val WILD_DEER_ANTLER = 426
+    const val WILD_WOLF_FACE = 427
+    const val WILD_WOLF_COAT = 428
+    const val WILD_WOLF_BELLY = 429
+    const val WILD_WOLF_PAW = 430
+    const val WILD_WASP_FACE = 431
+    const val WILD_WASP_BANDED = 432
+    const val WILD_WASP_WING = 433
+    const val WILD_WASP_CHITIN = 434
+    const val WILD_MIGO_HEAD = 435
+    const val WILD_MIGO_CARAPACE = 436
+    const val WILD_MIGO_CREST = 437
+    const val WILD_MIGO_WING = 438
     const val FIRST = 256
-    const val LAST = 422
+    const val LAST = 438
 }
 
 /** Content scope separates fantasy Skyblock/Survival content from grounded CDDA urban content. */

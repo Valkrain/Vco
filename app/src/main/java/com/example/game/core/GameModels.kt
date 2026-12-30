@@ -566,6 +566,11 @@ sealed interface GameCommand {
     data object WipeBile : GameCommand
     data object TakePrussianBlue : GameCommand
     data object TakePotassiumIodide : GameCommand
+    // Tactical Log, Vicinity Corpses, Filthy Gear Washing & Survival Stimulants
+    data class PulpVicinityCorpse(val corpseId: Int) : GameCommand
+    data class ButcherVicinityCorpse(val kind: VicinityEntryKind, val corpseId: Int) : GameCommand
+    data class WashFilthyGarment(val slotIndex: Int = -1) : GameCommand
+    data class ConsumeStimulant(val itemId: Int, val slotIndex: Int = -1) : GameCommand
 }
 
 enum class SewingKitChoice {
@@ -643,6 +648,17 @@ data class CddaTacticalHudState(
     val bileBlindnessSec: Float = 0f,
     val hasPrussianBlue: Boolean = false,
     val hasPotassiumIodide: Boolean = false,
+    // Tactical Message Log, Vicinity Loot, Directional Sound Arcs, Filthy Gear & Stimulants
+    val tickerEntries: List<TacticalLogEntry> = emptyList(),
+    val logEntries: List<TacticalLogEntry> = emptyList(),
+    val vicinityEntries: List<VicinityEntry> = emptyList(),
+    val soundArcs: List<DirectionalSoundArc> = emptyList(),
+    val filthyWornCount: Int = 0,
+    val filthyTotalCount: Int = 0,
+    val canWashFilthyNow: Boolean = false,
+    val washBlockedReason: String = "",
+    val stimulantHud: StimulantHudSnapshot = StimulantHudSnapshot(),
+    val nearbyWildCount: Int = 0,
 )
 
 data class HudToast(
