@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.game.core.CddaClothingAndArmor
 import com.example.game.core.FoodSpoilageEngine
 import com.example.game.core.FreshnessTier
 import com.example.game.core.GameCommand
@@ -55,6 +56,7 @@ import com.example.game.core.WorldMode
 import com.example.game.sim.GrowthNode
 import com.example.game.sim.RedstoneAndUtilitySystem
 import com.example.ui.theme.CrispIvory
+import com.example.ui.theme.FilthyBrown
 import com.example.ui.theme.MutedMist
 import com.example.ui.theme.ObsidianSlateDeep
 import com.example.ui.theme.SolarGold
@@ -235,9 +237,11 @@ private fun ChestSlotTile(
         stringResource(R.string.craft_slot_empty)
     }
     val perishable = isCdda && slot != null && !slot.isEmpty && FoodSpoilageEngine.isPerishable(slot.itemId)
+    val isFilthy = slot != null && !slot.isEmpty && CddaClothingAndArmor.isFilthy(slot)
     val freshnessTier = if (perishable) FoodSpoilageEngine.tierFor(slot) else FreshnessTier.STABLE
     val borderCol = when {
         freshnessTier == FreshnessTier.ROTTEN -> Color(0xFFEF4444)
+        isFilthy -> FilthyBrown
         slot != null && !slot.isEmpty -> accent.copy(alpha = 0.7f)
         else -> SteelBorder
     }
@@ -253,6 +257,19 @@ private fun ChestSlotTile(
     ) {
         if (slot != null && !slot.isEmpty) {
             PixelItemIcon(slot.itemId, Modifier.size(30.dp).align(Alignment.Center))
+            if (isFilthy) {
+                Text(
+                    text = stringResource(R.string.slot_filthy_tag),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ObsidianSlateDeep,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 2.dp, top = 2.dp)
+                        .background(FilthyBrown, RoundedCornerShape(3.dp))
+                        .padding(horizontal = 2.dp),
+                )
+            }
             if (perishable) {
                 val frac = FoodSpoilageEngine.freshnessFraction(slot)
                 Box(

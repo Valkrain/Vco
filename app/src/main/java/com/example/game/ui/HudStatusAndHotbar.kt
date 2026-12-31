@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import com.example.R
 import com.example.game.HudDrawer
+import com.example.game.core.CddaClothingAndArmor
 import com.example.game.core.GameCommand
 import com.example.game.core.HudElementId
 import com.example.game.core.HudSnapshot
@@ -65,6 +66,7 @@ import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.ArmorSilver
 import com.example.ui.theme.CrimsonHeart
 import com.example.ui.theme.CrispIvory
+import com.example.ui.theme.FilthyBrown
 import com.example.ui.theme.HungerAmber
 import com.example.ui.theme.ObsidianSlateDeep
 import com.example.ui.theme.ObsidianSlatePanel
@@ -159,31 +161,38 @@ internal fun BoxScope.HudStatusAndHotbar(
         ) {
             if (heldSlot != null) {
                 val baseName = ItemRegistry.nameOf(heldSlot.itemId)
-                val isEnchanted = heldSlot.enchant != ToolEnchant.NONE
-                val label = if (isEnchanted) {
-                    stringResource(
+                val isFilthy = CddaClothingAndArmor.isFilthy(heldSlot)
+                val isEnchanted = heldSlot.enchant in ToolEnchant.SILK_TOUCH..ToolEnchant.FORTUNE_3
+                val label = when {
+                    isFilthy -> stringResource(R.string.item_name_filthy, baseName)
+                    isEnchanted -> stringResource(
                         R.string.held_item_name_with_enchant,
                         baseName,
                         ToolEnchant.displayName(heldSlot.enchant),
                     )
-                } else {
-                    baseName
+                    else -> baseName
+                }
+                val textColor = when {
+                    isFilthy -> FilthyBrown
+                    isEnchanted -> ArcaneAmethyst
+                    else -> CrispIvory
+                }
+                val pillBorder = when {
+                    isFilthy -> FilthyBrown.copy(alpha = 0.85f)
+                    isEnchanted -> ArcaneAmethyst.copy(alpha = 0.8f)
+                    else -> VoidEmerald.copy(alpha = 0.65f)
                 }
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isEnchanted) ArcaneAmethyst else CrispIvory,
+                    color = textColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .testTag("held_item_name_pill")
                         .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
-                        .border(
-                            1.dp,
-                            if (isEnchanted) ArcaneAmethyst.copy(alpha = 0.8f) else VoidEmerald.copy(alpha = 0.65f),
-                            RoundedCornerShape(6.dp),
-                        )
+                        .border(1.dp, pillBorder, RoundedCornerShape(6.dp))
                         .padding(horizontal = 10.dp, vertical = 2.dp),
                 )
             }
@@ -299,6 +308,7 @@ internal fun BoxScope.HudStatusAndHotbar(
             for (i in 0 until 9) {
                 val slot = hud.slots.getOrNull(i)
                 val selected = i == hud.selectedHotbarIndex
+                val isFilthy = slot != null && !slot.isEmpty && CddaClothingAndArmor.isFilthy(slot)
                 val slotDesc = if (slot != null && !slot.isEmpty) {
                     stringResource(R.string.craft_slot_item_cd, ItemRegistry.nameOf(slot.itemId), slot.count)
                 } else {
@@ -311,7 +321,11 @@ internal fun BoxScope.HudStatusAndHotbar(
                         .background(if (selected) SteelHighlight.copy(alpha = 0.55f) else ObsidianSlateDeep.copy(alpha = 0.85f))
                         .border(
                             if (selected) 2.dp else 1.dp,
-                            if (selected) VoidEmerald else SteelBorder,
+                            when {
+                                selected -> VoidEmerald
+                                isFilthy -> FilthyBrown
+                                else -> SteelBorder
+                            },
                             RoundedCornerShape(6.dp),
                         )
                         .semantics { contentDescription = slotDesc }
@@ -339,7 +353,19 @@ internal fun BoxScope.HudStatusAndHotbar(
                                     .padding(end = 3.dp, bottom = 1.dp),
                             )
                         }
-                        if (slot.enchant != ToolEnchant.NONE) {
+                        if (isFilthy) {
+                            Text(
+                                text = stringResource(R.string.slot_filthy_tag),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = ObsidianSlateDeep,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(start = 2.dp, top = 2.dp)
+                                    .background(FilthyBrown, RoundedCornerShape(3.dp))
+                                    .padding(horizontal = 2.dp),
+                            )
+                        } else if (slot.enchant in ToolEnchant.SILK_TOUCH..ToolEnchant.FORTUNE_3) {
                             Text(
                                 text = ToolEnchant.shortLabel(slot.enchant),
                                 style = MaterialTheme.typography.labelSmall,

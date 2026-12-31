@@ -62,6 +62,7 @@ import com.example.game.core.VicinityEntryKind
 import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.CrimsonHeart
 import com.example.ui.theme.CrispIvory
+import com.example.ui.theme.FilthyBrown
 import com.example.ui.theme.MutedMist
 import com.example.ui.theme.ObsidianSlateDeep
 import com.example.ui.theme.ObsidianSlatePanel
@@ -624,14 +625,14 @@ internal fun VicinityRowCard(
                 Text(
                     text = entry.title,
                     style = MaterialTheme.typography.labelLarge,
-                    color = CrispIvory,
+                    color = if (entry.isFilthy) FilthyBrown else CrispIvory,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (entry.isFilthy) {
-                    VicinityStatusPill(stringResource(R.string.vicinity_badge_filthy), Color(0xFF84CC16))
+                    VicinityStatusPill(stringResource(R.string.vicinity_badge_filthy), FilthyBrown)
                 }
                 if (entry.isSpoiled) {
                     VicinityStatusPill(stringResource(R.string.vicinity_badge_spoiled), CrimsonHeart)

@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import com.example.game.core.ArmorSlot
 import com.example.game.core.BlockId
 import com.example.game.core.CddaBookCatalog
+import com.example.game.core.CddaClothingAndArmor
 import com.example.game.core.CddaCraftTab
 import com.example.game.core.CddaDisassemblyCatalog
 import com.example.game.core.CddaEncumbranceHudState
@@ -78,6 +79,7 @@ import com.example.game.core.ToolType
 import com.example.game.core.WorldMode
 import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.CrispIvory
+import com.example.ui.theme.FilthyBrown
 import com.example.ui.theme.MutedMist
 import com.example.ui.theme.ObsidianSlateDeep
 import com.example.ui.theme.SolarGold
@@ -266,14 +268,17 @@ internal fun CraftAndPackContent(
                 }
             }
             if (isCdda && (moveModeActive || heldSlot != null)) {
+                val heldIsFilthy = heldSlot != null && CddaClothingAndArmor.isFilthy(heldSlot)
                 Text(
                     text = if (heldSlot != null) {
-                        stringResource(R.string.cdda_holding_banner, ItemRegistry.nameOf(heldSlot.itemId), heldSlot.count)
+                        val rawName = ItemRegistry.nameOf(heldSlot.itemId)
+                        val displayName = if (heldIsFilthy) stringResource(R.string.item_name_filthy, rawName) else rawName
+                        stringResource(R.string.cdda_holding_banner, displayName, heldSlot.count)
                     } else {
                         stringResource(R.string.cdda_move_pick_hint)
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = SolarGold,
+                    color = if (heldIsFilthy) FilthyBrown else SolarGold,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.testTag("cdda_move_hint"),
                 )
@@ -439,6 +444,19 @@ internal fun CraftAndPackContent(
                 ) {
                     { onCommand(GameCommand.ReinforceGarment(inspectedIdx)) }
                 } else null,
+                onWashFilthy = if (isCdda && inspectedSlot != null && inspectedIdx != null &&
+                    CddaClothingAndArmor.isFilthy(inspectedSlot)
+                ) {
+                    { onCommand(GameCommand.WashFilthyGarment(inspectedIdx)) }
+                } else null,
+                washFilthyEnabled = if (isCdda && inspectedSlot != null && inspectedIdx != null &&
+                    CddaClothingAndArmor.isFilthy(inspectedSlot)
+                ) {
+                    com.example.game.core.CddaHygieneRules.checkWashAction(
+                        hud.slots.toTypedArray(),
+                        inspectedIdx,
+                    ) is com.example.game.core.WashActionCheck.Ready
+                } else false,
                 onDisassemble = if (hasDisassemblySpec) {
                     { onCommand(GameCommand.DisassembleSlot(inspectedIdx)) }
                 } else null,
@@ -1535,11 +1553,13 @@ private fun SlotBox(
         stringResource(R.string.craft_slot_empty)
     }
     val perishable = isCdda && slot != null && !slot.isEmpty && FoodSpoilageEngine.isPerishable(slot.itemId)
+    val isFilthy = slot != null && !slot.isEmpty && CddaClothingAndArmor.isFilthy(slot)
     val freshnessTier = if (perishable) FoodSpoilageEngine.tierFor(slot) else FreshnessTier.STABLE
     val borderColor = when {
         held -> SolarGold
         dropTarget -> Color(0xFF38BDF8).copy(alpha = 0.72f)
         freshnessTier == FreshnessTier.ROTTEN -> Color(0xFFEF4444)
+        isFilthy -> FilthyBrown
         selected -> VoidEmerald
         else -> SteelBorder
     }
@@ -1556,6 +1576,19 @@ private fun SlotBox(
     ) {
         if (slot != null && !slot.isEmpty) {
             PixelItemIcon(slot.itemId, Modifier.size(30.dp).align(Alignment.Center))
+            if (isFilthy) {
+                Text(
+                    text = stringResource(R.string.slot_filthy_tag),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ObsidianSlateDeep,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 2.dp, top = 2.dp)
+                        .background(FilthyBrown, RoundedCornerShape(3.dp))
+                        .padding(horizontal = 2.dp),
+                )
+            }
             if (perishable) {
                 val frac = FoodSpoilageEngine.freshnessFraction(slot)
                 val barColor = Color(freshnessTier.accentHex)

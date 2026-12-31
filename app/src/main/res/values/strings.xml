@@ -615,7 +615,10 @@
     <string name="skills_focus_xp_banner">FOCUS %1$d/200  ·  MORALE %2$s  ·  %3$.2f× XP GAIN</string>
     <string name="skills_focus_xp_hint">High morale raises Focus to accelerate skill &amp; proficiency gains; cold, pain &amp; rotten food slow learning.</string>
     <string name="cdda_inspector_discard">DISCARD</string>
+    <string name="cdda_inspector_wash_filthy">WASH</string>
     <string name="slot_rotten_tag">ROT</string>
+    <string name="slot_filthy_tag">FLT</string>
+    <string name="item_name_filthy">%1$s (Filthy)</string>
     <string name="chest_cool_storage_badge">COOL STORAGE · 0.3× ROT</string>
 
     <!-- Creature Body-Part Target HUD -->
@@ -854,9 +857,9 @@
     <string name="medical_hygiene_header">HYGIENE &amp; FILTHY GEAR</string>
     <string name="medical_hygiene_clean_badge">CLEAN</string>
     <string name="medical_hygiene_filthy_badge">%1$d FILTHY (%2$d WORN)</string>
-    <string name="medical_hygiene_penalty_hint">Wearing filthy zombie clothing lowers morale and accelerates wound infections. Wash with Washboard + Soap/Detergent + Clean Water.</string>
-    <string name="medical_hygiene_clean_hint">All carried and worn garments are clean.</string>
-    <string name="medical_btn_wash_filthy">WASH FILTHY GARMENT</string>
+    <string name="medical_hygiene_penalty_hint">Wearing filthy zombie clothing lowers morale and accelerates wound infections. Disassembling filthy items leaves the salvaged materials filthy. Wash with Washboard + Soap/Detergent + Clean Water.</string>
+    <string name="medical_hygiene_clean_hint">All carried and worn items are clean.</string>
+    <string name="medical_btn_wash_filthy">WASH FILTHY ITEM</string>
     <string name="medical_stim_header">STIMULANTS &amp; TOLERANCE</string>
     <string name="medical_stim_caffeine_bar">Caffeine (Tol %1$d%%)</string>
     <string name="medical_stim_painkiller_bar">Painkillers (Tol %1$d%%)</string>

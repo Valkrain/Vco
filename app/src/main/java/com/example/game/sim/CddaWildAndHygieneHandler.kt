@@ -285,7 +285,7 @@ class CddaWildAndHygieneHandler(
             CddaHygieneRules.findAllFilthyGarmentSlots(sim.slots).firstOrNull() ?: -1
         }
         if (targetIdx < 0) {
-            sim.showToast("All carried and worn clothing is clean.", 0xFF34D399)
+            sim.showToast("All carried and worn items are clean.", 0xFF34D399)
             return false
         }
         return when (val check = CddaHygieneRules.checkWashAction(sim.slots, targetIdx)) {
@@ -324,7 +324,7 @@ class CddaWildAndHygieneHandler(
         )
         val itemId = pool[wildRng.nextInt(pool.size)]
         sim.spawnLootDrop(x, y + 0.42f, z, itemId, 1, enchant = CddaClothingAndArmor.FILTHY_BIT)
-        log(TacticalLogCategory.LOOT, "Zombie dropped Filthy ${ItemRegistry.nameOf(itemId)}", 0xFF84CC16)
+        log(TacticalLogCategory.LOOT, "Zombie dropped Filthy ${ItemRegistry.nameOf(itemId)}", 0xFFC08552)
     }
 
     // -------------------------------------------------------------------------
@@ -343,7 +343,7 @@ class CddaWildAndHygieneHandler(
             val distSq = dx * dx + dz * dz
             if (distSq > rSq || kotlin.math.abs(dy) > 2.6f) continue
             val dist = sqrt(distSq)
-            val isFilthy = CddaClothingAndArmor.isGarment(d.itemId) && (d.enchant and CddaClothingAndArmor.FILTHY_BIT) != 0
+            val isFilthy = (d.enchant and CddaClothingAndArmor.FILTHY_BIT) != 0
             val spec = CddaWeightAndEncumbrance.specFor(d.itemId)
             val name = ItemRegistry.nameOf(d.itemId)
             out.add(
@@ -359,7 +359,7 @@ class CddaWildAndHygieneHandler(
                     weightGrams = spec.weightGrams * d.count,
                     isFilthy = isFilthy,
                     canTake = true,
-                    accentHex = if (isFilthy) 0xFF84CC16 else 0xFF38BDF8,
+                    accentHex = if (isFilthy) 0xFFC08552 else 0xFF38BDF8,
                 ),
             )
         }
@@ -511,17 +511,19 @@ class CddaWildAndHygieneHandler(
         lastSpawnAnchorX = sim.playerX
         lastSpawnAnchorZ = sim.playerZ
 
-        val district = sim.currentDistrict
-        val weights = CddaWildRules.spawnWeightsForDistrict(district)
-        val totalW = weights.values.sum()
-        if (totalW <= 0) return
-
         val ang = wildRng.nextFloat() * (2f * PI.toFloat())
         val dist = 22f + wildRng.nextFloat() * 20f
         val sx = sim.playerX + cos(ang) * dist
         val sz = sim.playerZ + sin(ang) * dist
         val gx = floor(sx).toInt()
         val gz = floor(sz).toInt()
+        val tileDistrict = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, gx, gz)
+        val spawnChance = CddaWildRules.spawnChanceForDistrict(tileDistrict)
+        if (spawnChance <= 0f || (spawnChance < 1f && wildRng.nextFloat() >= spawnChance)) return
+        val weights = CddaWildRules.spawnWeightsForDistrict(tileDistrict)
+        val totalW = weights.values.sum()
+        if (totalW <= 0) return
+
         var groundY = -1
         for (y in (sim.world.maxY - 2) downTo 1) {
             val b = sim.world.getBlock(gx, y, gz)
@@ -536,7 +538,7 @@ class CddaWildAndHygieneHandler(
         if (groundY < 0) return
         val roll = wildRng.nextInt(totalW)
         var acc = 0
-        var chosen = CddaWildSpecies.DEER
+        var chosen: CddaWildSpecies? = null
         for ((sp, w) in weights) {
             acc += w
             if (roll < acc) {
@@ -544,7 +546,19 @@ class CddaWildAndHygieneHandler(
                 break
             }
         }
-        spawnWildEntity(chosen, gx + 0.5f, groundY.toFloat(), gz + 0.5f)
+        val species = chosen ?: return
+        if (CddaWildRules.isWildernessOnly(species) && !tileDistrict.isWild) return
+        if (species == CddaWildSpecies.MI_GO &&
+            wildEntities.count { !it.isDead && it.species == CddaWildSpecies.MI_GO } >= CddaWildRules.MAX_ACTIVE_MIGO
+        ) {
+            return
+        }
+        if (species == CddaWildSpecies.GIANT_WASP && !tileDistrict.isWild &&
+            wildEntities.count { !it.isDead && it.species == CddaWildSpecies.GIANT_WASP } >= 2
+        ) {
+            return
+        }
+        spawnWildEntity(species, gx + 0.5f, groundY.toFloat(), gz + 0.5f)
     }
 
     private fun tickWildEntities(dt: Float) {

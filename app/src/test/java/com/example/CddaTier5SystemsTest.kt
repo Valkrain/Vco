@@ -8,8 +8,10 @@ import com.example.game.core.ButcheryStage
 import com.example.game.core.ButcheryToolTier
 import com.example.game.core.CDDA_TIER5_SAVE_VERSION
 import com.example.game.core.CddaAnimalButcheryManager
+import com.example.game.core.CddaClothingAndArmor
 import com.example.game.core.CddaCraftQueueManager
 import com.example.game.core.CddaDisassemblyCatalog
+import com.example.game.core.CddaHygieneRules
 import com.example.game.core.CddaLiquidSystem
 import com.example.game.core.CddaLockSystem
 import com.example.game.core.CddaToolRepairCatalog
@@ -27,6 +29,7 @@ import com.example.game.core.ItemId
 import com.example.game.core.ProficiencyId
 import com.example.game.core.SaveSnapshot
 import com.example.game.core.SkillId
+import com.example.game.core.WashActionCheck
 import com.example.game.core.WorldLoadPayload
 import com.example.game.core.WorldMode
 import com.example.game.core.ZombieCorpseState
@@ -96,6 +99,46 @@ class CddaTier5SystemsTest {
                 InventoryOps.countOf(sim.slots, ItemId.SCRAP_METAL) > 0,
         )
         assertTrue(sim.skills.getXp(SkillId.MECHANICS) > 0)
+    }
+
+    @Test
+    fun disassembly_rubberGarmentsAndFilthyTransferToMaterials() {
+        // All 3 previously missing garments must now disassemble into rubber only.
+        listOf(ItemId.RUBBER_BOOTS, ItemId.INSULATED_GLOVES, ItemId.HAZMAT_SUIT).forEach { id ->
+            val spec = CddaDisassemblyCatalog.specFor(id)
+            assertNotNull("Expected disassembly recipe for itemId=$id", spec)
+            assertEquals(listOf(ItemId.RUBBER), spec!!.yields.map { it.itemId })
+        }
+
+        // Disassembling a filthy garment transfers FILTHY_BIT to recovered rubber without merging into clean rubber.
+        val sim = newCddaSim()
+        sim.slots[0] = CddaClothingAndArmor.initializedSlot(ItemId.HAZMAT_SUIT, filthy = true)
+        sim.slots[1] = InventorySlot(ItemId.COMBAT_KNIFE, 1)
+        sim.slots[2] = InventorySlot(ItemId.RUBBER, 2) // clean rubber stack
+        assertTrue(sim.tier5Handler.startDisassembleSlot(0))
+        val active = sim.activeCraft!!
+        sim.activeCraft = null
+        sim.tier5Handler.completeDisassembleSlot(active)
+
+        val cleanRubberSlot = sim.slots[2]
+        assertEquals(ItemId.RUBBER, cleanRubberSlot.itemId)
+        assertEquals(2, cleanRubberSlot.count)
+        assertFalse("Clean rubber stack must remain clean", CddaClothingAndArmor.isFilthy(cleanRubberSlot))
+
+        val filthyRubberIdx = (0 until 36).firstOrNull {
+            sim.slots[it].itemId == ItemId.RUBBER && CddaClothingAndArmor.isFilthy(sim.slots[it])
+        }
+        assertNotNull("Salvaged rubber from filthy hazmat suit must be filthy", filthyRubberIdx)
+        assertEquals(0, CddaHygieneRules.countFilthyWornGarments(sim.slots))
+        assertTrue(CddaHygieneRules.findAllFilthyGarmentSlots(sim.slots).contains(filthyRubberIdx!!))
+
+        // Filthy rubber can be washed clean with Washboard + Soap + Clean Water.
+        sim.slots[4] = InventorySlot(ItemId.WASHBOARD, 1)
+        sim.slots[5] = InventorySlot(ItemId.SOAP_BAR, 1)
+        sim.slots[6] = InventorySlot(ItemId.WATER_BOTTLE, 1)
+        assertTrue(CddaHygieneRules.checkWashAction(sim.slots, filthyRubberIdx) is WashActionCheck.Ready)
+        assertTrue(sim.wildHygieneHandler.washFilthyGarment(filthyRubberIdx))
+        assertFalse("Washed rubber must no longer be filthy", CddaClothingAndArmor.isFilthy(sim.slots[filthyRubberIdx]))
     }
 
     @Test

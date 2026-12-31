@@ -47,6 +47,7 @@ import com.example.game.core.StealthAlertLevel
 import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.CrispIvory
 import com.example.ui.theme.CrimsonHeart
+import com.example.ui.theme.FilthyBrown
 import com.example.ui.theme.MutedMist
 import com.example.ui.theme.ObsidianSlateDeep
 import com.example.ui.theme.ObsidianSlatePanel
@@ -297,15 +298,22 @@ internal fun CddaPaperDollPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val handIsFilthy = hasHandItem && CddaClothingAndArmor.isFilthy(handSlot)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (hasHandItem) {
-                        stringResource(R.string.paper_doll_held_label, ItemRegistry.nameOf(handSlot.itemId))
+                        val rawName = ItemRegistry.nameOf(handSlot.itemId)
+                        val displayName = if (handIsFilthy) stringResource(R.string.item_name_filthy, rawName) else rawName
+                        stringResource(R.string.paper_doll_held_label, displayName)
                     } else {
                         stringResource(R.string.paper_doll_held_empty)
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (hasHandItem) VoidEmerald else MutedMist,
+                    color = when {
+                        handIsFilthy -> FilthyBrown
+                        hasHandItem -> VoidEmerald
+                        else -> MutedMist
+                    },
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -359,6 +367,7 @@ private fun PaperDollArmorSlotBox(
     onClick: () -> Unit,
 ) {
     val filled = slot != null && !slot.isEmpty
+    val isFilthy = filled && CddaClothingAndArmor.isFilthy(slot)
     val desc = if (filled) {
         stringResource(R.string.craft_slot_item_cd, ItemRegistry.nameOf(slot.itemId), slot.count)
     } else {
@@ -368,6 +377,7 @@ private fun PaperDollArmorSlotBox(
         moving -> SolarGold
         acceptsHeld -> VoidEmerald
         selected -> SolarGold
+        isFilthy -> FilthyBrown
         filled -> accent.copy(alpha = 0.85f)
         else -> accent.copy(alpha = 0.45f)
     }
@@ -398,10 +408,22 @@ private fun PaperDollArmorSlotBox(
                         .padding(horizontal = 2.dp),
                 )
             }
+            if (isFilthy) {
+                Text(
+                    text = stringResource(R.string.slot_filthy_tag),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ObsidianSlateDeep,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .background(FilthyBrown, RoundedCornerShape(3.dp))
+                        .padding(horizontal = 2.dp),
+                )
+            }
             Text(
                 text = shortCode,
                 style = MaterialTheme.typography.labelSmall,
-                color = accent,
+                color = if (isFilthy) FilthyBrown else accent,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

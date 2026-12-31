@@ -33,6 +33,7 @@ data class NearbyGroundDropHud(
     val totalWeightGrams: Int,
     val totalVolumeMl: Int,
     val distance: Float,
+    val isFilthy: Boolean = false,
 )
 
 sealed interface SlotSwapOutcome {

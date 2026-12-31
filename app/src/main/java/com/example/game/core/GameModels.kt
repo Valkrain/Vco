@@ -995,12 +995,12 @@ object InventoryOps {
             else -> def?.toolTier?.durability ?: 0
         }
         var rem = count
-        if (enchant == ToolEnchant.NONE && resolvedDur == 0) {
-            // Stack into existing matching empty-durability slots (hotbar then backpack) while blending freshness
+        if ((enchant == ToolEnchant.NONE || enchant == CddaClothingAndArmor.FILTHY_BIT) && resolvedDur == 0) {
+            // Stack into existing matching empty-durability slots (hotbar then backpack) while preserving filthy separation and blending freshness
             for (i in 0 until 36) {
                 if (rem <= 0) break
                 val s = slots[i]
-                if (s.itemId == itemId && s.enchant == ToolEnchant.NONE && s.durability == 0 && s.count < maxStack) {
+                if (s.itemId == itemId && s.enchant == enchant && s.durability == 0 && s.count < maxStack) {
                     val add = minOf(rem, maxStack - s.count)
                     val blended = FoodSpoilageEngine.blendSpoilSeconds(s.count, s.spoilSeconds, add, clampedSpoil)
                     slots[i] = s.copy(count = s.count + add, spoilSeconds = blended)

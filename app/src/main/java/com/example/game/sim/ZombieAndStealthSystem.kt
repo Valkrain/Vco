@@ -317,19 +317,19 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         val r = sim.rng.nextInt(100)
         return when {
             om.special == com.example.game.core.OvermapSpecialKind.MILITARY_BUNKER -> when {
-                r < 24 -> ZombieVariant.HULK
-                r < 50 -> ZombieVariant.BRUTE
-                r < 68 -> ZombieVariant.RUNNER
-                r < 82 -> ZombieVariant.BOOMER
-                r < 92 -> ZombieVariant.NECROMANCER
+                r < 8 -> ZombieVariant.HULK
+                r < 34 -> ZombieVariant.BRUTE
+                r < 62 -> ZombieVariant.RUNNER
+                r < 80 -> ZombieVariant.BOOMER
+                r < 84 -> ZombieVariant.NECROMANCER
                 else -> ZombieVariant.GRABBER
             }
             om.special == com.example.game.core.OvermapSpecialKind.SCIENCE_LAB || groundY <= -20 -> when {
                 r < 24 -> ZombieVariant.SHOCKER
                 r < 48 -> ZombieVariant.SPITTER
-                r < 64 -> ZombieVariant.BOOMER
-                r < 80 -> ZombieVariant.NECROMANCER
-                r < 92 -> ZombieVariant.BRUTE
+                r < 68 -> ZombieVariant.BOOMER
+                r < 74 -> ZombieVariant.NECROMANCER
+                r < 88 -> ZombieVariant.BRUTE
                 else -> ZombieVariant.GRABBER
             }
             groundY in -18..-2 -> when {

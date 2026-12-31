@@ -33,3 +33,6 @@ val DimSlate = Color(0xFF64748B)
 val StatusBurnOrange = Color(0xFFFB923C)
 val StatusPoisonGreen = Color(0xFF22C55E)
 val StatusSlowFrost = Color(0xFF38BDF8)
+
+val FilthyBrown = Color(0xFFC08552)
+val FilthyBrownDark = Color(0xFF6B4226)

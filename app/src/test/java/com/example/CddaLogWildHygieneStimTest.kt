@@ -12,6 +12,7 @@ import com.example.game.core.CddaTacticalLogBuffer
 import com.example.game.core.CddaTileId
 import com.example.game.core.CddaWildCorpse
 import com.example.game.core.CddaWildEntity
+import com.example.game.core.CddaWildRules
 import com.example.game.core.CddaWildSpecies
 import com.example.game.core.CommandBus
 import com.example.game.core.GameCommand
@@ -364,6 +365,52 @@ class CddaLogWildHygieneStimTest {
             assertTrue("Wildlife tile $tid must have rich cel-shaded colors (${colors.size})", colors.size >= 8)
             assertTrue("Wildlife tile $tid must have normal-map relief ($nonFlatNormals)", nonFlatNormals >= 120)
             assertTrue("Wildlife tile $tid duplicates another tile", tileHashes.put(hash, tid) == null)
+        }
+    }
+
+    @Test
+    fun wildlifeAndHighTierSpawnRulesEnforceWildernessAndRarity() {
+        assertEquals(1, CddaWildRules.MAX_ACTIVE_MIGO)
+        assertTrue(CddaWildRules.isWildernessOnly(CddaWildSpecies.WOLF))
+        assertTrue(CddaWildRules.isWildernessOnly(CddaWildSpecies.DEER))
+        assertFalse(CddaWildRules.isWildernessOnly(CddaWildSpecies.MI_GO))
+        assertFalse(CddaWildRules.isWildernessOnly(CddaWildSpecies.GIANT_WASP))
+
+        for (district in com.example.game.core.UrbanDistrict.entries) {
+            val weights = CddaWildRules.spawnWeightsForDistrict(district)
+            val chance = CddaWildRules.spawnChanceForDistrict(district)
+            if (!district.isWild) {
+                assertEquals("Timber wolves must not spawn in $district", 0, weights[CddaWildSpecies.WOLF] ?: 0)
+                assertEquals("Deer must not spawn in $district", 0, weights[CddaWildSpecies.DEER] ?: 0)
+            } else {
+                assertTrue("Wilderness $district should spawn deer", (weights[CddaWildSpecies.DEER] ?: 0) > 0)
+                assertTrue("Wilderness $district should spawn wolves", (weights[CddaWildSpecies.WOLF] ?: 0) > 0)
+            }
+            if (district == com.example.game.core.UrbanDistrict.RESIDENTIAL ||
+                district == com.example.game.core.UrbanDistrict.COMMERCIAL ||
+                district == com.example.game.core.UrbanDistrict.SOCIAL
+            ) {
+                assertEquals("Town district $district must have zero wildlife/rival spawn chance", 0f, chance, 0.0001f)
+                assertTrue("Town district $district must have empty spawn table", weights.isEmpty())
+            }
+            val total = weights.values.sum()
+            if (total > 0) {
+                val effectiveMiGo = chance * ((weights[CddaWildSpecies.MI_GO] ?: 0).toFloat() / total.toFloat())
+                assertTrue(
+                    "Mi-Go effective spawn rate in $district must be rare (<= 3%), got $effectiveMiGo",
+                    effectiveMiGo <= 0.031f,
+                )
+            }
+        }
+
+        // High-tier apex zombies remain rare even on day 5 and day 15
+        for (day in listOf(5, 15)) {
+            val zw = com.example.game.core.ZombieEvolutionTable.weightsForDay(day)
+            val total = zw.values.sum().toFloat()
+            for (apex in listOf(ZombieVariant.HULK, ZombieVariant.SKELETAL_JUGGERNAUT, ZombieVariant.NECROMANCER)) {
+                val pct = (zw[apex] ?: 0) / total
+                assertTrue("Apex zombie $apex on day $day must stay rare (<= 4%), got $pct", pct <= 0.04f)
+            }
         }
     }
 }

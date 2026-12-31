@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.game.core.CddaBookCatalog
+import com.example.game.core.CddaClothingAndArmor
 import com.example.game.core.CddaFirearmSystem
 import com.example.game.core.CddaInventoryControls
 import com.example.game.core.CddaLiquidSystem
@@ -43,6 +44,7 @@ import com.example.game.core.ItemRegistry
 import com.example.game.core.ToolEnchant
 import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.CrispIvory
+import com.example.ui.theme.FilthyBrown
 import com.example.ui.theme.MutedMist
 import com.example.ui.theme.ObsidianSlateDeep
 import com.example.ui.theme.SolarGold
@@ -82,6 +84,8 @@ internal fun ItemInspectorBar(
     onCleanGun: (() -> Unit)? = null,
     onRepairGarment: (() -> Unit)? = null,
     onReinforceGarment: (() -> Unit)? = null,
+    onWashFilthy: (() -> Unit)? = null,
+    washFilthyEnabled: Boolean = true,
     onDisassemble: (() -> Unit)? = null,
     disassembleEnabled: Boolean = true,
     disassembleHint: String? = null,
@@ -101,7 +105,9 @@ internal fun ItemInspectorBar(
     val activeSlot = slot?.takeIf { !it.isEmpty }
     val def = activeSlot?.let { ItemRegistry.get(it.itemId) }
     val isFirearm = isCdda && activeSlot != null && CddaFirearmSystem.isFirearm(activeSlot.itemId)
-    val isEnchanted = activeSlot != null && !isFirearm && activeSlot.enchant != ToolEnchant.NONE
+    val isFilthy = activeSlot != null && CddaClothingAndArmor.isFilthy(activeSlot)
+    val isEnchanted = activeSlot != null && !isFirearm &&
+        activeSlot.enchant in ToolEnchant.SILK_TOUCH..ToolEnchant.FORTUNE_3
     val isFrozenItem = isCdda && activeSlot != null && FoodSpoilageEngine.isFrozen(activeSlot.itemId, ambientTempC, nearHeat = nearHeatSource)
     val freshnessBadge = if (isCdda && activeSlot != null) {
         FoodSpoilageEngine.badgeLabel(activeSlot, ambientTempC = ambientTempC, nearHeat = nearHeatSource)
@@ -114,6 +120,7 @@ internal fun ItemInspectorBar(
         (freshnessTier == FreshnessTier.ROTTEN || FoodSpoilageEngine.isPerishable(activeSlot.itemId))
     val borderColor = when {
         gunJammed || freshnessTier == FreshnessTier.ROTTEN -> Color(0xFFEF4444).copy(alpha = 0.85f)
+        isFilthy -> FilthyBrown.copy(alpha = 0.85f)
         bookSpec != null -> Color(0xFF38BDF8).copy(alpha = 0.78f)
         isEnchanted -> ArcaneAmethyst.copy(alpha = 0.75f)
         activeSlot != null -> VoidEmerald.copy(alpha = 0.6f)
@@ -130,7 +137,7 @@ internal fun ItemInspectorBar(
     val hasCddaActions = isCdda && activeSlot != null && (
         onReadBook != null || onClearJam != null || onCleanGun != null || onModWeapon != null ||
             onCycleFireMode != null || onCycleAmmoVariant != null || onToggleEarplugs != null ||
-            onRepairGarment != null || onReinforceGarment != null ||
+            onRepairGarment != null || onReinforceGarment != null || onWashFilthy != null ||
             onDisassemble != null || onRepairTool != null ||
             onUseRepairKit != null || onUseSewingKit != null ||
             onDrinkLiquid != null || onPourLiquid != null ||
@@ -172,11 +179,29 @@ internal fun ItemInspectorBar(
                             text = baseName,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = if (isEnchanted) ArcaneAmethyst else CrispIvory,
+                            color = when {
+                                isFilthy -> FilthyBrown
+                                isEnchanted -> ArcaneAmethyst
+                                else -> CrispIvory
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false).testTag(nameTag),
                         )
+                        if (isFilthy) {
+                            Text(
+                                text = stringResource(R.string.vicinity_badge_filthy),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = ObsidianSlateDeep,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .background(FilthyBrown, RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    .testTag("inspector_filthy_badge"),
+                            )
+                        }
                         if (freshnessBadge != null) {
                             val badgeAccent = if (isFrozenItem) Color(0xFF38BDF8) else Color(freshnessTier.accentHex)
                             Text(
@@ -549,6 +574,28 @@ internal fun ItemInspectorBar(
                         )
                     }
                 }
+                if (onWashFilthy != null) {
+                    Button(
+                        onClick = onWashFilthy,
+                        enabled = washFilthyEnabled,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = FilthyBrown,
+                            contentColor = ObsidianSlateDeep,
+                            disabledContainerColor = SteelSurface,
+                            disabledContentColor = MutedMist,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_wash_inspected"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_wash_filthy),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
                 if (onDrinkLiquid != null) {
                     Button(
                         onClick = onDrinkLiquid,
@@ -854,7 +901,7 @@ private fun buildInspectorMeta(def: ItemDef?, slot: InventorySlot): String {
         }
         parts.add(catLabel)
     }
-    if (slot.enchant != ToolEnchant.NONE) {
+    if (slot.enchant in ToolEnchant.SILK_TOUCH..ToolEnchant.FORTUNE_3) {
         parts.add(ToolEnchant.displayName(slot.enchant))
     }
     if (slot.count > 1) {

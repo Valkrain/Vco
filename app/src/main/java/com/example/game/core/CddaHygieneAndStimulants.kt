@@ -64,10 +64,10 @@ object CddaHygieneRules {
 
     /** Checks if the player carries a Washboard, Soap/Detergent, and Water to wash [targetSlotIndex]. */
     fun checkWashAction(slots: Array<InventorySlot>, targetSlotIndex: Int): WashActionCheck {
-        if (targetSlotIndex !in slots.indices) return WashActionCheck.Blocked("No filthy garment selected")
+        if (targetSlotIndex !in slots.indices) return WashActionCheck.Blocked("No filthy item selected")
         val target = slots[targetSlotIndex]
         if (target.isEmpty || !CddaClothingAndArmor.isFilthy(target)) {
-            return WashActionCheck.Blocked("Garment is already clean")
+            return WashActionCheck.Blocked("Item is already clean")
         }
         val hasWashboard = slots.any { !it.isEmpty && it.itemId == ItemId.WASHBOARD }
         if (!hasWashboard) {

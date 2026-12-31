@@ -389,13 +389,13 @@ object CddaClothingAndArmor {
 
     fun isShredded(slot: InventorySlot): Boolean = (slot.enchant and SHREDDED_BIT) != 0
 
-    fun isFilthy(slot: InventorySlot): Boolean = isGarment(slot.itemId) && (slot.enchant and FILTHY_BIT) != 0
+    fun isFilthy(slot: InventorySlot): Boolean = (slot.enchant and FILTHY_BIT) != 0
 
     fun markFilthy(slot: InventorySlot): InventorySlot =
-        if (!isGarment(slot.itemId)) slot else slot.copy(enchant = slot.enchant or FILTHY_BIT)
+        slot.copy(enchant = slot.enchant or FILTHY_BIT)
 
     fun cleanFilthy(slot: InventorySlot): InventorySlot =
-        if (!isGarment(slot.itemId)) slot else slot.copy(enchant = slot.enchant and FILTHY_BIT.inv())
+        slot.copy(enchant = slot.enchant and FILTHY_BIT.inv())
 
     fun maxDurabilityFor(slot: InventorySlot): Int {
         val spec = specFor(slot.itemId) ?: return 0

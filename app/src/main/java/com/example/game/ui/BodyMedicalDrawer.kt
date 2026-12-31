@@ -70,6 +70,7 @@ import com.example.game.core.WeatherHudState
 import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.CrispIvory
 import com.example.ui.theme.CrimsonHeart
+import com.example.ui.theme.FilthyBrown
 import com.example.ui.theme.MutedMist
 import com.example.ui.theme.ObsidianSlateDeep
 import com.example.ui.theme.ObsidianSlatePanel
@@ -321,7 +322,7 @@ private fun StatusTabContent(
                 if (tac.filthyWornCount > 0) {
                     StatusBadgeChip(
                         text = stringResource(R.string.hud_filthy_worn_pill, tac.filthyWornCount),
-                        accent = Color(0xFF84CC16),
+                        accent = FilthyBrown,
                         tag = "hud_filthy_pill",
                     )
                 }
@@ -676,7 +677,7 @@ private fun FilthyGearHygieneCard(
 ) {
     val tac = hud.tacticalHud
     val hasFilthy = tac.filthyTotalCount > 0
-    val accent = if (tac.filthyWornCount > 0) Color(0xFF84CC16) else if (hasFilthy) SolarGold else VoidEmerald
+    val accent = if (tac.filthyWornCount > 0) FilthyBrown else if (hasFilthy) SolarGold else VoidEmerald
     Column(
         modifier = Modifier
             .fillMaxWidth()

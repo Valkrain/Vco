@@ -1,5 +1,6 @@
 package com.example.game.sim
 
+import com.example.game.core.CddaClothingAndArmor
 import com.example.game.core.CddaDisassemblyCatalog
 import com.example.game.core.CddaInventoryControls
 import com.example.game.core.CddaPrimitiveTools
@@ -15,6 +16,7 @@ import com.example.game.core.ProficiencyId
 import com.example.game.core.RecipeIngredient
 import com.example.game.core.SkillId
 import com.example.game.core.SoundKind
+import com.example.game.core.ToolEnchant
 import com.example.game.core.ToolRepairCheck
 import com.example.game.core.WorldMode
 
@@ -112,6 +114,10 @@ internal class CddaTier5Handler(private val sim: GameSimulation) {
             if (!anotherLit) sim.flashlightOn = false
         }
 
+        // Preserve filthy status so materials recovered from dirty items must be washed clean.
+        val wasFilthy = CddaClothingAndArmor.isFilthy(slot)
+        val yieldEnchant = if (wasFilthy) CddaClothingAndArmor.FILTHY_BIT else ToolEnchant.NONE
+
         // Deduct 1 unit of the target item.
         val left = slot.count - 1
         sim.slots[slotIdx] = if (left <= 0) InventorySlot() else slot.copy(count = left)
@@ -135,11 +141,19 @@ internal class CddaTier5Handler(private val sim: GameSimulation) {
 
         val summaryParts = ArrayList<String>(yields.size)
         for (y in yields) {
-            val added = sim.addCddaItem(y.itemId, y.count)
+            val added = sim.addCddaItem(y.itemId, y.count, enchant = yieldEnchant)
             if (added < y.count) {
-                sim.spawnLootDrop(sim.playerX, sim.playerY + 0.85f, sim.playerZ, y.itemId, y.count - added)
+                sim.spawnLootDrop(
+                    sim.playerX,
+                    sim.playerY + 0.85f,
+                    sim.playerZ,
+                    y.itemId,
+                    y.count - added,
+                    enchant = yieldEnchant,
+                )
             }
-            summaryParts += "${y.count}× ${ItemRegistry.nameOf(y.itemId)}"
+            val itemName = ItemRegistry.nameOf(y.itemId)
+            summaryParts += if (wasFilthy) "${y.count}× $itemName (Filthy)" else "${y.count}× $itemName"
         }
 
         sim.refreshCddaMovementStats()
@@ -158,7 +172,11 @@ internal class CddaTier5Handler(private val sim: GameSimulation) {
         val unloadTag = if (unloadSummary.isNotEmpty()) " (unloaded $unloadSummary)" else ""
         sim.showToast(
             "$prefix ${ItemRegistry.nameOf(active.actionCount)}$unloadTag: ${summaryParts.joinToString(", ")} (+${skRes.delta} ${spec.skill.label} XP)$milestone",
-            if (succeeded) 0xFF34D399 else 0xFFF59E0B,
+            when {
+                wasFilthy -> 0xFFC08552
+                succeeded -> 0xFF34D399
+                else -> 0xFFF59E0B
+            },
         )
         sim.saveDirty = true
         sim.pushHudSnapshot()

@@ -42,12 +42,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.R
+import com.example.game.core.CddaClothingAndArmor
 import com.example.game.core.CddaWeightAndEncumbrance
 import com.example.game.core.InventorySlot
 import com.example.game.core.ItemRegistry
 import com.example.game.core.NearbyGroundDropHud
 import com.example.game.core.PackSortMode
 import com.example.ui.theme.CrispIvory
+import com.example.ui.theme.FilthyBrown
 import com.example.ui.theme.MutedMist
 import com.example.ui.theme.ObsidianSlateDeep
 import com.example.ui.theme.SolarGold
@@ -139,10 +141,13 @@ internal fun CddaGroundDropZone(
     modifier: Modifier = Modifier,
 ) {
     val active = heldSlot != null && !heldSlot.isEmpty
+    val isFilthy = active && CddaClothingAndArmor.isFilthy(heldSlot)
     val bg = if (active) Color(0xFF7F1D1D).copy(alpha = 0.72f) else ObsidianSlateDeep
     val borderCol = if (active) Color(0xFFEF4444) else SteelBorder
     val label = if (active) {
-        stringResource(R.string.cdda_drop_zone_active, ItemRegistry.nameOf(heldSlot.itemId))
+        val rawName = ItemRegistry.nameOf(heldSlot.itemId)
+        val displayName = if (isFilthy) stringResource(R.string.item_name_filthy, rawName) else rawName
+        stringResource(R.string.cdda_drop_zone_active, displayName)
     } else {
         stringResource(R.string.cdda_drop_zone_idle)
     }
@@ -161,7 +166,11 @@ internal fun CddaGroundDropZone(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (active) CrispIvory else MutedMist,
+            color = when {
+                isFilthy -> FilthyBrown
+                active -> CrispIvory
+                else -> MutedMist
+            },
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -262,7 +271,7 @@ internal fun CddaNearbyGroundPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(ObsidianSlateDeep, RoundedCornerShape(6.dp))
-                            .border(1.dp, SteelBorder, RoundedCornerShape(6.dp))
+                            .border(1.dp, if (drop.isFilthy) FilthyBrown.copy(alpha = 0.75f) else SteelBorder, RoundedCornerShape(6.dp))
                             .padding(8.dp)
                             .testTag("ground_item_row_${drop.id}"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -270,18 +279,37 @@ internal fun CddaNearbyGroundPanel(
                     ) {
                         PixelItemIcon(drop.itemId, Modifier.size(32.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(
-                                    R.string.craft_output_qty,
-                                    ItemRegistry.nameOf(drop.itemId),
-                                    drop.count,
-                                ),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = CrispIvory,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.craft_output_qty,
+                                        ItemRegistry.nameOf(drop.itemId),
+                                        drop.count,
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (drop.isFilthy) FilthyBrown else CrispIvory,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (drop.isFilthy) {
+                                    Text(
+                                        text = stringResource(R.string.vicinity_badge_filthy),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ObsidianSlateDeep,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier
+                                            .background(FilthyBrown, RoundedCornerShape(4.dp))
+                                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
                             Text(
                                 text = stringResource(
                                     R.string.cdda_ground_row_meta,
@@ -334,7 +362,9 @@ internal fun CddaDropQuantityDialog(
     val unitSpec = CddaWeightAndEncumbrance.specFor(slot.itemId)
     val freedWeight = unitSpec.weightGrams * chosenCount
     val freedVolume = unitSpec.volumeMl * chosenCount
-    val itemName = ItemRegistry.nameOf(slot.itemId)
+    val rawName = ItemRegistry.nameOf(slot.itemId)
+    val isFilthy = CddaClothingAndArmor.isFilthy(slot)
+    val itemName = if (isFilthy) stringResource(R.string.item_name_filthy, rawName) else rawName
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -359,7 +389,7 @@ internal fun CddaDropQuantityDialog(
                         Text(
                             text = stringResource(R.string.cdda_drop_dialog_title, itemName),
                             style = MaterialTheme.typography.titleMedium,
-                            color = CrispIvory,
+                            color = if (isFilthy) FilthyBrown else CrispIvory,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

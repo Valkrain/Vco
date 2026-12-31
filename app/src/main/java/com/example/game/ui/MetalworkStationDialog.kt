@@ -55,6 +55,7 @@ import com.example.game.core.ItemRegistry
 import com.example.game.core.MetalworkStationKind
 import com.example.ui.theme.CrimsonHeart
 import com.example.ui.theme.CrispIvory
+import com.example.ui.theme.FilthyBrown
 import com.example.ui.theme.MutedMist
 import com.example.ui.theme.ObsidianSlateDeep
 import com.example.ui.theme.ObsidianSlatePanel
@@ -408,11 +409,12 @@ private fun ForgeAndAnvilSection(
         } else {
             eligibleSlots.take(6).forEach { slotIdx ->
                 val garment = slotArray[slotIdx]
+                val isFilthy = CddaClothingAndArmor.isFilthy(garment)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
-                        .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                        .border(1.dp, (if (isFilthy) FilthyBrown else Color(0xFF38BDF8)).copy(alpha = 0.65f), RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -420,13 +422,14 @@ private fun ForgeAndAnvilSection(
                     Icon(
                         imageVector = Icons.Rounded.Shield,
                         contentDescription = null,
-                        tint = Color(0xFF38BDF8),
+                        tint = if (isFilthy) FilthyBrown else Color(0xFF38BDF8),
                         modifier = Modifier.size(18.dp),
                     )
+                    val rawName = ItemRegistry.nameOf(garment.itemId)
                     Text(
-                        text = ItemRegistry.nameOf(garment.itemId),
+                        text = if (isFilthy) stringResource(R.string.item_name_filthy, rawName) else rawName,
                         style = MaterialTheme.typography.labelLarge,
-                        color = CrispIvory,
+                        color = if (isFilthy) FilthyBrown else CrispIvory,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

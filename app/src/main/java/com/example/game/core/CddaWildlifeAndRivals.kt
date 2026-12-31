@@ -180,44 +180,43 @@ object CddaWildRules {
         "\"Come inside, it's safe...\"",
     )
 
+    const val MAX_ACTIVE_MIGO = 1
+
+    /** Returns true for natural wildlife species that must only spawn in wilderness biomes. */
+    fun isWildernessOnly(species: CddaWildSpecies): Boolean =
+        species == CddaWildSpecies.DEER || species == CddaWildSpecies.WOLF
+
+    /** Chance (0..1) that a spawn cycle attempts to spawn wildlife/rivals in [district]. */
+    fun spawnChanceForDistrict(district: UrbanDistrict): Float = when {
+        district.isWild -> 1.0f
+        district == UrbanDistrict.DERELICT || district == UrbanDistrict.INDUSTRIAL -> 0.08f
+        district.isRural -> 0.05f
+        else -> 0.0f
+    }
+
     /** District-weighted spawn table for non-zombie wildlife & rivals. */
     fun spawnWeightsForDistrict(district: UrbanDistrict): Map<CddaWildSpecies, Int> = when (district) {
         UrbanDistrict.WOODS, UrbanDistrict.FOREST -> mapOf(
-            CddaWildSpecies.DEER to 44,
+            CddaWildSpecies.DEER to 56,
             CddaWildSpecies.WOLF to 30,
-            CddaWildSpecies.GIANT_WASP to 18,
-            CddaWildSpecies.MI_GO to 8,
+            CddaWildSpecies.GIANT_WASP to 12,
+            CddaWildSpecies.MI_GO to 2,
         )
         UrbanDistrict.SWAMP -> mapOf(
-            CddaWildSpecies.DEER to 12,
-            CddaWildSpecies.WOLF to 14,
-            CddaWildSpecies.GIANT_WASP to 52,
-            CddaWildSpecies.MI_GO to 22,
+            CddaWildSpecies.DEER to 18,
+            CddaWildSpecies.WOLF to 20,
+            CddaWildSpecies.GIANT_WASP to 59,
+            CddaWildSpecies.MI_GO to 3,
         )
         UrbanDistrict.FIELD, UrbanDistrict.FARM, UrbanDistrict.RANCH -> mapOf(
-            CddaWildSpecies.DEER to 52,
-            CddaWildSpecies.WOLF to 26,
-            CddaWildSpecies.GIANT_WASP to 16,
-            CddaWildSpecies.MI_GO to 6,
-        )
-        UrbanDistrict.SOCIAL -> mapOf(
-            CddaWildSpecies.DEER to 18,
-            CddaWildSpecies.WOLF to 10,
-            CddaWildSpecies.GIANT_WASP to 58,
-            CddaWildSpecies.MI_GO to 14,
+            CddaWildSpecies.GIANT_WASP to 95,
+            CddaWildSpecies.MI_GO to 5,
         )
         UrbanDistrict.DERELICT, UrbanDistrict.INDUSTRIAL -> mapOf(
-            CddaWildSpecies.DEER to 0,
-            CddaWildSpecies.WOLF to 18,
-            CddaWildSpecies.GIANT_WASP to 46,
-            CddaWildSpecies.MI_GO to 36,
+            CddaWildSpecies.GIANT_WASP to 92,
+            CddaWildSpecies.MI_GO to 8,
         )
-        else -> mapOf(
-            CddaWildSpecies.DEER to 10,
-            CddaWildSpecies.WOLF to 15,
-            CddaWildSpecies.GIANT_WASP to 55,
-            CddaWildSpecies.MI_GO to 20,
-        )
+        else -> emptyMap()
     }
 
     /** Harvest yields when field-butchering a non-zombie wildlife or mutant corpse. */

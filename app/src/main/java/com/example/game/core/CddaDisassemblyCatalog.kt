@@ -684,6 +684,42 @@ object CddaDisassemblyCatalog {
                 DisassemblyYield(ItemId.STEEL_HARDWARE, 1, 1, 1.0f),
             ),
         ),
+        DisassemblySpec(
+            targetItemId = ItemId.RUBBER_BOOTS,
+            requiredQualities = listOf(DisassemblyToolQuality.CUTTING),
+            skill = SkillId.TAILORING,
+            proficiencies = listOf(ProficiencyId.SEWING),
+            baseSeconds = 2.4f,
+            skillXp = 14,
+            profXp = 12,
+            yields = listOf(
+                DisassemblyYield(ItemId.RUBBER, 2, 3, 1.0f),
+            ),
+        ),
+        DisassemblySpec(
+            targetItemId = ItemId.INSULATED_GLOVES,
+            requiredQualities = listOf(DisassemblyToolQuality.CUTTING),
+            skill = SkillId.TAILORING,
+            proficiencies = listOf(ProficiencyId.SEWING),
+            baseSeconds = 2.0f,
+            skillXp = 12,
+            profXp = 10,
+            yields = listOf(
+                DisassemblyYield(ItemId.RUBBER, 1, 2, 1.0f),
+            ),
+        ),
+        DisassemblySpec(
+            targetItemId = ItemId.HAZMAT_SUIT,
+            requiredQualities = listOf(DisassemblyToolQuality.CUTTING),
+            skill = SkillId.TAILORING,
+            proficiencies = listOf(ProficiencyId.SEWING),
+            baseSeconds = 3.6f,
+            skillXp = 24,
+            profXp = 18,
+            yields = listOf(
+                DisassemblyYield(ItemId.RUBBER, 3, 5, 1.0f),
+            ),
+        ),
     )
 
     private val BY_TARGET_ID: Map<Int, DisassemblySpec> = SPECS.associateBy { it.targetItemId }

@@ -1977,6 +1977,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             val dist = sqrt(dx * dx + dy * dy + dz * dz)
             if (dist <= maxDist) {
                 val spec = com.example.game.core.CddaWeightAndEncumbrance.specFor(d.itemId)
+                val isFilthy = (d.enchant and com.example.game.core.CddaClothingAndArmor.FILTHY_BIT) != 0
                 result.add(
                     com.example.game.core.NearbyGroundDropHud(
                         id = d.id,
@@ -1985,6 +1986,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                         totalWeightGrams = spec.weightGrams * d.count,
                         totalVolumeMl = spec.volumeMl * d.count,
                         distance = dist,
+                        isFilthy = isFilthy,
                     ),
                 )
             }
