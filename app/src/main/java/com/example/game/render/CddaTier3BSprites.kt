@@ -92,6 +92,19 @@ internal object CddaTier3BSprites {
             IconStyle.BREWED_COFFEE -> paintBrewedCoffeeIcon(b)
             IconStyle.ENERGY_DRINK -> paintEnergyDrinkIcon(b)
             IconStyle.COMBAT_STIM_INJECTOR -> paintCombatStimIcon(b)
+            IconStyle.RUBBER_BOOTS -> paintRubberBootsIcon(b)
+            IconStyle.INSULATED_GLOVES -> paintInsulatedGlovesIcon(b)
+            IconStyle.HAZMAT_SUIT -> paintHazmatSuitIcon(b)
+            IconStyle.BROADHEAD_ARROW -> paintArrowBoltIcon(b, shaftColor = 0xFF7C4A26.toInt(), fletchColor = 0xFFDC2626.toInt(), tipColor = 0xFFEF4444.toInt())
+            IconStyle.FIRE_ARROW -> paintFireArrowIcon(b)
+            IconStyle.BROADHEAD_ARROWHEAD -> paintBroadheadTipIcon(b)
+            IconStyle.THROWING_KNIFE -> paintThrowingKnifeIcon(b)
+            IconStyle.STEEL_JAVELIN -> paintSteelJavelinIcon(b)
+            IconStyle.CHARCOAL_FUEL -> paintCharcoalFuelIcon(b)
+            IconStyle.STEEL_ARMOR_PLATE -> paintSteelArmorPlateIcon(b)
+            IconStyle.CHARCOAL_KILN_KIT -> paintKilnKitIcon(b)
+            IconStyle.MAKESHIFT_FORGE_KIT -> paintForgeKitIcon(b)
+            IconStyle.IRON_ANVIL_KIT -> paintAnvilKitIcon(b)
             else -> return false
         }
         return true
@@ -1242,6 +1255,149 @@ internal object CddaTier3BSprites {
         b.line(11f, 53f, 18f, 46f, 5.5f, INK)
         b.line(12f, 52f, 17f, 47f, 3.0f, STEEL_SPEC)
     }
+
+    private fun paintRubberBootsIcon(b: ItemIconSprites.SpriteBuf) {
+        val yellow = 0xFFFACC15.toInt()
+        val yellowDark = 0xFFCA8A04.toInt()
+        // Tall insulated yellow rubber boot silhouette with thick dark lug sole
+        b.fillRoundRect(20f, 10f, 40f, 46f, 4f, INK)
+        b.fillRoundRect(16f, 38f, 52f, 52f, 5f, INK)
+        b.fillRoundRect(22f, 12f, 38f, 45f, 3f, yellowDark)
+        b.fillRoundRect(22f, 12f, 34f, 44f, 3f, yellow)
+        b.fillRoundRect(18f, 40f, 50f, 49f, 4f, yellow)
+        // Collar rim & heavy black rubber sole
+        b.fillRect(20, 12, 40, 17, STEEL_DARK)
+        b.fillRect(16, 48, 52, 54, STEEL_DARK)
+        b.line(25f, 19f, 25f, 42f, 2f, 0xFFFEF08A.toInt())
+    }
+
+    private fun paintInsulatedGlovesIcon(b: ItemIconSprites.SpriteBuf) {
+        val yellow = 0xFFFACC15.toInt()
+        val red = 0xFFEF4444.toInt()
+        // Thick lineman rubber cuff + palm + fingers + lightning badge
+        b.fillRoundRect(18f, 34f, 46f, 55f, 4f, INK)
+        b.fillRoundRect(20f, 36f, 44f, 53f, 3f, red)
+        b.fillRoundRect(16f, 14f, 48f, 40f, 7f, INK)
+        b.fillRoundRect(18f, 16f, 46f, 38f, 6f, yellow)
+        for (fx in listOf(22f, 30f, 38f)) {
+            b.line(fx, 16f, fx, 28f, 1.8f, INK)
+        }
+        b.line(34f, 22f, 28f, 31f, 2.2f, INK)
+        b.line(28f, 31f, 35f, 31f, 2.2f, INK)
+        b.line(35f, 31f, 30f, 37f, 2.2f, INK)
+    }
+
+    private fun paintHazmatSuitIcon(b: ItemIconSprites.SpriteBuf) {
+        val yellow = 0xFFFACC15.toInt()
+        val dark = 0xFFCA8A04.toInt()
+        // Hooded yellow protective suit silhouette with cyan visor
+        b.fillCircle(32f, 17f, 11f, INK)
+        b.fillCircle(32f, 17f, 8.8f, yellow)
+        b.fillRoundRect(25f, 13f, 39f, 21f, 3f, INK)
+        b.fillRoundRect(27f, 14.5f, 37f, 19.5f, 2f, CYAN)
+        b.fillRoundRect(14f, 26f, 50f, 54f, 6f, INK)
+        b.fillRoundRect(16f, 28f, 48f, 52f, 5f, dark)
+        b.fillRoundRect(18f, 28f, 44f, 50f, 4f, yellow)
+        b.fillRect(28, 30, 36, 52, STEEL_DARK)
+    }
+
+    private fun paintFireArrowIcon(b: ItemIconSprites.SpriteBuf) {
+        // Wood shaft with blazing orange-yellow cloth-wrapped head
+        b.line(13f, 51f, 46f, 18f, 5.5f, INK)
+        b.line(13f, 51f, 46f, 18f, 3.0f, 0xFF9C6D46.toInt())
+        b.line(13f, 51f, 21f, 51f, 3.2f, AMBER)
+        b.line(13f, 51f, 13f, 43f, 3.2f, AMBER)
+        b.fillCircle(46f, 17f, 10f, 0xFFEA580C.toInt())
+        b.fillCircle(46f, 16f, 6.8f, 0xFFF97316.toInt())
+        b.fillCircle(46f, 16f, 3.8f, 0xFFFEF08A.toInt())
+    }
+
+    private fun paintBroadheadTipIcon(b: ItemIconSprites.SpriteBuf) {
+        // Razor-edged steel hunting broadhead triangle with hollow cutouts
+        b.fillPoly(floatArrayOf(32f, 54f, 32f, 10f), floatArrayOf(8f, 46f, 38f, 46f), INK)
+        b.fillPoly(floatArrayOf(32f, 49f, 32f, 15f), floatArrayOf(12f, 44f, 36f, 44f), STEEL_HI)
+        b.fillRect(28, 40, 36, 56, INK)
+        b.fillRect(30, 42, 34, 54, STEEL_MID)
+        b.line(32f, 14f, 32f, 37f, 2.0f, STEEL_SPEC)
+        b.fillCircle(26f, 33f, 3.0f, INK)
+        b.fillCircle(38f, 33f, 3.0f, INK)
+    }
+
+    private fun paintThrowingKnifeIcon(b: ItemIconSprites.SpriteBuf) {
+        // Balanced leaf-blade throwing knife with cord-wrapped tang
+        b.line(12f, 52f, 28f, 36f, 8.5f, INK)
+        b.line(13f, 51f, 27f, 37f, 4.5f, 0xFF6B4423.toInt())
+        b.fillPoly(floatArrayOf(24f, 52f, 46f, 30f), floatArrayOf(32f, 12f, 20f, 40f), INK)
+        b.fillPoly(floatArrayOf(26f, 49f, 44f, 31f), floatArrayOf(32f, 15f, 21f, 37f), STEEL_HI)
+        b.line(29f, 31f, 47f, 16f, 2.0f, STEEL_SPEC)
+    }
+
+    private fun paintSteelJavelinIcon(b: ItemIconSprites.SpriteBuf) {
+        // Long sleek throwing spear with steel leaf tip and brass counter-wrap
+        b.line(10f, 54f, 47f, 17f, 6.2f, INK)
+        b.line(10f, 54f, 47f, 17f, 3.4f, 0xFF8C5B32.toInt())
+        b.line(24f, 40f, 32f, 32f, 5.2f, BRASS)
+        b.fillPoly(floatArrayOf(40f, 55f, 48f, 37f), floatArrayOf(20f, 9f, 22f, 27f), INK)
+        b.fillPoly(floatArrayOf(42f, 52f, 46f, 39f), floatArrayOf(20f, 12f, 21f, 25f), STEEL_SPEC)
+    }
+
+    private fun paintCharcoalFuelIcon(b: ItemIconSprites.SpriteBuf) {
+        // Chunky matte carbon charcoal lumps with a tiny warm ember glint
+        b.fillCircle(24f, 38f, 12f, INK)
+        b.fillCircle(40f, 36f, 12f, INK)
+        b.fillCircle(32f, 25f, 11f, INK)
+        b.fillCircle(24f, 38f, 9.5f, 0xFF27272A.toInt())
+        b.fillCircle(40f, 36f, 9.5f, 0xFF1F2937.toInt())
+        b.fillCircle(32f, 25f, 8.8f, 0xFF3F3F46.toInt())
+        b.line(27f, 21f, 35f, 21f, 2.0f, 0xFF71717A.toInt())
+        b.fillCircle(33f, 37f, 3.0f, 0xFFF97316.toInt())
+    }
+
+    private fun paintSteelArmorPlateIcon(b: ItemIconSprites.SpriteBuf) {
+        // Heavy curved ballistic steel plate with rivets
+        b.fillRoundRect(13f, 11f, 51f, 53f, 7f, INK)
+        b.fillRoundRect(15f, 13f, 49f, 51f, 6f, STEEL_DARK)
+        b.fillRoundRect(17f, 15f, 46f, 48f, 5f, STEEL_MID)
+        b.fillRect(19, 17, 30, 46, STEEL_HI)
+        b.line(22f, 20f, 22f, 43f, 2f, STEEL_SPEC)
+        for ((rx, ry) in listOf(21f to 19f, 43f to 19f, 21f to 45f, 43f to 45f)) {
+            b.fillCircle(rx, ry, 2.4f, INK)
+            b.fillCircle(rx, ry, 1.4f, STEEL_SPEC)
+        }
+    }
+
+    private fun paintKilnKitIcon(b: ItemIconSprites.SpriteBuf) {
+        // Domed clay charcoal kiln with glowing orange vent slit
+        b.fillRoundRect(12f, 22f, 52f, 54f, 10f, INK)
+        b.fillRoundRect(14f, 24f, 50f, 52f, 9f, 0xFF6B5344.toInt())
+        b.fillRect(24, 12, 40, 26, INK)
+        b.fillRect(26, 14, 38, 24, 0xFF423A36.toInt())
+        b.fillRoundRect(22f, 34f, 42f, 52f, 3f, INK)
+        b.fillRoundRect(24f, 36f, 40f, 50f, 2f, STEEL_DARK)
+        b.fillRect(26, 42, 38, 46, 0xFFF97316.toInt())
+    }
+
+    private fun paintForgeKitIcon(b: ItemIconSprites.SpriteBuf) {
+        // Fire-brick hearth topped with glowing coal bed and flame
+        b.fillRoundRect(10f, 30f, 54f, 54f, 4f, INK)
+        b.fillRoundRect(12f, 32f, 52f, 52f, 3f, 0xFF744536.toInt())
+        b.fillRect(16, 26, 48, 36, INK)
+        b.fillRect(18, 28, 46, 34, 0xFFEA580C.toInt())
+        b.fillCircle(32f, 22f, 9f, 0xFFF97316.toInt())
+        b.fillCircle(32f, 21f, 5f, 0xFFFDE047.toInt())
+    }
+
+    private fun paintAnvilKitIcon(b: ItemIconSprites.SpriteBuf) {
+        // Iconic black-steel blacksmith anvil silhouette on wooden stump
+        b.fillRect(20, 38, 44, 54, INK)
+        b.fillRect(22, 40, 42, 52, 0xFF6E4B30.toInt())
+        b.fillRect(10, 16, 48, 26, INK)
+        b.fillPoly(floatArrayOf(46f, 58f, 46f), floatArrayOf(16f, 19f, 27f), INK)
+        b.fillRect(12, 18, 46, 24, STEEL_MID)
+        b.fillRect(22, 24, 42, 40, STEEL_DARK)
+        b.line(13f, 19f, 46f, 19f, 2.2f, STEEL_SPEC)
+    }
 }
+
 
 

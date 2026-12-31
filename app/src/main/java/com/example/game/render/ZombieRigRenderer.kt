@@ -488,6 +488,44 @@ internal object ZombieRigRenderer {
                     eyeTile = TileId.SWATCH_DIAMOND,
                 )
             }
+            ZombieVariant.SKELETAL_JUGGERNAUT -> when (idx) {
+                0 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_JUGG_FACE,
+                    skinTile = CddaTileId.ZOMBIE_JUGG_BONE,
+                    shirtTile = CddaTileId.ZOMBIE_JUGG_PLATE,
+                    torsoSideTile = CddaTileId.ZOMBIE_JUGG_FLESH,
+                    pantsTile = CddaTileId.ZOMBIE_JUGG_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_JUGG_BONE,
+                    eyeTile = TileId.SWATCH_FIRE,
+                )
+                1 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_JUGG_FACE,
+                    skinTile = CddaTileId.ZOMBIE_JUGG_BONE,
+                    shirtTile = CddaTileId.ZOMBIE_JUGG_PLATE,
+                    torsoSideTile = CddaTileId.ZOMBIE_JUGG_BONE,
+                    pantsTile = CddaTileId.ZOMBIE_JUGG_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_JUGG_BONE,
+                    eyeTile = TileId.SWATCH_GOLD,
+                )
+                2 -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_JUGG_FACE,
+                    skinTile = CddaTileId.ZOMBIE_JUGG_FLESH,
+                    shirtTile = CddaTileId.ZOMBIE_JUGG_PLATE,
+                    torsoSideTile = CddaTileId.ZOMBIE_JUGG_PLATE,
+                    pantsTile = CddaTileId.ZOMBIE_HULK_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_JUGG_BONE,
+                    eyeTile = TileId.SWATCH_FIRE,
+                )
+                else -> ZombiePalette(
+                    faceTile = CddaTileId.ZOMBIE_JUGG_FACE,
+                    skinTile = CddaTileId.ZOMBIE_JUGG_BONE,
+                    shirtTile = CddaTileId.ZOMBIE_JUGG_FLESH,
+                    torsoSideTile = CddaTileId.ZOMBIE_JUGG_PLATE,
+                    pantsTile = CddaTileId.ZOMBIE_HULK_PANTS,
+                    accentTile = CddaTileId.ZOMBIE_JUGG_BONE,
+                    eyeTile = TileId.SWATCH_GOLD,
+                )
+            }
         }
     }
 
@@ -542,15 +580,17 @@ internal object ZombieRigRenderer {
                 ZombieVariant.SMOKER -> -12f
                 ZombieVariant.BOOMER -> -16f + windup * 26f
                 ZombieVariant.NECROMANCER -> -4f - windup * 10f
+                ZombieVariant.SKELETAL_JUGGERNAUT -> -18f + windup * 14f
                 ZombieVariant.SHAMBLER -> -10f
             }
             baseLean - z.reviveRiseAnim.coerceIn(0f, 1f) * 42f
         }
 
         // Legs (or severed hip stumps)
-        val legW = (if (z.variant == ZombieVariant.HULK) 0.27f else 0.22f) * ws
+        val isTitan = z.variant == ZombieVariant.HULK || z.variant == ZombieVariant.SKELETAL_JUGGERNAUT
+        val legW = (if (isTitan) 0.28f else 0.22f) * ws
         val legH = if (crawler) 0.14f * hs else 0.72f * hs
-        val legOffsetX = (if (z.variant == ZombieVariant.HULK) 0.17f else 0.14f) * ws
+        val legOffsetX = (if (isTitan) 0.18f else 0.14f) * ws
         if (!leftLegGone) {
             val lSwing = walkSwing * if (z.body.isInjured(LimbZone.LEFT_LEG)) 0.55f else 1f
             val lTile = zoneTile(z, LimbZone.LEFT_LEG, pal.pantsTile)
@@ -560,8 +600,8 @@ internal object ZombieRigRenderer {
                 rotXDeg = lSwing, rotYDeg = 0f, rotZDeg = 0f,
                 tile = lTile,
             )
-            if (z.variant == ZombieVariant.HULK && !crawler) {
-                batch.addBox(-legOffsetX, legH * 0.18f, -0.04f, legW * 1.15f, legH * 0.34f, legW * 1.18f, pal.accentTile, pal.accentTile, pal.accentTile)
+            if (isTitan && !crawler) {
+                batch.addBox(-legOffsetX, legH * 0.18f, -0.04f, legW * 1.16f, legH * 0.36f, legW * 1.20f, pal.accentTile, pal.accentTile, pal.accentTile)
             }
             if (z.body.isInjured(LimbZone.LEFT_LEG)) {
                 batch.addBox(
@@ -588,8 +628,8 @@ internal object ZombieRigRenderer {
                 rotXDeg = rSwing, rotYDeg = 0f, rotZDeg = 0f,
                 tile = rTile,
             )
-            if (z.variant == ZombieVariant.HULK && !crawler) {
-                batch.addBox(legOffsetX, legH * 0.18f, -0.04f, legW * 1.15f, legH * 0.34f, legW * 1.18f, pal.accentTile, pal.accentTile, pal.accentTile)
+            if (isTitan && !crawler) {
+                batch.addBox(legOffsetX, legH * 0.18f, -0.04f, legW * 1.16f, legH * 0.36f, legW * 1.20f, pal.accentTile, pal.accentTile, pal.accentTile)
             }
             if (z.body.isInjured(LimbZone.RIGHT_LEG)) {
                 batch.addBox(
@@ -609,9 +649,9 @@ internal object ZombieRigRenderer {
         }
 
         // Torso (drops low and pitches forward when crawling; -Z is zombie chest front)
-        val torsoW = (if (z.variant == ZombieVariant.HULK) 0.58f else 0.48f) * ws
+        val torsoW = (if (isTitan) 0.60f else 0.48f) * ws
         val torsoH = 0.68f * hs
-        val torsoD = (if (z.variant == ZombieVariant.HULK) 0.36f else 0.27f) * ws
+        val torsoD = (if (isTitan) 0.38f else 0.27f) * ws
         val torsoY = if (crawler) 0.26f * hs + bodyBob else legH + torsoH * 0.48f + bodyBob
         val torsoFrontTile = zoneTile(z, LimbZone.TORSO, pal.shirtTile)
         val torsoTile = zoneTile(z, LimbZone.TORSO, pal.torsoSideTile)
@@ -733,17 +773,35 @@ internal object ZombieRigRenderer {
                     batch.addBox(cos(a1) * orbitR, orbitY + sin(a1 * 2f) * 0.08f, sin(a1) * orbitR, 0.10f, 0.10f, 0.10f, pal.accentTile, pal.accentTile, pal.accentTile, emissive = 1.0f)
                     batch.addBox(cos(a2) * orbitR, orbitY + sin(a2 * 2f) * 0.08f, sin(a2) * orbitR, 0.10f, 0.10f, 0.10f, pal.accentTile, pal.accentTile, pal.accentTile, emissive = 1.0f)
                 }
+                ZombieVariant.SKELETAL_JUGGERNAUT -> {
+                    // Towering calcified bone dorsal spine ridge + heavy rib-shield breastplate + skull-crest pauldrons
+                    batch.addBox(0f, torsoY + 0.38f * hs, 0.14f * ws, torsoW * 1.18f, 0.36f * hs, torsoD * 1.18f, CddaTileId.ZOMBIE_JUGG_BONE, CddaTileId.ZOMBIE_JUGG_BONE, CddaTileId.ZOMBIE_JUGG_FLESH)
+                    batch.addBox(0f, torsoY + 0.62f * hs, 0.24f * ws, 0.16f * ws, 0.26f * hs, 0.16f * ws, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE)
+                    batch.addBox(-0.18f * ws, torsoY + 0.56f * hs, 0.20f * ws, 0.12f * ws, 0.20f * hs, 0.12f * ws, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE)
+                    batch.addBox(0.18f * ws, torsoY + 0.56f * hs, 0.20f * ws, 0.12f * ws, 0.20f * hs, 0.12f * ws, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE)
+                    batch.addBox(0f, torsoY + 0.04f * hs, -torsoD * 0.56f, torsoW * 0.90f, 0.42f * hs, 0.10f * ws, CddaTileId.ZOMBIE_JUGG_BONE, CddaTileId.ZOMBIE_JUGG_PLATE, CddaTileId.ZOMBIE_JUGG_BONE)
+                    if (!leftArmGone) {
+                        batch.addBox(-0.48f * ws, torsoY + 0.30f * hs, -0.02f, 0.40f * ws, 0.32f * hs, 0.48f * ws, CddaTileId.ZOMBIE_JUGG_BONE, CddaTileId.ZOMBIE_JUGG_BONE, CddaTileId.ZOMBIE_JUGG_FLESH)
+                        batch.addBox(-0.56f * ws, torsoY + 0.52f * hs, -0.04f, 0.14f * ws, 0.26f * hs, 0.14f * ws, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE)
+                    }
+                    if (!rightArmGone) {
+                        batch.addBox(0.48f * ws, torsoY + 0.30f * hs, -0.02f, 0.40f * ws, 0.32f * hs, 0.48f * ws, CddaTileId.ZOMBIE_JUGG_BONE, CddaTileId.ZOMBIE_JUGG_BONE, CddaTileId.ZOMBIE_JUGG_FLESH)
+                        batch.addBox(0.56f * ws, torsoY + 0.52f * hs, -0.04f, 0.14f * ws, 0.26f * hs, 0.14f * ws, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE)
+                    }
+                }
             }
         }
 
-        // Arms — Grabber has extra-long outstretched grasping limbs; Hulk has boulder forearms/fists
+        // Arms — Grabber has extra-long outstretched grasping limbs; Hulk/Juggernaut have boulder/bone-shield forearms
         val armW = when (z.variant) {
+            ZombieVariant.SKELETAL_JUGGERNAUT -> 0.32f * ws
             ZombieVariant.HULK -> 0.30f * ws
             ZombieVariant.BRUTE -> 0.24f * ws
             else -> 0.17f * ws
         }
         val armLen = when (z.variant) {
             ZombieVariant.GRABBER -> 0.90f * hs
+            ZombieVariant.SKELETAL_JUGGERNAUT -> 0.84f * hs
             ZombieVariant.HULK -> 0.78f * hs
             ZombieVariant.NECROMANCER -> 0.78f * hs
             ZombieVariant.BOOMER -> 0.54f * hs
@@ -762,6 +820,7 @@ internal object ZombieRigRenderer {
                 ZombieVariant.SPITTER -> -56f
                 ZombieVariant.SHOCKER -> -78f
                 ZombieVariant.HULK -> -52f
+                ZombieVariant.SKELETAL_JUGGERNAUT -> -58f - windup * 68f
                 ZombieVariant.SCREAMER -> -64f
                 ZombieVariant.SMOKER -> -70f
                 ZombieVariant.BOOMER -> -38f - windup * 36f
@@ -781,8 +840,8 @@ internal object ZombieRigRenderer {
                 tile = lArmTile,
                 topTile = torsoTile,
             )
-            if (z.variant == ZombieVariant.HULK && !crawler) {
-                batch.addBox(-armX, armY - 0.34f * hs, armZ - 0.26f * hs, armW * 1.24f, 0.28f * hs, armW * 1.24f, pal.skinTile, pal.accentTile, pal.skinTile)
+            if (isTitan && !crawler) {
+                batch.addBox(-armX, armY - 0.34f * hs, armZ - 0.26f * hs, armW * 1.28f, 0.32f * hs, armW * 1.28f, pal.accentTile, pal.accentTile, pal.skinTile)
             } else if (z.variant == ZombieVariant.GRABBER && !crawler) {
                 batch.addBox(-armX, armY - 0.10f * hs, armZ - armLen * 0.54f, armW * 1.32f, 0.18f * hs, 0.18f * ws, pal.accentTile, pal.accentTile, pal.accentTile)
             }
@@ -809,8 +868,8 @@ internal object ZombieRigRenderer {
                 tile = rArmTile,
                 topTile = torsoTile,
             )
-            if (z.variant == ZombieVariant.HULK && !crawler) {
-                batch.addBox(armX, armY - 0.34f * hs, armZ - 0.26f * hs, armW * 1.24f, 0.28f * hs, armW * 1.24f, pal.skinTile, pal.accentTile, pal.skinTile)
+            if (isTitan && !crawler) {
+                batch.addBox(armX, armY - 0.34f * hs, armZ - 0.26f * hs, armW * 1.28f, 0.32f * hs, armW * 1.28f, pal.accentTile, pal.accentTile, pal.skinTile)
             } else if (z.variant == ZombieVariant.GRABBER && !crawler) {
                 batch.addBox(armX, armY - 0.10f * hs, armZ - armLen * 0.54f, armW * 1.32f, 0.18f * hs, 0.18f * ws, pal.accentTile, pal.accentTile, pal.accentTile)
             }
@@ -830,9 +889,9 @@ internal object ZombieRigRenderer {
         }
 
         // Head with dedicated variant face on -Z (forward) + Glowing Alert Eyes
-        val headSize = (if (z.variant == ZombieVariant.HULK) 0.40f else 0.44f) * hs
-        val headY = if (crawler) torsoY + 0.20f * hs else legH + torsoH + headSize * (if (z.variant == ZombieVariant.HULK) 0.36f else 0.48f) + bodyBob
-        val headZ = if (crawler) -0.44f * hs else if (z.variant == ZombieVariant.SPITTER || z.variant == ZombieVariant.HULK) -0.16f * hs else -0.04f * hs
+        val headSize = (if (isTitan) 0.40f else 0.44f) * hs
+        val headY = if (crawler) torsoY + 0.20f * hs else legH + torsoH + headSize * (if (isTitan) 0.36f else 0.48f) + bodyBob
+        val headZ = if (crawler) -0.44f * hs else if (z.variant == ZombieVariant.SPITTER || isTitan) -0.16f * hs else -0.04f * hs
         if (!headGone) {
             val headSkinTile = zoneTile(z, LimbZone.HEAD, pal.skinTile)
             val headFaceTile = zoneTile(z, LimbZone.HEAD, pal.faceTile)
@@ -846,11 +905,15 @@ internal object ZombieRigRenderer {
                 frontTile = headSkinTile,
                 backTile = headFaceTile,
             )
-            if (z.variant == ZombieVariant.HULK) {
-                // Heavy armored brow ridge + protruding calcified bone horns
-                batch.addBox(0f, headY + headSize * 0.32f, headZ - headSize * 0.22f, headSize * 1.18f, headSize * 0.24f, headSize * 0.65f, pal.accentTile, pal.accentTile, pal.accentTile)
-                batch.addBox(-headSize * 0.46f, headY + headSize * 0.56f, headZ - headSize * 0.12f, headSize * 0.18f, headSize * 0.28f, headSize * 0.18f, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE)
-                batch.addBox(headSize * 0.46f, headY + headSize * 0.56f, headZ - headSize * 0.12f, headSize * 0.18f, headSize * 0.28f, headSize * 0.18f, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE)
+            if (isTitan) {
+                // Heavy armored brow ridge + protruding calcified bone horns (Juggernaut adds skull crown spike)
+                batch.addBox(0f, headY + headSize * 0.32f, headZ - headSize * 0.22f, headSize * 1.22f, headSize * 0.26f, headSize * 0.72f, pal.accentTile, pal.accentTile, pal.accentTile)
+                batch.addBox(-headSize * 0.48f, headY + headSize * 0.58f, headZ - headSize * 0.12f, headSize * 0.18f, headSize * 0.32f, headSize * 0.18f, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE)
+                batch.addBox(headSize * 0.48f, headY + headSize * 0.58f, headZ - headSize * 0.12f, headSize * 0.18f, headSize * 0.32f, headSize * 0.18f, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE)
+                if (z.variant == ZombieVariant.SKELETAL_JUGGERNAUT) {
+                    batch.addBox(0f, headY + headSize * 0.64f, headZ + headSize * 0.04f, headSize * 0.20f, headSize * 0.38f, headSize * 0.22f, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE, CddaTileId.ZOMBIE_BONE_SPIKE)
+                    batch.addBox(0f, headY - headSize * 0.36f, headZ - headSize * 0.28f, headSize * 0.94f, headSize * 0.22f, headSize * 0.46f, CddaTileId.ZOMBIE_JUGG_BONE, CddaTileId.ZOMBIE_JUGG_BONE, CddaTileId.ZOMBIE_JUGG_BONE)
+                }
             } else if (z.variant == ZombieVariant.SPITTER) {
                 // Glowing acid jaw/maw
                 batch.addBox(0f, headY - headSize * 0.30f, headZ - headSize * 0.42f, headSize * 0.62f, headSize * 0.22f, headSize * 0.26f, pal.accentTile, pal.accentTile, pal.accentTile, emissive = 0.85f)
@@ -902,11 +965,12 @@ internal object ZombieRigRenderer {
 
         val fl = z.hitFlash
         val reviveGlow = z.reviveRiseAnim.coerceIn(0f, 1f)
+        val mutGlow = z.mutationFlash.coerceIn(0f, 1f)
         GLES30.glUniform4f(
             host.uWorldTint,
-            1f + fl * 1.4f + reviveGlow * 0.35f,
-            1f - fl * 0.25f - reviveGlow * 0.25f,
-            1f - fl * 0.25f + reviveGlow * 0.65f,
+            1f + fl * 1.4f + reviveGlow * 0.35f + mutGlow * 0.45f,
+            1f - fl * 0.25f - reviveGlow * 0.25f + mutGlow * 0.90f,
+            1f - fl * 0.25f + reviveGlow * 0.65f + mutGlow * 0.35f,
             1f,
         )
         host.drawBatch(batch)

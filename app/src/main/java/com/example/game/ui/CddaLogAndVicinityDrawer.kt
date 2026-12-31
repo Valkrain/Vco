@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -82,7 +84,6 @@ fun CddaCompactLogTicker(
 ) {
     val tac = hud.tacticalHud
     val ticker = tac.tickerEntries
-    val vicinityCount = tac.vicinityEntries.size
     val borderAccent = ticker.lastOrNull()?.let { Color(it.accentHex).copy(alpha = 0.72f) }
         ?: SteelBorder.copy(alpha = 0.8f)
 
@@ -146,19 +147,6 @@ fun CddaCompactLogTicker(
                     }
                 }
             }
-        }
-        if (vicinityCount > 0) {
-            Text(
-                text = stringResource(R.string.hud_log_ticker_vicinity_badge, vicinityCount),
-                style = MaterialTheme.typography.labelSmall,
-                color = ObsidianSlateDeep,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                modifier = Modifier
-                    .background(SolarGold, RoundedCornerShape(4.dp))
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
-                    .testTag("hud_ticker_vicinity_badge"),
-            )
         }
     }
 }
@@ -235,15 +223,19 @@ fun DirectionalSoundArcsOverlay(
     }
 }
 
-/** Unified tabbed drawer displaying CDDA tactical message history and nearby vicinity loot/corpses. */
+/** Standalone Message Log drawer displaying CDDA tactical history and active field notices. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CddaLogAndVicinityDrawer(
     hud: HudSnapshot,
     onCommand: (GameCommand) -> Unit,
 ) {
     val tac = hud.tacticalHud
-    var activeTab by remember { mutableStateOf("LOG") }
     var selectedCategory by remember { mutableStateOf<TacticalLogCategory?>(null) }
+    val hasNotices = tac.armedC4Count > 0 ||
+        hud.spottedTrapWarning.isNotBlank() ||
+        hud.isHaulingCorpse ||
+        hud.nearMinifridgePowered
 
     Column(
         modifier = Modifier
@@ -251,45 +243,90 @@ fun CddaLogAndVicinityDrawer(
             .testTag("drawer_log_vicinity"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Tab switcher (48.dp touch targets)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            DrawerModeTab(
-                label = stringResource(R.string.log_tab_title, tac.logEntries.size),
-                selected = activeTab == "LOG",
-                accent = Color(0xFF38BDF8),
-                icon = Icons.Rounded.Forum,
-                tag = "tab_tactical_log",
-                onClick = { activeTab = "LOG" },
-                modifier = Modifier.weight(1f),
-            )
-            DrawerModeTab(
-                label = stringResource(R.string.vicinity_tab_title, tac.vicinityEntries.size),
-                selected = activeTab == "VICINITY",
-                accent = SolarGold,
-                icon = Icons.Rounded.Inventory2,
-                tag = "tab_vicinity_loot",
-                onClick = { activeTab = "VICINITY" },
-                modifier = Modifier.weight(1f),
-            )
+        if (hasNotices) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                    .border(1.dp, SolarGold.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                    .testTag("log_active_notices_strip"),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.log_notices_header),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SolarGold,
+                    fontWeight = FontWeight.Bold,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (tac.armedC4Count > 0) {
+                        Text(
+                            text = stringResource(R.string.hud_c4_armed, tac.armedC4Count),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CrispIvory,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(Color(0xFF7C2D12), RoundedCornerShape(6.dp))
+                                .border(1.dp, Color(0xFFF97316), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("cdda_c4_armed_badge"),
+                        )
+                    }
+                    if (hud.spottedTrapWarning.isNotBlank()) {
+                        val distStr = "%.1fm".format(hud.spottedTrapDistanceM)
+                        Text(
+                            text = "TRAP: ${hud.spottedTrapWarning} ($distStr)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ObsidianSlateDeep,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(SolarGold, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("hud_trap_spotted_pill"),
+                        )
+                    }
+                    if (hud.isHaulingCorpse) {
+                        Text(
+                            text = if (hud.hauledCorpseLabel.isNotBlank()) {
+                                "HAULING ${hud.hauledCorpseLabel.uppercase()}"
+                            } else {
+                                "HAULING"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ObsidianSlateDeep,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(Color(0xFF38BDF8), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("hud_hauling_pill"),
+                        )
+                    }
+                    if (hud.nearMinifridgePowered) {
+                        Text(
+                            text = stringResource(R.string.overmap_env_cold_storage),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF38BDF8),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(ObsidianSlatePanel, RoundedCornerShape(6.dp))
+                                .border(1.dp, Color(0xFF38BDF8), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
         }
 
-        if (activeTab == "LOG") {
-            TacticalLogTabBody(
-                entries = tac.logEntries,
-                selectedCategory = selectedCategory,
-                onSelectCategory = { selectedCategory = it },
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            VicinityLootTabBody(
-                entries = tac.vicinityEntries,
-                onCommand = onCommand,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        TacticalLogTabBody(
+            entries = tac.logEntries,
+            selectedCategory = selectedCategory,
+            onSelectCategory = { selectedCategory = it },
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -542,7 +579,7 @@ private fun VicinityLootTabBody(
 }
 
 @Composable
-private fun VicinityRowCard(
+internal fun VicinityRowCard(
     entry: VicinityEntry,
     onCommand: (GameCommand) -> Unit,
 ) {

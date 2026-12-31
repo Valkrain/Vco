@@ -171,6 +171,7 @@ object CddaZombieBashingRules {
 
     /** Speed multiplier relative to standard Cataclysm bare-hand destruction timing. */
     fun variantSpeedMultiplier(variant: ZombieVariant): Float = when (variant) {
+        ZombieVariant.SKELETAL_JUGGERNAUT -> HULK_SPEED_MULT * 1.15f
         ZombieVariant.HULK -> HULK_SPEED_MULT
         ZombieVariant.BRUTE -> BRUTE_SPEED_MULT
         else -> NORMAL_VARIANT_SPEED_MULT
@@ -189,6 +190,7 @@ object CddaZombieBashingRules {
         ZombieVariant.BOOMER -> 1.32f
         ZombieVariant.BRUTE -> 1.35f
         ZombieVariant.HULK -> 1.45f
+        ZombieVariant.SKELETAL_JUGGERNAUT -> 1.52f
     }
 
     /**

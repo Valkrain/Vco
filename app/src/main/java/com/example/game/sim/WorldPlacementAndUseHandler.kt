@@ -223,6 +223,10 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             sim.scavengerItemsHandler.tryThrowNoisemaker(ox, oy, oz, dx, dy, dz)
             return
         }
+        if (held.itemId == ItemId.THROWING_KNIFE || held.itemId == ItemId.STEEL_JAVELIN) {
+            sim.scavengerItemsHandler.tryThrowKnifeOrJavelin(held.itemId, ox, oy, oz, dx, dy, dz)
+            return
+        }
         if (held.itemId == ItemId.C4_BREACHING_CHARGE) {
             if (hitOverride != null && sim.isBlockInteractable(hitOverride.x, hitOverride.y, hitOverride.z)) {
                 sim.plantC4Charge(hitOverride.x, hitOverride.y, hitOverride.z)
@@ -370,7 +374,17 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 BlockId.PORTAL_FRAME -> { if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) handleSocketEnderEye(); return }
                 BlockId.PORTAL_VORTEX -> { if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) handleEnterEndPortal(); return }
                 BlockId.CRAFT_TABLE -> { sim.onRequestOpenCraft(); return }
-                BlockId.FURNACE -> { sim.onRequestOpenFurnace(); return }
+                BlockId.FURNACE -> {
+                    val mw = sim.cddaMetalwork.stationAt(hit.x, hit.y, hit.z)
+                    if (mw != null) {
+                        sim.activeMetalworkCoord = com.example.game.core.ContainerCoord(hit.x, hit.y, hit.z)
+                        sim.audio.playLeverClick()
+                        sim.pushHudSnapshot()
+                    } else {
+                        sim.onRequestOpenFurnace()
+                    }
+                    return
+                }
                 BlockId.BONUS_CHEST -> {
                     sim.showToast(R.string.toast_loot_chest_hint, 0xFFFBBF24, fallback = "Hold Mine to break open Loot Chest!")
                     return
@@ -652,6 +666,26 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             }
         }
 
+        val mwKind = com.example.game.core.MetalworkStationKind.fromKitItem(held.itemId)
+        if (mwKind != null && sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+            if (!sim.world.inBounds(px, py, pz) || BlockRegistry.isSolid(sim.world.getBlock(px, py, pz))) return
+            val hwMw = 0.28f
+            val pHMw = if (sim.input.isSneaking) GameSimulation.CROUCH_HEIGHT else GameSimulation.STAND_HEIGHT - 0.06f
+            val overlapsMw = (sim.playerX + hwMw > px && sim.playerX - hwMw < px + 1f &&
+                sim.playerY + pHMw > py && sim.playerY + 0.04f < py + 1f &&
+                sim.playerZ + hwMw > pz && sim.playerZ - hwMw < pz + 1f)
+            if (overlapsMw) return
+            sim.blockStates[GrowthNode.packCoord(px, py, pz)] = mwKind.blockState
+            sim.world.setBlock(px, py, pz, BlockId.FURNACE)
+            sim.cddaMetalwork.registerStation(px, py, pz, mwKind)
+            val left = held.count - 1
+            sim.slots[sim.selectedHotbarIndex] = if (left <= 0) InventorySlot() else held.copy(count = left)
+            sim.audio.playPlace()
+            sim.showToast("Placed ${mwKind.label}", mwKind.accentHex)
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+            return
+        }
         if (heldDef == null || heldDef.placeBlockId == BlockId.AIR) return
         if (px == WorldGrid.CORE_X && py == WorldGrid.CORE_Y && pz == WorldGrid.CORE_Z) return
         val existingBlock = sim.world.getBlock(px, py, pz)

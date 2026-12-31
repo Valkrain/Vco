@@ -59,6 +59,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     val noiseEvents = mutableListOf<NoiseEvent>()
     val scentCells = mutableListOf<ScentCell>()
     val acidPools = mutableListOf<AcidPoolNode>()
+    val electricArcs = mutableListOf<com.example.game.core.ElectricArcFlash>()
 
     internal var nextEntityId = 1
     var windAngleRad: Float = 0.45f
@@ -77,6 +78,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         noiseEvents.clear()
         scentCells.clear()
         acidPools.clear()
+        electricArcs.clear()
         zombieTrapCooldowns.clear()
         nextEntityId = 1
         lastNoiseDb = 0f
@@ -116,23 +118,6 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             ),
         )
         if (decibels > lastNoiseDb) lastNoiseDb = decibels
-        // Forward acoustic cues to wildlife fear and the directional edge-arc sound radar
-        sim.wildHygieneHandler.notifyLoudSound(x, z, decibels)
-        val dxP = x - sim.playerX
-        val dzP = z - sim.playerZ
-        if (dxP * dxP + dzP * dzP > 2.25f) {
-            val cat = when {
-                fromZombieBash -> com.example.game.core.SoundArcCategory.FOOTSTEP_OR_BASH
-                decibels >= 55f -> com.example.game.core.SoundArcCategory.SCREAM_OR_GUNFIRE
-                else -> com.example.game.core.SoundArcCategory.FOOTSTEP_OR_BASH
-            }
-            val label = when {
-                fromZombieBash -> "Something bashing nearby"
-                decibels >= 68f -> "Loud roar or blast"
-                else -> "Movement heard"
-            }
-            sim.wildHygieneHandler.emitDirectionalSound(x, z, decibels, cat, label, alsoLog = fromZombieBash || decibels >= 58f)
-        }
         // Forward acoustic cues to wildlife fear and the directional edge-arc sound radar
         sim.wildHygieneHandler.notifyLoudSound(x, z, decibels)
         val dxP = x - sim.playerX
@@ -486,6 +471,47 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             if (z.bashCooldown > 0f) z.bashCooldown = (z.bashCooldown - dt).coerceAtLeast(0f)
             if (z.staggerTimer > 0f) z.staggerTimer = (z.staggerTimer - dt).coerceAtLeast(0f)
             if (z.reviveRiseAnim > 0f) z.reviveRiseAnim = (z.reviveRiseAnim - dt * 0.85f).coerceAtLeast(0f)
+            if (z.mutationFlash > 0f) z.mutationFlash = (z.mutationFlash - dt * 1.4f).coerceAtLeast(0f)
+            val evolutionDay = ZombieEvolutionTable.survivalDayFromClock(sim.worldElapsedSeconds)
+            if (evolutionDay >= 2 && z.variant != ZombieVariant.SKELETAL_JUGGERNAUT && z.hp > 0f) {
+                z.evolutionTimer -= dt
+                if (z.evolutionTimer <= 0f) {
+                    val evolved = ZombieEvolutionTable.nextEvolutionTarget(z.variant, evolutionDay, sim.rng)
+                    if (evolved != null && evolved != z.variant) {
+                        val idx = zombies.indexOf(z)
+                        if (idx >= 0) {
+                            val hpFrac = (z.hp / z.variant.maxHp).coerceIn(0.35f, 1f)
+                            val upgraded = ZombieEntityState(
+                                id = z.id,
+                                variant = evolved,
+                                x = z.x,
+                                y = z.y,
+                                z = z.z,
+                                yaw = z.yaw,
+                                hp = (evolved.maxHp * hpFrac).coerceAtLeast(evolved.maxHp * 0.65f),
+                                aiState = z.aiState,
+                                targetX = z.targetX,
+                                targetY = z.targetY,
+                                targetZ = z.targetZ,
+                                investigateTimer = z.investigateTimer,
+                                evolutionTimer = ZombieEntityState.DEFAULT_EVOLUTION_SECONDS * 1.45f,
+                                mutationFlash = 1.0f,
+                                appearanceSeed = z.appearanceSeed,
+                            )
+                            zombies[idx] = upgraded
+                            sim.spawnBlockParticles(z.x, z.y + 1.0f, z.z, com.example.game.core.CddaTileId.ZOMBIE_BONE_SPIKE, 10, 1.05f)
+                            sim.wildHygieneHandler.log(
+                                com.example.game.core.TacticalLogCategory.HAZARD,
+                                "A nearby ${z.variant.label} mutates into a ${evolved.label}!",
+                                evolved.accentHex,
+                            )
+                            continue
+                        }
+                    } else {
+                        z.evolutionTimer = ZombieEntityState.DEFAULT_EVOLUTION_SECONDS
+                    }
+                }
+            }
             val prevTrapCd = zombieTrapCooldowns[z.id] ?: 0f
             if (prevTrapCd > 0f) {
                 val nextTrapCd = prevTrapCd - dt
@@ -529,6 +555,40 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
 
         updateCorpses(dt)
         updateAcidPools(dt)
+        updateElectricArcs(dt)
+    }
+
+    /** Spawns jagged cyan lightning arc flashes around an electric bolt impact point. */
+    fun spawnElectricArcBurst(x: Float, y: Float, z: Float, count: Int = 3) {
+        val baseSeed = sim.rng.nextInt(1, 9999)
+        for (i in 0 until count) {
+            if (electricArcs.size >= 18) electricArcs.removeAt(0)
+            val ang = (sim.rng.nextFloat() * 6.28318f)
+            val reach = 0.7f + sim.rng.nextFloat() * 1.15f
+            electricArcs.add(
+                com.example.game.core.ElectricArcFlash(
+                    x1 = x,
+                    y1 = y + 0.65f,
+                    z1 = z,
+                    x2 = x + kotlin.math.cos(ang) * reach,
+                    y2 = floor(y) + 0.08f,
+                    z2 = z + sin(ang) * reach,
+                    ttl = 0.34f + sim.rng.nextFloat() * 0.14f,
+                    maxTtl = 0.42f,
+                    seed = baseSeed + i * 17,
+                ),
+            )
+        }
+    }
+
+    private fun updateElectricArcs(dt: Float) {
+        if (electricArcs.isEmpty()) return
+        val it = electricArcs.iterator()
+        while (it.hasNext()) {
+            val arc = it.next()
+            arc.ttl -= dt
+            if (arc.ttl <= 0f) it.remove()
+        }
     }
 
     /** Spawns or refreshes a caustic acid puddle left by an Acid Spitter. */
@@ -579,7 +639,26 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             sim.syncScalarHealthFromLimbs()
             sim.hitFlashAlpha = maxOf(sim.hitFlashAlpha, 0.35f)
             sim.spawnBlockParticles(sim.playerX, sim.playerY + 0.25f, sim.playerZ, CddaTileId.CHEMICAL_SPILL, 5, 0.85f)
-            sim.showToast("Caustic acid burns your ${hit.limb.label}! Move out!", 0xFF84CC16)
+            val bootAcid = com.example.game.core.CddaClothingAndArmor.degradeFootwearInAcid(sim.slots, baseWear = 5)
+            when {
+                bootAcid.newlyShredded && bootAcid.bootName != null -> {
+                    sim.showToast("Acid melted your ${bootAcid.bootName}!", 0xFFEF4444)
+                    sim.wildHygieneHandler.log(
+                        com.example.game.core.TacticalLogCategory.HAZARD,
+                        "Caustic acid melted your ${bootAcid.bootName}!",
+                        0xFFEF4444,
+                    )
+                }
+                bootAcid.newlyTorn && bootAcid.bootName != null -> {
+                    sim.showToast("Acid is eating through your ${bootAcid.bootName}!", 0xFFF97316)
+                }
+                bootAcid.protectedByRubber && bootAcid.bootName != null -> {
+                    sim.showToast("${bootAcid.bootName} resists the acid pool!", 0xFF84CC16)
+                }
+                else -> {
+                    sim.showToast("Caustic acid burns your ${hit.limb.label}! Move out!", 0xFF84CC16)
+                }
+            }
             if (hit.fatalVitalLoss) {
                 sim.physicsSystem.handleCddaPlayerDeath()
             }
@@ -1451,11 +1530,13 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         isCrit: Boolean = false,
         hitZone: com.example.game.core.LimbZone? = null,
         ammoVariant: com.example.game.core.AmmoVariant? = null,
+        attackDamageKind: com.example.game.core.DamageKind? = null,
     ): Boolean {
         if (z.hp <= 0f) return false
         val targetZone = hitZone ?: com.example.game.core.LimbZone.TORSO
-        val scaledDamage = if (ammoVariant != null) {
+        var scaledDamage = if (ammoVariant != null) {
             val armor = when (z.variant) {
+                ZombieVariant.SKELETAL_JUGGERNAUT -> 0.72f
                 ZombieVariant.HULK -> 0.55f
                 ZombieVariant.BRUTE -> 0.30f
                 ZombieVariant.SHOCKER -> 0.15f
@@ -1464,6 +1545,16 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             com.example.game.core.CddaFirearmSystem.applyBallisticDamage(damage, ammoVariant, armor)
         } else {
             damage
+        }
+        // Skeletal Juggernaut bone armor heavily resists cut/pierce unless armor-piercing or blunt bash
+        if (z.variant.boneArmored) {
+            scaledDamage = when {
+                ammoVariant == com.example.game.core.AmmoVariant.AP -> scaledDamage * 1.05f
+                attackDamageKind == com.example.game.core.DamageKind.BASH -> scaledDamage * 1.25f
+                attackDamageKind == com.example.game.core.DamageKind.CUT -> scaledDamage * 0.45f
+                ammoVariant == null && attackDamageKind == null -> scaledDamage * 0.70f
+                else -> scaledDamage
+            }
         }
         val segHit = z.body.applyHit(targetZone, scaledDamage, isCrit = isCrit)
         z.hp -= segHit.effectiveTotalDamage
@@ -1479,6 +1570,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         val kLen = sqrt(knockX * knockX + knockZ * knockZ)
         if (kLen > 0.01f) {
             val push = when (z.variant) {
+                ZombieVariant.SKELETAL_JUGGERNAUT -> 0.06f
                 ZombieVariant.HULK -> 0.10f
                 ZombieVariant.BRUTE -> 0.25f
                 else -> 0.55f

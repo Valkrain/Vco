@@ -475,6 +475,10 @@ internal class WorldOverlayAndViewmodelRenderer(
                 ProjectileKind.SNOWBALL -> 2.5f
                 ProjectileKind.ARROW,
                 ProjectileKind.WOOD_ARROW,
+                ProjectileKind.BROADHEAD_ARROW,
+                ProjectileKind.FIRE_ARROW,
+                ProjectileKind.THROWING_KNIFE,
+                ProjectileKind.STEEL_JAVELIN,
                 ProjectileKind.STEEL_BOLT,
                 -> 3.0f
                 ProjectileKind.ACID_SPIT -> 3.2f
@@ -512,6 +516,10 @@ internal class WorldOverlayAndViewmodelRenderer(
                     ProjectileKind.ARROW,
                     ProjectileKind.WOOD_ARROW,
                     -> Triple(0.38f, 0.80f, 0.99f)
+                    ProjectileKind.BROADHEAD_ARROW -> Triple(0.95f, 0.34f, 0.34f)
+                    ProjectileKind.FIRE_ARROW -> Triple(1.00f, 0.56f, 0.18f)
+                    ProjectileKind.THROWING_KNIFE -> Triple(0.84f, 0.88f, 0.94f)
+                    ProjectileKind.STEEL_JAVELIN -> Triple(0.68f, 0.78f, 0.90f)
                     ProjectileKind.STEEL_BOLT -> Triple(0.76f, 0.88f, 0.96f)
                     ProjectileKind.ACID_SPIT -> Triple(0.52f, 0.94f, 0.14f)
                     ProjectileKind.ELECTRIC_BOLT -> Triple(0.22f, 0.85f, 1.00f)

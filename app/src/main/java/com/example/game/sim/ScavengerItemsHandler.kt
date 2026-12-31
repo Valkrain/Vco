@@ -659,7 +659,7 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
         return true
     }
 
-    /** Fires the silent Survival Longbow (Wood Arrow, 11 dB) or Compound Crossbow (Steel Bolt, 14 dB). */
+    /** Fires the silent Survival Longbow (Wood / Broadhead / Fire Arrow) or Compound Crossbow (Steel Bolt). */
     fun tryFireCddaBowOrCrossbow(
         itemId: Int,
         ox: Float,
@@ -677,21 +677,34 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
         if (!isCrossbow && itemId != ItemId.SURVIVAL_LONGBOW) return false
         if (sim.bowCooldown > 0f) return false
 
-        val ammoId = if (isCrossbow) ItemId.STEEL_BOLT else ItemId.WOOD_ARROW
-        if (InventoryOps.countOf(sim.slots, ammoId) <= 0) {
-            sim.showToast("Out of ${ItemRegistry.nameOf(ammoId)}!", 0xFFF59E0B)
+        val chosen = com.example.game.core.BowAmmoType.resolveUsableAmmo(
+            sim.slots,
+            sim.selectedBowAmmo,
+            forCrossbow = isCrossbow,
+        )
+        if (chosen == null) {
+            val missingName = if (isCrossbow) ItemRegistry.nameOf(ItemId.STEEL_BOLT) else "arrows"
+            sim.showToast("Out of $missingName!", 0xFFF59E0B)
             return false
         }
+        if (!isCrossbow) sim.selectedBowAmmo = chosen
+        val ammoId = chosen.itemId
         if (!InventoryOps.deduct(sim.slots, listOf(RecipeIngredient(ammoId, 1)))) return false
 
         val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.001f)
         val ndx = dx / len; val ndy = dy / len; val ndz = dz / len
         val profile = com.example.game.core.CombatSkillResolver.rangedProfile(ItemId.BOW, sim.skills)
-        val baseDmg = if (isCrossbow) 16.5f else 11.5f
+        val baseDmg = (if (isCrossbow) 16.5f else 11.5f) * chosen.damageMult
         val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
             baseDmg, profile.damageMultiplier, profile.critChance + if (isCrossbow) 0.08f else 0.04f, profile.critMultiplier, sim.rng,
         )
         val speed = (if (isCrossbow) 36f else 27f) * profile.velocityMultiplier
+        val pKind = when (chosen) {
+            com.example.game.core.BowAmmoType.BROADHEAD_ARROW -> ProjectileKind.BROADHEAD_ARROW
+            com.example.game.core.BowAmmoType.FIRE_ARROW -> ProjectileKind.FIRE_ARROW
+            com.example.game.core.BowAmmoType.STEEL_BOLT -> ProjectileKind.STEEL_BOLT
+            com.example.game.core.BowAmmoType.WOOD_ARROW -> ProjectileKind.WOOD_ARROW
+        }
         val proj = Projectile(
             x = ox + ndx * 0.65f,
             y = oy + ndy * 0.65f - 0.03f,
@@ -701,17 +714,26 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             vz = ndz * speed,
             damage = dmg,
             life = 3.5f,
-            tileId = if (isCrossbow) TileId.MAT_WORN_STEEL else TileId.SWATCH_WOOD,
+            tileId = when (chosen) {
+                com.example.game.core.BowAmmoType.BROADHEAD_ARROW -> TileId.MAT_FORGED_IRON
+                com.example.game.core.BowAmmoType.FIRE_ARROW -> TileId.SWATCH_FIRE
+                com.example.game.core.BowAmmoType.STEEL_BOLT -> TileId.MAT_WORN_STEEL
+                com.example.game.core.BowAmmoType.WOOD_ARROW -> TileId.SWATCH_WOOD
+            },
             fromPlayer = true,
             gravity = if (isCrossbow) 5.5f else 9.5f,
-            kind = if (isCrossbow) ProjectileKind.STEEL_BOLT else ProjectileKind.WOOD_ARROW,
-            sourceItemId = itemId,
+            kind = pKind,
+            sourceItemId = ammoId,
             isCrit = crit,
+            ammoVariant = if (chosen.armorPiercing) {
+                com.example.game.core.AmmoVariant.AP
+            } else {
+                com.example.game.core.AmmoVariant.STANDARD
+            },
         )
         proj.recordTrailPoint(proj.x, proj.y, proj.z)
         sim.projectiles.add(proj)
 
-        // Quiet stealth noise: well below firearms (78-94 dB)
         val noiseDb = if (isCrossbow) 14f else 11f
         sim.zombieAndStealthSystem.emitNoise(proj.x, proj.y, proj.z, noiseDb)
         sim.adjustSkillXp(com.example.game.core.SkillId.ARCHERY, if (isCrossbow) 4 else 6, announce = false)
@@ -729,6 +751,60 @@ internal class ScavengerItemsHandler(private val sim: GameSimulation) {
             }
         }
         sim.bowCooldown = (if (isCrossbow) 0.72f else 0.48f) * profile.cooldownMultiplier
+        sim.swingProgress = 1f
+        sim.audio.playSword()
+        sim.saveDirty = true
+        return true
+    }
+
+    /** Launches a silent parabolic Throwing Knife or Steel Javelin along the shared ThrowSpec curve. */
+    fun tryThrowKnifeOrJavelin(
+        itemId: Int,
+        ox: Float,
+        oy: Float,
+        oz: Float,
+        dx: Float,
+        dy: Float,
+        dz: Float,
+    ): Boolean {
+        if (sim.isHandsOccupiedForTraversal()) {
+            sim.notifyHandsOccupied()
+            return false
+        }
+        val spec = com.example.game.core.CddaBallisticsAndThrowing.specFor(itemId) ?: return false
+        val held = sim.slots[sim.selectedHotbarIndex]
+        if (held.itemId != itemId || held.count <= 0) return false
+        if (sim.bowCooldown > 0f) return false
+        val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.001f)
+        val ndx = dx / len; val ndy = dy / len; val ndz = dz / len
+        val profile = com.example.game.core.CombatSkillResolver.rangedProfile(ItemId.FRAG_GRENADE, sim.skills)
+        val (dmg, crit) = com.example.game.core.CombatSkillResolver.resolveHitDamage(
+            spec.damage, profile.damageMultiplier, profile.critChance + 0.08f, profile.critMultiplier, sim.rng,
+        )
+        val isJavelin = itemId == ItemId.STEEL_JAVELIN
+        val proj = Projectile(
+            x = ox + ndx * 0.55f,
+            y = oy + ndy * 0.55f - 0.06f,
+            z = oz + ndz * 0.55f,
+            vx = ndx * spec.speed,
+            vy = ndy * spec.speed + spec.upBoost,
+            vz = ndz * spec.speed,
+            damage = dmg,
+            life = spec.maxLife,
+            tileId = if (isJavelin) TileId.MAT_WORN_STEEL else TileId.MAT_FORGED_IRON,
+            fromPlayer = true,
+            gravity = spec.gravity,
+            kind = if (isJavelin) ProjectileKind.STEEL_JAVELIN else ProjectileKind.THROWING_KNIFE,
+            sourceItemId = itemId,
+            isCrit = crit,
+            ammoVariant = if (isJavelin) com.example.game.core.AmmoVariant.AP else com.example.game.core.AmmoVariant.STANDARD,
+        )
+        proj.recordTrailPoint(proj.x, proj.y, proj.z)
+        sim.projectiles.add(proj)
+        sim.zombieAndStealthSystem.emitNoise(proj.x, proj.y, proj.z, spec.noiseDb)
+        sim.adjustSkillXp(com.example.game.core.SkillId.THROWING, if (isJavelin) 7 else 5, announce = false)
+        consumeOne(held)
+        sim.bowCooldown = if (isJavelin) 0.52f else 0.34f
         sim.swingProgress = 1f
         sim.audio.playSword()
         sim.saveDirty = true

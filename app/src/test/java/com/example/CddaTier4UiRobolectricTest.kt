@@ -64,6 +64,9 @@ class CddaTier4UiRobolectricTest {
             }
         }
 
+        composeTestRule.onNodeWithTag("medical_tab_status")
+            .performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("metabolism_status_card")
             .performScrollTo()
             .assertIsDisplayed()

@@ -260,6 +260,8 @@ object CddaLockSystem {
         martialArtsBlob: String = "",
         hazardBlob: String = "",
         stimulantBlob: String = "",
+        metalworkBlob: String = "",
+        lodgedBlob: String = "",
     ): String {
         val unlockedPart = encodeUnlocked(unlocked)
         val base = when {
@@ -309,6 +311,8 @@ object CddaLockSystem {
         if (martialArtsBlob.isNotBlank()) sb.append(";MART=").append(martialArtsBlob)
         if (hazardBlob.isNotBlank()) sb.append(";HAZD=").append(hazardBlob)
         if (stimulantBlob.isNotBlank()) sb.append(";STIM=").append(stimulantBlob)
+        if (metalworkBlob.isNotBlank()) sb.append(";MW=").append(metalworkBlob)
+        if (lodgedBlob.isNotBlank()) sb.append(";LODG=").append(lodgedBlob)
         return sb.toString()
     }
 

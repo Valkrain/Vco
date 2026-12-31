@@ -71,8 +71,9 @@ class CddaWeatherSurvivalUiRobolectricTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("hud_weather_pill").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("hud_thermal_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_cdda_zone_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_weather_pill").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hud_thermal_pill").assertDoesNotExist()
     }
 
     @Test

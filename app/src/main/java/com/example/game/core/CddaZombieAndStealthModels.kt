@@ -34,6 +34,7 @@ enum class ZombieVariant(
     val emitsSmoke: Boolean = false,
     val spewsBile: Boolean = false,
     val revivesCorpses: Boolean = false,
+    val boneArmored: Boolean = false,
 ) {
     SHAMBLER(
         id = "shambler",
@@ -294,6 +295,31 @@ enum class ZombieVariant(
         accentHex = 0xFFA855F7,
         combatXp = 54,
         revivesCorpses = true,
+    ),
+    SKELETAL_JUGGERNAUT(
+        id = "skeletal_juggernaut",
+        label = "Skeletal Juggernaut",
+        maxHp = 135f,
+        walkSpeed = 1.05f,
+        chaseSpeed = 3.10f,
+        attackDamage = 30f,
+        attackCooldown = 2.05f,
+        attackRange = 2.30f,
+        sightRange = 21f,
+        hearSensitivity = 1.20f,
+        scentSensitivity = 0.90f,
+        bleedChance = 0.44f,
+        heavyBleedChance = 0.34f,
+        deepBiteChance = 0.16f,
+        grabsPlayer = true,
+        knocksBack = true,
+        breaksWeakBlocks = true,
+        bodyScale = 1.56f,
+        widthScale = 1.68f,
+        accentHex = 0xFFE5E7EB,
+        combatXp = 105,
+        smashesHeavyWalls = true,
+        boneArmored = true,
     );
 
     companion object {
@@ -341,6 +367,19 @@ class AcidPoolNode(
     var ttl: Float = 9.0f,
 )
 
+/** Transient jagged cyan lightning arc rendered between a Shocker hit point and nearby ground. */
+class ElectricArcFlash(
+    val x1: Float,
+    val y1: Float,
+    val z1: Float,
+    val x2: Float,
+    val y2: Float,
+    val z2: Float,
+    var ttl: Float = 0.38f,
+    val maxTtl: Float = 0.38f,
+    val seed: Int = 1,
+)
+
 /** Active hostile zombie entity in Cataclysm mode. */
 class ZombieEntityState(
     val id: Int,
@@ -372,6 +411,10 @@ class ZombieEntityState(
     var abilityWindup: Float = 0f,
     /** 1f..0f rising-from-ground animation timer when a corpse is revived by a Necromancer. */
     var reviveRiseAnim: Float = 0f,
+    /** Remaining active seconds before this zombie may evolve into a stronger variant on day >= 2. */
+    var evolutionTimer: Float = DEFAULT_EVOLUTION_SECONDS,
+    /** Brief bright pulse timer after mutating live in-world. */
+    var mutationFlash: Float = 0f,
     val appearanceSeed: Int = ((id * 2654435761L) and 0x7FFFL).toInt(),
     val body: CreatureBodyState = CreatureBodyState(
         maxTotalHp = variant.maxHp,
@@ -379,7 +422,11 @@ class ZombieEntityState(
         allowDestruction = true,
         headDestructionIsFatal = true,
     ),
-)
+) {
+    companion object {
+        const val DEFAULT_EVOLUTION_SECONDS = 180f
+    }
+}
 
 /** Downed zombie corpse that reanimates after [reviveTimerSeconds] unless [isPulped] is true. */
 class ZombieCorpseState(
@@ -475,20 +522,46 @@ object ZombieEvolutionTable {
                 ZombieVariant.SHOCKER to 8,
                 ZombieVariant.NECROMANCER to 6,
                 ZombieVariant.HULK to 4,
+                ZombieVariant.SKELETAL_JUGGERNAUT to 2,
             )
             else -> mapOf(
-                ZombieVariant.SHAMBLER to 9,
-                ZombieVariant.RUNNER to 13,
-                ZombieVariant.GRABBER to 11,
+                ZombieVariant.SHAMBLER to 8,
+                ZombieVariant.RUNNER to 12,
+                ZombieVariant.GRABBER to 10,
                 ZombieVariant.SCREAMER to 8,
-                ZombieVariant.BOOMER to 8,
-                ZombieVariant.SMOKER to 9,
-                ZombieVariant.BRUTE to 11,
+                ZombieVariant.BOOMER to 7,
+                ZombieVariant.SMOKER to 8,
+                ZombieVariant.BRUTE to 10,
                 ZombieVariant.SPITTER to 9,
                 ZombieVariant.SHOCKER to 8,
                 ZombieVariant.NECROMANCER to 7,
                 ZombieVariant.HULK to 7,
+                ZombieVariant.SKELETAL_JUGGERNAUT to 6,
             )
+        }
+    }
+
+    /** Returns the next live-evolution variant for [variant] on survival [day], or null if at apex or too early. */
+    fun nextEvolutionTarget(variant: ZombieVariant, day: Int, rng: Random): ZombieVariant? {
+        if (day < 2) return null
+        return when (variant) {
+            ZombieVariant.SHAMBLER -> when (rng.nextInt(5)) {
+                0 -> ZombieVariant.RUNNER
+                1 -> ZombieVariant.GRABBER
+                2 -> if (day >= 3) ZombieVariant.BRUTE else ZombieVariant.RUNNER
+                3 -> if (day >= 2) ZombieVariant.SPITTER else ZombieVariant.SCREAMER
+                else -> if (day >= 2) ZombieVariant.SHOCKER else ZombieVariant.BOOMER
+            }
+            ZombieVariant.RUNNER -> if (day >= 3) ZombieVariant.BRUTE else null
+            ZombieVariant.GRABBER -> if (day >= 3) ZombieVariant.BRUTE else null
+            ZombieVariant.BRUTE -> when {
+                day >= 5 && rng.nextInt(3) == 0 -> ZombieVariant.SKELETAL_JUGGERNAUT
+                day >= 4 -> ZombieVariant.HULK
+                else -> null
+            }
+            ZombieVariant.HULK -> if (day >= 5) ZombieVariant.SKELETAL_JUGGERNAUT else null
+            ZombieVariant.SKELETAL_JUGGERNAUT -> null
+            else -> if (day >= 5 && rng.nextInt(4) == 0) ZombieVariant.HULK else null
         }
     }
 

@@ -456,12 +456,29 @@ sealed interface GameCommand {
         val zTier: OvermapZTier,
         val label: String,
         val accentHex: Long = 0xFFF59E0B,
+        val presetCode: String = "",
+        val isCleared: Boolean = false,
+    ) : GameCommand
+    data class ToggleOvermapCleared(
+        val omX: Int,
+        val omZ: Int,
+        val zTier: OvermapZTier,
     ) : GameCommand
     data class RemoveOvermapNote(
         val omX: Int,
         val omZ: Int,
         val zTier: OvermapZTier,
     ) : GameCommand
+    data object CycleBowAmmo : GameCommand
+    data object BeginThrowAim : GameCommand
+    data object ReleaseThrowAim : GameCommand
+    data object CancelThrowAim : GameCommand
+    data object PickupNearestLodgedProjectile : GameCommand
+    data object CloseMetalwork : GameCommand
+    data class LoadKilnLog(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class CollectKilnCharcoal(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class CraftForgeRecipe(val x: Int, val y: Int, val z: Int, val recipeId: String) : GameCommand
+    data class ReinforceAtAnvil(val x: Int, val y: Int, val z: Int, val slotIndex: Int) : GameCommand
     data class ReadBook(val slotIndex: Int) : GameCommand
     data class ClearFirearmJam(val slotIndex: Int = -1) : GameCommand
     data class CleanFirearm(val kitSlotIndex: Int) : GameCommand
@@ -659,6 +676,20 @@ data class CddaTacticalHudState(
     val washBlockedReason: String = "",
     val stimulantHud: StimulantHudSnapshot = StimulantHudSnapshot(),
     val nearbyWildCount: Int = 0,
+    val nearbyMobs: List<NearbyMobEntry> = emptyList(),
+    val hasNearbyThreat: Boolean = false,
+)
+
+/** Snapshot of a living nearby zombie or wild creature for the Map drawer Vicinity tab. */
+data class NearbyMobEntry(
+    val id: String,
+    val name: String,
+    val kindLabel: String,
+    val distanceMeters: Float,
+    val cardinalDir: String,
+    val hpRatio: Float,
+    val isHostile: Boolean,
+    val accentHex: Long,
 )
 
 data class HudToast(
@@ -843,6 +874,13 @@ data class HudSnapshot(
     val hauledCorpseLabel: String = "",
     val spottedTrapWarning: String = "",
     val spottedTrapDistanceM: Float = 0f,
+    val selectedBowAmmo: BowAmmoType = BowAmmoType.WOOD_ARROW,
+    val bowAmmoCount: Int = 0,
+    val isAimingThrow: Boolean = false,
+    val nearbyLodgedCount: Int = 0,
+    val nearestLodgedLabel: String = "",
+    val waypointBearing: OvermapWaypointBearing? = null,
+    val activeMetalwork: ActiveMetalworkHud? = null,
 ) {
     val discoveredBiomeCount: Int
         get() = BiomeRegistry.discoveredCount(discoveredBiomesMask)

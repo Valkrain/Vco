@@ -65,7 +65,17 @@ enum class DamageKind(val label: String) {
     BASH("Bash"),
     BALLISTIC("Ballistic"),
     ACID("Acid"),
+    ELECTRIC("Electric"),
 }
+
+/** Result of corroding worn footwear while standing in a caustic acid pool. */
+data class FootwearAcidOutcome(
+    val bootName: String? = null,
+    val durabilityLost: Int = 0,
+    val newlyTorn: Boolean = false,
+    val newlyShredded: Boolean = false,
+    val protectedByRubber: Boolean = false,
+)
 
 /** Explicit CDDA garment protection, layer, coverage, and durability specification. */
 data class CddaArmorSpec(
@@ -83,6 +93,8 @@ data class CddaArmorSpec(
     val waterResistance: Float,
     val storageVolumeMl: Int = 0,
     val rigid: Boolean = false,
+    val electricResist: Float = 0f,
+    val acidWearScale: Float = 1f,
 )
 
 /** Per-zone armor & coverage HUD summary shown on the Character Sheet. */
@@ -168,6 +180,7 @@ object CddaClothingAndArmor {
             warmthC = 1.5f,
             waterResistance = 0.80f,
             rigid = true,
+            electricResist = 0.18f,
         ),
         CddaArmorSpec(
             itemId = ItemId.STEEL_HELMET,
@@ -317,6 +330,55 @@ object CddaClothingAndArmor {
             waterResistance = 0.65f,
             storageVolumeMl = 38_000,
         ),
+        CddaArmorSpec(
+            itemId = ItemId.RUBBER_BOOTS,
+            armorSlot = ArmorSlot.BOOTS,
+            layer = ClothingLayer.NORMAL,
+            coveredZones = setOf(LimbZone.LEFT_LEG, LimbZone.RIGHT_LEG),
+            coveragePercent = 72,
+            cutDefense = 2.8f,
+            bashDefense = 2.4f,
+            acidDefense = 7.5f,
+            material = ArmorMaterial.POLYMER_METAL,
+            maxDurability = 150,
+            warmthC = 2.2f,
+            waterResistance = 0.98f,
+            electricResist = 0.42f,
+            acidWearScale = 0.20f,
+        ),
+        CddaArmorSpec(
+            itemId = ItemId.INSULATED_GLOVES,
+            armorSlot = ArmorSlot.HANDS,
+            layer = ClothingLayer.NORMAL,
+            coveredZones = setOf(LimbZone.LEFT_ARM, LimbZone.RIGHT_ARM),
+            coveragePercent = 84,
+            cutDefense = 2.4f,
+            bashDefense = 2.0f,
+            acidDefense = 4.2f,
+            material = ArmorMaterial.POLYMER_METAL,
+            maxDurability = 120,
+            warmthC = 2.8f,
+            waterResistance = 0.95f,
+            electricResist = 0.35f,
+            acidWearScale = 0.35f,
+        ),
+        CddaArmorSpec(
+            itemId = ItemId.HAZMAT_SUIT,
+            armorSlot = ArmorSlot.OUTER_TORSO,
+            layer = ClothingLayer.OUTER,
+            coveredZones = setOf(LimbZone.TORSO, LimbZone.LEFT_ARM, LimbZone.RIGHT_ARM, LimbZone.LEFT_LEG, LimbZone.RIGHT_LEG),
+            coveragePercent = 96,
+            cutDefense = 3.2f,
+            bashDefense = 2.6f,
+            acidDefense = 9.0f,
+            material = ArmorMaterial.POLYMER_METAL,
+            maxDurability = 165,
+            warmthC = 3.4f,
+            waterResistance = 0.99f,
+            storageVolumeMl = 2_000,
+            electricResist = 0.50f,
+            acidWearScale = 0.15f,
+        ),
     ).associateBy { it.itemId }
 
     fun specFor(itemId: Int): CddaArmorSpec? = SPECS[itemId]
@@ -392,8 +454,52 @@ object CddaClothingAndArmor {
             DamageKind.BASH -> spec.bashDefense
             DamageKind.BALLISTIC -> spec.cutDefense * 0.75f + spec.bashDefense * 0.45f
             DamageKind.ACID -> spec.acidDefense
+            DamageKind.ELECTRIC -> spec.electricResist * 18f
         }
         return base * cond.defenseMult
+    }
+
+    /** Returns total electric damage multiplier (0.12f..1.0f) across all worn insulated gear. */
+    fun electricResistanceFactor(slots: Array<InventorySlot>): Float {
+        var totalResist = 0f
+        for (armorSlot in ArmorSlot.entries) {
+            val idx = armorSlot.slotIndex
+            if (idx !in slots.indices) continue
+            val s = slots[idx]
+            if (s.isEmpty || isShredded(s)) continue
+            val spec = specFor(s.itemId) ?: continue
+            if (spec.electricResist <= 0f) continue
+            totalResist += spec.electricResist * conditionOf(s).defenseMult
+        }
+        return (1f - totalResist.coerceIn(0f, 0.88f)).coerceIn(0.12f, 1f)
+    }
+
+    /** Degrades equipped boots when standing in a caustic acid pool; rubber boots drastically resist corrosion. */
+    fun degradeFootwearInAcid(slots: Array<InventorySlot>, baseWear: Int = 5): FootwearAcidOutcome {
+        val bootIdx = ArmorSlot.BOOTS.slotIndex
+        if (bootIdx !in slots.indices) return FootwearAcidOutcome()
+        val slot = slots[bootIdx]
+        if (slot.isEmpty || isShredded(slot)) return FootwearAcidOutcome()
+        val spec = specFor(slot.itemId) ?: return FootwearAcidOutcome()
+        val wear = (baseWear * spec.acidWearScale).roundToInt().coerceAtLeast(1)
+        val cur = currentDurabilityFor(slot)
+        val before = conditionOf(slot)
+        val nextDur = (cur - wear).coerceAtLeast(0)
+        val shredded = nextDur <= 0
+        slots[bootIdx] = if (shredded) {
+            slot.copy(durability = 0, enchant = slot.enchant or SHREDDED_BIT)
+        } else {
+            slot.copy(durability = nextDur)
+        }
+        val after = conditionOf(slots[bootIdx])
+        val name = ItemRegistry.nameOf(slot.itemId)
+        return FootwearAcidOutcome(
+            bootName = name,
+            durabilityLost = cur - nextDur,
+            newlyTorn = before != GarmentCondition.TORN && after == GarmentCondition.TORN,
+            newlyShredded = before != GarmentCondition.SHREDDED && after == GarmentCondition.SHREDDED,
+            protectedByRubber = spec.acidWearScale < 0.5f,
+        )
     }
 
     fun effectiveStorageVolumeMl(slot: InventorySlot): Int {
@@ -476,6 +582,7 @@ object CddaClothingAndArmor {
                 DamageKind.BALLISTIC -> 0.80f
                 DamageKind.ACID -> 0.82f
                 DamageKind.BASH -> 0.72f
+                DamageKind.ELECTRIC -> 0.88f
             }
             val absorbed = minOf(remaining * maxAbsorbRatio, def).coerceAtLeast(0f)
             remaining = (remaining - absorbed).coerceAtLeast(0f)

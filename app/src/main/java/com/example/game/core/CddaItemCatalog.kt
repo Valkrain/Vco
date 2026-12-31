@@ -1252,6 +1252,22 @@ object CddaItemCatalog {
         ItemDef(ItemId.BREWED_COFFEE, "Brewed Coffee", ItemCategory.FOOD, maxStack = 8, hungerAmount = 2.0f, primaryColor = 0xFF5C3A21.toInt(), secondaryColor = 0xFFD97706.toInt(), iconStyle = IconStyle.BREWED_COFFEE, scope = ContentScope.CDDA),
         ItemDef(ItemId.ENERGY_DRINK, "Energy Drink", ItemCategory.FOOD, maxStack = 8, hungerAmount = 2.5f, primaryColor = 0xFF84CC16.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.ENERGY_DRINK, scope = ContentScope.CDDA),
         ItemDef(ItemId.COMBAT_STIM_INJECTOR, "Combat Adrenaline Stim", ItemCategory.MATERIAL, maxStack = 6, primaryColor = 0xFFF97316.toInt(), secondaryColor = 0xFFEF4444.toInt(), iconStyle = IconStyle.COMBAT_STIM_INJECTOR, scope = ContentScope.CDDA),
+        // Insulated Shock/Acid Gear (629..631)
+        ItemDef(ItemId.RUBBER_BOOTS, "Rubber Insulated Boots", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.BOOTS, armorDefense = 2.6f, warmthC = 2.2f, waterResistance = 0.98f, primaryColor = 0xFF263238.toInt(), secondaryColor = 0xFFFACC15.toInt(), iconStyle = IconStyle.RUBBER_BOOTS, scope = ContentScope.CDDA),
+        ItemDef(ItemId.INSULATED_GLOVES, "Insulated Rubber Gloves", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.HANDS, armorDefense = 2.2f, warmthC = 2.8f, waterResistance = 0.95f, primaryColor = 0xFFD97706.toInt(), secondaryColor = 0xFF1F2937.toInt(), iconStyle = IconStyle.INSULATED_GLOVES, scope = ContentScope.CDDA),
+        ItemDef(ItemId.HAZMAT_SUIT, "Hazmat Suit", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.OUTER_TORSO, armorDefense = 2.9f, warmthC = 3.4f, waterResistance = 0.99f, primaryColor = 0xFFEAB308.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.HAZMAT_SUIT, scope = ContentScope.CDDA),
+        // Expanded Archery & Silent Throwing (632..636; no quivers)
+        ItemDef(ItemId.BROADHEAD_ARROW, "Broadhead Arrow", ItemCategory.MATERIAL, maxStack = 48, primaryColor = 0xFF64748B.toInt(), secondaryColor = 0xFFEF4444.toInt(), iconStyle = IconStyle.BROADHEAD_ARROW, scope = ContentScope.CDDA),
+        ItemDef(ItemId.FIRE_ARROW, "Fire Arrow", ItemCategory.MATERIAL, maxStack = 32, primaryColor = 0xFF7C2D12.toInt(), secondaryColor = 0xFFFB923C.toInt(), iconStyle = IconStyle.FIRE_ARROW, scope = ContentScope.CDDA),
+        ItemDef(ItemId.BROADHEAD_ARROWHEAD, "Broadhead Arrowhead", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF94A3B8.toInt(), secondaryColor = 0xFF334155.toInt(), iconStyle = IconStyle.BROADHEAD_ARROWHEAD, scope = ContentScope.CDDA),
+        ItemDef(ItemId.THROWING_KNIFE, "Throwing Knife", ItemCategory.WEAPON, maxStack = 12, attackDamage = 7.5f, primaryColor = 0xFFCBD5E1.toInt(), secondaryColor = 0xFF334155.toInt(), iconStyle = IconStyle.THROWING_KNIFE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.STEEL_JAVELIN, "Steel Javelin", ItemCategory.WEAPON, maxStack = 6, attackDamage = 11.0f, primaryColor = 0xFF94A3B8.toInt(), secondaryColor = 0xFF78350F.toInt(), iconStyle = IconStyle.STEEL_JAVELIN, scope = ContentScope.CDDA),
+        // Homestead Metalwork & Charcoal Processing (637..641)
+        ItemDef(ItemId.CHARCOAL_FUEL, "Hardwood Charcoal", ItemCategory.MATERIAL, maxStack = 64, primaryColor = 0xFF1E293B.toInt(), secondaryColor = 0xFF475569.toInt(), iconStyle = IconStyle.CHARCOAL_FUEL, scope = ContentScope.CDDA),
+        ItemDef(ItemId.STEEL_ARMOR_PLATE, "Steel Armor Plate", ItemCategory.MATERIAL, maxStack = 16, primaryColor = 0xFF94A3B8.toInt(), secondaryColor = 0xFF38BDF8.toInt(), iconStyle = IconStyle.STEEL_ARMOR_PLATE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.CHARCOAL_KILN_KIT, "Charcoal Kiln", ItemCategory.BLOCK, maxStack = 4, primaryColor = 0xFF6B5344.toInt(), secondaryColor = 0xFF292524.toInt(), iconStyle = IconStyle.CHARCOAL_KILN_KIT, scope = ContentScope.CDDA),
+        ItemDef(ItemId.MAKESHIFT_FORGE_KIT, "Makeshift Forge", ItemCategory.BLOCK, maxStack = 4, primaryColor = 0xFF9A3412.toInt(), secondaryColor = 0xFFFB923C.toInt(), iconStyle = IconStyle.MAKESHIFT_FORGE_KIT, scope = ContentScope.CDDA),
+        ItemDef(ItemId.IRON_ANVIL_KIT, "Iron Anvil", ItemCategory.BLOCK, maxStack = 4, primaryColor = 0xFF334155.toInt(), secondaryColor = 0xFF94A3B8.toInt(), iconStyle = IconStyle.IRON_ANVIL_KIT, scope = ContentScope.CDDA),
     ) + BionicId.entries.map { b ->
         ItemDef(
             id = b.itemId,

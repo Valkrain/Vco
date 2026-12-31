@@ -763,11 +763,6 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                 "$tag (${dmg.toInt()} dmg to ${z.variant.label})",
                 maOutcome.technique.accentHex,
             )
-            sim.wildHygieneHandler.log(
-                com.example.game.core.TacticalLogCategory.COMBAT,
-                "$tag (${dmg.toInt()} dmg to ${z.variant.label})",
-                maOutcome.technique.accentHex,
-            )
             sim.showToast(tag, maOutcome.technique.accentHex)
             sim.spawnBlockParticles(z.x, z.y + 1.1f * z.variant.bodyScale, z.z, TileId.SWATCH_GOLD, 5, 0.7f)
         }
@@ -1571,6 +1566,7 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                         sim.spawnBlockParticles(p.x, eby + 1.08f, p.z, com.example.game.core.CddaTileId.CHEMICAL_SPILL, 8, 0.85f)
                         sim.audio.playHit(com.example.game.core.SoundKind.GRASS)
                     } else {
+                        sim.zombieAndStealthSystem.spawnElectricArcBurst(p.x, eby + 1.02f, p.z, count = 3)
                         sim.spawnBlockParticles(p.x, p.y, p.z, TileId.SWATCH_DIAMOND, 10, 1.0f)
                         sim.audio.playHit(com.example.game.core.SoundKind.STONE)
                     }
@@ -1593,11 +1589,17 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                         sim.spawnBlockParticles(sim.playerX, sim.playerY + 1.0f, sim.playerZ, com.example.game.core.CddaTileId.CHEMICAL_SPILL, 10, 0.9f)
                     }
                     ProjectileKind.ELECTRIC_BOLT -> {
-                        sim.slowTimer = maxOf(sim.slowTimer, 1.9f)
-                        sim.screenShake = maxOf(sim.screenShake, 0.34f)
+                        val shockFactor = com.example.game.core.CddaClothingAndArmor.electricResistanceFactor(sim.slots)
+                        sim.slowTimer = maxOf(sim.slowTimer, 1.9f * shockFactor)
+                        sim.screenShake = maxOf(sim.screenShake, 0.34f * shockFactor)
+                        sim.zombieAndStealthSystem.spawnElectricArcBurst(sim.playerX, sim.playerY, sim.playerZ, count = 4)
                         if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
-                            sim.cddaSurvival.pain = (sim.cddaSurvival.pain + 14f).coerceAtMost(100f)
-                            sim.showToast("Electric Shocker zaps you — stunned!", 0xFF22D3EE)
+                            sim.cddaSurvival.pain = (sim.cddaSurvival.pain + 14f * shockFactor).coerceAtMost(100f)
+                            if (shockFactor < 0.65f) {
+                                sim.showToast("Insulated gear absorbs most of the shock!", 0xFF38BDF8)
+                            } else {
+                                sim.showToast("Electric Shocker zaps you — stunned!", 0xFF22D3EE)
+                            }
                         }
                         sim.spawnBlockParticles(sim.playerX, sim.playerY + 1.1f, sim.playerZ, TileId.SWATCH_DIAMOND, 12, 1.0f)
                     }
@@ -1622,13 +1624,16 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
                     if (!dodged) {
                         val hitKind = when (p.kind) {
                             ProjectileKind.ACID_SPIT -> com.example.game.core.DamageKind.ACID
-                            ProjectileKind.ELECTRIC_BOLT -> com.example.game.core.DamageKind.BALLISTIC
+                            ProjectileKind.ELECTRIC_BOLT -> com.example.game.core.DamageKind.ELECTRIC
                             else -> com.example.game.core.DamageKind.BASH
                         }
+                        val elecMult = if (hitKind == com.example.game.core.DamageKind.ELECTRIC) {
+                            com.example.game.core.CddaClothingAndArmor.electricResistanceFactor(sim.slots)
+                        } else 1f
                         val hit = sim.applyCddaArmorMitigatedHit(
-                            rawDamage = p.damage * 3.0f,
+                            rawDamage = p.damage * 3.0f * elecMult,
                             damageKind = hitKind,
-                            bleedChance = if (p.kind == ProjectileKind.ACID_SPIT) 0.14f else 0.10f,
+                            bleedChance = if (p.kind == ProjectileKind.ACID_SPIT) 0.14f else 0.04f,
                         )
                         sim.syncScalarHealthFromLimbs()
                         sim.hitFlashAlpha = maxOf(sim.hitFlashAlpha, 0.55f)
@@ -1663,18 +1668,21 @@ internal class CombatAndAiSystem(private val sim: GameSimulation) {
     }
 
     private fun tryDropRecoverableAmmo(p: Projectile, x: Float, y: Float, z: Float) {
-        when (p.kind) {
-            ProjectileKind.WOOD_ARROW -> {
-                if (sim.rng.nextFloat() < 0.72f) {
-                    sim.spawnLootDrop(x, y, z, ItemId.WOOD_ARROW, 1)
-                }
-            }
-            ProjectileKind.STEEL_BOLT -> {
-                if (sim.rng.nextFloat() < 0.78f) {
-                    sim.spawnLootDrop(x, y, z, ItemId.STEEL_BOLT, 1)
-                }
-            }
-            else -> Unit
+        val itemId = when (p.kind) {
+            ProjectileKind.WOOD_ARROW -> ItemId.WOOD_ARROW
+            ProjectileKind.BROADHEAD_ARROW -> ItemId.BROADHEAD_ARROW
+            ProjectileKind.FIRE_ARROW -> ItemId.FIRE_ARROW
+            ProjectileKind.STEEL_BOLT -> ItemId.STEEL_BOLT
+            ProjectileKind.THROWING_KNIFE -> ItemId.THROWING_KNIFE
+            ProjectileKind.STEEL_JAVELIN -> ItemId.STEEL_JAVELIN
+            else -> return
+        }
+        if (p.kind == ProjectileKind.FIRE_ARROW) {
+            sim.spawnBlockParticles(x, y + 0.08f, z, TileId.SWATCH_FIRE, 10, 1.0f)
+        }
+        val chance = com.example.game.core.CddaBallisticsAndThrowing.recoverChanceFor(itemId)
+        if (sim.rng.nextFloat() < chance) {
+            sim.lodgeProjectile(itemId, x, y, z, p.vx, p.vy, p.vz)
         }
     }
 }

@@ -233,8 +233,8 @@ class CddaTier2SystemsTest {
         val sim = newCddaSim()
         buildOpenPlatform(sim)
 
-        // Verify all 11 variants exist (original 7 + Screamer + Smoker + Boomer + Necromancer), evolve on late days, and produce multiple palettes per variant
-        assertEquals(11, ZombieVariant.entries.size)
+        // Verify all 12 variants exist (original 7 + Screamer + Smoker + Boomer + Necromancer + Skeletal Juggernaut), evolve on late days, and produce multiple palettes per variant
+        assertEquals(12, ZombieVariant.entries.size)
         val day15Weights = ZombieEvolutionTable.weightsForDay(15)
         for (v in ZombieVariant.entries) {
             assertTrue("Missing evolution weight for $v", (day15Weights[v] ?: 0) > 0)

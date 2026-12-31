@@ -50,6 +50,9 @@ enum class IconStyle {
     GEIGER_COUNTER, PRUSSIAN_BLUE, POTASSIUM_IODIDE,
     BOOK_MA_BRAWLING, BOOK_MA_BOXING, BOOK_MA_KRAV_MAGA, BOOK_MA_ESKRIMA, BOOK_MA_SWORDSMANSHIP,
     WASHBOARD, SOAP_BAR, LIQUID_DETERGENT, BREWED_COFFEE, ENERGY_DRINK, COMBAT_STIM_INJECTOR,
+    RUBBER_BOOTS, INSULATED_GLOVES, HAZMAT_SUIT,
+    BROADHEAD_ARROW, FIRE_ARROW, BROADHEAD_ARROWHEAD, THROWING_KNIFE, STEEL_JAVELIN,
+    CHARCOAL_FUEL, STEEL_ARMOR_PLATE, CHARCOAL_KILN_KIT, MAKESHIFT_FORGE_KIT, IRON_ANVIL_KIT,
 }
 
 object ItemId {
@@ -488,6 +491,22 @@ object ItemId {
     const val BREWED_COFFEE = 626
     const val ENERGY_DRINK = 627
     const val COMBAT_STIM_INJECTOR = 628
+    // Insulated Shock/Acid Gear (629..631)
+    const val RUBBER_BOOTS = 629
+    const val INSULATED_GLOVES = 630
+    const val HAZMAT_SUIT = 631
+    // Expanded Archery & Silent Throwing (632..636; no quivers)
+    const val BROADHEAD_ARROW = 632
+    const val FIRE_ARROW = 633
+    const val BROADHEAD_ARROWHEAD = 634
+    const val THROWING_KNIFE = 635
+    const val STEEL_JAVELIN = 636
+    // Homestead Metalwork & Charcoal Processing (637..641)
+    const val CHARCOAL_FUEL = 637
+    const val STEEL_ARMOR_PLATE = 638
+    const val CHARCOAL_KILN_KIT = 639
+    const val MAKESHIFT_FORGE_KIT = 640
+    const val IRON_ANVIL_KIT = 641
 }
 
 data class ItemDef(

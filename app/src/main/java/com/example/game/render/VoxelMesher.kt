@@ -200,6 +200,11 @@ object VoxelMesher {
                         continue
                     }
 
+                    if (bid == com.example.game.core.BlockId.FURNACE &&
+                        world.getBlockState(wx, wy, wz) in 1..3
+                    ) {
+                        continue
+                    }
                     val cubeState = if (def.frontTile != def.sideTile) world.getBlockState(wx, wy, wz) else 0
                     for (face in 0..5) {
                         val n = FACE_NORMALS[face]

@@ -402,6 +402,37 @@ private fun MartialArtsTabContent(
                     style = MaterialTheme.typography.labelSmall,
                     color = MutedMist,
                 )
+                if (activeStyle != null) {
+                    val maAccent = Color(activeStyle.accentHex)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.skills_ma_active_banner, activeStyle.displayName),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ObsidianSlateDeep,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(maAccent, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("hud_martial_art_pill"),
+                        )
+                        if (tac.lastTechniqueLabel.isNotBlank()) {
+                            val techColor = Color(tac.lastTechniqueAccentHex)
+                            Text(
+                                text = stringResource(R.string.skills_ma_last_tech, tac.lastTechniqueLabel.uppercase()),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = techColor,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .background(techColor.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
+                                    .border(1.dp, techColor.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -560,6 +591,7 @@ private fun MartialArtsTabContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CharacterAndArmorTabContent(
     hud: HudSnapshot,
@@ -567,6 +599,7 @@ private fun CharacterAndArmorTabContent(
 ) {
     val ch = hud.characterHud
     val zones = hud.zoneArmorHud
+    val enc = hud.encumbrance
     LazyColumn(
         modifier = modifier.testTag("character_armor_sheet"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -661,6 +694,111 @@ private fun CharacterAndArmorTabContent(
                             }
                         }
                     }
+                }
+            }
+        }
+        item(key = "char_movement_load") {
+            val loadAccent = if (enc.overburdened || enc.overVolume) Color(0xFFFB7185) else VoidEmerald
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                    .border(1.5.dp, loadAccent.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
+                    .padding(12.dp)
+                    .testTag("character_movement_load_card"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.skills_movement_header),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = loadAccent,
+                    fontWeight = FontWeight.Bold,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.hud_cdda_stats,
+                            hud.cddaSpeed,
+                            hud.cddaMoveCost,
+                            hud.cddaMoveModeLabel,
+                            hud.cddaClockLabel,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrispIvory,
+                        modifier = Modifier
+                            .background(SteelSurface, RoundedCornerShape(4.dp))
+                            .border(1.dp, SteelBorder, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .testTag("hud_cdda_speed_pill"),
+                    )
+                    val warnRes = when {
+                        enc.overburdened && enc.overVolume -> R.string.hud_enc_both
+                        enc.overburdened -> R.string.hud_enc_overweight
+                        enc.overVolume -> R.string.hud_enc_over_volume
+                        else -> null
+                    }
+                    if (warnRes != null) {
+                        Text(
+                            text = stringResource(warnRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CrispIvory,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(Color(0xFFB91C1C), RoundedCornerShape(4.dp))
+                                .border(1.dp, Color(0xFFFCA5A5), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("hud_enc_warning_pill"),
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.skills_enc_ok),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VoidEmerald,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(VoidEmerald.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    if (hud.gamepadConnected) {
+                        Text(
+                            text = stringResource(R.string.hud_pad_short),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ArcaneAmethyst,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(ArcaneAmethyst.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
+                                .border(1.dp, ArcaneAmethyst.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("hud_gamepad_pill"),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.skills_enc_weight,
+                            enc.carriedWeightGrams / 1000f,
+                            enc.weightCapacityGrams / 1000f,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (enc.overburdened) Color(0xFFFB7185) else MutedMist,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.skills_enc_volume,
+                            enc.carriedVolumeMl / 1000f,
+                            enc.totalVolumeCapacityMl / 1000f,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (enc.overVolume) Color(0xFFFB7185) else MutedMist,
+                    )
                 }
             }
         }

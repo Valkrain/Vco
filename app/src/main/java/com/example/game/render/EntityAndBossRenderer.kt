@@ -190,6 +190,10 @@ internal class EntityAndBossRenderer(
             when (p.kind) {
                 ProjectileKind.ARROW,
                 ProjectileKind.WOOD_ARROW,
+                ProjectileKind.BROADHEAD_ARROW,
+                ProjectileKind.FIRE_ARROW,
+                ProjectileKind.THROWING_KNIFE,
+                ProjectileKind.STEEL_JAVELIN,
                 ProjectileKind.STEEL_BOLT,
                 -> drawArrowProjectile(p)
                 ProjectileKind.BULLET -> drawBulletProjectile(p)
@@ -216,6 +220,7 @@ internal class EntityAndBossRenderer(
                 sim.wildHygieneHandler.wildEntities,
                 sim.wildHygieneHandler.wildCorpses,
             )
+            CddaExpansionWorldRenderer.drawWorldEntities(host, sim)
         }
 
         // Articulated Third-Person Player Rig
@@ -464,10 +469,40 @@ internal class EntityAndBossRenderer(
         batch.reset()
         val (sl, bl) = VoxelLightEngine.sampleEntityLight(sim.world, p.x, p.y, p.z)
         batch.setLight(sl, bl)
-        // Wooden shaft, stone tip pointing toward -Z, pale feather fletching at +Z
-        batch.addBox(0f, 0f, 0f, 0.06f, 0.06f, 0.68f, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, emissive = 0.08f)
-        batch.addBox(0f, 0f, -0.36f, 0.09f, 0.09f, 0.12f, TileId.SWATCH_STONE, TileId.SWATCH_STONE, TileId.SWATCH_STONE, emissive = 0.08f)
-        batch.addBox(0f, 0f, 0.28f, 0.16f, 0.04f, 0.14f, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, emissive = 0.08f)
+        // Distinct velocity-aligned silhouettes for arrows, broadheads, fire arrows, bolts, knives, and javelins
+        when (p.kind) {
+            ProjectileKind.THROWING_KNIFE -> {
+                batch.addBox(0f, 0f, -0.14f, 0.04f, 0.08f, 0.30f, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, emissive = 0.25f)
+                batch.addBox(0f, 0f, 0.04f, 0.10f, 0.12f, 0.04f, TileId.MAT_FORGED_IRON, TileId.MAT_FORGED_IRON, TileId.MAT_FORGED_IRON)
+                batch.addBox(0f, 0f, 0.16f, 0.05f, 0.06f, 0.20f, TileId.MAT_LEATHER_WRAP, TileId.MAT_LEATHER_WRAP, TileId.MAT_LEATHER_WRAP)
+            }
+            ProjectileKind.STEEL_JAVELIN -> {
+                batch.addBox(0f, 0f, 0f, 0.055f, 0.055f, 1.18f, TileId.MAT_TURNED_WOOD, TileId.MAT_TURNED_WOOD, TileId.MAT_TURNED_WOOD)
+                batch.addBox(0f, 0f, -0.66f, 0.09f, 0.09f, 0.24f, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, emissive = 0.22f)
+                batch.addBox(0f, 0f, 0.50f, 0.08f, 0.08f, 0.14f, TileId.MAT_BRASS, TileId.MAT_BRASS, TileId.MAT_BRASS)
+            }
+            ProjectileKind.BROADHEAD_ARROW -> {
+                batch.addBox(0f, 0f, 0f, 0.055f, 0.055f, 0.68f, TileId.MAT_TURNED_WOOD, TileId.MAT_TURNED_WOOD, TileId.MAT_TURNED_WOOD)
+                batch.addBox(0f, 0f, -0.37f, 0.14f, 0.06f, 0.18f, TileId.MAT_CRIMSON_LACQUER, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, emissive = 0.25f)
+                batch.addBox(0f, 0f, 0.28f, 0.16f, 0.04f, 0.14f, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, emissive = 0.08f)
+            }
+            ProjectileKind.FIRE_ARROW -> {
+                batch.addBox(0f, 0f, 0f, 0.055f, 0.055f, 0.68f, TileId.MAT_TURNED_WOOD, TileId.MAT_TURNED_WOOD, TileId.MAT_TURNED_WOOD)
+                batch.addBox(0f, 0f, -0.36f, 0.13f, 0.13f, 0.16f, TileId.SWATCH_FIRE, TileId.SWATCH_GOLD, TileId.SWATCH_FIRE, emissive = 0.95f)
+                batch.addBox(0f, 0f, 0.28f, 0.16f, 0.04f, 0.14f, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD, emissive = 0.2f)
+            }
+            ProjectileKind.STEEL_BOLT -> {
+                batch.addBox(0f, 0f, 0f, 0.05f, 0.05f, 0.48f, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, TileId.MAT_WORN_STEEL, emissive = 0.14f)
+                batch.addBox(0f, 0f, -0.26f, 0.09f, 0.09f, 0.12f, TileId.SWATCH_DIAMOND, TileId.SWATCH_DIAMOND, TileId.SWATCH_DIAMOND, emissive = 0.45f)
+                batch.addBox(0f, 0f, 0.18f, 0.15f, 0.04f, 0.12f, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD, TileId.SWATCH_GOLD)
+            }
+            else -> {
+                // Wooden shaft, stone tip pointing toward -Z, pale feather fletching at +Z
+                batch.addBox(0f, 0f, 0f, 0.06f, 0.06f, 0.68f, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, TileId.SWATCH_WOOD, emissive = 0.08f)
+                batch.addBox(0f, 0f, -0.36f, 0.09f, 0.09f, 0.12f, TileId.SWATCH_STONE, TileId.SWATCH_STONE, TileId.SWATCH_STONE, emissive = 0.08f)
+                batch.addBox(0f, 0f, 0.28f, 0.16f, 0.04f, 0.14f, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, TileId.SWATCH_WHITE, emissive = 0.08f)
+            }
+        }
 
         val horiz = sqrt(p.vx * p.vx + p.vz * p.vz).toDouble()
         val yawDeg = Math.toDegrees(atan2(p.vx.toDouble(), (-p.vz).toDouble())).toFloat()

@@ -476,25 +476,6 @@ fun GameHudOverlay(
                 onToggleDrawer = onToggleDrawer,
             )
 
-            if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG && hud.nearMinifridgePowered) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = if (smokeDens > 0.22f) 94.dp else 56.dp)
-                        .background(ObsidianSlatePanel.copy(alpha = 0.92f), RoundedCornerShape(14.dp))
-                        .border(1.dp, Color(0xFF38BDF8), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                        .testTag("hud_minifridge_cooling_badge"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "COLD STORAGE ACTIVE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF38BDF8),
-                    )
-                }
-            }
-
             if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                 val inspector = hud.powerGridInspector
                 val trap = hud.targetedTrap
@@ -583,6 +564,15 @@ fun GameHudOverlay(
                             )
                         },
                         onDismiss = { onCommand(GameCommand.DismissTerminal) },
+                    )
+                }
+                val activeMetalwork = hud.activeMetalwork
+                if (activeMetalwork != null) {
+                    MetalworkStationDialog(
+                        state = activeMetalwork,
+                        slots = hud.slots,
+                        onCommand = onCommand,
+                        modifier = Modifier.align(Alignment.Center),
                     )
                 }
                 if (hud.isHandsOccupied) {

@@ -3,11 +3,13 @@ package com.example
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.example.game.core.CddaTacticalHudState
 import com.example.game.core.DirectionalSoundArc
@@ -25,9 +27,14 @@ import com.example.game.core.TouchSettings
 import com.example.game.core.VicinityEntry
 import com.example.game.core.VicinityEntryKind
 import com.example.game.core.WorldMode
+import com.example.game.core.CddaEncumbranceHudState
+import com.example.game.core.MartialArtStyleId
+import com.example.game.core.NearbyMobEntry
 import com.example.game.ui.BodyMedicalDrawerContent
 import com.example.game.ui.CddaLogAndVicinityDrawer
 import com.example.game.ui.GameHudOverlay
+import com.example.game.ui.SkillsOverlayContent
+import com.example.game.ui.TacticalOvermapDrawer
 import com.example.ui.theme.VoidCraftTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -87,32 +94,65 @@ class CddaLogAndHudUiRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        // Compact ticker, sound arcs overlay, and expandable telemetry toggle are all present
+        // Compact ticker and sound arcs stay live; moved pills and MORE toggle are off the live HUD
         composeTestRule.onNodeWithTag("hud_sound_arcs_overlay").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_cdda_zone_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_fps_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_top_telemetry_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hud_cdda_speed_pill").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hud_wild_nearby_pill").assertDoesNotExist()
         composeTestRule.onNodeWithTag("hud_log_ticker")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-        assertTrue("Tapping compact log ticker must open Log/Vicinity drawer", openedLogDrawer)
-
-        // Expand top status telemetry bar to reveal speed, wind, and wildlife count pills
-        composeTestRule.onNodeWithTag("hud_top_telemetry_toggle")
-            .assertIsDisplayed()
-            .performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("hud_top_telemetry_details").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("hud_cdda_speed_pill").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("hud_wild_nearby_pill").assertIsDisplayed()
+        assertTrue("Tapping compact log ticker must open Message Log drawer", openedLogDrawer)
     }
 
     @Test
-    fun logAndVicinityDrawer_filtersLogAndDispatchesVicinityActions() {
-        val commands = mutableListOf<GameCommand>()
+    fun standaloneLogDrawer_filtersLogAndShowsNoticesWithoutVicinityTab() {
         val tac = CddaTacticalHudState(
+            armedC4Count = 2,
             logEntries = listOf(
                 TacticalLogEntry(1L, "D1 08:15", TacticalLogCategory.COMBAT, "Critically struck Wolf!"),
                 TacticalLogEntry(2L, "D1 08:14", TacticalLogCategory.LOOT, "Picked up Washboard"),
             ),
+        )
+        val hud = HudSnapshot(
+            loaded = true,
+            worldMode = WorldMode.TIME_FREEZE_DEBUG,
+            isHaulingCorpse = true,
+            hauledCorpseLabel = "Brute",
+            tacticalHud = tac,
+            slots = List(InventoryOps.TOTAL_SLOTS) { InventorySlot() },
+        )
+
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                CddaLogAndVicinityDrawer(
+                    hud = hud,
+                    onCommand = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("tab_vicinity_loot").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("log_active_notices_strip").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cdda_c4_armed_badge").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_hauling_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tactical_log_list").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("log_filter_combat")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Critically struck Wolf!").assertIsDisplayed()
+    }
+
+    @Test
+    fun mapDrawer_envStripAndVicinityTabRenderItemsAndMobs() {
+        val commands = mutableListOf<GameCommand>()
+        val tac = CddaTacticalHudState(
+            nearbyWildCount = 1,
             vicinityEntries = listOf(
                 VicinityEntry(
                     key = "drop_7",
@@ -136,17 +176,40 @@ class CddaLogAndHudUiRobolectricTest {
                     canButcher = true,
                 ),
             ),
+            nearbyMobs = listOf(
+                NearbyMobEntry(
+                    id = "z_1",
+                    name = "Zombie Brute",
+                    kindLabel = "CHASE",
+                    distanceMeters = 6.4f,
+                    cardinalDir = "NE",
+                    hpRatio = 0.72f,
+                    isHostile = true,
+                    accentHex = 0xFFEF4444,
+                ),
+                NearbyMobEntry(
+                    id = "w_2",
+                    name = "White-Tail Deer",
+                    kindLabel = "PREY",
+                    distanceMeters = 11.2f,
+                    cardinalDir = "W",
+                    hpRatio = 1f,
+                    isHostile = false,
+                    accentHex = 0xFFA3E635,
+                ),
+            ),
         )
         val hud = HudSnapshot(
             loaded = true,
             worldMode = WorldMode.TIME_FREEZE_DEBUG,
+            nearMinifridgePowered = true,
             tacticalHud = tac,
             slots = List(InventoryOps.TOTAL_SLOTS) { InventorySlot() },
         )
 
         composeTestRule.setContent {
             VoidCraftTheme {
-                CddaLogAndVicinityDrawer(
+                TacticalOvermapDrawer(
                     hud = hud,
                     onCommand = { commands.add(it) },
                 )
@@ -154,20 +217,22 @@ class CddaLogAndHudUiRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        // Log tab active by default; filter to Combat only
-        composeTestRule.onNodeWithTag("tactical_log_list").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("log_filter_combat")
+        // Environment & time strip visible on Map tab
+        composeTestRule.onNodeWithTag("overmap_env_strip").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_time_scale_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_weather_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_wind_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_wild_nearby_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_minifridge_cooling_badge").assertIsDisplayed()
+
+        // Switch to Vicinity tab and verify items + mobs + commands
+        composeTestRule.onNodeWithTag("tab_overmap_vicinity")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Critically struck Wolf!").assertIsDisplayed()
 
-        // Switch to Vicinity tab and trigger Take All + Butcher
-        composeTestRule.onNodeWithTag("tab_vicinity_loot")
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
-        composeTestRule.waitForIdle()
-
+        composeTestRule.onNodeWithTag("vicinity_mob_row_z_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("vicinity_mob_row_w_2").assertIsDisplayed()
         composeTestRule.onNodeWithTag("btn_vicinity_take_all")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
@@ -182,7 +247,7 @@ class CddaLogAndHudUiRobolectricTest {
     }
 
     @Test
-    fun medicalDrawer_rendersFilthyHygieneAndStimulantCardsAndDispatchesCommands() {
+    fun medicalDrawer_statusTabRendersHygieneStimulantsAndDispatchesCommands() {
         val commands = mutableListOf<GameCommand>()
         val tac = CddaTacticalHudState(
             filthyWornCount = 1,
@@ -217,6 +282,13 @@ class CddaLogAndHudUiRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
+        composeTestRule.onNodeWithTag("medical_tab_status")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("hud_thermal_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_stealth_pill").assertIsDisplayed()
         composeTestRule.onNodeWithTag("btn_wash_filthy_gear")
             .performScrollTo()
             .assertIsDisplayed()
@@ -236,5 +308,47 @@ class CddaLogAndHudUiRobolectricTest {
 
         assertTrue(commands.any { it is GameCommand.WashFilthyGarment })
         assertEquals(GameCommand.ConsumeStimulant(ItemId.BREWED_COFFEE), commands.last())
+    }
+
+    @Test
+    fun skillsDrawer_characterAndMartialArtsTabsShowMovedReadouts() {
+        val hud = HudSnapshot(
+            loaded = true,
+            worldMode = WorldMode.TIME_FREEZE_DEBUG,
+            cddaSpeed = 95,
+            cddaMoveCost = 110,
+            cddaMoveModeLabel = "WALK",
+            cddaClockLabel = "D2 09:30:00",
+            encumbrance = CddaEncumbranceHudState(overburdened = true),
+            tacticalHud = CddaTacticalHudState(
+                unlockedMartialArts = listOf(MartialArtStyleId.KRAV_MAGA),
+                activeMartialArt = MartialArtStyleId.KRAV_MAGA,
+                lastTechniqueLabel = "Feint",
+            ),
+        )
+
+        composeTestRule.setContent {
+            VoidCraftTheme {
+                SkillsOverlayContent(hud = hud)
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("skills_tab_character")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("character_armor_sheet")
+            .performScrollToNode(hasTestTag("character_movement_load_card"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("character_movement_load_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_cdda_speed_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_enc_warning_pill").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("skills_tab_martial_arts")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("hud_martial_art_pill").assertIsDisplayed()
     }
 }

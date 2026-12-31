@@ -34,6 +34,7 @@ internal object ProceduralAtlasZombieTextures {
         paintBrute(c)
         ProceduralAtlasMutantZombieTextures.paint(c)
         ProceduralAtlasCddaWildTextures.paint(c)
+        ProceduralAtlasCddaExpansionTextures.paint(c)
     }
 
     // -------------------------------------------------------------------------

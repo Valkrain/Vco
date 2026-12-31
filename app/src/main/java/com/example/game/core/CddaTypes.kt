@@ -194,8 +194,25 @@ object CddaTileId {
     const val WILD_MIGO_CARAPACE = 436
     const val WILD_MIGO_CREST = 437
     const val WILD_MIGO_WING = 438
+    // Skeletal Juggernaut apex bone-plated zombie textures (439..443)
+    const val ZOMBIE_JUGG_FACE = 439
+    const val ZOMBIE_JUGG_BONE = 440
+    const val ZOMBIE_JUGG_FLESH = 441
+    const val ZOMBIE_JUGG_PLATE = 442
+    const val ZOMBIE_JUGG_PANTS = 443
+    // Homestead Metalwork Station textures (444..451)
+    const val CHARCOAL_KILN_BODY = 444
+    const val CHARCOAL_KILN_TOP = 445
+    const val CHARCOAL_KILN_DOOR = 446
+    const val FORGE_BRICK = 447
+    const val FORGE_COALS = 448
+    const val FORGE_BELLOWS = 449
+    const val ANVIL_IRON = 450
+    const val ANVIL_STUMP = 451
+    // Insulated rubber gear swatch (452)
+    const val RUBBER_HAZARD_SWATCH = 452
     const val FIRST = 256
-    const val LAST = 438
+    const val LAST = 452
 }
 
 /** Content scope separates fantasy Skyblock/Survival content from grounded CDDA urban content. */

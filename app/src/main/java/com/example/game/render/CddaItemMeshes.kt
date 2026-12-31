@@ -1,5 +1,6 @@
 package com.example.game.render
 
+import com.example.game.core.CddaTileId
 import com.example.game.core.ItemDef
 import com.example.game.core.ItemId
 import com.example.game.core.TileId
@@ -103,6 +104,19 @@ internal object CddaItemMeshes {
             ItemId.BREWED_COFFEE,
             ItemId.ENERGY_DRINK,
             ItemId.COMBAT_STIM_INJECTOR,
+            ItemId.RUBBER_BOOTS,
+            ItemId.INSULATED_GLOVES,
+            ItemId.HAZMAT_SUIT,
+            ItemId.BROADHEAD_ARROW,
+            ItemId.FIRE_ARROW,
+            ItemId.BROADHEAD_ARROWHEAD,
+            ItemId.THROWING_KNIFE,
+            ItemId.STEEL_JAVELIN,
+            ItemId.CHARCOAL_FUEL,
+            ItemId.STEEL_ARMOR_PLATE,
+            ItemId.CHARCOAL_KILN_KIT,
+            ItemId.MAKESHIFT_FORGE_KIT,
+            ItemId.IRON_ANVIL_KIT,
             -> true
             else -> CddaGearAndTechMeshes.hasCustomMesh(id)
         }
@@ -117,6 +131,10 @@ internal object CddaItemMeshes {
         ItemId.SURVIVAL_LONGBOW,
         ItemId.COMPOUND_CROSSBOW,
         ItemId.WOOD_ARROW,
+        ItemId.BROADHEAD_ARROW,
+        ItemId.FIRE_ARROW,
+        ItemId.THROWING_KNIFE,
+        ItemId.STEEL_JAVELIN,
         ItemId.STEEL_BOLT,
         -> ViewmodelBuilder.GripStyle.SHAFT
         ItemId.CDDA_CAMPFIRE,
@@ -130,6 +148,9 @@ internal object CddaItemMeshes {
         ItemId.ITEM_RAIN_FUNNEL,
         ItemId.ITEM_SMOKING_RACK,
         ItemId.ITEM_BUTCHER_RACK,
+        ItemId.CHARCOAL_KILN_KIT,
+        ItemId.MAKESHIFT_FORGE_KIT,
+        ItemId.IRON_ANVIL_KIT,
         -> ViewmodelBuilder.GripStyle.BLOCK
         else -> ViewmodelBuilder.GripStyle.PALM
     }
@@ -704,6 +725,72 @@ internal object CddaItemMeshes {
                 rbox(b, 0.06f, 0.14f, 0f, 0.075f, 0.07f, 0.075f, 0f, 0f, -24f, crimson)
                 rbox(b, -0.01f, -0.01f, 0f, 0.072f, 0.11f, 0.072f, 0f, 0f, -24f, TileId.SWATCH_GOLD, 0.45f)
                 rbox(b, -0.065f, -0.15f, 0f, 0.03f, 0.07f, 0.03f, 0f, 0f, -24f, iron)
+            }
+            ItemId.RUBBER_BOOTS -> {
+                box(b, -0.08f, -0.02f, 0f, 0.13f, 0.24f, 0.13f, CddaTileId.RUBBER_HAZARD_SWATCH)
+                box(b, -0.08f, -0.11f, 0.05f, 0.13f, 0.09f, 0.22f, CddaTileId.RUBBER_HAZARD_SWATCH)
+                box(b, 0.08f, -0.02f, 0f, 0.13f, 0.24f, 0.13f, CddaTileId.RUBBER_HAZARD_SWATCH)
+                box(b, 0.08f, -0.11f, 0.05f, 0.13f, 0.09f, 0.22f, CddaTileId.RUBBER_HAZARD_SWATCH)
+                box(b, -0.08f, -0.15f, 0.04f, 0.14f, 0.03f, 0.23f, iron)
+                box(b, 0.08f, -0.15f, 0.04f, 0.14f, 0.03f, 0.23f, iron)
+            }
+            ItemId.INSULATED_GLOVES -> {
+                box(b, -0.08f, 0.02f, 0f, 0.12f, 0.20f, 0.08f, CddaTileId.RUBBER_HAZARD_SWATCH)
+                box(b, 0.08f, 0.02f, 0f, 0.12f, 0.20f, 0.08f, CddaTileId.RUBBER_HAZARD_SWATCH)
+                box(b, -0.08f, -0.10f, 0f, 0.13f, 0.09f, 0.09f, crimson)
+                box(b, 0.08f, -0.10f, 0f, 0.13f, 0.09f, 0.09f, crimson)
+            }
+            ItemId.HAZMAT_SUIT -> {
+                box(b, 0f, -0.02f, 0f, 0.28f, 0.34f, 0.16f, CddaTileId.RUBBER_HAZARD_SWATCH)
+                box(b, 0f, 0.16f, 0f, 0.18f, 0.14f, 0.16f, CddaTileId.RUBBER_HAZARD_SWATCH)
+                box(b, 0f, 0.16f, 0.085f, 0.12f, 0.07f, 0.02f, TileId.SWATCH_DIAMOND, 0.35f)
+            }
+            ItemId.BROADHEAD_ARROW -> {
+                box(b, 0f, 0f, 0f, 0.03f, 0.56f, 0.03f, wood)
+                box(b, 0f, 0.29f, 0f, 0.11f, 0.11f, 0.04f, crimson, 0.25f)
+                box(b, 0f, -0.24f, 0f, 0.09f, 0.10f, 0.02f, TileId.SNOW)
+            }
+            ItemId.FIRE_ARROW -> {
+                box(b, 0f, 0f, 0f, 0.03f, 0.56f, 0.03f, wood)
+                box(b, 0f, 0.29f, 0f, 0.10f, 0.12f, 0.10f, TileId.SWATCH_FIRE, 0.92f)
+                box(b, 0f, -0.24f, 0f, 0.09f, 0.10f, 0.02f, TileId.SWATCH_GOLD)
+            }
+            ItemId.BROADHEAD_ARROWHEAD -> {
+                box(b, 0f, 0.04f, 0f, 0.14f, 0.16f, 0.035f, steel, 0.2f)
+                box(b, 0f, -0.09f, 0f, 0.04f, 0.12f, 0.04f, iron)
+            }
+            ItemId.THROWING_KNIFE -> {
+                box(b, 0f, 0.08f, 0f, 0.055f, 0.26f, 0.025f, steel, 0.25f)
+                box(b, 0f, -0.05f, 0f, 0.09f, 0.03f, 0.045f, iron)
+                box(b, 0f, -0.14f, 0f, 0.04f, 0.15f, 0.035f, leather)
+            }
+            ItemId.STEEL_JAVELIN -> {
+                box(b, 0f, 0f, 0f, 0.04f, 0.72f, 0.04f, wood)
+                box(b, 0f, 0.40f, 0f, 0.08f, 0.18f, 0.04f, steel, 0.22f)
+                box(b, 0f, -0.10f, 0f, 0.055f, 0.10f, 0.055f, brass)
+            }
+            ItemId.CHARCOAL_FUEL -> {
+                box(b, -0.06f, -0.03f, 0f, 0.14f, 0.12f, 0.13f, iron)
+                box(b, 0.07f, -0.01f, 0.02f, 0.13f, 0.14f, 0.12f, iron)
+                box(b, 0f, 0.06f, -0.02f, 0.11f, 0.09f, 0.10f, TileId.SWATCH_FIRE, 0.35f)
+            }
+            ItemId.STEEL_ARMOR_PLATE -> {
+                box(b, 0f, 0f, 0f, 0.26f, 0.32f, 0.05f, steel, 0.15f)
+                box(b, 0f, 0f, 0.028f, 0.20f, 0.24f, 0.015f, iron)
+            }
+            ItemId.CHARCOAL_KILN_KIT -> {
+                box(b, 0f, -0.04f, 0f, 0.36f, 0.24f, 0.36f, CddaTileId.CHARCOAL_KILN_BODY)
+                box(b, 0f, 0.12f, 0f, 0.24f, 0.12f, 0.24f, CddaTileId.CHARCOAL_KILN_TOP)
+                box(b, 0f, -0.06f, 0.19f, 0.14f, 0.14f, 0.04f, CddaTileId.CHARCOAL_KILN_DOOR)
+            }
+            ItemId.MAKESHIFT_FORGE_KIT -> {
+                box(b, 0f, -0.06f, 0f, 0.38f, 0.18f, 0.34f, CddaTileId.FORGE_BRICK)
+                box(b, 0f, 0.06f, 0f, 0.24f, 0.08f, 0.22f, CddaTileId.FORGE_COALS, 0.72f)
+            }
+            ItemId.IRON_ANVIL_KIT -> {
+                box(b, 0f, -0.10f, 0f, 0.24f, 0.18f, 0.24f, CddaTileId.ANVIL_STUMP)
+                box(b, 0f, 0.03f, 0f, 0.22f, 0.10f, 0.16f, CddaTileId.ANVIL_IRON)
+                box(b, 0.03f, 0.11f, 0f, 0.34f, 0.08f, 0.16f, CddaTileId.ANVIL_IRON)
             }
         }
     }

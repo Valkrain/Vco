@@ -128,6 +128,11 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.cddaFuelFixtures.clear()
         sim.cddaMetabolism.reset()
         sim.cddaPreservation.reset()
+        sim.cddaMetalwork.clear()
+        sim.lodgedProjectiles.clear()
+        sim.activeMetalworkCoord = null
+        sim.isAimingThrow = false
+        sim.throwPreviewArc = null
         sim.cddaFireAndSmoke.reset()
         sim.world.litWorklightCoords = emptySet()
         sim.world.darkenedLightCoords = emptySet()
@@ -505,6 +510,17 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.cddaPowerGrid.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "GRID"))
             sim.cddaMetabolism.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "METB"))
             sim.cddaPreservation.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "PRES"))
+            sim.cddaMetalwork.decode(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "MW"))
+            for (st in sim.cddaMetalwork.stations) {
+                if (sim.world.inBounds(st.x, st.y, st.z)) {
+                    sim.blockStates[GrowthNode.packCoord(st.x, st.y, st.z)] = st.kind.blockState
+                }
+            }
+            com.example.game.core.CddaBallisticsAndThrowing.deserializeLodged(
+                com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "LODG"),
+                sim.lodgedProjectiles,
+                nextId = { sim.nextLodgedId++ },
+            )
             sim.cddaFireAndSmoke.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "FIRE"))
             sim.world.litWorklightCoords = emptySet()
             sim.syncWorklightLighting()
@@ -569,6 +585,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.cddaFuelFixtures.clear()
             sim.cddaMetabolism.reset()
             sim.cddaPreservation.reset()
+            sim.cddaMetalwork.clear()
+            sim.lodgedProjectiles.clear()
             sim.cddaFireAndSmoke.reset()
             sim.world.litWorklightCoords = emptySet()
             sim.world.darkenedLightCoords = emptySet()
@@ -1022,6 +1040,8 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 trapsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaTraps.serialize() else "",
                 metabolismBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaMetabolism.serialize() else "",
                 preservationBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaPreservation.serialize() else "",
+                metalworkBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaMetalwork.encode() else "",
+                lodgedBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) com.example.game.core.CddaBallisticsAndThrowing.serializeLodged(sim.lodgedProjectiles) else "",
                 fireBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaFireAndSmoke.serialize() else "",
                 craftQueueBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaCraftQueue.encode() else "",
                 pausedCraftBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) sim.cddaCraftQueue.encodePaused() else "",
@@ -1333,6 +1353,24 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                         } ?: "",
                         stimulantHud = sim.wildHygieneHandler.stimulantState.hudSnapshot(sim.slots),
                         nearbyWildCount = sim.wildHygieneHandler.wildEntities.count { !it.isDead },
+                        nearbyMobs = buildNearbyMobsSnapshot(sim),
+                        hasNearbyThreat = sim.cddaSurvival.grabbedTimer > 0f ||
+                            sim.zombieAndStealthSystem.zombies.any { z ->
+                                val dx = z.x - sim.playerX
+                                val dy = z.y - sim.playerY
+                                val dz = z.z - sim.playerZ
+                                dx * dx + dz * dz <= 20.25f && kotlin.math.abs(dy) < 3.0f
+                            } ||
+                            sim.wildHygieneHandler.wildEntities.any { w ->
+                                !w.isDead &&
+                                    w.species.disposition != com.example.game.core.WildDisposition.PREY &&
+                                    run {
+                                        val dx = w.x - sim.playerX
+                                        val dy = w.y - sim.playerY
+                                        val dz = w.z - sim.playerZ
+                                        dx * dx + dz * dz <= 20.25f && kotlin.math.abs(dy) < 3.0f
+                                    }
+                            },
                     )
                 } else {
                     com.example.game.core.CddaTacticalHudState()
@@ -1481,6 +1519,33 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                     )
                     found?.second ?: 0f
                 } else 0f,
+                selectedBowAmmo = sim.selectedBowAmmo,
+                bowAmmoCount = if (isCddaMode) {
+                    val held = sim.slots[sim.selectedHotbarIndex]
+                    if (held.itemId == ItemId.COMPOUND_CROSSBOW) {
+                        InventoryOps.countOf(sim.slots, ItemId.STEEL_BOLT)
+                    } else {
+                        InventoryOps.countOf(sim.slots, sim.selectedBowAmmo.itemId)
+                    }
+                } else 0,
+                isAimingThrow = sim.isAimingThrow,
+                nearbyLodgedCount = if (isCddaMode) sim.lodgedProjectiles.count { lp ->
+                    val dx = lp.x - sim.playerX; val dz = lp.z - sim.playerZ
+                    dx * dx + dz * dz <= 3.6f * 3.6f
+                } else 0,
+                nearestLodgedLabel = if (isCddaMode) {
+                    sim.nearestLodgedProjectile()?.let { ItemRegistry.nameOf(it.itemId) }.orEmpty()
+                } else "",
+                waypointBearing = if (isCddaMode) {
+                    sim.overmapState.computeWaypointBearing(sim.playerX, sim.playerZ, sim.yaw)
+                } else null,
+                activeMetalwork = if (isCddaMode) {
+                    sim.activeMetalworkCoord?.let { coord ->
+                        sim.cddaMetalwork.stationAt(coord.x, coord.y, coord.z)?.let { st ->
+                            sim.cddaMetalwork.toHudSnapshot(st, sim.slots)
+                        }
+                    }
+                } else null,
             ),
         )
     }
@@ -1527,5 +1592,63 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             out.add(com.example.game.core.ContainerCoord(x, y, z))
         }
         return out
+    }
+
+    private fun buildNearbyMobsSnapshot(sim: GameSimulation): List<com.example.game.core.NearbyMobEntry> {
+        val maxDistSq = 24f * 24f
+        val list = ArrayList<com.example.game.core.NearbyMobEntry>()
+        val px = sim.playerX
+        val py = sim.playerY
+        val pz = sim.playerZ
+
+        for (z in sim.zombieAndStealthSystem.zombies) {
+            if (z.hp <= 0f) continue
+            val dx = z.x - px
+            val dy = z.y - py
+            val dz = z.z - pz
+            val dSq = dx * dx + dz * dz
+            if (dSq > maxDistSq || kotlin.math.abs(dy) >= 6f) continue
+            val dist = kotlin.math.sqrt(dSq)
+            val ratio = (z.hp / z.variant.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            list.add(
+                com.example.game.core.NearbyMobEntry(
+                    id = "z_${z.id}",
+                    name = z.variant.label,
+                    kindLabel = z.aiState.name.replace('_', ' '),
+                    distanceMeters = dist,
+                    cardinalDir = com.example.game.core.CddaDirectionalSoundTracker.cardinalDirection(px, pz, z.x, z.z),
+                    hpRatio = ratio,
+                    isHostile = true,
+                    accentHex = z.variant.accentHex,
+                ),
+            )
+        }
+
+        for (w in sim.wildHygieneHandler.wildEntities) {
+            if (w.isDead) continue
+            val dx = w.x - px
+            val dy = w.y - py
+            val dz = w.z - pz
+            val dSq = dx * dx + dz * dz
+            if (dSq > maxDistSq || kotlin.math.abs(dy) >= 6f) continue
+            val dist = kotlin.math.sqrt(dSq)
+            val ratio = (w.hp / w.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            val isHostile = w.species.disposition != com.example.game.core.WildDisposition.PREY
+            list.add(
+                com.example.game.core.NearbyMobEntry(
+                    id = "w_${w.id}",
+                    name = w.species.label,
+                    kindLabel = w.species.disposition.name,
+                    distanceMeters = dist,
+                    cardinalDir = com.example.game.core.CddaDirectionalSoundTracker.cardinalDirection(px, pz, w.x, w.z),
+                    hpRatio = ratio,
+                    isHostile = isHostile,
+                    accentHex = w.species.accentHex,
+                ),
+            )
+        }
+
+        list.sortBy { it.distanceMeters }
+        return if (list.size <= 24) list else list.subList(0, 24)
     }
 }

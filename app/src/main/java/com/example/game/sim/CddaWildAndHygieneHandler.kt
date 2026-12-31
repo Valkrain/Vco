@@ -322,7 +322,7 @@ class CddaWildAndHygieneHandler(
             ItemId.LEATHER_JACKET,
             ItemId.TACTICAL_GLOVES,
         )
-        val itemId = pool[sim.rng.nextInt(pool.size)]
+        val itemId = pool[wildRng.nextInt(pool.size)]
         sim.spawnLootDrop(x, y + 0.42f, z, itemId, 1, enchant = CddaClothingAndArmor.FILTHY_BIT)
         log(TacticalLogCategory.LOOT, "Zombie dropped Filthy ${ItemRegistry.nameOf(itemId)}", 0xFF84CC16)
     }
@@ -574,9 +574,9 @@ class CddaWildAndHygieneHandler(
                 e.mimicCooldown = 3.2f
                 emitDirectionalSound(e.x, e.z, 26f, SoundArcCategory.WILDLIFE_OR_BUZZ, "Giant Wasp buzzing", 1.8f)
             } else if (e.species == CddaWildSpecies.MI_GO && distP < 26f && e.mimicCooldown <= 0f) {
-                e.mimicCooldown = 7.5f + sim.rng.nextFloat() * 4.5f
+                e.mimicCooldown = 7.5f + wildRng.nextFloat() * 4.5f
                 e.mimicGlowAnim = 1f
-                val phrase = CddaWildRules.MIGO_MIMIC_PHRASES[sim.rng.nextInt(CddaWildRules.MIGO_MIMIC_PHRASES.size)]
+                val phrase = CddaWildRules.MIGO_MIMIC_PHRASES[wildRng.nextInt(CddaWildRules.MIGO_MIMIC_PHRASES.size)]
                 emitDirectionalSound(e.x, e.z, 38f, SoundArcCategory.MIGO_MIMICRY, "Mi-Go mimicry: $phrase", 2.8f, alsoLog = true)
             } else {
                 e.mimicCooldown = (e.mimicCooldown - dt).coerceAtLeast(0f)
@@ -616,9 +616,9 @@ class CddaWildAndHygieneHandler(
                     } else {
                         e.wanderTimer -= dt
                         if (e.wanderTimer <= 0f) {
-                            e.wanderTimer = 3f + sim.rng.nextFloat() * 4f
-                            e.aiState = if (sim.rng.nextFloat() < 0.55f) WildAiState.GRAZING else WildAiState.WANDER
-                            e.wanderAngle = sim.rng.nextFloat() * (2f * PI.toFloat())
+                            e.wanderTimer = 3f + wildRng.nextFloat() * 4f
+                            e.aiState = if (wildRng.nextFloat() < 0.55f) WildAiState.GRAZING else WildAiState.WANDER
+                            e.wanderAngle = wildRng.nextFloat() * (2f * PI.toFloat())
                         }
                         if (e.aiState == WildAiState.GRAZING) {
                             e.grazeTimer += dt
@@ -728,8 +728,8 @@ class CddaWildAndHygieneHandler(
         e.aiState = WildAiState.WANDER
         e.wanderTimer -= dt
         if (e.wanderTimer <= 0f) {
-            e.wanderTimer = 2.5f + sim.rng.nextFloat() * 3.5f
-            e.wanderAngle = sim.rng.nextFloat() * (2f * PI.toFloat())
+            e.wanderTimer = 2.5f + wildRng.nextFloat() * 3.5f
+            e.wanderAngle = wildRng.nextFloat() * (2f * PI.toFloat())
         }
     }
 
@@ -764,10 +764,10 @@ class CddaWildAndHygieneHandler(
     private fun performWildAttackOnPlayer(e: CddaWildEntity) {
         e.attackCooldown = e.species.attackCooldown
         e.attackAnim = 1f
-        val zone = LimbZone.entries[sim.rng.nextInt(LimbZone.entries.size)]
+        val zone = LimbZone.entries[wildRng.nextInt(LimbZone.entries.size)]
         sim.cddaSurvival.applyLimbDamage(
             rawDamage = e.species.attackDamage,
-            rng = sim.rng,
+            rng = wildRng,
             forcedLimb = zone,
             bleedChance = e.species.bleedChance,
             heavyBleedChance = if (e.species == CddaWildSpecies.MI_GO) e.species.bleedChance * 0.6f else 0.08f,

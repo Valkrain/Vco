@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,12 +30,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -51,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -66,13 +74,18 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.game.core.GameCommand
 import com.example.game.core.HudSnapshot
+import com.example.game.core.NearbyMobEntry
 import com.example.game.core.OvermapBlueprint
+import com.example.game.core.OvermapFilterMode
+import com.example.game.core.OvermapPinPreset
 import com.example.game.core.OvermapSectorKey
 import com.example.game.core.OvermapSpecialKind
 import com.example.game.core.OvermapTile
 import com.example.game.core.OvermapVisibility
 import com.example.game.core.OvermapZTier
+import com.example.game.core.TimeFreezeState
 import com.example.game.core.UrbanDistrict
+import com.example.game.core.VicinityEntry
 import com.example.ui.theme.ArcaneAmethyst
 import com.example.ui.theme.CrispIvory
 import com.example.ui.theme.MutedMist
@@ -92,7 +105,10 @@ internal fun TacticalOvermapDrawer(
     onCommand: (GameCommand) -> Unit,
 ) {
     val overmap = hud.overmap
+    val tac = hud.tacticalHud
+    var activeTab by remember { mutableStateOf("MAP") }
     var activeTier by remember { mutableStateOf(overmap.currentZTier) }
+    var filterMode by remember { mutableStateOf(OvermapFilterMode.ALL) }
     var centerOmX by remember { mutableIntStateOf(overmap.currentOmX) }
     var centerOmZ by remember { mutableIntStateOf(overmap.currentOmZ) }
     var selectedOmX by remember { mutableIntStateOf(overmap.currentOmX) }
@@ -115,12 +131,100 @@ internal fun TacticalOvermapDrawer(
         }
     }
 
+    val totalVicinityCount = tac.vicinityEntries.size + tac.nearbyMobs.size
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .testTag("tactical_overmap_drawer"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // Top-level Map / Vicinity tabs (48.dp touch targets)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val mapSelected = activeTab == "MAP"
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (mapSelected) Color(0xFF38BDF8).copy(alpha = 0.22f) else ObsidianSlateDeep)
+                    .border(
+                        if (mapSelected) 1.5.dp else 1.dp,
+                        if (mapSelected) Color(0xFF38BDF8) else SteelBorder,
+                        RoundedCornerShape(8.dp),
+                    )
+                    .testTag("tab_overmap_map")
+                    .clickable { activeTab = "MAP" }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.Explore,
+                    contentDescription = null,
+                    tint = if (mapSelected) Color(0xFF38BDF8) else MutedMist,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.overmap_tab_map),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (mapSelected) Color(0xFF38BDF8) else CrispIvory,
+                    fontWeight = if (mapSelected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+            val vicSelected = activeTab == "VICINITY"
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (vicSelected) SolarGold.copy(alpha = 0.22f) else ObsidianSlateDeep)
+                    .border(
+                        if (vicSelected) 1.5.dp else 1.dp,
+                        if (vicSelected) SolarGold else SteelBorder,
+                        RoundedCornerShape(8.dp),
+                    )
+                    .testTag("tab_overmap_vicinity")
+                    .clickable { activeTab = "VICINITY" }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.Inventory2,
+                    contentDescription = null,
+                    tint = if (vicSelected) SolarGold else MutedMist,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.overmap_tab_vicinity, totalVicinityCount),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (vicSelected) SolarGold else CrispIvory,
+                    fontWeight = if (vicSelected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (activeTab == "VICINITY") {
+            OvermapVicinityTabBody(
+                items = tac.vicinityEntries,
+                mobs = tac.nearbyMobs,
+                onCommand = onCommand,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            )
+            return@Column
+        }
+
         // Header strip: current sector, explored counts, Center button
         Row(
             modifier = Modifier
@@ -231,6 +335,42 @@ internal fun TacticalOvermapDrawer(
             }
         }
 
+        // Filter Mode Chips
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OvermapFilterMode.entries.forEach { mode ->
+                val selected = filterMode == mode
+                val labelRes = when (mode) {
+                    OvermapFilterMode.ALL -> R.string.overmap_filter_all
+                    OvermapFilterMode.VISITED -> R.string.overmap_filter_visited
+                    OvermapFilterMode.CLEARED -> R.string.overmap_filter_cleared
+                    OvermapFilterMode.NOTES -> R.string.overmap_filter_notes
+                }
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) SolarGold.copy(alpha = 0.22f) else ObsidianSlateDeep)
+                        .border(1.dp, if (selected) SolarGold else SteelBorder, RoundedCornerShape(8.dp))
+                        .testTag("btn_overmap_filter_${mode.name.lowercase()}")
+                        .clickable { filterMode = mode }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(labelRes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) SolarGold else MutedMist,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -245,6 +385,7 @@ internal fun TacticalOvermapDrawer(
                     OvermapGridSection(
                         hud = hud,
                         activeTier = activeTier,
+                        filterMode = filterMode,
                         centerOmX = centerOmX,
                         centerOmZ = centerOmZ,
                         selectedOmX = selectedOmX,
@@ -286,6 +427,7 @@ internal fun TacticalOvermapDrawer(
                     OvermapGridSection(
                         hud = hud,
                         activeTier = activeTier,
+                        filterMode = filterMode,
                         centerOmX = centerOmX,
                         centerOmZ = centerOmZ,
                         selectedOmX = selectedOmX,
@@ -316,10 +458,437 @@ internal fun TacticalOvermapDrawer(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OvermapEnvironmentStrip(hud: HudSnapshot) {
+    val w = hud.weather
+    val tac = hud.tacticalHud
+    val (pillRes, pillBg, pillFg) = when (hud.timeFreezeState) {
+        TimeFreezeState.FROZEN -> Triple(R.string.hud_time_frozen, Color(0xFF0C4A6E), Color(0xFFBAE6FD))
+        TimeFreezeState.WAIT -> Triple(R.string.hud_time_wait, SolarGold, ObsidianSlateDeep)
+        TimeFreezeState.AIR -> Triple(R.string.hud_time_air, ArcaneAmethyst, CrispIvory)
+        TimeFreezeState.ACTION -> Triple(R.string.hud_time_action, VoidEmerald, ObsidianSlateDeep)
+        TimeFreezeState.FLOW, TimeFreezeState.NONE -> Triple(R.string.hud_time_flow, VoidEmerald, ObsidianSlateDeep)
+    }
+    val weatherAccent = Color(w.weather.accentHex)
+    val microTag = when {
+        w.nearHeatSource -> stringResource(R.string.hud_weather_tag_fire)
+        w.isUnderground -> stringResource(R.string.hud_weather_tag_sub)
+        w.isSheltered -> stringResource(R.string.hud_weather_tag_shelter)
+        else -> ""
+    }
+    val weatherText = if (microTag.isNotEmpty()) {
+        stringResource(R.string.hud_weather_pill_tag, w.season.shortLabel, w.weather.shortLabel, w.feelsLikeTempC, microTag)
+    } else {
+        stringResource(R.string.hud_weather_pill, w.season.shortLabel, w.weather.shortLabel, w.feelsLikeTempC)
+    }
+
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.dp, SteelBorder, RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .testTag("overmap_env_strip"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier
+                .background(pillBg, RoundedCornerShape(4.dp))
+                .border(1.dp, if (hud.timeFreezeState == TimeFreezeState.FROZEN) Color(0xFF38BDF8) else Color.Transparent, RoundedCornerShape(4.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .testTag("hud_time_scale_pill"),
+        ) {
+            Icon(
+                Icons.Rounded.HourglassTop,
+                contentDescription = stringResource(R.string.hud_cd_time_scale),
+                tint = pillFg,
+                modifier = Modifier.size(11.dp),
+            )
+            Text(
+                text = stringResource(pillRes, hud.timeScale),
+                style = MaterialTheme.typography.labelSmall,
+                color = pillFg,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        Text(
+            text = weatherText,
+            style = MaterialTheme.typography.labelSmall,
+            color = weatherAccent,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .background(ObsidianSlatePanel, RoundedCornerShape(4.dp))
+                .border(1.dp, weatherAccent.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .testTag("hud_weather_pill"),
+        )
+        Text(
+            text = "${w.windDirectionLabel} ${w.windSpeedKmh} km/h",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFFBAE6FD),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .background(ObsidianSlatePanel, RoundedCornerShape(4.dp))
+                .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .testTag("hud_wind_pill"),
+        )
+        if (tac.nearbyWildCount > 0) {
+            Text(
+                text = stringResource(R.string.hud_wild_nearby_pill, tac.nearbyWildCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFFA3E635),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .background(ObsidianSlatePanel, RoundedCornerShape(4.dp))
+                    .border(1.dp, Color(0xFF84CC16).copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .testTag("hud_wild_nearby_pill"),
+            )
+        }
+        if (hud.animalCount > 0) {
+            Text(
+                text = "ANIMALS ×${hud.animalCount}",
+                style = MaterialTheme.typography.labelSmall,
+                color = VoidEmerald,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .background(ObsidianSlatePanel, RoundedCornerShape(4.dp))
+                    .border(1.dp, SteelBorder, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .testTag("hud_animal_count_pill"),
+            )
+        }
+        if (hud.nearMinifridgePowered) {
+            Text(
+                text = stringResource(R.string.overmap_env_cold_storage),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF38BDF8),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .background(ObsidianSlatePanel, RoundedCornerShape(4.dp))
+                    .border(1.dp, Color(0xFF38BDF8), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .testTag("hud_minifridge_cooling_badge"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OvermapVicinityTabBody(
+    items: List<VicinityEntry>,
+    mobs: List<NearbyMobEntry>,
+    onCommand: (GameCommand) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val takeableCount = remember(items) { items.count { it.canTake } }
+    BoxWithConstraints(modifier = modifier.testTag("overmap_vicinity_tab_body")) {
+        val wideLayout = maxWidth >= 560.dp
+        if (wideLayout) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                VicinityItemsColumn(
+                    items = items,
+                    takeableCount = takeableCount,
+                    onCommand = onCommand,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+                VicinityMobsColumn(
+                    mobs = mobs,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("overmap_vicinity_list"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                item(key = "hdr_items") {
+                    Text(
+                        text = stringResource(R.string.vicinity_items_header, items.size),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = SolarGold,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                if (takeableCount > 0) {
+                    item(key = "btn_take_all") {
+                        Button(
+                            onClick = { onCommand(GameCommand.PickupAllGroundDrops) },
+                            colors = ButtonDefaults.buttonColors(containerColor = VoidEmerald, contentColor = ObsidianSlateDeep),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_vicinity_take_all"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.vicinity_take_all, takeableCount),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+                if (items.isEmpty()) {
+                    item(key = "empty_items") {
+                        VicinityEmptyCard(
+                            title = stringResource(R.string.vicinity_empty_title),
+                            body = stringResource(R.string.vicinity_empty_body),
+                        )
+                    }
+                } else {
+                    items(items, key = { "item_${it.key}" }) { entry ->
+                        VicinityRowCard(entry = entry, onCommand = onCommand)
+                    }
+                }
+                item(key = "hdr_mobs") {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.vicinity_mobs_header, mobs.size),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color(0xFFFB7185),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                if (mobs.isEmpty()) {
+                    item(key = "empty_mobs") {
+                        VicinityEmptyCard(
+                            title = stringResource(R.string.vicinity_mobs_empty_title),
+                            body = stringResource(R.string.vicinity_mobs_empty_body),
+                        )
+                    }
+                } else {
+                    items(mobs, key = { "mob_${it.id}" }) { mob ->
+                        NearbyMobRowCard(mob = mob)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VicinityItemsColumn(
+    items: List<VicinityEntry>,
+    takeableCount: Int,
+    onCommand: (GameCommand) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.vicinity_items_header, items.size),
+            style = MaterialTheme.typography.labelLarge,
+            color = SolarGold,
+            fontWeight = FontWeight.Bold,
+        )
+        if (takeableCount > 0) {
+            Button(
+                onClick = { onCommand(GameCommand.PickupAllGroundDrops) },
+                colors = ButtonDefaults.buttonColors(containerColor = VoidEmerald, contentColor = ObsidianSlateDeep),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_vicinity_take_all"),
+            ) {
+                Text(
+                    text = stringResource(R.string.vicinity_take_all, takeableCount),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        if (items.isEmpty()) {
+            VicinityEmptyCard(
+                title = stringResource(R.string.vicinity_empty_title),
+                body = stringResource(R.string.vicinity_empty_body),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("vicinity_loot_list"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(items, key = { it.key }) { entry ->
+                    VicinityRowCard(entry = entry, onCommand = onCommand)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VicinityMobsColumn(
+    mobs: List<NearbyMobEntry>,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.vicinity_mobs_header, mobs.size),
+            style = MaterialTheme.typography.labelLarge,
+            color = Color(0xFFFB7185),
+            fontWeight = FontWeight.Bold,
+        )
+        if (mobs.isEmpty()) {
+            VicinityEmptyCard(
+                title = stringResource(R.string.vicinity_mobs_empty_title),
+                body = stringResource(R.string.vicinity_mobs_empty_body),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("vicinity_mobs_list"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(mobs, key = { it.id }) { mob ->
+                    NearbyMobRowCard(mob = mob)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VicinityEmptyCard(
+    title: String,
+    body: String,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.dp, SteelBorder, RoundedCornerShape(8.dp))
+            .padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(text = title, style = MaterialTheme.typography.titleSmall, color = CrispIvory)
+        Text(text = body, style = MaterialTheme.typography.labelSmall, color = MutedMist)
+    }
+}
+
+@Composable
+private fun NearbyMobRowCard(mob: NearbyMobEntry) {
+    val accent = Color(mob.accentHex)
+    val badgeColor = if (mob.isHostile) Color(0xFFFB7185) else Color(0xFFA3E635)
+    val badgeText = stringResource(
+        if (mob.isHostile) R.string.vicinity_mob_hostile else R.string.vicinity_mob_wildlife,
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+            .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag("vicinity_mob_row_${mob.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            imageVector = if (mob.isHostile) Icons.Rounded.Warning else Icons.Rounded.Pets,
+            contentDescription = badgeText,
+            tint = accent,
+            modifier = Modifier.size(22.dp),
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = mob.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = CrispIvory,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.vicinity_mob_distance, mob.distanceMeters, mob.cardinalDir),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SolarGold,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ObsidianSlateDeep,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .background(badgeColor, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+                Text(
+                    text = mob.kindLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedMist,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFF0F172A)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(mob.hpRatio.coerceIn(0f, 1f))
+                        .background(accent, RoundedCornerShape(2.dp)),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun OvermapGridSection(
     hud: HudSnapshot,
     activeTier: OvermapZTier,
+    filterMode: OvermapFilterMode,
     centerOmX: Int,
     centerOmZ: Int,
     selectedOmX: Int,
@@ -410,6 +979,12 @@ private fun OvermapGridSection(
                         val note = overmap.notes.find {
                             it.omX == tile.omX && it.omZ == tile.omZ && it.zTier == activeTier
                         }
+                        val matchesFilter = when (filterMode) {
+                            OvermapFilterMode.ALL -> true
+                            OvermapFilterMode.VISITED -> vis == OvermapVisibility.VISITED
+                            OvermapFilterMode.CLEARED -> note?.isCleared == true
+                            OvermapFilterMode.NOTES -> note != null
+                        }
 
                         OvermapSectorCell(
                             tile = tile,
@@ -421,6 +996,8 @@ private fun OvermapGridSection(
                             isSelected = isSelected,
                             isWaypoint = isWaypoint,
                             noteAccentHex = note?.accentHex,
+                            isCleared = note?.isCleared == true,
+                            dimmedByFilter = !matchesFilter && !isPlayerHere,
                             onClick = { onSelectTile(tile.omX, tile.omZ) },
                             modifier = Modifier.weight(1f),
                         )
@@ -471,6 +1048,8 @@ private fun OvermapSectorCell(
     isSelected: Boolean,
     isWaypoint: Boolean,
     noteAccentHex: Long?,
+    isCleared: Boolean,
+    dimmedByFilter: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -479,6 +1058,7 @@ private fun OvermapSectorCell(
         isSelected -> CrispIvory
         isWaypoint -> Color(0xFF38BDF8)
         isPlayerHere -> VoidEmerald
+        isCleared -> VoidEmerald.copy(alpha = 0.72f)
         isPlayerColumn -> VoidEmerald.copy(alpha = 0.55f)
         else -> Color(0xFF1F2937)
     }
@@ -497,6 +1077,7 @@ private fun OvermapSectorCell(
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
+            .alpha(if (dimmedByFilter) 0.24f else 1f)
             .clip(RoundedCornerShape(4.dp))
             .background(bgColor)
             .border(borderWidth, borderColor, RoundedCornerShape(4.dp))
@@ -601,6 +1182,18 @@ private fun OvermapSectorCell(
             }
         }
 
+        if (isCleared) {
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = VoidEmerald,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(2.dp)
+                    .size(11.dp),
+            )
+        }
+
         if (codeLabel.isNotEmpty() && !isPlayerHere) {
             Text(
                 text = codeLabel,
@@ -657,6 +1250,7 @@ private fun OvermapInspectorSection(
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        OvermapEnvironmentStrip(hud = hud)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -813,41 +1407,78 @@ private fun OvermapInspectorSection(
                 .testTag("input_overmap_note"),
         )
 
-        val quickTags = listOf(
-            stringResource(R.string.overmap_tag_safe) to 0xFF34D399L,
-            stringResource(R.string.overmap_tag_loot) to 0xFFF59E0BL,
-            stringResource(R.string.overmap_tag_danger) to 0xFFEF4444L,
-            stringResource(R.string.overmap_tag_base) to 0xFF38BDF8L,
-        )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            quickTags.forEach { (tagText, hex) ->
+            OvermapPinPreset.entries.forEach { preset ->
+                val labelRes = when (preset) {
+                    OvermapPinPreset.SAFEHOUSE -> R.string.overmap_preset_safehouse
+                    OvermapPinPreset.LOOTED -> R.string.overmap_preset_looted
+                    OvermapPinPreset.HORDE -> R.string.overmap_preset_horde
+                    OvermapPinPreset.LAB -> R.string.overmap_preset_lab
+                    OvermapPinPreset.WATER -> R.string.overmap_preset_water
+                }
+                val presetLabel = stringResource(labelRes)
+                val hex = preset.accentHex
+                val isSelectedPreset = existingNote?.presetCode.equals(preset.code, ignoreCase = true)
                 Box(
                     modifier = Modifier
                         .height(48.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(ObsidianSlatePanel)
-                        .border(1.dp, Color(hex).copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+                        .background(if (isSelectedPreset) Color(hex).copy(alpha = 0.22f) else ObsidianSlatePanel)
+                        .border(
+                            if (isSelectedPreset) 1.75.dp else 1.dp,
+                            Color(hex).copy(alpha = if (isSelectedPreset) 1f else 0.7f),
+                            RoundedCornerShape(6.dp),
+                        )
+                        .testTag("btn_overmap_preset_${preset.code.lowercase()}")
                         .clickable {
-                            onNoteDraftChange(tagText)
+                            onNoteDraftChange(presetLabel)
                             onCommand(
                                 GameCommand.AddOvermapNote(
                                     omX = selectedOmX,
                                     omZ = selectedOmZ,
                                     zTier = activeTier,
-                                    label = tagText,
+                                    label = presetLabel,
                                     accentHex = hex,
+                                    presetCode = preset.code,
+                                    isCleared = existingNote?.isCleared == true,
                                 ),
                             )
                         }
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(tagText, style = MaterialTheme.typography.labelSmall, color = Color(hex), fontWeight = FontWeight.Bold)
+                    Text(presetLabel, style = MaterialTheme.typography.labelSmall, color = Color(hex), fontWeight = FontWeight.Bold)
                 }
             }
+        }
+
+        // Toggle sector cleared status
+        val isSectorCleared = existingNote?.isCleared == true
+        OutlinedButton(
+            onClick = {
+                onCommand(GameCommand.ToggleOvermapCleared(selectedOmX, selectedOmZ, activeTier))
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("btn_overmap_toggle_cleared"),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = if (isSectorCleared) VoidEmerald else MutedMist,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = stringResource(if (isSectorCleared) R.string.overmap_unmark_cleared else R.string.overmap_mark_cleared),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (isSectorCleared) VoidEmerald else CrispIvory,
+                fontWeight = FontWeight.Bold,
+            )
         }
 
         Row(

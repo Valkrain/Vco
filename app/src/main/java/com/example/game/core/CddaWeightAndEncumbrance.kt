@@ -698,5 +698,21 @@ object CddaWeightAndEncumbrance {
         ItemId.BREWED_COFFEE to ItemPhysicalSpec(340, 320),
         ItemId.ENERGY_DRINK to ItemPhysicalSpec(460, 470),
         ItemId.COMBAT_STIM_INJECTOR to ItemPhysicalSpec(95, 85),
+        // Insulated Shock/Acid Gear (629..631)
+        ItemId.RUBBER_BOOTS to ItemPhysicalSpec(1_350, 2_200),
+        ItemId.INSULATED_GLOVES to ItemPhysicalSpec(340, 460),
+        ItemId.HAZMAT_SUIT to ItemPhysicalSpec(2_600, 5_500),
+        // Expanded Archery & Silent Throwing (632..636)
+        ItemId.BROADHEAD_ARROW to ItemPhysicalSpec(48, 30),
+        ItemId.FIRE_ARROW to ItemPhysicalSpec(56, 36),
+        ItemId.BROADHEAD_ARROWHEAD to ItemPhysicalSpec(22, 12),
+        ItemId.THROWING_KNIFE to ItemPhysicalSpec(240, 180),
+        ItemId.STEEL_JAVELIN to ItemPhysicalSpec(920, 760),
+        // Homestead Metalwork & Charcoal Processing (637..641)
+        ItemId.CHARCOAL_FUEL to ItemPhysicalSpec(180, 280),
+        ItemId.STEEL_ARMOR_PLATE to ItemPhysicalSpec(1_100, 620),
+        ItemId.CHARCOAL_KILN_KIT to ItemPhysicalSpec(8_500, 6_000),
+        ItemId.MAKESHIFT_FORGE_KIT to ItemPhysicalSpec(9_200, 6_500),
+        ItemId.IRON_ANVIL_KIT to ItemPhysicalSpec(12_000, 5_000),
     )
 }

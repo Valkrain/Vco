@@ -101,8 +101,8 @@ class TimeFreezeUiRobolectricTest {
         }
 
         composeTestRule.onNodeWithTag("hud_time_freeze_tint").assertExists()
-        composeTestRule.onNodeWithTag("hud_time_scale_pill").assertIsDisplayed()
-        composeTestRule.onNodeWithText("0.00× FROZEN").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_cdda_zone_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_time_scale_pill").assertDoesNotExist()
         composeTestRule.onNodeWithTag("btn_sneak")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
@@ -141,8 +141,8 @@ class TimeFreezeUiRobolectricTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("hud_time_scale_pill").assertIsDisplayed()
-        composeTestRule.onNodeWithText("1.00× ACTION").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_cdda_zone_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hud_time_scale_pill").assertDoesNotExist()
     }
 
     @Test
@@ -199,32 +199,29 @@ class TimeFreezeUiRobolectricTest {
         composeTestRule.onNodeWithTag("hud_district_pill", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("hud_cdda_zone_detail", useUnmergedTree = true).assertIsDisplayed()
 
+        // Moved pills are off the live HUD; zone card and FPS stay visible at top-left
+        composeTestRule.onNodeWithTag("hud_time_scale_pill").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hud_stealth_pill").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hud_enc_warning_pill").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hud_medical_alert_pill").assertDoesNotExist()
+
         val zoneCardBounds = composeTestRule.onNodeWithTag("hud_cdda_zone_card").getUnclippedBoundsInRoot()
         val statusBarBounds = composeTestRule.onNodeWithTag("hud_status_bar").getUnclippedBoundsInRoot()
-        val timePillBounds = composeTestRule.onNodeWithTag("hud_time_scale_pill").getUnclippedBoundsInRoot()
-        val stealthPillBounds = composeTestRule.onNodeWithTag("hud_stealth_pill").getUnclippedBoundsInRoot()
+        val fpsBounds = composeTestRule.onNodeWithTag("hud_fps_pill").getUnclippedBoundsInRoot()
         val sneakBounds = composeTestRule.onNodeWithTag("btn_sneak").getUnclippedBoundsInRoot()
         val runBounds = composeTestRule.onNodeWithTag("btn_run").getUnclippedBoundsInRoot()
 
-        val timeHeight = timePillBounds.bottom - timePillBounds.top
-        val stealthHeight = stealthPillBounds.bottom - stealthPillBounds.top
-        val fpsBounds = composeTestRule.onNodeWithTag("hud_fps_pill").getUnclippedBoundsInRoot()
-        val fpsHeight = fpsBounds.bottom - fpsBounds.top
         assertTrue(
             "Top-left CDDA zone card must sit above the status bar (zone=$zoneCardBounds, status=$statusBarBounds)",
             zoneCardBounds.bottom <= statusBarBounds.top + 2.dp,
         )
         assertTrue(
-            "Status bar should stay near the top (status=$statusBarBounds, time=$timePillBounds, stealth=$stealthPillBounds, fps=$fpsBounds, sneak=$sneakBounds, run=$runBounds)",
-            timePillBounds.top < 70.dp && statusBarBounds.bottom <= sneakBounds.top + 4.dp,
+            "FPS pill should stay near the top and above movement controls (fps=$fpsBounds, sneak=$sneakBounds, run=$runBounds)",
+            fpsBounds.top < 70.dp && statusBarBounds.bottom <= sneakBounds.top + 4.dp,
         )
         assertTrue(
             "Status bar must never drop over movement controls (status=$statusBarBounds, run=$runBounds)",
             statusBarBounds.bottom < runBounds.top,
-        )
-        assertTrue(
-            "Stealth & FPS pills must stay single-line like time pill (stealthH=$stealthHeight, fpsH=$fpsHeight, timeH=$timeHeight)",
-            stealthHeight <= timeHeight + 4.dp && fpsHeight <= timeHeight + 4.dp,
         )
     }
 

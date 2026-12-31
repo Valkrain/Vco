@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.SportsMartialArts
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.game.core.CddaBallisticsAndThrowing
 import com.example.game.core.ControlMode
 import com.example.game.core.GameCommand
 import com.example.game.core.HudElementId
@@ -264,8 +266,9 @@ internal fun BoxScope.HudTouchControls(
         }
     }
 
-    // Action Side Controls (individually offset/scaled/opacity-controlled)
-    val handsDimFactor = if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG && hud.isHandsOccupied) 0.38f else 1f
+    // Action Side Controls (hidden when hands are occupied on a ladder in CDDA mode)
+    val handsOccupied = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG && hud.isHandsOccupied
+    val handsDimFactor = 1f
     val jumpScale = touchSettings.effectiveScale(HudElementId.JUMP)
     val jumpAlpha = touchSettings.effectiveOpacity(HudElementId.JUMP) * handsDimFactor
     Box(
@@ -299,8 +302,8 @@ internal fun BoxScope.HudTouchControls(
         )
     }
 
-    // Dedicated Mine, Place, and Attack buttons (shown in Crosshair mode; Attack also shown during bosses)
-    if (!tapToInteract) {
+    // Dedicated Mine, Place, and Attack buttons (shown in Crosshair mode when hands are free)
+    if (!tapToInteract && !handsOccupied) {
         val mineScale = touchSettings.effectiveScale(HudElementId.MINE)
         val mineAlpha = touchSettings.effectiveOpacity(HudElementId.MINE) * handsDimFactor
         Box(
@@ -367,7 +370,7 @@ internal fun BoxScope.HudTouchControls(
 
     val hasTraditionalBoss = hud.worldMode != WorldMode.TIME_FREEZE_DEBUG &&
         (hud.activeBoss != null || hud.activeDragon != null)
-    if (hasTraditionalBoss || !tapToInteract) {
+    if (!handsOccupied && (hasTraditionalBoss || !tapToInteract)) {
         val atkScale = touchSettings.effectiveScale(HudElementId.ATTACK)
         val atkAlpha = touchSettings.effectiveOpacity(HudElementId.ATTACK) * handsDimFactor
         Box(
@@ -400,7 +403,7 @@ internal fun BoxScope.HudTouchControls(
     }
 
     // Hold-to-Steady Firearm AIM button (shown whenever holding a firearm in CDDA mode)
-    if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG && hud.tacticalHud.aimSnapshot.holdingFirearm) {
+    if (!handsOccupied && hud.worldMode == WorldMode.TIME_FREEZE_DEBUG && hud.tacticalHud.aimSnapshot.holdingFirearm) {
         val aimSnap = hud.tacticalHud.aimSnapshot
         val aimAccent = if (aimSnap.isAiming || aimSnap.progress > 0.05f) {
             Color(aimSnap.tier.accentHex)
@@ -438,6 +441,48 @@ internal fun BoxScope.HudTouchControls(
                 onPressChanged = { pressed ->
                     input.isAimingHeld = pressed
                     onCommand(GameCommand.SetAiming(pressed))
+                },
+            )
+        }
+    }
+
+    // Hold-to-aim parabolic arc, release-to-throw button for throwable items in CDDA mode
+    val heldItemForThrow = hud.slots.getOrNull(hud.selectedHotbarIndex)?.itemId ?: 0
+    if (!handsOccupied &&
+        hud.worldMode == WorldMode.TIME_FREEZE_DEBUG &&
+        !hud.tacticalHud.aimSnapshot.holdingFirearm &&
+        (CddaBallisticsAndThrowing.isThrowable(heldItemForThrow) || hud.isAimingThrow)
+    ) {
+        val throwAccent = if (hud.isAimingThrow) SolarGold else Color(0xFFFB923C)
+        Box(
+            modifier = Modifier
+                .align(actionAlign)
+                .padding(
+                    bottom = if (tapToInteract) 84.dp else 98.dp,
+                    end = if (touchSettings.leftyMode) 0.dp else if (tapToInteract) 84.dp else 148.dp,
+                    start = if (touchSettings.leftyMode) if (tapToInteract) 84.dp else 148.dp else 0.dp,
+                )
+                .alpha(handsDimFactor),
+        ) {
+            HoldActionCircle(
+                label = stringResource(if (hud.isAimingThrow) R.string.hud_btn_release else R.string.hud_btn_throw),
+                accent = throwAccent,
+                sizeDp = 56f,
+                tag = "hud_throw_aim_button",
+                icon = {
+                    Icon(
+                        Icons.Rounded.NearMe,
+                        contentDescription = stringResource(R.string.hud_cd_throw_aim),
+                        tint = throwAccent,
+                        modifier = Modifier.size(22.dp),
+                    )
+                },
+                onPressChanged = { pressed ->
+                    if (pressed) {
+                        onCommand(GameCommand.BeginThrowAim)
+                    } else {
+                        onCommand(GameCommand.ReleaseThrowAim)
+                    }
                 },
             )
         }

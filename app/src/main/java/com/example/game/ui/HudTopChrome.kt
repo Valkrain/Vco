@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.MilitaryTech
+import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Pets
@@ -55,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -67,11 +70,14 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.game.HudDrawer
 import com.example.game.core.CameraMode
+import com.example.game.core.CddaRoomClearingRules
 import com.example.game.core.CompassHudState
 import com.example.game.core.ContextActionKind
 import com.example.game.core.FishingStateKind
 import com.example.game.core.GameCommand
 import com.example.game.core.HudSnapshot
+import com.example.game.core.ItemId
+import com.example.game.core.OvermapWaypointBearing
 import com.example.game.core.SegmentCondition
 import com.example.game.core.TargetedCreatureHudState
 import com.example.game.core.TimeFreezeState
@@ -97,8 +103,6 @@ internal fun BoxScope.HudTopChrome(
 ) {
     // Top Chrome Row: Left Phase/CDDA Status Column (weight 1f) + Right Quick Actions Row so pills wrap cleanly before buttons
     val isCdda = hud.worldMode == WorldMode.TIME_FREEZE_DEBUG
-    var telemetryExpanded by remember { mutableStateOf(false) }
-    var telemetryExpanded by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .align(Alignment.TopStart)
@@ -221,39 +225,6 @@ internal fun BoxScope.HudTopChrome(
                         modifier = Modifier.testTag("hud_cdda_zone_detail"),
                     )
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier
-                        .testTag("hud_top_telemetry_toggle")
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(ObsidianSlatePanel.copy(alpha = 0.90f))
-                        .border(
-                            1.dp,
-                            if (telemetryExpanded) Color(0xFF38BDF8) else SteelBorder,
-                            RoundedCornerShape(6.dp),
-                        )
-                        .clickable { telemetryExpanded = !telemetryExpanded }
-                        .padding(horizontal = 7.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (telemetryExpanded) R.string.hud_top_telemetry_less else R.string.hud_top_telemetry_more,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (telemetryExpanded) Color(0xFF38BDF8) else CrispIvory,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    Icon(
-                        imageVector = if (telemetryExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = stringResource(R.string.hud_cd_top_telemetry_toggle),
-                        tint = if (telemetryExpanded) Color(0xFF38BDF8) else MutedMist,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
             }
         }
         FlowRow(
@@ -283,310 +254,19 @@ internal fun BoxScope.HudTopChrome(
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
             }
-            if (isCdda) {
-                val (pillRes, pillBg, pillFg) = when (hud.timeFreezeState) {
-                    TimeFreezeState.FROZEN -> Triple(R.string.hud_time_frozen, Color(0xFF0C4A6E), Color(0xFFBAE6FD))
-                    TimeFreezeState.WAIT -> Triple(R.string.hud_time_wait, SolarGold, ObsidianSlateDeep)
-                    TimeFreezeState.AIR -> Triple(R.string.hud_time_air, ArcaneAmethyst, CrispIvory)
-                    TimeFreezeState.ACTION -> Triple(R.string.hud_time_action, VoidEmerald, ObsidianSlateDeep)
-                    TimeFreezeState.FLOW, TimeFreezeState.NONE -> Triple(R.string.hud_time_flow, VoidEmerald, ObsidianSlateDeep)
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier = Modifier
-                        .testTag("hud_time_scale_pill")
-                        .background(pillBg, RoundedCornerShape(4.dp))
-                        .border(1.dp, if (hud.timeFreezeState == TimeFreezeState.FROZEN) Color(0xFF38BDF8) else Color.Transparent, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 1.dp),
-                ) {
-                    Icon(
-                        Icons.Rounded.HourglassTop,
-                        contentDescription = stringResource(R.string.hud_cd_time_scale),
-                        tint = pillFg,
-                        modifier = Modifier.size(11.dp),
-                    )
-                    Text(
-                        text = stringResource(pillRes, hud.timeScale),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = pillFg,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-                val w = hud.weather
-                val weatherAccent = Color(w.weather.accentHex)
-                val microTag = when {
-                    w.nearHeatSource -> stringResource(R.string.hud_weather_tag_fire)
-                    w.isUnderground -> stringResource(R.string.hud_weather_tag_sub)
-                    w.isSheltered -> stringResource(R.string.hud_weather_tag_shelter)
-                    else -> ""
-                }
-                val weatherText = if (microTag.isNotEmpty()) {
-                    stringResource(
-                        R.string.hud_weather_pill_tag,
-                        w.season.shortLabel,
-                        w.weather.shortLabel,
-                        w.feelsLikeTempC,
-                        microTag,
-                    )
-                } else {
-                    stringResource(
-                        R.string.hud_weather_pill,
-                        w.season.shortLabel,
-                        w.weather.shortLabel,
-                        w.feelsLikeTempC,
-                    )
-                }
+            if (isCdda && hud.tacticalHud.bileBlindnessSec > 0f) {
                 Text(
-                    text = weatherText,
+                    text = stringResource(R.string.hud_bile_pill, hud.tacticalHud.bileBlindnessSec.roundToInt().coerceAtLeast(1)),
                     style = MaterialTheme.typography.labelSmall,
-                    color = weatherAccent,
+                    color = ObsidianSlateDeep,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier
-                        .testTag("hud_weather_pill")
-                        .background(ObsidianSlateDeep.copy(alpha = 0.84f), RoundedCornerShape(4.dp))
-                        .border(1.dp, weatherAccent.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                        .testTag("hud_bile_pill")
+                        .background(Color(0xFFA3E635), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
-                if (hud.isHaulingCorpse) {
-                    Text(
-                        text = if (hud.hauledCorpseLabel.isNotBlank()) "HAULING ${hud.hauledCorpseLabel.uppercase()}" else "HAULING",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ObsidianSlateDeep,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .testTag("hud_hauling_pill")
-                            .background(Color(0xFF38BDF8), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
-                if (hud.spottedTrapWarning.isNotBlank()) {
-                    val distStr = "%.1fm".format(hud.spottedTrapDistanceM)
-                    Text(
-                        text = "TRAP: ${hud.spottedTrapWarning} ($distStr)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ObsidianSlateDeep,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .testTag("hud_trap_spotted_pill")
-                            .background(SolarGold, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
-                    )
-                }
-                if (w.bodyThermalTier.isHazard || w.maxWetnessPercent >= 55) {
-                    val thermalAccent = if (w.bodyThermalTier.isHazard) {
-                        Color(w.bodyThermalTier.accentHex)
-                    } else {
-                        Color(0xFF38BDF8)
-                    }
-                    val thermalLabel = when {
-                        w.bodyThermalTier.isHazard && w.maxWetnessPercent >= 25 -> stringResource(
-                            R.string.hud_thermal_wet_pill,
-                            w.bodyThermalTier.shortLabel,
-                            w.maxWetnessPercent,
-                        )
-                        w.bodyThermalTier.isHazard -> w.bodyThermalTier.shortLabel
-                        else -> stringResource(R.string.hud_wet_only_pill, w.maxWetnessPercent)
-                    }
-                    Text(
-                        text = thermalLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ObsidianSlateDeep,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .testTag("hud_thermal_pill")
-                            .background(thermalAccent, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
-                val enc = hud.encumbrance
-                if (enc.overburdened || enc.overVolume) {
-                    val warnRes = when {
-                        enc.overburdened && enc.overVolume -> R.string.hud_enc_both
-                        enc.overburdened -> R.string.hud_enc_overweight
-                        else -> R.string.hud_enc_over_volume
-                    }
-                    Text(
-                        text = stringResource(warnRes),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CrispIvory,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .testTag("hud_enc_warning_pill")
-                            .background(Color(0xFFB91C1C), RoundedCornerShape(4.dp))
-                            .border(1.dp, Color(0xFFFCA5A5), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
-                val stealth = hud.stealthState
-                val stealthAccent = Color(stealth.alertLevel.accentHex)
-                Text(
-                    text = if (stealth.unpulpedCorpseCount > 0) {
-                        stringResource(
-                            R.string.hud_stealth_corpses,
-                            stealth.alertLevel.label,
-                            stealth.evolutionDay,
-                            stealth.unpulpedCorpseCount,
-                        )
-                    } else {
-                        stringResource(
-                            R.string.hud_stealth_pill,
-                            stealth.alertLevel.label,
-                            stealth.evolutionDay,
-                        )
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = stealthAccent,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .testTag("hud_stealth_pill")
-                        .background(ObsidianSlateDeep.copy(alpha = 0.84f), RoundedCornerShape(4.dp))
-                        .border(1.dp, stealthAccent.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 1.dp),
-                )
-                val body = hud.bodyMedical
-                if (body.urgentAlertCount > 0 && body.primaryAlertLabel.isNotBlank()) {
-                    val alertAccent = Color(body.primaryAlertAccentHex)
-                    Text(
-                        text = body.primaryAlertLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CrispIvory,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .testTag("hud_medical_alert_pill")
-                            .background(alertAccent.copy(alpha = 0.88f), RoundedCornerShape(4.dp))
-                            .border(1.dp, CrispIvory.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
-                val topTac = hud.tacticalHud
-                val showRadPill = (topTac.hasGeigerCounter && topTac.ambientRadMsvPerHr > 0) ||
-                    topTac.irradiationMsv >= 15 || topTac.iodineProtected
-                if (showRadPill) {
-                    val radAccent = if (topTac.irradiationMsv >= 25) {
-                        Color(topTac.radiationTier.accentHex)
-                    } else if (topTac.ambientRadMsvPerHr > 0) {
-                        Color(0xFFA3E635)
-                    } else {
-                        Color(0xFF38BDF8)
-                    }
-                    val radText = when {
-                        topTac.irradiationMsv >= 15 && topTac.hasGeigerCounter && topTac.ambientRadMsvPerHr > 0 ->
-                            stringResource(R.string.hud_rad_geiger_msv, topTac.irradiationMsv, topTac.ambientRadMsvPerHr)
-                        topTac.irradiationMsv >= 15 ->
-                            stringResource(R.string.hud_rad_msv, topTac.irradiationMsv)
-                        topTac.hasGeigerCounter && topTac.ambientRadMsvPerHr > 0 ->
-                            stringResource(R.string.hud_geiger_ambient, topTac.ambientRadMsvPerHr)
-                        else -> stringResource(R.string.hud_rad_iodine_pill)
-                    }
-                    Text(
-                        text = radText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ObsidianSlateDeep,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .testTag("hud_radiation_pill")
-                            .background(radAccent, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
-                if (topTac.miasmaIntensity > 0.18f) {
-                    val miasmaColor = if (topTac.miasmaProtected) VoidEmerald else Color(0xFF84CC16)
-                    Text(
-                        text = stringResource(
-                            if (topTac.miasmaProtected) R.string.hud_miasma_mask_pill else R.string.hud_miasma_pill,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ObsidianSlateDeep,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .testTag("hud_miasma_pill")
-                            .background(miasmaColor, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
-                if (topTac.bileBlindnessSec > 0f) {
-                    Text(
-                        text = stringResource(R.string.hud_bile_pill, topTac.bileBlindnessSec.roundToInt().coerceAtLeast(1)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ObsidianSlateDeep,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .testTag("hud_bile_pill")
-                            .background(Color(0xFFA3E635), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
-                if (topTac.filthyWornCount > 0) {
-                    Text(
-                        text = stringResource(R.string.hud_filthy_worn_pill, topTac.filthyWornCount),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ObsidianSlateDeep,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .testTag("hud_filthy_pill")
-                            .background(Color(0xFF84CC16), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
-                val stimHud = topTac.stimulantHud
-                if (stimHud.isWithdrawing || stimHud.isCrashing || stimHud.isBoosted) {
-                    val stimAccent = when {
-                        stimHud.isWithdrawing -> CrimsonHeart
-                        stimHud.isCrashing -> SolarGold
-                        stimHud.adrenalineLevel >= 20 -> Color(0xFFF97316)
-                        else -> Color(0xFF38BDF8)
-                    }
-                    Text(
-                        text = stimHud.statusLabel.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ObsidianSlateDeep,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .testTag("hud_stim_pill")
-                            .background(stimAccent, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
-                val activeMa = topTac.activeMartialArt
-                if (activeMa != null && topTac.lastTechniqueLabel.isNotBlank()) {
-                    val maAccent = Color(topTac.lastTechniqueAccentHex)
-                    Text(
-                        text = "${activeMa.shortLabel} · ${topTac.lastTechniqueLabel.uppercase()}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ObsidianSlateDeep,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .testTag("hud_martial_art_pill")
-                            .background(maAccent, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
             }
             if (hud.isSprinting) {
                 Text(
@@ -635,56 +315,6 @@ internal fun BoxScope.HudTopChrome(
                     )
                 }
             }
-            if (!isCdda && hud.animalCount > 0) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier = Modifier
-                        .testTag("hud_animal_count_pill")
-                        .background(ObsidianSlateDeep.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
-                        .border(1.dp, SteelBorder, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
-                ) {
-                    Icon(
-                        Icons.Rounded.Pets,
-                        contentDescription = stringResource(R.string.hud_cd_farm_animals),
-                        tint = VoidEmerald,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        stringResource(R.string.common_number, hud.animalCount),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CrispIvory,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
-            if (!isCdda && hud.gamepadConnected) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier = Modifier
-                        .testTag("hud_gamepad_pill")
-                        .background(ObsidianSlateDeep.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
-                        .border(1.dp, ArcaneAmethyst, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
-                ) {
-                    Icon(
-                        Icons.Rounded.Gamepad,
-                        contentDescription = stringResource(R.string.hud_cd_controller_connected),
-                        tint = ArcaneAmethyst,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        stringResource(R.string.hud_pad_short),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ArcaneAmethyst,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
             if (hud.showFps) {
                 Text(
                     text = stringResource(R.string.hud_fps_coords, hud.fps, hud.dayTimeLabel, hud.coordsText),
@@ -697,87 +327,6 @@ internal fun BoxScope.HudTopChrome(
                         .background(ObsidianSlateDeep.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
-            }
-        }
-        if (isCdda) {
-            AnimatedVisibility(
-                visible = telemetryExpanded,
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
-                val w = hud.weather
-                val topTac = hud.tacticalHud
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("hud_top_telemetry_details"),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.hud_cdda_stats,
-                            hud.cddaSpeed,
-                            hud.cddaMoveCost,
-                            hud.cddaMoveModeLabel,
-                            hud.cddaClockLabel,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CrispIvory,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .testTag("hud_cdda_speed_pill")
-                            .background(ObsidianSlateDeep.copy(alpha = 0.86f), RoundedCornerShape(4.dp))
-                            .border(1.dp, SteelBorder, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
-                    )
-                    Text(
-                        text = "${w.windDirectionLabel} ${w.windSpeedKmh} km/h",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFBAE6FD),
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .testTag("hud_wind_pill")
-                            .background(ObsidianSlateDeep.copy(alpha = 0.86f), RoundedCornerShape(4.dp))
-                            .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.55f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                    val activeMa = topTac.activeMartialArt
-                    if (activeMa != null && topTac.lastTechniqueLabel.isBlank()) {
-                        val maAccent = Color(activeMa.accentHex)
-                        Text(
-                            text = activeMa.shortLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = maAccent,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier
-                                .testTag("hud_martial_art_pill")
-                                .background(ObsidianSlateDeep.copy(alpha = 0.86f), RoundedCornerShape(4.dp))
-                                .border(1.dp, maAccent.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 5.dp, vertical = 1.dp),
-                        )
-                    }
-                    if (topTac.nearbyWildCount > 0) {
-                        Text(
-                            text = stringResource(R.string.hud_wild_nearby_pill, topTac.nearbyWildCount),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFA3E635),
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier
-                                .testTag("hud_wild_nearby_pill")
-                                .background(ObsidianSlateDeep.copy(alpha = 0.86f), RoundedCornerShape(4.dp))
-                                .border(1.dp, Color(0xFF84CC16).copy(alpha = 0.7f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 5.dp, vertical = 1.dp),
-                        )
-                    }
-                }
             }
         }
     }
@@ -873,6 +422,14 @@ internal fun BoxScope.HudTopChrome(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (isCdda) {
+            hud.waypointBearing?.let { wp ->
+                WaypointCompassRibbon(
+                    bearing = wp,
+                    onClick = { onToggleDrawer(HudDrawer.BIOMES) },
+                )
+            }
+        }
         if (hud.worldMode != WorldMode.TIME_FREEZE_DEBUG) {
             hud.activeDragon?.let { dragon ->
                 Column(
@@ -1195,7 +752,11 @@ internal fun BoxScope.HudTopChrome(
                             onClick = { onCommand(GameCommand.DropBackpack) },
                         )
                     }
-                    if (tac.wearingHolster) {
+                    val heldItemId = hud.slots.getOrNull(hud.selectedHotbarIndex)?.itemId ?: 0
+                    val canShowHolster = tac.wearingHolster &&
+                        !hud.isHandsOccupied &&
+                        (tac.holsteredItemName.isNotBlank() || CddaRoomClearingRules.isHolsterCompatible(heldItemId))
+                    if (canShowHolster) {
                         CddaTacticalPill(
                             text = tac.holsteredItemName.ifBlank { stringResource(R.string.hud_holster) },
                             textColor = VoidEmerald,
@@ -1205,7 +766,10 @@ internal fun BoxScope.HudTopChrome(
                             onClick = { onCommand(GameCommand.QuickDrawHolster) },
                         )
                     }
-                    if (tac.wearingSheath) {
+                    val canShowSheath = tac.wearingSheath &&
+                        !hud.isHandsOccupied &&
+                        (tac.sheathedItemName.isNotBlank() || CddaRoomClearingRules.isSheathCompatible(heldItemId))
+                    if (canShowSheath) {
                         CddaTacticalPill(
                             text = tac.sheathedItemName.ifBlank { stringResource(R.string.hud_sheath) },
                             textColor = VoidEmerald,
@@ -1215,41 +779,77 @@ internal fun BoxScope.HudTopChrome(
                             onClick = { onCommand(GameCommand.QuickDrawSheath) },
                         )
                     }
-                    // Close-quarters Shove
-                    CddaTacticalPill(
-                        text = stringResource(R.string.hud_shove),
-                        textColor = if (tac.shoveCooldown > 0f) MutedMist else Color(0xFFF97316),
-                        backgroundColor = ObsidianSlatePanel.copy(alpha = if (tac.shoveCooldown > 0f) 0.55f else 0.90f),
-                        borderColor = if (tac.shoveCooldown > 0f) MutedMist else Color(0xFFF97316),
-                        tag = "cdda_shove_button",
-                        enabled = tac.shoveCooldown <= 0f,
-                        onClick = { onCommand(GameCommand.PerformShove) },
-                    )
-                    // Active Block / Timed Parry guard toggle
-                    CddaTacticalPill(
-                        text = if (tac.isBlocking) stringResource(R.string.hud_blocking) else stringResource(R.string.hud_block),
-                        textColor = if (tac.isBlocking) CrispIvory else Color(0xFF22D3EE),
-                        backgroundColor = if (tac.isBlocking) Color(0xFF0E7490) else ObsidianSlatePanel.copy(alpha = 0.90f),
-                        borderColor = Color(0xFF22D3EE),
-                        borderWidth = if (tac.isBlocking) 1.75.dp else 1.25.dp,
-                        tag = "cdda_block_button",
-                        onClick = { onCommand(GameCommand.ToggleBlock) },
-                    )
-                    if (tac.armedC4Count > 0) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF7C2D12))
-                                .border(1.25.dp, Color(0xFFF97316), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                .testTag("cdda_c4_armed_badge"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.hud_c4_armed, tac.armedC4Count),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = CrispIvory,
-                            )
+                    val threatPresent = tac.isGrabbed || tac.hasNearbyThreat || hud.targetCreature != null
+                    // Close-quarters Shove: hidden until threat is in range, off cooldown, stamina available, and hands free
+                    if (!hud.isHandsOccupied &&
+                        threatPresent &&
+                        tac.shoveCooldown <= 0f &&
+                        hud.stamina >= CddaRoomClearingRules.SHOVE_STAMINA_COST
+                    ) {
+                        CddaTacticalPill(
+                            text = stringResource(R.string.hud_shove),
+                            textColor = Color(0xFFF97316),
+                            backgroundColor = ObsidianSlatePanel.copy(alpha = 0.90f),
+                            borderColor = Color(0xFFF97316),
+                            tag = "cdda_shove_button",
+                            onClick = { onCommand(GameCommand.PerformShove) },
+                        )
+                    }
+                    // Active Block / Timed Parry guard toggle: hidden until blocking or threat is present with stamina & free hands
+                    if (tac.isBlocking ||
+                        (!hud.isHandsOccupied && threatPresent && hud.stamina >= CddaRoomClearingRules.PARRY_STAMINA_COST)
+                    ) {
+                        CddaTacticalPill(
+                            text = if (tac.isBlocking) stringResource(R.string.hud_blocking) else stringResource(R.string.hud_block),
+                            textColor = if (tac.isBlocking) CrispIvory else Color(0xFF22D3EE),
+                            backgroundColor = if (tac.isBlocking) Color(0xFF0E7490) else ObsidianSlatePanel.copy(alpha = 0.90f),
+                            borderColor = Color(0xFF22D3EE),
+                            borderWidth = if (tac.isBlocking) 1.75.dp else 1.25.dp,
+                            tag = "cdda_block_button",
+                            onClick = { onCommand(GameCommand.ToggleBlock) },
+                        )
+                    }
+                    // Bow ammo cycle only applies to Survival Longbow (Compound Crossbow only uses steel bolts)
+                    if (!hud.isHandsOccupied && heldItemId == ItemId.SURVIVAL_LONGBOW) {
+                        val ammoColor = Color(hud.selectedBowAmmo.accentHex)
+                        CddaTacticalPill(
+                            text = stringResource(
+                                R.string.hud_bow_ammo_pill,
+                                hud.selectedBowAmmo.shortLabel,
+                                hud.bowAmmoCount,
+                            ),
+                            textColor = if (hud.bowAmmoCount > 0) ammoColor else CrimsonHeart,
+                            backgroundColor = ObsidianSlatePanel.copy(alpha = 0.92f),
+                            borderColor = if (hud.bowAmmoCount > 0) ammoColor else CrimsonHeart,
+                            tag = "btn_cycle_bow_ammo",
+                            onClick = { onCommand(GameCommand.CycleBowAmmo) },
+                        )
+                    }
+                    if (hud.isAimingThrow) {
+                        CddaTacticalPill(
+                            text = stringResource(R.string.hud_btn_cancel_throw),
+                            textColor = CrispIvory,
+                            backgroundColor = Color(0xFF7F1D1D),
+                            borderColor = CrimsonHeart,
+                            borderWidth = 1.75.dp,
+                            tag = "btn_cancel_throw_aim",
+                            onClick = { onCommand(GameCommand.CancelThrowAim) },
+                        )
+                    }
+                    if (!hud.isHandsOccupied && hud.nearbyLodgedCount > 0) {
+                        val pickupLabel = if (hud.nearbyLodgedCount > 1) {
+                            stringResource(R.string.hud_pickup_lodged_multi, hud.nearestLodgedLabel.ifBlank { "ITEM" }, hud.nearbyLodgedCount - 1)
+                        } else {
+                            stringResource(R.string.hud_pickup_lodged, hud.nearestLodgedLabel.ifBlank { "ITEM" })
                         }
+                        CddaTacticalPill(
+                            text = pickupLabel,
+                            textColor = VoidEmerald,
+                            backgroundColor = ObsidianSlatePanel.copy(alpha = 0.94f),
+                            borderColor = VoidEmerald,
+                            tag = "btn_pickup_lodged",
+                            onClick = { onCommand(GameCommand.PickupNearestLodgedProjectile) },
+                        )
                     }
                     if (tac.heldWeaponReachTiles >= 2) {
                         Box(
@@ -1367,6 +967,67 @@ private fun CompassBearingStrip(
             style = MaterialTheme.typography.labelLarge,
             color = CrispIvory,
         )
+    }
+}
+
+@Composable
+private fun WaypointCompassRibbon(
+    bearing: OvermapWaypointBearing,
+    onClick: () -> Unit,
+) {
+    val accent = if (bearing.arrived) VoidEmerald else Color(0xFF38BDF8)
+    val labelText = if (bearing.arrived) {
+        stringResource(R.string.hud_waypoint_compass_arrived, bearing.label.uppercase())
+    } else {
+        stringResource(R.string.hud_waypoint_compass_label, bearing.label.uppercase(), bearing.distanceMeters)
+    }
+    Row(
+        modifier = Modifier
+            .testTag("hud_waypoint_compass")
+            .minimumInteractiveComponentSize()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(ObsidianSlatePanel.copy(alpha = 0.92f))
+                .border(1.5.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(14.dp))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Navigation,
+                contentDescription = stringResource(R.string.hud_cd_waypoint_compass),
+                tint = accent,
+                modifier = Modifier
+                    .size(16.dp)
+                    .rotate(if (bearing.arrived) 0f else bearing.relativeAngleDeg),
+            )
+            Text(
+                text = labelText,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = CrispIvory,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (bearing.targetZTier.layerIndex != 0) {
+                Text(
+                    text = stringResource(R.string.hud_waypoint_compass_tier, bearing.targetZTier.layerIndex),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = SolarGold,
+                    modifier = Modifier
+                        .background(ObsidianSlateDeep, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
+        }
     }
 }
 

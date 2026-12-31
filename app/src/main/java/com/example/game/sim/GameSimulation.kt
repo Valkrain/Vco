@@ -21,8 +21,11 @@ import com.example.game.core.HudToast
 import com.example.game.core.InputState
 import com.example.game.core.InventoryOps
 import com.example.game.core.InventorySlot
+import com.example.game.core.ItemId
+import com.example.game.core.ItemRegistry
 import com.example.game.core.RaycastHit
 import com.example.game.core.SaveSnapshot
+import com.example.game.core.TileId
 import com.example.game.core.TimeFreezeState
 import com.example.game.core.ToolTier
 import com.example.game.core.ToolType
@@ -345,6 +348,13 @@ class GameSimulation(
     val cddaPowerGrid = com.example.game.core.CddaPowerGridManager()
     val cddaMetabolism = com.example.game.core.CddaMetabolismState()
     val cddaPreservation = com.example.game.core.CddaPreservationSystem()
+    val cddaMetalwork = com.example.game.core.CddaMetalworkSystem()
+    val lodgedProjectiles = mutableListOf<com.example.game.core.LodgedProjectile>()
+    internal var nextLodgedId: Int = 1
+    var selectedBowAmmo: com.example.game.core.BowAmmoType = com.example.game.core.BowAmmoType.WOOD_ARROW
+    var isAimingThrow: Boolean = false
+    var throwPreviewArc: com.example.game.core.ThrowPreviewArc? = null
+    var activeMetalworkCoord: com.example.game.core.ContainerCoord? = null
     val cddaFireAndSmoke = com.example.game.core.CddaFireAndSmokeEngine()
     val worldUnlockLedger = com.example.game.core.CddaWorldUnlockLedger()
     val cddaCraftQueue = com.example.game.core.CddaCraftQueueManager()
@@ -376,7 +386,6 @@ class GameSimulation(
     internal val terminalHandler = CddaTerminalHandler(this)
     internal val roomClearingHandler = CddaRoomClearingHandler(this)
     internal val aimHazardHandler = CddaAimMartialArtsHazardHandler(this)
-    internal val wildHygieneHandler = CddaWildAndHygieneHandler(this)
     internal val wildHygieneHandler = CddaWildAndHygieneHandler(this)
     val droppedPacks = ArrayList<com.example.game.core.DroppedPackState>()
     var nextDroppedPackId: Int = 1
@@ -1033,6 +1042,26 @@ class GameSimulation(
         cddaBoilStations.tick(dt) { bx, by, bz ->
             world.inBounds(bx, by, bz) && (world.getBlock(bx, by, bz) == BlockId.CAMPFIRE || world.getBlock(bx, by, bz) == BlockId.WOOD_STOVE)
         }
+        val kilnDone = cddaMetalwork.tick(dt)
+        if (kilnDone.isNotEmpty()) {
+            val k = kilnDone.first()
+            wildHygieneHandler.log(
+                com.example.game.core.TacticalLogCategory.SURVIVAL,
+                "Charcoal Kiln finished a batch (+${com.example.game.core.CddaMetalworkSystem.CHARCOAL_PER_LOG} Charcoal).",
+                0xFFF59E0B,
+            )
+            spawnBlockParticles(k.x + 0.5f, k.y + 1.05f, k.z + 0.5f, TileId.SWATCH_WOOD, 5, 0.45f)
+            saveDirty = true
+        }
+        if (lodgedProjectiles.isNotEmpty()) {
+            val lit = lodgedProjectiles.iterator()
+            while (lit.hasNext()) {
+                val lp = lit.next()
+                lp.ttl -= dt
+                if (lp.ttl <= 0f) lit.remove()
+            }
+        }
+        updateThrowPreviewIfAiming()
         zombieAndStealthSystem.windAngleRad = weatherState.windAngleRad
         val windDirX = weatherState.windDirX()
         val windDirZ = weatherState.windDirZ()
@@ -1665,6 +1694,7 @@ class GameSimulation(
             com.example.game.core.DamageKind.BASH -> bMod.bashArmorBonus + mMod.bashArmorBonus
             com.example.game.core.DamageKind.ACID -> mMod.acidArmorBonus
             com.example.game.core.DamageKind.BALLISTIC -> (bMod.cutArmorBonus + mMod.cutArmorBonus) * 0.5f
+            com.example.game.core.DamageKind.ELECTRIC -> 0f
         }
         val fleshDmg = (armorRes.finalFleshDamage - innateArmor).coerceAtLeast(if (rawDamage > 0f && (armorRes.absorbedDamage + innateArmor) < rawDamage) 0.5f else 0f)
         val hit = if (fleshDmg > 0f) {
@@ -1976,6 +2006,14 @@ class GameSimulation(
                 }
                 if (oldId == BlockId.BUTCHER_RACK) {
                     cddaButchery.removeRack(wx, wy, wz)
+                }
+                if (oldId == BlockId.FURNACE) {
+                    cddaMetalwork.unregisterStation(wx, wy, wz)
+                    blockStates.remove(GrowthNode.packCoord(wx, wy, wz))
+                    val activeMw = activeMetalworkCoord
+                    if (activeMw != null && activeMw.x == wx && activeMw.y == wy && activeMw.z == wz) {
+                        activeMetalworkCoord = null
+                    }
                 }
                 if (BlockId.isWaterFixture(oldId) && oldId != newId) cddaWaterFixtures.removeAt(wx, wy, wz)
                 if ((oldId == BlockId.FUEL_BARREL || oldId == BlockId.GAS_PUMP) && oldId != newId) cddaFuelFixtures.removeAt(wx, wy, wz)
@@ -2628,10 +2666,28 @@ class GameSimulation(
                 is GameCommand.InteractSmokingRack -> handleInteractSmokingRack(cmd.x, cmd.y, cmd.z, cmd.retrieve)
                 is GameCommand.DrinkFromJerrycan -> handleDrinkFromJerrycan(cmd.slotIndex)
                 is GameCommand.AddOvermapNote -> {
-                    overmapState.addNote(cmd.omX, cmd.omZ, cmd.zTier, cmd.label, cmd.accentHex)
+                    overmapState.addNote(
+                        omX = cmd.omX,
+                        omZ = cmd.omZ,
+                        zTier = cmd.zTier,
+                        label = cmd.label,
+                        accentHex = cmd.accentHex,
+                        presetCode = cmd.presetCode,
+                        isCleared = cmd.isCleared,
+                    )
                     saveDirty = true
                     audio.playPickup()
                     showToast("Note saved at (${cmd.omX}, ${cmd.omZ})", cmd.accentHex)
+                    pushHudSnapshot()
+                }
+                is GameCommand.ToggleOvermapCleared -> {
+                    val nowCleared = overmapState.toggleCleared(cmd.omX, cmd.omZ, cmd.zTier)
+                    saveDirty = true
+                    audio.playLeverClick()
+                    showToast(
+                        if (nowCleared) "Sector marked CLEARED" else "Cleared mark removed",
+                        if (nowCleared) 0xFF34D399 else 0xFF94A3B8,
+                    )
                     pushHudSnapshot()
                 }
                 is GameCommand.RemoveOvermapNote -> {
@@ -2641,6 +2697,100 @@ class GameSimulation(
                         showToast("Sector note removed", 0xFF94A3B8)
                         pushHudSnapshot()
                     }
+                }
+                GameCommand.CycleBowAmmo -> {
+                    val held = slots[selectedHotbarIndex]
+                    val isCrossbow = held.itemId == ItemId.COMPOUND_CROSSBOW
+                    selectedBowAmmo = com.example.game.core.BowAmmoType.nextAvailable(slots, selectedBowAmmo, isCrossbow)
+                    audio.playLeverClick()
+                    showToast("Ammo: ${selectedBowAmmo.label}", selectedBowAmmo.accentHex)
+                    pushHudSnapshot()
+                }
+                GameCommand.BeginThrowAim -> {
+                    val held = slots[selectedHotbarIndex]
+                    if (com.example.game.core.CddaBallisticsAndThrowing.isThrowable(held.itemId) && held.count > 0) {
+                        isAimingThrow = true
+                        updateThrowPreviewIfAiming()
+                        pushHudSnapshot()
+                    }
+                }
+                GameCommand.CancelThrowAim -> {
+                    isAimingThrow = false
+                    throwPreviewArc = null
+                    pushHudSnapshot()
+                }
+                GameCommand.ReleaseThrowAim -> {
+                    val wasAiming = isAimingThrow
+                    isAimingThrow = false
+                    throwPreviewArc = null
+                    if (wasAiming) {
+                        val (lx, ly, lz) = getLookDirection()
+                        val eyeY = playerY + if (input.isSneaking) CROUCH_EYE_OFFSET else STAND_EYE_OFFSET
+                        handlePlaceOrUse(playerX, eyeY, playerZ, lx, ly, lz, null)
+                    }
+                    pushHudSnapshot()
+                }
+                GameCommand.PickupNearestLodgedProjectile -> {
+                    if (pickupNearestLodgedProjectile()) {
+                        pushHudSnapshot()
+                    }
+                }
+                GameCommand.CloseMetalwork -> {
+                    activeMetalworkCoord = null
+                    pushHudSnapshot()
+                }
+                is GameCommand.LoadKilnLog -> {
+                    if (cddaMetalwork.loadLogIntoKiln(cmd.x, cmd.y, cmd.z, slots)) {
+                        audio.playLeverClick()
+                        showToast("Loaded wood into Charcoal Kiln.", 0xFFF59E0B)
+                        saveDirty = true
+                    } else {
+                        showToast("Need wood logs (or kiln is full).", 0xFF94A3B8)
+                    }
+                    pushHudSnapshot()
+                }
+                is GameCommand.CollectKilnCharcoal -> {
+                    val got = cddaMetalwork.collectKilnCharcoal(cmd.x, cmd.y, cmd.z, slots)
+                    if (got > 0) {
+                        audio.playPickup()
+                        showToast("Collected +${got} Hardwood Charcoal.", 0xFF34D399)
+                        saveDirty = true
+                    }
+                    pushHudSnapshot()
+                }
+                is GameCommand.CraftForgeRecipe -> {
+                    val st = cddaMetalwork.stationAt(cmd.x, cmd.y, cmd.z)
+                    val rec = com.example.game.core.CddaMetalworkSystem.FORGE_RECIPES.firstOrNull { it.id == cmd.recipeId }
+                    if (st != null && rec != null) {
+                        val blocked = cddaMetalwork.canCraftForgeRecipe(rec, st, slots)
+                        if (blocked != null) {
+                            showToast(blocked, 0xFFF59E0B)
+                        } else if (cddaMetalwork.craftForgeRecipe(rec, st, slots)) {
+                            audio.playHit(com.example.game.core.SoundKind.STONE)
+                            spawnBlockParticles(st.x + 0.5f, st.y + 0.95f, st.z + 0.5f, TileId.SWATCH_FIRE, 10, 1.0f)
+                            adjustSkillXp(com.example.game.core.SkillId.FABRICATION, rec.fabricationXp, announce = false)
+                            showToast("Forged ${rec.label}!", 0xFF34D399)
+                            wildHygieneHandler.log(com.example.game.core.TacticalLogCategory.SURVIVAL, "Forged ${rec.label}", 0xFFFB923C)
+                            saveDirty = true
+                        }
+                    }
+                    pushHudSnapshot()
+                }
+                is GameCommand.ReinforceAtAnvil -> {
+                    val st = cddaMetalwork.stationAt(cmd.x, cmd.y, cmd.z)
+                    if (st != null) {
+                        val err = cddaMetalwork.reinforceGarmentAtAnvil(st, cmd.slotIndex, slots)
+                        if (err != null) {
+                            showToast(err, 0xFFF59E0B)
+                        } else {
+                            audio.playHit(com.example.game.core.SoundKind.STONE)
+                            spawnBlockParticles(st.x + 0.5f, st.y + 0.95f, st.z + 0.5f, TileId.GOLD_BLOCK, 12, 1.0f)
+                            showToast("Reinforced gear (++ plated)!", 0xFF34D399)
+                            refreshCddaMovementStats()
+                            saveDirty = true
+                        }
+                    }
+                    pushHudSnapshot()
                 }
                 is GameCommand.DisassembleSlot -> tier5Handler.startDisassembleSlot(cmd.slotIndex)
                 is GameCommand.RepairToolSlot -> tier5Handler.startRepairToolSlot(cmd.slotIndex)
@@ -2807,6 +2957,86 @@ class GameSimulation(
         saveDirty = false
         emitSaveSnapshot()
     }
+    fun lodgeProjectile(itemId: Int, x: Float, y: Float, z: Float, vx: Float, vy: Float, vz: Float) {
+        if (lodgedProjectiles.size >= 32) lodgedProjectiles.removeAt(0)
+        val len = kotlin.math.sqrt(vx * vx + vy * vy + vz * vz).coerceAtLeast(0.01f)
+        lodgedProjectiles.add(
+            com.example.game.core.LodgedProjectile(
+                id = nextLodgedId++,
+                itemId = itemId,
+                x = x,
+                y = y,
+                z = z,
+                dirX = vx / len,
+                dirY = vy / len,
+                dirZ = vz / len,
+            ),
+        )
+        saveDirty = true
+    }
+
+    fun nearestLodgedProjectile(maxDist: Float = 3.2f): com.example.game.core.LodgedProjectile? {
+        var best: com.example.game.core.LodgedProjectile? = null
+        var bestSq = maxDist * maxDist
+        for (lp in lodgedProjectiles) {
+            val dx = lp.x - playerX
+            val dy = lp.y - (playerY + 0.8f)
+            val dz = lp.z - playerZ
+            val dSq = dx * dx + dy * dy + dz * dz
+            if (dSq < bestSq) {
+                bestSq = dSq
+                best = lp
+            }
+        }
+        return best
+    }
+
+    fun pickupNearestLodgedProjectile(): Boolean {
+        val lp = nearestLodgedProjectile() ?: return false
+        val added = addCddaItem(lp.itemId, 1)
+        if (added <= 0) {
+            showToast("No room to recover ${ItemRegistry.nameOf(lp.itemId)}.", 0xFFF59E0B)
+            return false
+        }
+        lodgedProjectiles.remove(lp)
+        audio.playPickup()
+        showToast("Recovered ${ItemRegistry.nameOf(lp.itemId)}", 0xFF34D399)
+        saveDirty = true
+        return true
+    }
+
+    fun updateThrowPreviewIfAiming() {
+        if (!isAimingThrow) {
+            throwPreviewArc = null
+            return
+        }
+        val held = slots[selectedHotbarIndex]
+        val spec = com.example.game.core.CddaBallisticsAndThrowing.specFor(held.itemId)
+        if (spec == null || held.count <= 0) {
+            isAimingThrow = false
+            throwPreviewArc = null
+            return
+        }
+        val (dx, dy, dz) = getLookDirection()
+        val eyeY = playerY + if (input.isSneaking) CROUCH_EYE_OFFSET else STAND_EYE_OFFSET
+        throwPreviewArc = com.example.game.core.CddaBallisticsAndThrowing.sampleParabolicArc(
+            spec = spec,
+            originX = playerX,
+            originY = eyeY,
+            originZ = playerZ,
+            dirX = dx,
+            dirY = dy,
+            dirZ = dz,
+            isSolidBlock = { bx, by, bz -> world.inBounds(bx, by, bz) && BlockRegistry.isSolid(world.getBlock(bx, by, bz)) },
+            hitsTargetNear = { px, py, pz ->
+                zombieAndStealthSystem.zombies.any { z ->
+                    val zx = px - z.x; val zy = py - (z.y + 0.9f); val zz = pz - z.z
+                    zx * zx + zz * zz < 0.72f && kotlin.math.abs(zy) < 1.1f
+                }
+            },
+        )
+    }
+
     fun pushHudSnapshot() = worldPersistenceSystem.pushHudSnapshot()
 
     fun canStandUp(px: Float, py: Float, pz: Float): Boolean = physicsSystem.canStandUp(px, py, pz)
