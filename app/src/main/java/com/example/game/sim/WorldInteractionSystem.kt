@@ -1145,21 +1145,28 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                     }
                 }
                 BlockId.SECURITY_SAFE -> {
-                    if (com.example.game.core.CddaLockSystem.isLocked(sim.world.worldSeed, hit.x, hit.y, hit.z, hitBlock, sim.unlockedContainers)) {
-                        return ContextActionPrompt(
+                    return if (com.example.game.core.CddaLockSystem.isLocked(sim.world.worldSeed, hit.x, hit.y, hit.z, hitBlock, sim.unlockedContainers)) {
+                        ContextActionPrompt(
                             ContextActionKind.CRACK_SAFE,
                             UiText.Resource(R.string.prompt_crack_safe, fallback = "CRACK SAFE"),
                         )
+                    } else {
+                        ContextActionPrompt(ContextActionKind.OPEN_CHEST, "OPEN SAFE")
                     }
                 }
                 BlockId.METAL_LOCKER, BlockId.TOOL_BIN -> {
-                    if (com.example.game.core.CddaLockSystem.isLocked(sim.world.worldSeed, hit.x, hit.y, hit.z, hitBlock, sim.unlockedContainers)) {
-                        return ContextActionPrompt(
+                    return if (com.example.game.core.CddaLockSystem.isLocked(sim.world.worldSeed, hit.x, hit.y, hit.z, hitBlock, sim.unlockedContainers)) {
+                        ContextActionPrompt(
                             ContextActionKind.PICK_LOCK,
                             UiText.Resource(R.string.prompt_pick_lock, fallback = "PICK LOCK"),
                         )
+                    } else {
+                        val label = if (hitBlock == BlockId.TOOL_BIN) "OPEN TOOL BIN" else "OPEN LOCKER"
+                        ContextActionPrompt(ContextActionKind.OPEN_CHEST, label)
                     }
                 }
+                BlockId.SUPPLY_CRATE -> return ContextActionPrompt(ContextActionKind.OPEN_CHEST, "OPEN CRATE")
+                BlockId.STORE_SHELF -> return ContextActionPrompt(ContextActionKind.OPEN_CHEST, "OPEN SHELF")
                 BlockId.SNARE_TRAP, BlockId.SPIKE_TRAP -> return ContextActionPrompt(
                     ContextActionKind.DISARM_TRAP,
                     UiText.Resource(R.string.prompt_disarm_trap, fallback = "DISARM TRAP"),

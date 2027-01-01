@@ -403,36 +403,8 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                         sim.progressionAndLootSystem.startLockAction(hit.x, hit.y, hit.z, hitBlock)
                         return
                     }
-                    val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, hit.x, hit.z)
-                    val drops = com.example.game.core.CddaLootTables.rollLoot(hitBlock, district, sim.rng)
-                    sim.world.setBlock(hit.x, hit.y, hit.z, BlockId.AIR)
-                    sim.audio.playChest()
-                    val isCdda = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
-                    for (d in drops) {
-                        if (isCdda) {
-                            sim.spawnLootDrop(hit.x + 0.5f, hit.y + 0.8f, hit.z + 0.5f, d.itemId, d.count)
-                        } else {
-                            val added = InventoryOps.addItem(sim.slots, d.itemId, d.count)
-                            if (added < d.count) {
-                                sim.spawnLootDrop(hit.x + 0.5f, hit.y + 0.8f, hit.z + 0.5f, d.itemId, d.count - added)
-                            }
-                        }
-                    }
-                    sim.spawnBlockParticles(hit.x + 0.5f, hit.y + 0.5f, hit.z + 0.5f, BlockRegistry.get(hitBlock).sideTile, 10, 0f)
-                    val openSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
-                        com.example.game.core.CddaMovementAndTime.COST_OPEN_CONTAINER,
-                        sim.cddaSpeed,
-                    )
-                    sim.advanceCddaTime(openSec)
                     sim.swingProgress = 1f
-                    sim.showToast(
-                        R.string.toast_cdda_looted,
-                        district.accentHex,
-                        BlockRegistry.get(hitBlock).name,
-                        fallback = "Searched ${BlockRegistry.get(hitBlock).name} — pick up from Inventory",
-                    )
-                    sim.saveDirty = true
-                    sim.pushHudSnapshot()
+                    sim.redstoneAndUtilitySystem.openChest(hit.x, hit.y, hit.z)
                     return
                 }
                 BlockId.SNARE_TRAP -> {

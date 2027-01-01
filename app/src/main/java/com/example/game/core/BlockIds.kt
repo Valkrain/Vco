@@ -651,9 +651,14 @@ object BlockId {
     fun isPlayerStorageBlock(id: Byte): Boolean =
         id == CHEST || id == STORAGE_CRATE || id == BUILT_LOCKER
 
+    /** World loot containers that lazily roll contents once and remain intact as interactive storage. */
+    fun isInteractiveWorldLootContainer(id: Byte): Boolean =
+        id == SUPPLY_CRATE || id == METAL_LOCKER || id == STORE_SHELF || id == TOOL_BIN || id == SECURITY_SAFE
+
     fun storageCapacity(id: Byte): Int = when (id) {
-        BUILT_LOCKER -> 27
-        STORAGE_CRATE, CHEST -> 18
+        BUILT_LOCKER, METAL_LOCKER -> 27
+        STORAGE_CRATE, SUPPLY_CRATE, STORE_SHELF, CHEST -> 18
+        TOOL_BIN, SECURITY_SAFE -> 12
         else -> 0
     }
 

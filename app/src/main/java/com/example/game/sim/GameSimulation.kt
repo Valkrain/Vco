@@ -2659,6 +2659,7 @@ class GameSimulation(
                     emitSaveSnapshot()
                 }
                 is GameCommand.ChestTransferSlot -> redstoneAndUtilitySystem.handleChestTransferSlot(cmd.fromChest, cmd.slotIndex)
+                is GameCommand.ChestSwapSlots -> redstoneAndUtilitySystem.handleChestSwapSlots(cmd.chestSlotIndex, cmd.packSlotIndex)
                 GameCommand.ChestDepositMatching -> redstoneAndUtilitySystem.handleChestDepositMatching()
                 GameCommand.ChestTakeAll -> redstoneAndUtilitySystem.handleChestTakeAll()
                 is GameCommand.UpdateSignText -> redstoneAndUtilitySystem.updateSignText(cmd.packedCoord, cmd.text)

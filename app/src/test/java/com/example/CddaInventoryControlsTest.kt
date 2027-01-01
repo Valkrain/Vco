@@ -329,23 +329,35 @@ class CddaInventoryControlsTest {
         assertTrue("Subsurface drop at y=-25 must stay on ground", sim.drops.any { it.id == subDrop.id })
         assertEquals(0, InventoryOps.countOf(sim.slots, ItemId.BANDAGE))
 
-        // 3) Searching an unlocked SUPPLY_CRATE drops loot on ground instead of auto-adding to pack
+        // 3) Opening an unlocked SUPPLY_CRATE keeps the container intact, populates its inventory, and supports swapping
         val crateX = px + 1
         val crateZ = pz
+        val cratePacked = com.example.game.sim.GrowthNode.packCoord(crateX, py, crateZ)
         sim.world.setBlock(crateX, py, crateZ, BlockId.SUPPLY_CRATE)
         sim.unlockedContainers.add(com.example.game.core.ContainerCoord(crateX, py, crateZ))
-        val dropsBeforeCrate = sim.drops.size
         val slotSnapshotBeforeCrate = sim.slots.map { it.copy() }
         val (ox, oy, oz) = sim.getEyePosition()
         val (dx, dy, dz) = sim.getLookDirection()
         sim.worldInteractionSystem.handlePlaceOrUse(ox, oy, oz, dx, dy, dz, RaycastHit(crateX, py, crateZ, -1, 0, 0, 1f))
-        assertEquals(BlockId.AIR, sim.world.getBlock(crateX, py, crateZ))
-        assertTrue("Scavenged crate must spawn drops on the ground", sim.drops.size > dropsBeforeCrate)
+        assertEquals("Container block must stay intact when opened", BlockId.SUPPLY_CRATE, sim.world.getBlock(crateX, py, crateZ))
+        assertEquals("Opening container must focus its inventory drawer", cratePacked, sim.activeChestCoord)
+        val crateInv = sim.chestInventories[cratePacked]
+        assertTrue("Opened crate must lazily populate loot slots", crateInv != null && crateInv.any { !it.isEmpty })
         assertEquals(
-            "Scavenged crate must not auto-insert items into inventory",
+            "Opening crate must not auto-insert items into inventory",
             slotSnapshotBeforeCrate,
             sim.slots.toList(),
         )
+        // Swap an item from player inventory into the crate's first occupied slot
+        sim.slots[0] = InventorySlot(ItemId.BANDAGE, 3)
+        val originalCrateItem = crateInv!![0]
+        sim.redstoneAndUtilitySystem.handleChestSwapSlots(chestSlotIndex = 0, packSlotIndex = 0)
+        assertEquals(ItemId.BANDAGE, crateInv[0].itemId)
+        assertEquals(3, crateInv[0].count)
+        assertEquals(originalCrateItem, sim.slots[0])
+        // Clear slot 0 so subsequent manual pickup assertions start clean
+        sim.slots[0] = InventorySlot()
+        sim.activeChestCoord = null
 
         // 4) Manual pickup from inventory via PickupGroundDrop moves item to pack and advances clock
         val elapsedBefore = sim.worldElapsedSeconds

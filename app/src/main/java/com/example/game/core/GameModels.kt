@@ -424,6 +424,7 @@ sealed interface GameCommand {
     data object RequestSaveFlush : GameCommand
     data class LoadWorld(val payload: WorldLoadPayload) : GameCommand
     data class ChestTransferSlot(val fromChest: Boolean, val slotIndex: Int) : GameCommand
+    data class ChestSwapSlots(val chestSlotIndex: Int, val packSlotIndex: Int) : GameCommand
     data object ChestDepositMatching : GameCommand
     data object ChestTakeAll : GameCommand
     data class UpdateSignText(val packedCoord: Int, val text: String) : GameCommand

@@ -45,7 +45,9 @@ import kotlin.math.sqrt
  */
 internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     companion object {
-        const val MAX_ACTIVE_ZOMBIES = 48
+        const val MAX_ACTIVE_ZOMBIES = 32
+        private const val IDLE_ACTIVE_PHYSICS_RADIUS_SQ = 36f * 36f
+        private const val DEFERRED_POPULATE_INTERVAL_SEC = 0.5f
         const val MAX_POPULATED_CHUNKS_SAVED = 4096
         const val MAX_CORPSES = 36
         const val MAX_SCENT_CELLS = 28
@@ -73,6 +75,9 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     private var acidBurnCooldown: Float = 0f
     private var breachToastCooldown: Float = 0f
     private val zombieTrapCooldowns = HashMap<Int, Float>()
+    private val activeSnapshotBuffer = ArrayList<ZombieEntityState>(MAX_ACTIVE_ZOMBIES)
+    private val deferredChunkQueue = ArrayDeque<Long>()
+    private val deferredChunkSet = HashSet<Long>()
 
     fun clearAll() {
         zombies.clear()
@@ -83,6 +88,9 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         electricArcs.clear()
         zombieTrapCooldowns.clear()
         populatedChunks.clear()
+        activeSnapshotBuffer.clear()
+        deferredChunkQueue.clear()
+        deferredChunkSet.clear()
         nextEntityId = 1
         lastNoiseDb = 0f
         scentDepositAccum = 0f
@@ -372,8 +380,12 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return 0
         val key = com.example.game.core.WorldGrid.packColumnKey(cx, cz)
         if (populatedChunks.contains(key)) return 0
-        if (zombies.size >= MAX_ACTIVE_ZOMBIES) return 0
+        if (zombies.size >= MAX_ACTIVE_ZOMBIES) {
+            if (deferredChunkSet.add(key)) deferredChunkQueue.addLast(key)
+            return 0
+        }
         populatedChunks.add(key)
+        deferredChunkSet.remove(key)
 
         val worldSeed = sim.world.worldSeed
         val chunkSize = com.example.game.core.WorldGrid.CHUNK_SIZE
@@ -701,13 +713,15 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             breachToastCooldown = (breachToastCooldown - dt).coerceAtLeast(0f)
         }
 
-        // Update active zombies
+        // Update active zombies using a reusable buffer (zero per-frame list allocation)
         val evictRadius = sim.viewDistanceChunks.coerceIn(2, 10) + 1
         val playerCx = sim.world.toChunkX(floor(sim.playerX).toInt())
         val playerCz = sim.world.toChunkZ(floor(sim.playerZ).toInt())
-        val activeSnapshot = zombies.toList()
+        val hasNoise = noiseEvents.isNotEmpty()
+        activeSnapshotBuffer.clear()
+        activeSnapshotBuffer.addAll(zombies)
         var nearbyUnspottedForStealthXp = false
-        for (z in activeSnapshot) {
+        for (z in activeSnapshotBuffer) {
             if (z !in zombies) continue
             if (z.hitFlash > 0f) z.hitFlash = (z.hitFlash - dt * 3.5f).coerceAtLeast(0f)
             if (z.swingAnim > 0f) z.swingAnim = (z.swingAnim - dt * 3.2f).coerceAtLeast(0f)
@@ -766,7 +780,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             val dxP = sim.playerX - z.x
             val dyP = sim.playerY - z.y
             val dzP = sim.playerZ - z.z
-            val distHoriz = sqrt(dxP * dxP + dzP * dzP)
+            val distSq = dxP * dxP + dzP * dzP
 
             // Despawn idle zombies only once they leave the active streaming eviction ring
             // (so newly generated edge chunks at 64-90+ blocks never lose their zombies on the next tick).
@@ -779,6 +793,23 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                 zombieTrapCooldowns.remove(z.id)
                 continue
             }
+
+            // Lightweight dormancy for far-away idle zombies (> 36m): skip per-frame collision/physics
+            // and throttle sensory scans so distant fog zombies never cause stutter or jitter.
+            val isFarIdle = z.aiState == ZombieAiState.IDLE && distSq > IDLE_ACTIVE_PHYSICS_RADIUS_SQ
+            if (isFarIdle) {
+                z.isMoving = false
+                z.senseCooldown -= dt
+                if (z.senseCooldown <= 0f) {
+                    z.senseCooldown = if (hasNoise) 0.45f else 1.1f
+                    if (hasNoise || distSq <= (visRadius + 4f) * (visRadius + 4f)) {
+                        evaluateZombieSenses(z, dxP, dyP, dzP, sqrt(distSq), visRadius, playerEyeY)
+                    }
+                }
+                continue
+            }
+
+            val distHoriz = sqrt(distSq)
 
             // Staggered sensory perception check
             z.senseCooldown -= dt
@@ -803,23 +834,24 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             }
         }
 
-        // Populate any loaded chunks that were deferred while MAX_ACTIVE_ZOMBIES was temporarily full
-        spawnAccum += dt
-        if (spawnAccum >= 1.0f) {
-            spawnAccum = 0f
-            if (sim.world.isStreaming && zombies.size < MAX_ACTIVE_ZOMBIES) {
-                val pendingCols = sim.world.snapshotStreamedColumns()
-                    .filter { !populatedChunks.contains(com.example.game.core.WorldGrid.packColumnKey(it.cx, it.cz)) }
-                    .sortedBy { col ->
-                        val dx = col.cx - playerCx
-                        val dz = col.cz - playerCz
-                        dx * dx + dz * dz
-                    }
-                for (col in pendingCols) {
-                    if (zombies.size >= MAX_ACTIVE_ZOMBIES) break
-                    populateChunkIfNeeded(col.cx, col.cz, minPlayerClearance = 16f)
+        // Drain at most one deferred chunk per interval when zombie cap frees up (zero column-scan hitch)
+        if (deferredChunkQueue.isNotEmpty() && zombies.size < MAX_ACTIVE_ZOMBIES) {
+            spawnAccum += dt
+            if (spawnAccum >= DEFERRED_POPULATE_INTERVAL_SEC) {
+                spawnAccum = 0f
+                while (deferredChunkQueue.isNotEmpty()) {
+                    val key = deferredChunkQueue.removeFirst()
+                    deferredChunkSet.remove(key)
+                    if (populatedChunks.contains(key)) continue
+                    val cx = com.example.game.core.WorldGrid.unpackColumnX(key)
+                    val cz = com.example.game.core.WorldGrid.unpackColumnZ(key)
+                    if (sim.world.isStreaming && !sim.world.hasColumn(cx, cz)) continue
+                    populateChunkIfNeeded(cx, cz, minPlayerClearance = 16f)
+                    break
                 }
             }
+        } else {
+            spawnAccum = 0f
         }
 
         updateCorpses(dt)

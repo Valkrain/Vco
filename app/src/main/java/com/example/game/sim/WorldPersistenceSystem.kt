@@ -1322,7 +1322,11 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                         val blockAt = if (sim.world.inBounds(cx, cy, cz)) sim.world.getBlock(cx, cy, cz) else BlockId.CHEST
                         val title = when (blockAt) {
                             BlockId.STORAGE_CRATE -> "Storage Crate"
-                            BlockId.BUILT_LOCKER -> "Metal Locker"
+                            BlockId.SUPPLY_CRATE -> "Supply Crate"
+                            BlockId.BUILT_LOCKER, BlockId.METAL_LOCKER -> "Metal Locker"
+                            BlockId.STORE_SHELF -> "Store Shelf"
+                            BlockId.TOOL_BIN -> "Tool Bin"
+                            BlockId.SECURITY_SAFE -> "Security Safe"
                             else -> "Chest"
                         }
                         ChestSessionHud(cp, arr.toList(), title = title)

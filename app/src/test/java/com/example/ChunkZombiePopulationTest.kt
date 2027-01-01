@@ -232,4 +232,31 @@ class ChunkZombiePopulationTest {
             !zs.populatedChunks.contains(targetKey),
         )
     }
+
+    @Test
+    fun farIdleZombie_staysDormantWithoutMovingOrSteppingPhysics() {
+        val sim = newCddaSim(seed = 202612L)
+        sim.viewDistanceChunks = 4
+        val zs = sim.zombieAndStealthSystem
+        zs.clearAll()
+
+        val farZ = com.example.game.core.ZombieEntityState(
+            id = 9001,
+            variant = com.example.game.core.ZombieVariant.SHAMBLER,
+            x = sim.playerX + 55f,
+            y = sim.playerY + 5f,
+            z = sim.playerZ,
+            yaw = 0f,
+            hp = com.example.game.core.ZombieVariant.SHAMBLER.maxHp,
+            vy = 0f,
+            isMoving = true,
+        )
+        zs.zombies.add(farZ)
+
+        // Dormancy skips physics/gravity stepping for idle zombies > 36m away
+        zs.update(0.1f)
+        assertEquals("Far idle zombie must not run movement physics", false, farZ.isMoving)
+        assertEquals("Far idle zombie must keep Y while dormant", sim.playerY + 5f, farZ.y, 0.001f)
+        assertTrue("Far idle zombie inside eviction ring must stay alive", zs.zombies.contains(farZ))
+    }
 }

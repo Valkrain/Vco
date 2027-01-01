@@ -234,12 +234,30 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             sim.notifyTooFarToInteract("Move closer to open container")
             return
         }
+        val bid = if (sim.world.inBounds(x, y, z)) sim.world.getBlock(x, y, z) else BlockId.CHEST
         val packed = GrowthNode.packCoord(x, y, z)
         val cap = chestCapacityForCoord(packed)
         val existing = sim.chestInventories[packed]
+        val isFirstLootOpen = existing == null && BlockId.isInteractiveWorldLootContainer(bid)
         if (existing == null || existing.size < cap) {
             val next = Array(cap) { InventorySlot() }
             existing?.forEachIndexed { idx, slot -> if (idx < next.size) next[idx] = slot }
+            if (isFirstLootOpen) {
+                val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, x, z)
+                val drops = com.example.game.core.CddaLootTables.rollLoot(bid, district, sim.rng)
+                for (d in drops) {
+                    val slot = InventorySlot(d.itemId, d.count)
+                    insertSlotPreserving(next, next.size, slot)
+                }
+                if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                    val openSec = com.example.game.core.CddaMovementAndTime.actionSeconds(
+                        com.example.game.core.CddaMovementAndTime.COST_OPEN_CONTAINER,
+                        sim.cddaSpeed,
+                    )
+                    sim.advanceCddaTime(openSec)
+                }
+                sim.saveDirty = true
+            }
             sim.chestInventories[packed] = next
         }
         sim.activeChestCoord = packed
@@ -263,6 +281,22 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             if (src.isEmpty) return
             sim.slots[slotIndex] = insertSlotPreserving(chest, chest.size, src)
         }
+        sim.audio.playPickup()
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    /** Directly switches the contents of a container slot and a player inventory slot (works even when both sides are full). */
+    fun handleChestSwapSlots(chestSlotIndex: Int, packSlotIndex: Int) {
+        val packed = sim.activeChestCoord ?: return
+        val cap = chestCapacityForCoord(packed)
+        val chest = sim.chestInventories.getOrPut(packed) { Array(cap) { InventorySlot() } }
+        if (chestSlotIndex !in chest.indices || packSlotIndex !in 0 until 36) return
+        val fromChest = chest[chestSlotIndex]
+        val fromPack = sim.slots[packSlotIndex]
+        if (fromChest.isEmpty && fromPack.isEmpty) return
+        chest[chestSlotIndex] = fromPack
+        sim.slots[packSlotIndex] = fromChest
         sim.audio.playPickup()
         sim.saveDirty = true
         sim.pushHudSnapshot()

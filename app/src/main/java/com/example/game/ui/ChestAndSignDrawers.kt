@@ -76,9 +76,13 @@ internal fun ChestDrawerContent(
     val chestRows = remember(chestSlots.size) { chestSlots.indices.chunked(6) }
     val chestTitle = activeChest?.title?.takeIf { it.isNotBlank() }
     var inspectedItem by remember { mutableStateOf<InventorySlot?>(null) }
+    var swapMode by remember { mutableStateOf(false) }
+    var selectedChestSlot by remember { mutableStateOf<Int?>(null) }
+    var selectedPackSlot by remember { mutableStateOf<Int?>(null) }
+    val swapAccent = Color(0xFF38BDF8)
 
     Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Left: Dynamic-capacity Chest / Crate / Locker Storage + bulk transfer buttons
+        // Left: Dynamic-capacity Chest / Crate / Locker Storage + bulk & swap transfer buttons
         Column(
             modifier = Modifier.weight(1f).fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -89,13 +93,15 @@ internal fun ChestDrawerContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (chestTitle != null) {
-                        stringResource(R.string.chest_named_storage_hint, chestTitle.uppercase())
-                    } else {
-                        stringResource(R.string.chest_storage_hint)
+                    text = when {
+                        swapMode && selectedChestSlot != null -> "SWAP: tap an inventory slot to switch"
+                        swapMode && selectedPackSlot != null -> "SWAP: tap a container slot to switch"
+                        swapMode -> "SWAP MODE: pick a slot on either side"
+                        chestTitle != null -> stringResource(R.string.chest_named_storage_hint, chestTitle.uppercase())
+                        else -> stringResource(R.string.chest_storage_hint)
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = SolarGold,
+                    color = if (swapMode) swapAccent else SolarGold,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (isCoolStorage) {
@@ -107,7 +113,7 @@ internal fun ChestDrawerContent(
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier
-                            .background(Color(0xFF38BDF8), RoundedCornerShape(4.dp))
+                            .background(swapAccent, RoundedCornerShape(4.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                             .testTag("chest_cool_storage_badge"),
                     )
@@ -121,7 +127,7 @@ internal fun ChestDrawerContent(
                     .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
                     .border(
                         1.dp,
-                        if (isCoolStorage) Color(0xFF38BDF8).copy(alpha = 0.7f) else SolarGold.copy(alpha = 0.5f),
+                        if (isCoolStorage || swapMode) swapAccent.copy(alpha = 0.7f) else SolarGold.copy(alpha = 0.5f),
                         RoundedCornerShape(8.dp),
                     )
                     .padding(10.dp),
@@ -134,11 +140,23 @@ internal fun ChestDrawerContent(
                             ChestSlotTile(
                                 slot = slot,
                                 tag = "chest_slot_$idx",
-                                accent = if (isCoolStorage) Color(0xFF38BDF8) else SolarGold,
+                                accent = if (isCoolStorage) swapAccent else SolarGold,
                                 isCdda = isCdda,
+                                selected = swapMode && selectedChestSlot == idx,
                                 onClick = {
                                     slot?.takeIf { !it.isEmpty }?.let { inspectedItem = it }
-                                    onCommand(GameCommand.ChestTransferSlot(fromChest = true, slotIndex = idx))
+                                    if (swapMode) {
+                                        val packIdx = selectedPackSlot
+                                        if (packIdx != null) {
+                                            onCommand(GameCommand.ChestSwapSlots(chestSlotIndex = idx, packSlotIndex = packIdx))
+                                            selectedChestSlot = null
+                                            selectedPackSlot = null
+                                        } else {
+                                            selectedChestSlot = if (selectedChestSlot == idx) null else idx
+                                        }
+                                    } else {
+                                        onCommand(GameCommand.ChestTransferSlot(fromChest = true, slotIndex = idx))
+                                    }
                                 },
                             )
                         }
@@ -147,16 +165,35 @@ internal fun ChestDrawerContent(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                OutlinedButton(
+                    onClick = {
+                        swapMode = !swapMode
+                        selectedChestSlot = null
+                        selectedPackSlot = null
+                    },
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("btn_chest_swap_mode"),
+                ) {
+                    Text(
+                        text = if (swapMode) "SWAP ✓" else "SWAP",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (swapMode) swapAccent else CrispIvory,
+                        maxLines = 1,
+                    )
+                }
                 OutlinedButton(
                     onClick = { onCommand(GameCommand.ChestDepositMatching) },
                     modifier = Modifier.weight(1f).height(48.dp).testTag("btn_chest_deposit"),
                 ) {
                     Text(
                         stringResource(R.string.chest_action_deposit_matching),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = CrispIvory,
+                        maxLines = 1,
                     )
                 }
                 Button(
@@ -166,8 +203,9 @@ internal fun ChestDrawerContent(
                 ) {
                     Text(
                         stringResource(R.string.chest_action_take_all),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
                     )
                 }
             }
@@ -180,15 +218,15 @@ internal fun ChestDrawerContent(
             )
         }
 
-        // Right: Player Backpack & Hotbar (tap to deposit into Chest)
+        // Right: Player Backpack & Hotbar (tap to deposit or swap with container)
         Column(
             modifier = Modifier.weight(1.05f).fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = stringResource(R.string.chest_pack_hint),
+                text = if (swapMode) "INVENTORY · tap slot to switch" else stringResource(R.string.chest_pack_hint),
                 style = MaterialTheme.typography.labelSmall,
-                color = VoidEmerald,
+                color = if (swapMode) swapAccent else VoidEmerald,
             )
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val slotSize = 48.dp
@@ -209,9 +247,21 @@ internal fun ChestDrawerContent(
                                     tag = "chest_pack_slot_$idx",
                                     accent = VoidEmerald,
                                     isCdda = isCdda,
+                                    selected = swapMode && selectedPackSlot == idx,
                                     onClick = {
                                         slot?.takeIf { !it.isEmpty }?.let { inspectedItem = it }
-                                        onCommand(GameCommand.ChestTransferSlot(fromChest = false, slotIndex = idx))
+                                        if (swapMode) {
+                                            val chestIdx = selectedChestSlot
+                                            if (chestIdx != null) {
+                                                onCommand(GameCommand.ChestSwapSlots(chestSlotIndex = chestIdx, packSlotIndex = idx))
+                                                selectedChestSlot = null
+                                                selectedPackSlot = null
+                                            } else {
+                                                selectedPackSlot = if (selectedPackSlot == idx) null else idx
+                                            }
+                                        } else {
+                                            onCommand(GameCommand.ChestTransferSlot(fromChest = false, slotIndex = idx))
+                                        }
                                     },
                                 )
                             }
@@ -229,6 +279,7 @@ private fun ChestSlotTile(
     tag: String,
     accent: Color,
     isCdda: Boolean = false,
+    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     val slotDesc = if (slot != null && !slot.isEmpty) {
@@ -240,6 +291,7 @@ private fun ChestSlotTile(
     val isFilthy = slot != null && !slot.isEmpty && CddaClothingAndArmor.isFilthy(slot)
     val freshnessTier = if (perishable) FoodSpoilageEngine.tierFor(slot) else FreshnessTier.STABLE
     val borderCol = when {
+        selected -> Color(0xFF38BDF8)
         freshnessTier == FreshnessTier.ROTTEN -> Color(0xFFEF4444)
         isFilthy -> FilthyBrown
         slot != null && !slot.isEmpty -> accent.copy(alpha = 0.7f)
@@ -249,8 +301,8 @@ private fun ChestSlotTile(
         modifier = Modifier
             .size(48.dp)
             .clip(RoundedCornerShape(6.dp))
-            .background(ObsidianSlateDeep)
-            .border(1.dp, borderCol, RoundedCornerShape(6.dp))
+            .background(if (selected) Color(0xFF0C4A6E) else ObsidianSlateDeep)
+            .border(if (selected) 2.dp else 1.dp, borderCol, RoundedCornerShape(6.dp))
             .semantics { contentDescription = slotDesc }
             .testTag(tag)
             .clickable(onClick = onClick),
