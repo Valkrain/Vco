@@ -41,12 +41,13 @@ class ChunkZombiePopulationTest {
         val sim = newCddaSim()
         val zs = sim.zombieAndStealthSystem
 
-        // Simulate clearing all zombies and pulping corpses in generated chunks
+        // Simulate clearing all zombies and pulping corpses in every generated chunk
         zs.zombies.clear()
         zs.corpses.clear()
         assertTrue("Initial chunks should be marked populated", zs.populatedChunks.isNotEmpty())
+        zs.markChunksPopulated(sim.cddaGeneratedChunks)
 
-        // Advance well past the former 12-second periodic spawn window
+        // Advance well past any periodic window — already-populated cleared chunks must never respawn
         repeat(60) {
             zs.update(1.0f)
         }
@@ -156,5 +157,79 @@ class ChunkZombiePopulationTest {
 
         assertTrue("Disk-loaded chunk (0,0) must not trigger zombie generation", (0 to 0) !in fired)
         assertTrue("Newly generated neighbor (1,0) must trigger zombie generation", (1 to 0) in fired)
+    }
+
+    @Test
+    fun newlyStreamedEdgeChunk_keepsSpawnedZombiesAliveAfterUpdateTicks() {
+        val sim = newCddaSim(seed = 202612L)
+        sim.viewDistanceChunks = 4
+        val zs = sim.zombieAndStealthSystem
+        zs.clearAll()
+
+        val playerCx = sim.world.toChunkX(kotlin.math.floor(sim.playerX).toInt())
+        val playerCz = sim.world.toChunkZ(kotlin.math.floor(sim.playerZ).toInt())
+
+        // Pick a loaded chunk right at the view-distance corner (64-90+ blocks away) that rolls >= 1 zombie
+        var spawnedInEdgeChunk = 0
+        for (dz in listOf(-4, 4)) {
+            for (dx in listOf(-4, 4)) {
+                val cx = playerCx + dx
+                val cz = playerCz + dz
+                if (!sim.world.hasColumn(cx, cz)) continue
+                spawnedInEdgeChunk += zs.populateChunkIfNeeded(cx, cz, minPlayerClearance = 0f)
+                if (spawnedInEdgeChunk > 0) break
+            }
+            if (spawnedInEdgeChunk > 0) break
+        }
+        // Fallback to cardinal edge chunks if corners happened to be low-density wild biome
+        if (spawnedInEdgeChunk == 0) {
+            for ((dx, dz) in listOf(4 to 0, -4 to 0, 0 to 4, 0 to -4)) {
+                val cx = playerCx + dx
+                val cz = playerCz + dz
+                if (!sim.world.hasColumn(cx, cz)) continue
+                spawnedInEdgeChunk += zs.populateChunkIfNeeded(cx, cz, minPlayerClearance = 0f)
+                if (spawnedInEdgeChunk > 0) break
+            }
+        }
+        assertTrue("Expected at least one zombie spawned in an edge chunk", spawnedInEdgeChunk > 0)
+
+        // Advance simulation — edge zombies inside viewDistanceChunks + 1 must NOT instantly despawn
+        repeat(30) { zs.update(0.1f) }
+        assertTrue(
+            "Spawned zombies in newly streamed edge chunks must survive update ticks (remaining=${zs.zombies.size})",
+            zs.zombies.isNotEmpty(),
+        )
+    }
+
+    @Test
+    fun populateChunkIfNeeded_doesNotMarkChunkPopulatedWhenActiveCapFull() {
+        val sim = newCddaSim(seed = 202612L)
+        val zs = sim.zombieAndStealthSystem
+        zs.clearAll()
+
+        val targetCx = sim.world.toChunkX(kotlin.math.floor(sim.playerX).toInt()) + 2
+        val targetCz = sim.world.toChunkZ(kotlin.math.floor(sim.playerZ).toInt()) + 2
+        val targetKey = WorldGrid.packColumnKey(targetCx, targetCz)
+
+        repeat(com.example.game.sim.ZombieAndStealthSystem.MAX_ACTIVE_ZOMBIES) { i ->
+            zs.zombies.add(
+                com.example.game.core.ZombieEntityState(
+                    id = 5000 + i,
+                    variant = com.example.game.core.ZombieVariant.SHAMBLER,
+                    x = sim.playerX + 10f,
+                    y = sim.playerY,
+                    z = sim.playerZ + 10f,
+                    yaw = 0f,
+                    hp = com.example.game.core.ZombieVariant.SHAMBLER.maxHp,
+                ),
+            )
+        }
+
+        val spawnedWhileFull = zs.populateChunkIfNeeded(targetCx, targetCz, minPlayerClearance = 0f)
+        assertEquals(0, spawnedWhileFull)
+        assertTrue(
+            "Chunk skipped because MAX_ACTIVE_ZOMBIES was full must NOT be permanently marked populated",
+            !zs.populatedChunks.contains(targetKey),
+        )
     }
 }

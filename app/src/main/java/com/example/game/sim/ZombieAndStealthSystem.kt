@@ -45,7 +45,7 @@ import kotlin.math.sqrt
  */
 internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     companion object {
-        const val MAX_ACTIVE_ZOMBIES = 24
+        const val MAX_ACTIVE_ZOMBIES = 48
         const val MAX_POPULATED_CHUNKS_SAVED = 4096
         const val MAX_CORPSES = 36
         const val MAX_SCENT_CELLS = 28
@@ -340,11 +340,18 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         }
     }
 
-    /** Populates zombies for all newly generated initial chunks around spawn based on biome. */
+    /** Populates zombies for all newly generated initial chunks around spawn, closest-first. */
     fun populateInitialChunks(chunkKeys: Collection<Long>, minPlayerClearance: Float = 12f): Int {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return 0
+        val playerCx = sim.world.toChunkX(floor(sim.playerX).toInt())
+        val playerCz = sim.world.toChunkZ(floor(sim.playerZ).toInt())
+        val sortedKeys = chunkKeys.sortedBy { key ->
+            val dx = com.example.game.core.WorldGrid.unpackColumnX(key) - playerCx
+            val dz = com.example.game.core.WorldGrid.unpackColumnZ(key) - playerCz
+            dx * dx + dz * dz
+        }
         var total = 0
-        for (key in chunkKeys) {
+        for (key in sortedKeys) {
             val cx = com.example.game.core.WorldGrid.unpackColumnX(key)
             val cz = com.example.game.core.WorldGrid.unpackColumnZ(key)
             total += populateChunkIfNeeded(cx, cz, minPlayerClearance = minPlayerClearance)
@@ -355,6 +362,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     /**
      * One-time biome-based zombie population when chunk ([cx], [cz]) is generated.
      * Once a chunk is marked in [populatedChunks], it is never repopulated so cleared areas stay cleared.
+     * If [MAX_ACTIVE_ZOMBIES] is temporarily full, the chunk is left unmarked so it can populate once slots open.
      */
     fun populateChunkIfNeeded(
         cx: Int,
@@ -363,8 +371,9 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     ): Int {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return 0
         val key = com.example.game.core.WorldGrid.packColumnKey(cx, cz)
-        if (!populatedChunks.add(key)) return 0
+        if (populatedChunks.contains(key)) return 0
         if (zombies.size >= MAX_ACTIVE_ZOMBIES) return 0
+        populatedChunks.add(key)
 
         val worldSeed = sim.world.worldSeed
         val chunkSize = com.example.game.core.WorldGrid.CHUNK_SIZE
@@ -693,6 +702,9 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         }
 
         // Update active zombies
+        val evictRadius = sim.viewDistanceChunks.coerceIn(2, 10) + 1
+        val playerCx = sim.world.toChunkX(floor(sim.playerX).toInt())
+        val playerCz = sim.world.toChunkZ(floor(sim.playerZ).toInt())
         val activeSnapshot = zombies.toList()
         var nearbyUnspottedForStealthXp = false
         for (z in activeSnapshot) {
@@ -756,8 +768,13 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             val dzP = sim.playerZ - z.z
             val distHoriz = sqrt(dxP * dxP + dzP * dzP)
 
-            // Despawn very far idle zombies to keep simulation centered on active neighborhood
-            if (distHoriz > 62f && z.aiState == ZombieAiState.IDLE) {
+            // Despawn idle zombies only once they leave the active streaming eviction ring
+            // (so newly generated edge chunks at 64-90+ blocks never lose their zombies on the next tick).
+            val zCx = sim.world.toChunkX(floor(z.x).toInt())
+            val zCz = sim.world.toChunkZ(floor(z.z).toInt())
+            if (z.aiState == ZombieAiState.IDLE &&
+                (kotlin.math.abs(zCx - playerCx) > evictRadius || kotlin.math.abs(zCz - playerCz) > evictRadius)
+            ) {
                 zombies.remove(z)
                 zombieTrapCooldowns.remove(z.id)
                 continue
@@ -783,6 +800,25 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                 stealthXpAccum = 0f
                 sim.adjustSkillXp(SkillId.SURVIVAL, 6, announce = false)
                 sim.adjustSkillXp(SkillId.DODGE, 4, announce = false)
+            }
+        }
+
+        // Populate any loaded chunks that were deferred while MAX_ACTIVE_ZOMBIES was temporarily full
+        spawnAccum += dt
+        if (spawnAccum >= 1.0f) {
+            spawnAccum = 0f
+            if (sim.world.isStreaming && zombies.size < MAX_ACTIVE_ZOMBIES) {
+                val pendingCols = sim.world.snapshotStreamedColumns()
+                    .filter { !populatedChunks.contains(com.example.game.core.WorldGrid.packColumnKey(it.cx, it.cz)) }
+                    .sortedBy { col ->
+                        val dx = col.cx - playerCx
+                        val dz = col.cz - playerCz
+                        dx * dx + dz * dz
+                    }
+                for (col in pendingCols) {
+                    if (zombies.size >= MAX_ACTIVE_ZOMBIES) break
+                    populateChunkIfNeeded(col.cx, col.cz, minPlayerClearance = 16f)
+                }
             }
         }
 
