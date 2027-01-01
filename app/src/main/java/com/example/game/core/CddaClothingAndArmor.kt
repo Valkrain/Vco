@@ -143,6 +143,7 @@ object CddaClothingAndArmor {
     const val REINFORCED_BIT = 0x200
     const val SHREDDED_BIT = 0x400
     const val FILTHY_BIT = 0x800
+    const val UNFITTED_BIT = 0x1000
 
     private val LAYER_OUTER_TO_INNER = listOf(
         ClothingLayer.STRAPPED,
@@ -391,11 +392,24 @@ object CddaClothingAndArmor {
 
     fun isFilthy(slot: InventorySlot): Boolean = (slot.enchant and FILTHY_BIT) != 0
 
+    fun isUnfitted(slot: InventorySlot): Boolean = (slot.enchant and UNFITTED_BIT) != 0
+
     fun markFilthy(slot: InventorySlot): InventorySlot =
         slot.copy(enchant = slot.enchant or FILTHY_BIT)
 
     fun cleanFilthy(slot: InventorySlot): InventorySlot =
         slot.copy(enchant = slot.enchant and FILTHY_BIT.inv())
+
+    fun markUnfitted(slot: InventorySlot): InventorySlot =
+        if (isGarment(slot.itemId)) slot.copy(enchant = slot.enchant or UNFITTED_BIT) else slot
+
+    fun markFitted(slot: InventorySlot): InventorySlot =
+        slot.copy(enchant = slot.enchant and UNFITTED_BIT.inv())
+
+    fun unfittedEncumbrancePenalty(itemId: Int): Int {
+        val gear = CddaWeightAndEncumbrance.wornGearFor(itemId) ?: return 0
+        return maxOf(4, (gear.baseEncumbrance * 0.65f).roundToInt())
+    }
 
     fun maxDurabilityFor(slot: InventorySlot): Int {
         val spec = specFor(slot.itemId) ?: return 0
@@ -789,6 +803,53 @@ object CddaClothingAndArmor {
             durability = boostedMax,
             enchant = (slot.enchant or REINFORCED_BIT) and SHREDDED_BIT.inv(),
         )
+        return true
+    }
+
+    /** Validates whether an unfitted garment in [targetSlotIndex] can be tailored to fit the survivor. */
+    fun checkFit(
+        slots: Array<InventorySlot>,
+        targetSlotIndex: Int,
+        tailoringLevel: Int,
+        cddaSpeed: Int = CddaMovementAndTime.BASE_SPEED,
+    ): TailoringActionCheck {
+        if (targetSlotIndex !in slots.indices) return TailoringActionCheck.Blocked("Invalid slot")
+        val slot = slots[targetSlotIndex]
+        val spec = specFor(slot.itemId) ?: return TailoringActionCheck.Blocked("Not a wearable garment")
+        if (!isUnfitted(slot)) return TailoringActionCheck.Blocked("Already fitted")
+        val tool = findTailoringTool(slots)
+            ?: return TailoringActionCheck.Blocked("Requires Sewing Kit or Field Repair Kit")
+        val reqSkill = (spec.material.repairTailoringReq).coerceAtLeast(1)
+        if (tailoringLevel < reqSkill) {
+            return TailoringActionCheck.Blocked("Requires Tailoring Lv.$reqSkill")
+        }
+        val matId = spec.material.repairMaterialId
+        if (InventoryOps.countOf(slots, matId) < 1) {
+            return TailoringActionCheck.Blocked("Need 1x ${ItemRegistry.nameOf(matId)}")
+        }
+        val baseSec = if (tool == ItemId.REPAIR_KIT) 2.2f else 3.0f
+        val dur = CddaMovementAndTime.scaleDurationForSpeed(baseSec, cddaSpeed).coerceIn(1.0f, 5.5f)
+        return TailoringActionCheck.Ready(
+            actionLabel = "Fitting ${ItemRegistry.nameOf(slot.itemId)}",
+            durationSeconds = dur,
+            materialItemId = matId,
+            materialCount = 1,
+            toolItemId = tool,
+        )
+    }
+
+    /** Tailors an unfitted garment to fit, clearing [UNFITTED_BIT] and removing its encumbrance penalty. */
+    fun applyFit(
+        slots: Array<InventorySlot>,
+        targetSlotIndex: Int,
+        tailoringLevel: Int,
+    ): Boolean {
+        val check = checkFit(slots, targetSlotIndex, tailoringLevel)
+        if (check !is TailoringActionCheck.Ready) return false
+        if (!InventoryOps.deduct(slots, listOf(RecipeIngredient(check.materialItemId, check.materialCount)))) {
+            return false
+        }
+        slots[targetSlotIndex] = markFitted(slots[targetSlotIndex])
         return true
     }
 }

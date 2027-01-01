@@ -84,6 +84,7 @@ internal fun ItemInspectorBar(
     onCleanGun: (() -> Unit)? = null,
     onRepairGarment: (() -> Unit)? = null,
     onReinforceGarment: (() -> Unit)? = null,
+    onFitGarment: (() -> Unit)? = null,
     onWashFilthy: (() -> Unit)? = null,
     washFilthyEnabled: Boolean = true,
     onDisassemble: (() -> Unit)? = null,
@@ -106,6 +107,8 @@ internal fun ItemInspectorBar(
     val def = activeSlot?.let { ItemRegistry.get(it.itemId) }
     val isFirearm = isCdda && activeSlot != null && CddaFirearmSystem.isFirearm(activeSlot.itemId)
     val isFilthy = activeSlot != null && CddaClothingAndArmor.isFilthy(activeSlot)
+    val isGarment = isCdda && activeSlot != null && CddaClothingAndArmor.specFor(activeSlot.itemId) != null
+    val isUnfitted = isGarment && activeSlot != null && CddaClothingAndArmor.isUnfitted(activeSlot)
     val isEnchanted = activeSlot != null && !isFirearm &&
         activeSlot.enchant in ToolEnchant.SILK_TOUCH..ToolEnchant.FORTUNE_3
     val isFrozenItem = isCdda && activeSlot != null && FoodSpoilageEngine.isFrozen(activeSlot.itemId, ambientTempC, nearHeat = nearHeatSource)
@@ -137,7 +140,7 @@ internal fun ItemInspectorBar(
     val hasCddaActions = isCdda && activeSlot != null && (
         onReadBook != null || onClearJam != null || onCleanGun != null || onModWeapon != null ||
             onCycleFireMode != null || onCycleAmmoVariant != null || onToggleEarplugs != null ||
-            onRepairGarment != null || onReinforceGarment != null || onWashFilthy != null ||
+            onRepairGarment != null || onReinforceGarment != null || onFitGarment != null || onWashFilthy != null ||
             onDisassemble != null || onRepairTool != null ||
             onUseRepairKit != null || onUseSewingKit != null ||
             onDrinkLiquid != null || onPourLiquid != null ||
@@ -200,6 +203,28 @@ internal fun ItemInspectorBar(
                                     .background(FilthyBrown, RoundedCornerShape(4.dp))
                                     .padding(horizontal = 5.dp, vertical = 1.dp)
                                     .testTag("inspector_filthy_badge"),
+                            )
+                        }
+                        if (isGarment && activeSlot != null) {
+                            val fitText = if (isUnfitted) {
+                                stringResource(
+                                    R.string.cdda_inspector_badge_unfitted,
+                                    CddaClothingAndArmor.unfittedEncumbrancePenalty(activeSlot.itemId),
+                                )
+                            } else {
+                                stringResource(R.string.cdda_inspector_badge_fitted)
+                            }
+                            Text(
+                                text = fitText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = ObsidianSlateDeep,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .background(if (isUnfitted) SolarGold else VoidEmerald, RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    .testTag("inspector_fit_badge"),
                             )
                         }
                         if (freshnessBadge != null) {
@@ -569,6 +594,25 @@ internal fun ItemInspectorBar(
                     ) {
                         Text(
                             text = stringResource(R.string.cdda_inspector_reinforce_garment),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onFitGarment != null) {
+                    Button(
+                        onClick = onFitGarment,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF38BDF8).copy(alpha = 0.24f),
+                            contentColor = Color(0xFF38BDF8),
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_fit_garment"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cdda_inspector_fit_garment),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                         )

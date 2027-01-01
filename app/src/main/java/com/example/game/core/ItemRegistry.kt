@@ -507,6 +507,9 @@ object ItemId {
     const val CHARCOAL_KILN_KIT = 639
     const val MAKESHIFT_FORGE_KIT = 640
     const val IRON_ANVIL_KIT = 641
+    // Tier 1 Arterial Hemostasis Supplies (642..643)
+    const val TOURNIQUET = 642
+    const val HEMOSTATIC_POWDER = 643
 }
 
 data class ItemDef(

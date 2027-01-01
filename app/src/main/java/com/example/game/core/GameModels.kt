@@ -588,6 +588,13 @@ sealed interface GameCommand {
     data class ButcherVicinityCorpse(val kind: VicinityEntryKind, val corpseId: Int) : GameCommand
     data class WashFilthyGarment(val slotIndex: Int = -1) : GameCommand
     data class ConsumeStimulant(val itemId: Int, val slotIndex: Int = -1) : GameCommand
+    // Tier 1: Arterial hemostasis, garment fitting, and diving toggle
+    data class ApplyTourniquet(val zone: LimbZone) : GameCommand
+    data class RemoveTourniquet(val zone: LimbZone) : GameCommand
+    data class ApplyHemostatic(val zone: LimbZone) : GameCommand
+    data class CauterizeLimb(val zone: LimbZone) : GameCommand
+    data class FitGarment(val slotIndex: Int) : GameCommand
+    data object ToggleDive : GameCommand
 }
 
 enum class SewingKitChoice {
@@ -881,6 +888,10 @@ data class HudSnapshot(
     val nearestLodgedLabel: String = "",
     val waypointBearing: OvermapWaypointBearing? = null,
     val activeMetalwork: ActiveMetalworkHud? = null,
+    // Tier 1 additions: Weakpoint mastery, Scent/Wind drift, and Water/Dive/Breath state
+    val weakpoints: List<WeakpointHudEntry> = emptyList(),
+    val scentHud: ScentHudState = ScentHudState(),
+    val waterDiveHud: WaterDiveHudState = WaterDiveHudState(),
 ) {
     val discoveredBiomeCount: Int
         get() = BiomeRegistry.discoveredCount(discoveredBiomesMask)

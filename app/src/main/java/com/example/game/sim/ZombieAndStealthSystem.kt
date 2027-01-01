@@ -232,7 +232,8 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         if (sim.input.isSneaking) base *= 0.60f
         if (sim.input.isSprinting) base *= 1.18f
         if (isPlayerInCover()) base *= 0.72f
-        return base.coerceIn(3.5f, 22f)
+        if (sim.isDiving && sim.inWaterNow) base *= com.example.game.core.CddaSwimmingRules.DIVE_AGGRO_MULTIPLIER
+        return base.coerceIn(1.5f, 22f)
     }
 
     private fun isPlayerInCover(): Boolean {
@@ -368,6 +369,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     /** Main per-tick sensory, zombie AI, and corpse revival update in CDDA mode. */
     fun update(dt: Float) {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG || dt <= 0f) return
+        sim.scentGrid.activeTrackers = 0
 
         // Sync shared world wind from WeatherAndSeasonState and decay/drift scent cells downwind
         windAngleRad = sim.weatherState.windAngleRad
@@ -752,7 +754,21 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                 z.targetY = z.y
                 z.targetZ = bestCell.z
                 z.investigateTimer = 6.5f
+                sim.scentGrid.activeTrackers++
                 return
+            }
+            if (!(sim.isDiving && sim.inWaterNow)) {
+                val threshold = (14f / z.variant.scentSensitivity).coerceIn(5f, 24f)
+                val grad = sim.scentGrid.gradientDirectionAt(z.x, z.z, threshold = threshold)
+                if (grad != null) {
+                    z.aiState = ZombieAiState.INVESTIGATING
+                    z.targetX = z.x + grad.first * 3.5f
+                    z.targetY = z.y
+                    z.targetZ = z.z + grad.second * 3.5f
+                    z.investigateTimer = 5.5f
+                    sim.scentGrid.activeTrackers++
+                    return
+                }
             }
         }
 
@@ -1534,32 +1550,46 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     ): Boolean {
         if (z.hp <= 0f) return false
         val targetZone = hitZone ?: com.example.game.core.LimbZone.TORSO
+        val wpStrike = sim.weakpoints.rollWeakpointStrike(z.variant, sim.rng)
         var scaledDamage = if (ammoVariant != null) {
-            val armor = when (z.variant) {
+            val baseArmor = when (z.variant) {
                 ZombieVariant.SKELETAL_JUGGERNAUT -> 0.72f
                 ZombieVariant.HULK -> 0.55f
                 ZombieVariant.BRUTE -> 0.30f
                 ZombieVariant.SHOCKER -> 0.15f
                 else -> 0f
             }
+            val armor = (baseArmor * (1f - wpStrike.armorBypassFraction)).coerceIn(0f, 1f)
             com.example.game.core.CddaFirearmSystem.applyBallisticDamage(damage, ammoVariant, armor)
         } else {
             damage
         }
         // Skeletal Juggernaut bone armor heavily resists cut/pierce unless armor-piercing or blunt bash
         if (z.variant.boneArmored) {
-            scaledDamage = when {
-                ammoVariant == com.example.game.core.AmmoVariant.AP -> scaledDamage * 1.05f
-                attackDamageKind == com.example.game.core.DamageKind.BASH -> scaledDamage * 1.25f
-                attackDamageKind == com.example.game.core.DamageKind.CUT -> scaledDamage * 0.45f
-                ammoVariant == null && attackDamageKind == null -> scaledDamage * 0.70f
-                else -> scaledDamage
+            val baseBoneMult = when {
+                ammoVariant == com.example.game.core.AmmoVariant.AP -> 1.05f
+                attackDamageKind == com.example.game.core.DamageKind.BASH -> 1.25f
+                attackDamageKind == com.example.game.core.DamageKind.CUT -> 0.45f
+                ammoVariant == null && attackDamageKind == null -> 0.70f
+                else -> 1.0f
             }
+            val effBoneMult = if (baseBoneMult < 1f && wpStrike.triggered) {
+                baseBoneMult + (1f - baseBoneMult) * wpStrike.armorBypassFraction
+            } else baseBoneMult
+            scaledDamage *= effBoneMult
         }
-        val segHit = z.body.applyHit(targetZone, scaledDamage, isCrit = isCrit)
+        if (wpStrike.triggered) {
+            scaledDamage *= wpStrike.damageMultiplier
+        }
+        val effectiveCrit = isCrit || (wpStrike.triggered && sim.rng.nextFloat() < sim.weakpoints.critChanceBonus(z.variant))
+        sim.weakpoints.recordCombatHit(z.variant, isCrit = effectiveCrit)
+        val segHit = z.body.applyHit(targetZone, scaledDamage, isCrit = effectiveCrit)
         z.hp -= segHit.effectiveTotalDamage
         if (segHit.fatalSegmentDestroyed) {
             z.hp = 0f
+        }
+        if (wpStrike.triggered && z.hp > 0f) {
+            sim.showToast(wpStrike.label, 0xFFFACC15)
         }
         z.hitFlash = 1.0f
         z.aiState = ZombieAiState.CHASING

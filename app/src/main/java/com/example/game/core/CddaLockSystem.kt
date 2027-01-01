@@ -262,6 +262,7 @@ object CddaLockSystem {
         stimulantBlob: String = "",
         metalworkBlob: String = "",
         lodgedBlob: String = "",
+        weakpointsBlob: String = "",
     ): String {
         val unlockedPart = encodeUnlocked(unlocked)
         val base = when {
@@ -313,6 +314,7 @@ object CddaLockSystem {
         if (stimulantBlob.isNotBlank()) sb.append(";STIM=").append(stimulantBlob)
         if (metalworkBlob.isNotBlank()) sb.append(";MW=").append(metalworkBlob)
         if (lodgedBlob.isNotBlank()) sb.append(";LODG=").append(lodgedBlob)
+        if (weakpointsBlob.isNotBlank()) sb.append(";WKPT=").append(weakpointsBlob)
         return sb.toString()
     }
 

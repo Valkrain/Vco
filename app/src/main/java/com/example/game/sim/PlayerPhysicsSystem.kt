@@ -374,16 +374,70 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
             sim.onGround = false
         } else if (sim.inWaterNow) {
             fallStartY = null
-            // Neutral buoyancy in water: hold Jump to climb water columns, Sneak to dive
             val upperInWater = isUpperBodyInWater(sim.playerX, sim.playerY, sim.playerZ)
+            val isCddaWater = sim.worldMode == WorldMode.TIME_FREEZE_DEBUG
+            val athLevel = if (isCddaWater) sim.skills.getLevel(com.example.game.core.SkillId.ATHLETICS) else 0
+            val totalLimbEnc = if (isCddaWater) {
+                sim.cddaEncumbrance.head.total +
+                    sim.cddaEncumbrance.torso.total +
+                    sim.cddaEncumbrance.legs.total +
+                    sim.cddaEncumbrance.feet.total
+            } else 0
+            val carriedWt = if (isCddaWater) sim.cddaEncumbrance.carriedWeightGrams else 0
+            sim.maxBreathSeconds = com.example.game.core.CddaSwimmingRules.maxBreathSeconds(
+                athleticsLevel = athLevel,
+                cardio = sim.cddaSurvival.cardio,
+            )
+            sim.isSinking = isCddaWater && com.example.game.core.CddaSwimmingRules.isSinking(
+                carriedWeightGrams = carriedWt,
+                limbEncumbranceTotal = totalLimbEnc,
+                athleticsLevel = athLevel,
+            )
+            val swimSpeedMult = if (isCddaWater) {
+                com.example.game.core.CddaSwimmingRules.swimSpeedMultiplier(carriedWt, totalLimbEnc, athLevel)
+            } else 1f
             val targetVy = when {
-                sim.input.jumpHeld -> if (upperInWater) 4.2f else 4.8f
-                sim.input.isSneaking -> -3.4f
+                sim.input.jumpHeld -> {
+                    if (sim.isDiving && !upperInWater) sim.isDiving = false
+                    (if (upperInWater) 4.2f else 4.8f) * swimSpeedMult.coerceIn(0.55f, 1.35f)
+                }
+                sim.input.isSneaking || sim.isDiving -> -2.8f * (if (sim.isSinking) 1.3f else 1f)
+                sim.isSinking -> -1.9f
                 else -> 0f
             }
             sim.velY += (targetVy - sim.velY) * (dt * 8.5f).coerceAtMost(1f)
+            if (isCddaWater) {
+                val headSubmerged = upperInWater || sim.isDiving
+                if (headSubmerged) {
+                    sim.breathSeconds = (sim.breathSeconds - dt).coerceAtLeast(0f)
+                    if (sim.isDiving) {
+                        sim.recordAthleticsActivity(dt = dt * 0.65f, sprinting = false, swimming = true, jumped = false)
+                    }
+                    if (sim.breathSeconds <= 0f) {
+                        val drownDmg = com.example.game.core.CddaSwimmingRules.DROWNING_HP_PER_SEC * dt
+                        sim.cddaSurvival.applyLimbDamage(
+                            rawDamage = drownDmg,
+                            rng = sim.rng,
+                            forcedLimb = com.example.game.core.LimbZone.TORSO,
+                            bleedChance = 0f,
+                            heavyBleedChance = 0f,
+                            deepBiteChance = 0f,
+                            armorDefense = 0f,
+                            arterialChance = 0f,
+                        )
+                        sim.syncScalarHealthFromLimbs()
+                    }
+                } else {
+                    sim.breathSeconds = (sim.breathSeconds + dt * 5.2f).coerceAtMost(sim.maxBreathSeconds)
+                }
+            }
             sim.onGround = false
         } else {
+            if (sim.isDiving) sim.isDiving = false
+            sim.isSinking = false
+            if (sim.breathSeconds < sim.maxBreathSeconds) {
+                sim.breathSeconds = (sim.breathSeconds + dt * 7.0f).coerceAtMost(sim.maxBreathSeconds)
+            }
             if (sim.onGround) {
                 sim.coyoteTimer = 0.12f
                 fallStartY = null

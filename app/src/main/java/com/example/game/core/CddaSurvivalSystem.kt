@@ -24,6 +24,7 @@ enum class BleedingLevel(val label: String, val hpDrainPerSec: Float, val painPe
     NONE("None", 0f, 0f),
     LIGHT("Light Bleed", 0.16f, 0.08f),
     HEAVY("Heavy Bleed", 0.42f, 0.22f),
+    ARTERIAL("Arterial Bleed", 0.72f, 0.55f),
 }
 
 enum class PainTier(val label: String, val accentHex: Long) {
@@ -85,11 +86,16 @@ data class LimbHealthState(
     val isSplinted: Boolean = false,
     val temperatureC: Float = CddaSurvivalState.BASELINE_BODY_TEMP_C,
     val wetness: Float = 0f,
+    val tourniquetApplied: Boolean = false,
+    val tourniquetElapsedSec: Float = 0f,
+    val tourniquetDamageActive: Boolean = false,
 ) {
     val ratio: Float get() = if (maxHp > 0f) (currentHp / maxHp).coerceIn(0f, 1f) else 0f
     val isBroken: Boolean get() = !zone.vital && currentHp <= 0.01f
+    val hasArterialBleed: Boolean get() = bleeding == BleedingLevel.ARTERIAL
     val needsAttention: Boolean
         get() = bleeding != BleedingLevel.NONE ||
+            tourniquetApplied ||
             hasDeepBite ||
             isInfected ||
             (isBroken && !isSplinted) ||
@@ -154,6 +160,14 @@ data class BodyMedicalHudState(
     val sleepQualityScore: Int = 70,
     val sleepQualityTier: SleepQualityTier = SleepQualityTier.GOOD,
     val sleepQualitySummary: String = "",
+    // Tier 1 additions: Blood Volume/Shock, Arterial/Tourniquet, Cardio
+    val bloodVolumePercent: Int = 100,
+    val bloodShockTier: BloodShockTier = BloodShockTier.NOMINAL,
+    val hasArterialBleed: Boolean = false,
+    val hasTourniquet: Boolean = false,
+    val cardio: Float = 50f,
+    val cardioTier: CardioTier = CardioTier.BASELINE,
+    val cardioTrend: Float = 0f,
 )
 
 /**
@@ -173,10 +187,22 @@ class CddaSurvivalState {
         const val BASELINE_FOCUS = 100f
         const val MIN_FOCUS = 0f
         const val MAX_FOCUS = 200f
+        const val MAX_BLOOD_VOLUME = 100f
+        const val BASELINE_CARDIO = 50f
+        const val MAX_CARDIO = 100f
+        /** Safe tourniquet duration before ischemia/necrosis begins damaging the limb (seconds). */
+        const val TOURNIQUET_SAFE_SECONDS = 90f
+        /** Strict CDDA arterial blood loss (% of total blood volume per second). */
+        const val ARTERIAL_BLOOD_LOSS_PER_SEC = 1.95f
+        const val HEAVY_BLOOD_LOSS_PER_SEC = 0.42f
+        const val LIGHT_BLOOD_LOSS_PER_SEC = 0.08f
+        const val BLOOD_REGEN_PER_SEC = 0.14f
 
         /** Canonical ordered list of CDDA medical treatment items. */
         val MEDICAL_ITEM_IDS: List<Int> = listOf(
             ItemId.BANDAGE,
+            ItemId.TOURNIQUET,
+            ItemId.HEMOSTATIC_POWDER,
             ItemId.HERBAL_POULTICE,
             ItemId.ANTISEPTIC_VIAL,
             ItemId.SPLINT,
@@ -225,6 +251,10 @@ class CddaSurvivalState {
     var fatigue: Float = 0f
     var weariness: Float = 0f
     var focus: Float = BASELINE_FOCUS
+    var bloodVolume: Float = MAX_BLOOD_VOLUME
+    var cardio: Float = BASELINE_CARDIO
+    var cardioTrend: Float = 0f
+        private set
     var tinnitusSeconds: Float = 0f
     var earplugsActive: Boolean = false
     var thermalStaminaDrainPerSec: Float = 0f
@@ -293,6 +323,9 @@ class CddaSurvivalState {
         fatigue = 0f
         weariness = 0f
         focus = BASELINE_FOCUS
+        bloodVolume = MAX_BLOOD_VOLUME
+        cardio = BASELINE_CARDIO
+        cardioTrend = 0f
         tinnitusSeconds = 0f
         earplugsActive = false
         thermalStaminaDrainPerSec = 0f
@@ -358,11 +391,25 @@ class CddaSurvivalState {
             else -> WearinessTier.FRESH
         }
 
+    val bloodShockTier: BloodShockTier
+        get() = BloodShockTier.fromPercent(bloodVolume)
+
+    val cardioTier: CardioTier
+        get() = CardioTier.fromValue(cardio)
+
     val isVitalDead: Boolean
-        get() = limb(LimbZone.HEAD).currentHp <= 0.01f || limb(LimbZone.TORSO).currentHp <= 0.01f
+        get() = limb(LimbZone.HEAD).currentHp <= 0.01f ||
+            limb(LimbZone.TORSO).currentHp <= 0.01f ||
+            bloodVolume <= 0.1f
 
     val hasActiveBleeding: Boolean
-        get() = limbMap.values.any { it.bleeding != BleedingLevel.NONE }
+        get() = limbMap.values.any { it.bleeding != BleedingLevel.NONE && !it.tourniquetApplied }
+
+    val hasArterialBleed: Boolean
+        get() = limbMap.values.any { it.bleeding == BleedingLevel.ARTERIAL }
+
+    val hasTourniquet: Boolean
+        get() = limbMap.values.any { it.tourniquetApplied }
 
     val hasDeepBite: Boolean
         get() = limbMap.values.any { it.hasDeepBite }
@@ -436,8 +483,9 @@ class CddaSurvivalState {
             BodyThermalTier.OVERHEATED -> 7
             else -> 0
         }
+        pen += bloodShockTier.speedPenalty
         if (grabbedTimer > 0f) pen += 28
-        return pen.coerceIn(0, 72)
+        return pen.coerceIn(0, 82)
     }
 
     /** Multiplier for melee attack / crafting efficiency when arms are injured or character is weary. */
@@ -476,6 +524,7 @@ class CddaSurvivalState {
         deepBiteChance: Float = 0.14f,
         bluntFractureBonus: Float = 0f,
         armorDefense: Float = 0f,
+        arterialChance: Float = -1f,
     ): LimbHitOutcome {
         val zone = pickHitLimb(rng, forcedLimb)
         val cur = limb(zone)
@@ -487,7 +536,17 @@ class CddaSurvivalState {
 
         var nextBleed = cur.bleeding
         var causedBleed = BleedingLevel.NONE
-        if (dmg >= 4f && rng.nextFloat() < heavyBleedChance) {
+        val effArterialChance = if (arterialChance >= 0f) {
+            arterialChance
+        } else if (dmg >= 9f) {
+            0.09f
+        } else {
+            0f
+        }
+        if (dmg >= 6f && effArterialChance > 0f && rng.nextFloat() < effArterialChance) {
+            nextBleed = BleedingLevel.ARTERIAL
+            causedBleed = BleedingLevel.ARTERIAL
+        } else if (dmg >= 4f && nextBleed != BleedingLevel.ARTERIAL && rng.nextFloat() < heavyBleedChance) {
             nextBleed = BleedingLevel.HEAVY
             causedBleed = BleedingLevel.HEAVY
         } else if (dmg >= 2f && rng.nextFloat() < bleedChance && nextBleed == BleedingLevel.NONE) {
@@ -519,10 +578,14 @@ class CddaSurvivalState {
         )
     }
 
-    /** Records physical exertion (sprinting, melee swings, mining, heavy hauling) into Weariness. */
+    /** Records physical exertion (sprinting, melee swings, mining, heavy hauling) into Weariness & Cardio. */
     fun addExertion(amount: Float) {
         if (amount <= 0f) return
-        weariness = (weariness + amount).coerceIn(0f, MAX_WEARINESS)
+        val cardioMult = cardioTier.wearinessGainMult
+        weariness = (weariness + amount * cardioMult).coerceIn(0f, MAX_WEARINESS)
+        val cardioGain = (amount * 0.035f).coerceAtMost(0.35f)
+        cardio = (cardio + cardioGain).coerceIn(0f, MAX_CARDIO)
+        cardioTrend = (cardioTrend * 0.6f + cardioGain).coerceIn(-1f, 1f)
     }
 
     /** Gently restores injured limbs and pain during non-CDDA natural hunger regeneration. */
@@ -564,20 +627,37 @@ class CddaSurvivalState {
             pain = (pain - dt * 0.06f).coerceAtLeast(0f)
         }
 
-        // Per-limb bleeding, deep bite -> infection escalation, and slow bandaged recovery
+        // Per-limb bleeding, blood volume drain, tourniquet ischemia, deep bite -> infection, and slow healing
         var anyInfectedLimb = false
+        var totalBloodDrainPerSec = 0f
         for (zone in LimbZone.entries) {
-            var s = limb(zone)
+            val s = limb(zone)
             var hp = s.currentHp
             var bleed = s.bleeding
             var bite = s.hasDeepBite
             var biteAge = s.biteAgeSeconds
             var infected = s.isInfected
+            var tqElapsed = s.tourniquetElapsedSec
+            var tqDmg = s.tourniquetDamageActive
 
-            if (bleed != BleedingLevel.NONE) {
+            if (s.tourniquetApplied) {
+                tqElapsed += dt
+                if (tqElapsed >= TOURNIQUET_SAFE_SECONDS) {
+                    tqDmg = true
+                    // Prolonged arterial tourniquet causes ischemic limb necrosis & severe pain
+                    hp = (hp - dt * 0.58f).coerceAtLeast(0f)
+                    pain = (pain + dt * 0.48f).coerceAtMost(MAX_PAIN)
+                }
+            } else if (bleed != BleedingLevel.NONE) {
                 hp = (hp - bleed.hpDrainPerSec * dt).coerceAtLeast(0f)
                 pain = (pain + bleed.painPerSec * dt).coerceAtMost(MAX_PAIN)
-                // Light bleeding may eventually clot on its own if bandaged
+                totalBloodDrainPerSec += when (bleed) {
+                    BleedingLevel.ARTERIAL -> ARTERIAL_BLOOD_LOSS_PER_SEC
+                    BleedingLevel.HEAVY -> HEAVY_BLOOD_LOSS_PER_SEC
+                    BleedingLevel.LIGHT -> LIGHT_BLOOD_LOSS_PER_SEC
+                    BleedingLevel.NONE -> 0f
+                }
+                // Light bleeding may eventually clot on its own if bandaged (NEVER arterial/heavy)
                 if (s.isBandaged && bleed == BleedingLevel.LIGHT) {
                     bleed = BleedingLevel.NONE
                 }
@@ -604,7 +684,21 @@ class CddaSurvivalState {
                 hasDeepBite = bite,
                 biteAgeSeconds = biteAge,
                 isInfected = infected,
+                tourniquetElapsedSec = tqElapsed,
+                tourniquetDamageActive = tqDmg,
             )
+        }
+
+        // Strict CDDA blood volume loss & hypovolemic shock collapse
+        if (totalBloodDrainPerSec > 0f) {
+            bloodVolume = (bloodVolume - totalBloodDrainPerSec * dt).coerceIn(0f, MAX_BLOOD_VOLUME)
+        } else if (bloodVolume < MAX_BLOOD_VOLUME && thirst > 25f) {
+            val regen = BLOOD_REGEN_PER_SEC * (if (!isMoving) 1.35f else 0.85f) * healRateMultiplier.coerceIn(0.5f, 1.8f)
+            bloodVolume = (bloodVolume + regen * dt).coerceIn(0f, MAX_BLOOD_VOLUME)
+        }
+        if (bloodVolume <= 20f) {
+            val torso = limb(LimbZone.TORSO)
+            limbMap[LimbZone.TORSO] = torso.copy(currentHp = (torso.currentHp - dt * 1.1f).coerceAtLeast(0f))
         }
 
         if (anyInfectedLimb) {
@@ -635,14 +729,30 @@ class CddaSurvivalState {
             fatigueRateMultiplier.coerceIn(0.7f, 1.8f)
         fatigue = (fatigue + FATIGUE_GAIN_PER_SEC * fatigueMult * dt).coerceIn(0f, MAX_FATIGUE)
 
-        // Weariness rises during sustained heavy movement and eases gently when resting still
+        // Weariness rises during sustained heavy movement (reduced by Cardio) and eases when resting
+        val wMult = cardioTier.wearinessGainMult
         if (isRunningOrSprinting) {
-            weariness = (weariness + dt * (0.28f + if (isOverburdened) 0.16f else 0f)).coerceIn(0f, MAX_WEARINESS)
+            weariness = (weariness + dt * (0.28f + if (isOverburdened) 0.16f else 0f) * wMult).coerceIn(0f, MAX_WEARINESS)
+            val cGain = dt * 0.055f
+            cardio = (cardio + cGain).coerceIn(0f, MAX_CARDIO)
+            cardioTrend = (cardioTrend * 0.96f + 0.04f).coerceIn(-1f, 1f)
         } else if (isMoving && isOverburdened) {
-            weariness = (weariness + dt * 0.12f).coerceIn(0f, MAX_WEARINESS)
+            weariness = (weariness + dt * 0.12f * wMult).coerceIn(0f, MAX_WEARINESS)
+            val cGain = dt * 0.025f
+            cardio = (cardio + cGain).coerceIn(0f, MAX_CARDIO)
+            cardioTrend = (cardioTrend * 0.97f + 0.02f).coerceIn(-1f, 1f)
         } else if (!isMoving) {
-            val restRate = if (nearCampfire) 0.34f else 0.20f
+            val restRate = (if (nearCampfire) 0.34f else 0.20f) * cardioTier.staminaRegenMult
             weariness = (weariness - dt * restRate).coerceIn(0f, MAX_WEARINESS)
+            // Very slow sedentary cardio drift toward baseline floor
+            if (cardio > 25f) {
+                cardio = (cardio - dt * 0.004f).coerceAtLeast(25f)
+                cardioTrend = (cardioTrend * 0.98f - 0.01f).coerceIn(-1f, 1f)
+            } else {
+                cardioTrend *= 0.95f
+            }
+        } else {
+            cardioTrend *= 0.98f
         }
     }
 
@@ -833,6 +943,15 @@ class CddaSurvivalState {
                 allLimbs().firstOrNull { it.hasDeepBite }?.zone
                     ?: allLimbs().firstOrNull { it.isInfected }?.zone
                     ?: (preferred ?: LimbZone.TORSO)
+            ItemId.TOURNIQUET ->
+                allLimbs().firstOrNull { it.bleeding == BleedingLevel.ARTERIAL && !it.tourniquetApplied }?.zone
+                    ?: allLimbs().firstOrNull { it.bleeding == BleedingLevel.HEAVY && !it.tourniquetApplied }?.zone
+                    ?: (preferred ?: LimbZone.LEFT_ARM)
+            ItemId.HEMOSTATIC_POWDER ->
+                allLimbs().firstOrNull { it.bleeding == BleedingLevel.ARTERIAL }?.zone
+                    ?: allLimbs().firstOrNull { it.bleeding == BleedingLevel.HEAVY }?.zone
+                    ?: allLimbs().firstOrNull { it.bleeding == BleedingLevel.LIGHT }?.zone
+                    ?: (preferred ?: LimbZone.TORSO)
             ItemId.BANDAGE ->
                 allLimbs().firstOrNull { it.bleeding == BleedingLevel.HEAVY }?.zone
                     ?: allLimbs().firstOrNull { it.bleeding == BleedingLevel.LIGHT }?.zone
@@ -855,13 +974,20 @@ class CddaSurvivalState {
 
         return when (itemId) {
             ItemId.BANDAGE -> {
+                if (cur.bleeding == BleedingLevel.ARTERIAL && !cur.tourniquetApplied) {
+                    return MedicalActionOutcome(
+                        false,
+                        "Standard bandage cannot stop arterial bleeding! Use Tourniquet, Hemostatic Powder, or Cauterize.",
+                        0xFFEF4444,
+                    )
+                }
                 if (cur.bleeding == BleedingLevel.NONE && cur.currentHp >= cur.maxHp - 0.5f) {
                     return MedicalActionOutcome(false, "${zone.label} doesn't need bandaging", 0xFFF59E0B)
                 }
                 val heal = (10f * skillMult)
                 limbMap[zone] = cur.copy(
                     currentHp = (cur.currentHp + heal).coerceAtMost(cur.maxHp),
-                    bleeding = BleedingLevel.NONE,
+                    bleeding = if (cur.bleeding == BleedingLevel.ARTERIAL) cur.bleeding else BleedingLevel.NONE,
                     isBandaged = true,
                 )
                 pain = (pain - 4f).coerceAtLeast(0f)
@@ -873,7 +999,50 @@ class CddaSurvivalState {
                 MedicalActionOutcome(true, msg, 0xFF34D399, healthCareXp = 22, woundCareXp = 18)
             }
 
+            ItemId.TOURNIQUET -> {
+                if (cur.tourniquetApplied) {
+                    return MedicalActionOutcome(false, "${zone.label} already has a tourniquet", 0xFFF59E0B)
+                }
+                if (cur.bleeding != BleedingLevel.ARTERIAL && cur.bleeding != BleedingLevel.HEAVY) {
+                    return MedicalActionOutcome(false, "Tourniquet is only for heavy or arterial bleeds", 0xFFF59E0B)
+                }
+                limbMap[zone] = cur.copy(
+                    tourniquetApplied = true,
+                    tourniquetElapsedSec = 0f,
+                    tourniquetDamageActive = false,
+                )
+                pain = (pain + 6f).coerceAtMost(MAX_PAIN)
+                MedicalActionOutcome(
+                    true,
+                    "Tourniquet clamped on ${zone.label}! Seal bleed & remove before ${TOURNIQUET_SAFE_SECONDS.roundToInt()}s.",
+                    0xFFF59E0B,
+                    healthCareXp = 24,
+                    woundCareXp = 20,
+                )
+            }
+
+            ItemId.HEMOSTATIC_POWDER -> {
+                if (cur.bleeding == BleedingLevel.NONE) {
+                    return MedicalActionOutcome(false, "${zone.label} is not bleeding", 0xFFF59E0B)
+                }
+                val wasArterial = cur.bleeding == BleedingLevel.ARTERIAL
+                limbMap[zone] = cur.copy(
+                    bleeding = BleedingLevel.NONE,
+                    isBandaged = true,
+                )
+                pain = (pain - 3f).coerceAtLeast(0f)
+                val msg = if (wasArterial) {
+                    "Hemostatic powder sealed arterial bleed on ${zone.label}!"
+                } else {
+                    "Hemostatic powder clotted bleeding on ${zone.label}."
+                }
+                MedicalActionOutcome(true, msg, 0xFF10B981, healthCareXp = 32, woundCareXp = 28)
+            }
+
             ItemId.HERBAL_POULTICE -> {
+                if (cur.bleeding == BleedingLevel.ARTERIAL && !cur.tourniquetApplied) {
+                    return MedicalActionOutcome(false, "Poultice cannot stop arterial bleeding!", 0xFFEF4444)
+                }
                 val heal = 14f * skillMult
                 limbMap[zone] = cur.copy(
                     currentHp = (cur.currentHp + heal).coerceAtMost(cur.maxHp),
@@ -988,6 +1157,47 @@ class CddaSurvivalState {
 
             else -> MedicalActionOutcome(false, "Cannot apply this item medically", 0xFFF59E0B)
         }
+    }
+
+    /** Releases a clamped tourniquet on [zone], warning if an unsealed arterial bleed resumes. */
+    fun removeTourniquet(zone: LimbZone): MedicalActionOutcome {
+        val cur = limb(zone)
+        if (!cur.tourniquetApplied) {
+            return MedicalActionOutcome(false, "No tourniquet on ${zone.label}", 0xFF94A3B8)
+        }
+        limbMap[zone] = cur.copy(
+            tourniquetApplied = false,
+            tourniquetElapsedSec = 0f,
+            tourniquetDamageActive = false,
+        )
+        return if (cur.bleeding == BleedingLevel.ARTERIAL || cur.bleeding == BleedingLevel.HEAVY) {
+            MedicalActionOutcome(true, "Tourniquet removed — ${cur.bleeding.label} resumed on ${zone.label}!", 0xFFEF4444)
+        } else {
+            MedicalActionOutcome(true, "Tourniquet safely removed from ${zone.label}.", 0xFF34D399)
+        }
+    }
+
+    /** Emergency field cauterization using a hot blade or soldering iron: seals bleeding at high pain + burn HP cost. */
+    fun cauterizeLimb(zone: LimbZone, toolLabel: String): MedicalActionOutcome {
+        val cur = limb(zone)
+        if (cur.bleeding == BleedingLevel.NONE) {
+            return MedicalActionOutcome(false, "${zone.label} is not bleeding", 0xFFF59E0B)
+        }
+        val burnDmg = if (cur.bleeding == BleedingLevel.ARTERIAL) 9f else 5f
+        val nextHp = (cur.currentHp - burnDmg).coerceAtLeast(1f)
+        limbMap[zone] = cur.copy(
+            currentHp = nextHp,
+            bleeding = BleedingLevel.NONE,
+        )
+        pain = (pain + 24f).coerceAtMost(MAX_PAIN)
+        recordMoraleEvent("cauterize", "Cauterized Wound", -14, 180f, MoraleCategory.PAIN)
+        return MedicalActionOutcome(
+            applied = true,
+            message = "Cauterized ${zone.label} with $toolLabel — bleeding seared shut (-${burnDmg.roundToInt()} HP, severe pain)",
+            accentHex = 0xFFFB923C,
+            healthCareXp = 18,
+            woundCareXp = 16,
+        )
     }
 
     /** Applies hydration effects for water bottles, tea, murky water, and moist foods. */
@@ -1135,8 +1345,13 @@ class CddaSurvivalState {
         sleepBlockedReason: String,
         sleepQuality: SleepEnvironmentScore = SleepEnvironmentScore(),
     ): BodyMedicalHudState {
-        val alerts = ArrayList<Pair<String, Long>>(8)
-        if (hasActiveBleeding) alerts.add("BLEEDING" to 0xFFEF4444)
+        val alerts = ArrayList<Pair<String, Long>>(10)
+        if (hasArterialBleed && hasActiveBleeding) alerts.add("ARTERIAL BLEED" to 0xFFEF4444)
+        else if (hasActiveBleeding) alerts.add("BLEEDING" to 0xFFEF4444)
+        val shock = bloodShockTier
+        if (shock.isHazard) alerts.add("BLOOD ${bloodVolume.roundToInt()}% (${shock.shortLabel})" to shock.accentHex)
+        if (limbMap.values.any { it.tourniquetDamageActive }) alerts.add("TQ NECROSIS" to 0xFFEF4444)
+        else if (hasTourniquet) alerts.add("TOURNIQUET" to 0xFFF59E0B)
         if (hasInfection) alerts.add("INFECTED" to 0xFFA78BFA)
         if (hasDeepBite) alerts.add("DEEP BITE" to 0xFFFB7185)
         if (hasBrokenLimb) alerts.add("BROKEN LIMB" to 0xFFEF4444)
@@ -1187,6 +1402,13 @@ class CddaSurvivalState {
             sleepQualityScore = sleepQuality.score,
             sleepQualityTier = sleepQuality.tier,
             sleepQualitySummary = sleepQuality.summary,
+            bloodVolumePercent = bloodVolume.roundToInt().coerceIn(0, 100),
+            bloodShockTier = shock,
+            hasArterialBleed = hasArterialBleed,
+            hasTourniquet = hasTourniquet,
+            cardio = cardio,
+            cardioTier = cardioTier,
+            cardioTrend = cardioTrend,
         )
     }
 
@@ -1202,7 +1424,9 @@ class CddaSurvivalState {
         sb.append(weariness.roundToInt()).append(',')
         sb.append(focus.roundToInt()).append(',')
         sb.append(tinnitusSeconds.roundToInt()).append(',')
-        sb.append(if (earplugsActive) 1 else 0)
+        sb.append(if (earplugsActive) 1 else 0).append(',')
+        sb.append((bloodVolume * 10f).roundToInt()).append(',')
+        sb.append((cardio * 10f).roundToInt())
         for (zone in LimbZone.entries) {
             val s = limb(zone)
             sb.append('|')
@@ -1215,7 +1439,9 @@ class CddaSurvivalState {
             sb.append(if (s.isBandaged) 1 else 0).append(':')
             sb.append(if (s.isSplinted) 1 else 0).append(':')
             sb.append((s.temperatureC * 10f).roundToInt()).append(':')
-            sb.append(s.wetness.roundToInt())
+            sb.append(s.wetness.roundToInt()).append(':')
+            sb.append(if (s.tourniquetApplied) 1 else 0).append(':')
+            sb.append(s.tourniquetElapsedSec.roundToInt())
         }
         for (m in moraleMap.values.take(10)) {
             val cleanLabel = m.label.replace('|', ' ').replace(':', ' ').replace(';', ' ')
@@ -1249,6 +1475,12 @@ class CddaSurvivalState {
             if (vitals.size >= 9) {
                 earplugsActive = vitals[8] == "1"
             }
+            if (vitals.size >= 10) {
+                bloodVolume = ((vitals[9].toIntOrNull() ?: 1000) / 10f).coerceIn(0f, MAX_BLOOD_VOLUME)
+            }
+            if (vitals.size >= 11) {
+                cardio = ((vitals[10].toIntOrNull() ?: 500) / 10f).coerceIn(0f, MAX_CARDIO)
+            }
         }
         for (i in 2 until parts.size) {
             val fields = parts[i].split(':')
@@ -1278,6 +1510,8 @@ class CddaSurvivalState {
             val wet = if (fields.size >= 10) {
                 (fields[9].toFloatOrNull() ?: 0f).coerceIn(0f, 100f)
             } else 0f
+            val tqApplied = if (fields.size >= 11) fields[10] == "1" else false
+            val tqElapsed = if (fields.size >= 12) (fields[11].toFloatOrNull() ?: 0f).coerceAtLeast(0f) else 0f
             limbMap[zone] = LimbHealthState(
                 zone = zone,
                 currentHp = hp,
@@ -1290,6 +1524,9 @@ class CddaSurvivalState {
                 isSplinted = splinted,
                 temperatureC = tempC,
                 wetness = wet,
+                tourniquetApplied = tqApplied,
+                tourniquetElapsedSec = tqElapsed,
+                tourniquetDamageActive = tqApplied && tqElapsed >= TOURNIQUET_SAFE_SECONDS,
             )
         }
     }

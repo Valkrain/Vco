@@ -1268,6 +1268,9 @@ object CddaItemCatalog {
         ItemDef(ItemId.CHARCOAL_KILN_KIT, "Charcoal Kiln", ItemCategory.BLOCK, maxStack = 4, primaryColor = 0xFF6B5344.toInt(), secondaryColor = 0xFF292524.toInt(), iconStyle = IconStyle.CHARCOAL_KILN_KIT, scope = ContentScope.CDDA),
         ItemDef(ItemId.MAKESHIFT_FORGE_KIT, "Makeshift Forge", ItemCategory.BLOCK, maxStack = 4, primaryColor = 0xFF9A3412.toInt(), secondaryColor = 0xFFFB923C.toInt(), iconStyle = IconStyle.MAKESHIFT_FORGE_KIT, scope = ContentScope.CDDA),
         ItemDef(ItemId.IRON_ANVIL_KIT, "Iron Anvil", ItemCategory.BLOCK, maxStack = 4, primaryColor = 0xFF334155.toInt(), secondaryColor = 0xFF94A3B8.toInt(), iconStyle = IconStyle.IRON_ANVIL_KIT, scope = ContentScope.CDDA),
+        // Tier 1 Arterial Hemostasis Supplies (642..643)
+        ItemDef(ItemId.TOURNIQUET, "Tourniquet", ItemCategory.FOOD, maxStack = 6, primaryColor = 0xFFDC2626.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.BANDAGE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.HEMOSTATIC_POWDER, "Hemostatic Powder", ItemCategory.FOOD, maxStack = 8, primaryColor = 0xFFF8FAFC.toInt(), secondaryColor = 0xFF10B981.toInt(), iconStyle = IconStyle.ANTISEPTIC_VIAL, scope = ContentScope.CDDA),
     ) + BionicId.entries.map { b ->
         ItemDef(
             id = b.itemId,

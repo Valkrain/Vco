@@ -343,6 +343,12 @@ class GameSimulation(
     var jumpXpAccum: Float = 0f
     val cddaSurvival = com.example.game.core.CddaSurvivalState()
     val cddaBionics = com.example.game.core.CddaBionicState()
+    val weakpoints = com.example.game.core.WeakpointKnowledgeState()
+    val scentGrid = com.example.game.core.CddaScentGrid()
+    var isDiving: Boolean = false
+    var isSinking: Boolean = false
+    var breathSeconds: Float = com.example.game.core.CddaSwimmingRules.BASE_BREATH_SECONDS
+    var maxBreathSeconds: Float = com.example.game.core.CddaSwimmingRules.BASE_BREATH_SECONDS
     val cddaMutations = com.example.game.core.CddaMutationState()
     val cddaTraps = com.example.game.core.CddaTrapManager()
     val cddaPowerGrid = com.example.game.core.CddaPowerGridManager()
@@ -1601,12 +1607,13 @@ class GameSimulation(
             vitalHpMultiplier = (baseEff.vitalHpMultiplier * mMod.vitalHpMult).coerceIn(0.55f, 2.2f),
             meleeDamageMultiplier = (baseEff.meleeDamageMultiplier * mMod.meleeDamageMult).coerceIn(0.5f, 2.5f),
             rangedSpreadMultiplier = (baseEff.rangedSpreadMultiplier * bMod.rangedSpreadMult).coerceIn(0.4f, 1.8f),
-            maxStamina = (baseEff.maxStamina * bMod.maxStaminaMult).coerceIn(60f, 240f),
+            maxStamina = (baseEff.maxStamina * bMod.maxStaminaMult + cddaSurvival.cardioTier.staminaCapBonus).coerceIn(50f, 260f),
             healRateMultiplier = (baseEff.healRateMultiplier * mMod.healRateMult).coerceIn(0.4f, 2.6f),
             hungerThirstRateMultiplier = (baseEff.hungerThirstRateMultiplier * mMod.hungerThirstMult).coerceIn(0.5f, 2.4f),
             xpGainMultiplier = (baseEff.xpGainMultiplier * mMod.xpGainMult).coerceIn(0.6f, 2.2f),
             readingLightOffset = baseEff.readingLightOffset + mMod.readingLightOffset,
             stomachVulnerabilityMultiplier = baseEff.stomachVulnerabilityMultiplier * mMod.stomachVulnMult,
+            staminaRegenMultiplier = (baseEff.staminaRegenMultiplier * cddaSurvival.cardioTier.staminaRegenMult * cddaSurvival.bloodShockTier.staminaRegenMult).coerceIn(0.18f, 2.2f),
         )
         playerStrength = effectiveStats.strength
         maxStamina = effectiveStats.maxStamina
@@ -2315,6 +2322,27 @@ class GameSimulation(
                     fatigueRateMultiplier = effectiveStats.fatigueRateMultiplier,
                 )
                 tickCddaWeatherAndSpoilage(simDt)
+                val isRainingNow = weatherState.weather == com.example.game.core.WeatherKind.RAIN ||
+                    weatherState.weather == com.example.game.core.WeatherKind.THUNDERSTORM
+                val odorousFoodCount = slots.sumOf { s ->
+                    if (!s.isEmpty && (s.itemId == com.example.game.core.ItemId.RAW_BEEF || s.itemId == com.example.game.core.ItemId.RAW_PORK)) {
+                        s.count
+                    } else 0
+                }
+                scentGrid.step(
+                    dt = simDt,
+                    playerX = playerX,
+                    playerZ = playerZ,
+                    isMoving = movingNow,
+                    isSprinting = movingNow && input.isSprinting,
+                    isInWater = inWaterNow,
+                    isRaining = isRainingNow,
+                    hasActiveBleed = cddaSurvival.hasActiveBleeding,
+                    hasArterialBleed = cddaSurvival.hasArterialBleed,
+                    odorousFoodCount = odorousFoodCount,
+                    windAngleRad = weatherState.windAngleRad,
+                    windSpeedMps = weatherState.windSpeedMps,
+                )
                 if (cddaSurvival.isVitalDead ||
                     kotlin.math.abs(cddaSurvival.overallHealthRatio() - limbRatioBeforeTick) > 1e-5f
                 ) {
@@ -2882,6 +2910,58 @@ class GameSimulation(
                 }
                 is GameCommand.ConsumeStimulant -> {
                     wildHygieneHandler.consumeStimulant(cmd.itemId, cmd.slotIndex)
+                    pushHudSnapshot()
+                }
+                is GameCommand.ApplyTourniquet -> {
+                    applyCddaMedicalItem(com.example.game.core.ItemId.TOURNIQUET, cmd.zone)
+                    refreshCddaMovementStats()
+                    pushHudSnapshot()
+                }
+                is GameCommand.RemoveTourniquet -> {
+                    val out = cddaSurvival.removeTourniquet(cmd.zone)
+                    showToast(out.message, out.accentHex)
+                    if (out.applied) {
+                        audio.playPlace()
+                        saveDirty = true
+                    }
+                    pushHudSnapshot()
+                }
+                is GameCommand.ApplyHemostatic -> {
+                    applyCddaMedicalItem(com.example.game.core.ItemId.HEMOSTATIC_POWDER, cmd.zone)
+                    refreshCddaMovementStats()
+                    pushHudSnapshot()
+                }
+                is GameCommand.CauterizeLimb -> {
+                    val tool = com.example.game.core.CddaCauterizeRules.findToolLabel(slots, nearFire = isNearCampfire())
+                    if (tool == null) {
+                        showToast("Need a Welding Torch, or a knife near fire", 0xFFF59E0B)
+                    } else {
+                        val out = cddaSurvival.cauterizeLimb(cmd.zone, tool)
+                        showToast(out.message, out.accentHex)
+                        if (out.applied) {
+                            if (out.healthCareXp > 0) adjustSkillXp(com.example.game.core.SkillId.HEALTH_CARE, out.healthCareXp, announce = false)
+                            if (out.woundCareXp > 0) adjustProficiencyXp(com.example.game.core.ProficiencyId.WOUND_CARE, out.woundCareXp, announce = false)
+                            syncScalarHealthFromLimbs()
+                            audio.playHit(com.example.game.core.SoundKind.ORE)
+                            saveDirty = true
+                        }
+                    }
+                    pushHudSnapshot()
+                }
+                is GameCommand.FitGarment -> {
+                    progressionAndLootSystem.startFitGarment(cmd.slotIndex)
+                }
+                GameCommand.ToggleDive -> {
+                    if (inWaterNow) {
+                        isDiving = !isDiving
+                        audio.playHit(com.example.game.core.SoundKind.GRASS)
+                        showToast(
+                            if (isDiving) "Diving — breath limited, stealth boosted" else "Surfacing",
+                            if (isDiving) 0xFF38BDF8 else 0xFF34D399,
+                        )
+                    } else {
+                        isDiving = false
+                    }
                     pushHudSnapshot()
                 }
             }

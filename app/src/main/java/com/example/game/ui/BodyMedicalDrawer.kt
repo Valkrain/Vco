@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -207,6 +208,7 @@ fun BodyMedicalDrawerContent(
                                     onApply = { itemId ->
                                         onCommand(GameCommand.ApplyMedicalTreatment(itemId, selectedLimb))
                                     },
+                                    onCommand = onCommand,
                                 )
                                 MoraleAndFocusCard(
                                     body = body,
@@ -238,6 +240,7 @@ fun BodyMedicalDrawerContent(
                                 onApply = { itemId ->
                                     onCommand(GameCommand.ApplyMedicalTreatment(itemId, selectedLimb))
                                 },
+                                onCommand = onCommand,
                             )
                             MoraleAndFocusCard(
                                 body = body,
@@ -463,6 +466,178 @@ private fun StatusTabContent(
                 style = MaterialTheme.typography.labelSmall,
                 color = MutedMist,
             )
+            val scent = hud.scentHud
+            val scentAccent = Color(scent.accentHex)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF0B1220), RoundedCornerShape(6.dp))
+                    .border(1.dp, scentAccent.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("status_scent_row"),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.medical_scent_line,
+                        scent.label,
+                        scent.intensityPercent,
+                        scent.windCardinal,
+                        scent.windSpeedMps,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scentAccent,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (scent.maskingLabel.isNotBlank()) {
+                    Text(
+                        text = scent.maskingLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = HydrationCyan,
+                    )
+                }
+                if (scent.trackingCount > 0) {
+                    Text(
+                        text = stringResource(R.string.medical_scent_trackers, scent.trackingCount),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrimsonHeart,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+
+        // Blood Volume, Shock, Cardio & Breath Card
+        val bloodAccent = Color(body.bloodShockTier.accentHex)
+        val bloodBorder = if (body.hasArterialBleed || body.bloodShockTier.isHazard) bloodAccent else SteelBorder
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                .border(1.5.dp, bloodBorder, RoundedCornerShape(8.dp))
+                .padding(10.dp)
+                .testTag("blood_volume_card"),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.medical_blood_header),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = bloodAccent,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.medical_blood_value,
+                        body.bloodVolumePercent,
+                        body.bloodShockTier.label.uppercase(),
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = bloodAccent,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .background(Color(0xFF1E293B), RoundedCornerShape(4.dp)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth((body.bloodVolumePercent / 100f).coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .background(bloodAccent, RoundedCornerShape(4.dp)),
+                )
+            }
+            if (body.hasArterialBleed) {
+                Text(
+                    text = stringResource(R.string.medical_arterial_warning),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CrimsonHeart,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            val cardioAccent = Color(body.cardioTier.accentHex)
+            val cardioTrendArrow = when {
+                body.cardioTrend > 0.01f -> "▲"
+                body.cardioTrend < -0.01f -> "▼"
+                else -> "▬"
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("cardio_status_row"),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.medical_cardio_row,
+                        body.cardio.roundToInt(),
+                        body.cardioTier.label.uppercase(),
+                        cardioTrendArrow,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cardioAccent,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .background(Color(0xFF1E293B), RoundedCornerShape(3.dp)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth((body.cardio / 100f).coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .background(cardioAccent, RoundedCornerShape(3.dp)),
+                    )
+                }
+            }
+            if (hud.waterDiveHud.inWater) {
+                val breath = hud.waterDiveHud
+                val breathAccent = when {
+                    breath.breathRatio <= 0.25f || breath.isSinking -> CrimsonHeart
+                    breath.breathRatio <= 0.55f -> SolarGold
+                    else -> HydrationCyan
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("breath_status_row"),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.medical_breath_row,
+                            breath.breathSeconds.roundToInt(),
+                            breath.maxBreathSeconds.roundToInt(),
+                            if (breath.isSinking) stringResource(R.string.medical_breath_sinking) else "",
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = breathAccent,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .background(Color(0xFF1E293B), RoundedCornerShape(3.dp)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(breath.breathRatio.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .background(breathAccent, RoundedCornerShape(3.dp)),
+                        )
+                    }
+                }
+            }
         }
 
         MetabolismStatusCard(metabolism = hud.metabolismHud)
@@ -1195,6 +1370,7 @@ private fun SelectedLimbTreatmentCard(
     limb: LimbHealthState,
     itemCounts: Map<Int, Int>,
     onApply: (Int) -> Unit,
+    onCommand: (GameCommand) -> Unit,
 ) {
     val hpColor = limbRatioColor(limb.ratio, limb.isBroken)
     Column(
@@ -1256,6 +1432,119 @@ private fun SelectedLimbTreatmentCard(
             }
             if (!limb.needsAttention && !limb.isBandaged) {
                 StatusBadgeChip(stringResource(R.string.medical_status_healthy).uppercase(), VoidEmerald)
+            }
+        }
+
+        if (limb.bleeding == BleedingLevel.ARTERIAL && !limb.tourniquetApplied) {
+            Text(
+                text = stringResource(R.string.medical_arterial_warning),
+                style = MaterialTheme.typography.labelSmall,
+                color = CrimsonHeart,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        if (limb.tourniquetApplied) {
+            val tqWarn = limb.tourniquetDamageActive ||
+                limb.tourniquetElapsedSec >= com.example.game.core.CddaSurvivalState.TOURNIQUET_SAFE_SECONDS * 0.75f
+            val tqColor = if (tqWarn) CrimsonHeart else SolarGold
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(
+                        R.string.medical_tq_timer,
+                        limb.tourniquetElapsedSec.roundToInt(),
+                        com.example.game.core.CddaSurvivalState.TOURNIQUET_SAFE_SECONDS.roundToInt(),
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tqColor,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (limb.tourniquetDamageActive) {
+                    Text(
+                        text = stringResource(R.string.medical_tq_necrosis),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrimsonHeart,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+
+        // Dedicated Arterial / Hemostasis Quick Controls (48dp touch targets)
+        val tqCount = itemCounts[ItemId.TOURNIQUET] ?: 0
+        val hemoCount = itemCounts[ItemId.HEMOSTATIC_POWDER] ?: 0
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (!limb.tourniquetApplied) {
+                Button(
+                    onClick = { onCommand(GameCommand.ApplyTourniquet(limb.zone)) },
+                    enabled = tqCount > 0 && (limb.bleeding == BleedingLevel.ARTERIAL || limb.bleeding == BleedingLevel.HEAVY),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CrimsonHeart.copy(alpha = 0.25f),
+                        contentColor = CrimsonHeart,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("btn_apply_tourniquet"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.medical_btn_tourniquet, tqCount),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                Button(
+                    onClick = { onCommand(GameCommand.RemoveTourniquet(limb.zone)) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SolarGold.copy(alpha = 0.28f),
+                        contentColor = SolarGold,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("btn_remove_tourniquet"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.medical_btn_remove_tq),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Button(
+                onClick = { onCommand(GameCommand.ApplyHemostatic(limb.zone)) },
+                enabled = hemoCount > 0 && limb.bleeding != BleedingLevel.NONE,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = VoidEmerald.copy(alpha = 0.24f),
+                    contentColor = VoidEmerald,
+                ),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                modifier = Modifier.weight(1f).height(48.dp).testTag("btn_apply_hemostatic"),
+            ) {
+                Text(
+                    text = stringResource(R.string.medical_btn_hemostatic, hemoCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+            Button(
+                onClick = { onCommand(GameCommand.CauterizeLimb(limb.zone)) },
+                enabled = limb.bleeding != BleedingLevel.NONE,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFFB923C).copy(alpha = 0.24f),
+                    contentColor = Color(0xFFFB923C),
+                ),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                modifier = Modifier.weight(1f).height(48.dp).testTag("btn_cauterize_limb"),
+            ) {
+                Text(
+                    text = stringResource(R.string.medical_btn_cauterize),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
             }
         }
 
@@ -1662,8 +1951,10 @@ private fun limbThermalColor(tempC: Float, wetPct: Int): Color = when {
 
 private fun buildLimbShortCondition(limb: LimbHealthState): String {
     val parts = ArrayList<String>(3)
-    if (limb.bleeding == BleedingLevel.HEAVY) parts.add("HVY BLD")
+    if (limb.bleeding == BleedingLevel.ARTERIAL) parts.add("ART BLD")
+    else if (limb.bleeding == BleedingLevel.HEAVY) parts.add("HVY BLD")
     else if (limb.bleeding == BleedingLevel.LIGHT) parts.add("BLEED")
+    if (limb.tourniquetApplied) parts.add("TQ")
     if (limb.isInfected) parts.add("INFECT")
     else if (limb.hasDeepBite) parts.add("BITE")
     if (limb.isBroken) parts.add(if (limb.isSplinted) "SPLINT" else "BROKEN")

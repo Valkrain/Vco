@@ -311,6 +311,19 @@ object CddaRecipeCatalog {
             ),
         ),
         cdda(
+            "cdda_tourniquet", CddaCraftTab.MEDICAL, ItemId.TOURNIQUET, 1,
+            listOf(RecipeIngredient(ItemId.CLOTH_RAG, 2), RecipeIngredient(ItemId.WOOD_PLANK, 1)),
+            skillSpec = SkillActionSpec(
+                skill = SkillId.HEALTH_CARE,
+                difficulty = 0,
+                requiredProficiencies = listOf(ProficiencyId.FIRST_AID_PREP),
+                successSkillXp = 20,
+                failSkillXp = 5,
+                successProfXp = 16,
+                failProfXp = 6,
+            ),
+        ),
+        cdda(
             "cdda_herbal_poultice", CddaCraftTab.MEDICAL, ItemId.HERBAL_POULTICE, 1,
             listOf(RecipeIngredient(ItemId.WILD_HERBS, 2), RecipeIngredient(ItemId.CLOTH_RAG, 1)),
             skillSpec = SkillActionSpec(

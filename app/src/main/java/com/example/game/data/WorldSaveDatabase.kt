@@ -1324,6 +1324,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             val mutationsPart = CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "MUTS").orEmpty()
             val martialArtsPart = CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "MART").orEmpty()
             val hazardPart = CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "HAZD").orEmpty()
+            val weakpointsPart = CddaLockSystem.extractMetaSection(normalizedMeta.skillsBlob, "WKPT").orEmpty()
             val slotPairs = normalizedSnapshot.slots.mapIndexedNotNull { idx, sl -> if (!sl.isEmpty) idx to sl else null }
             val runtimeBlob = CddaCharacterRuntimeCodec.encode(
                 CddaCharacterRuntimeState(
@@ -1342,6 +1343,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
                     mutationsBlob = mutationsPart,
                     martialArtsBlob = martialArtsPart,
                     hazardBlob = hazardPart,
+                    weakpointsBlob = weakpointsPart,
                 ),
             )
             dao.clearActiveCharacterForSlot(slotId)
@@ -1475,6 +1477,7 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             boilStationsBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "BOIL").orEmpty(),
             martialArtsBlob = runtime.martialArtsBlob,
             hazardBlob = runtime.hazardBlob,
+            weakpointsBlob = runtime.weakpointsBlob,
         )
         val slotArray = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
         for ((idx, sl) in runtime.slots) {

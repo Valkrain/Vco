@@ -49,6 +49,7 @@ enum class TimedActionKind {
     CLEAN_FIREARM,
     REPAIR_GARMENT,
     REINFORCE_GARMENT,
+    FIT_GARMENT,
     DISASSEMBLE_ITEM,
     REPAIR_TOOL,
     FIELD_DRESS_ANIMAL,
@@ -845,6 +846,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                     completeReinforceGarment(active)
                     return
                 }
+                TimedActionKind.FIT_GARMENT -> {
+                    completeFitGarment(active)
+                    return
+                }
                 TimedActionKind.DISASSEMBLE_ITEM -> {
                     sim.tier5Handler.completeDisassembleSlot(active)
                     return
@@ -984,7 +989,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             val drops = com.example.game.core.CddaLootTables.rollLoot(blockId, district, sim.rng)
             sim.world.setBlock(bx, by, bz, BlockId.AIR)
             for (d in drops) {
-                spawnLootDrop(bx + 0.5f, by + 0.8f, bz + 0.5f, d.itemId, d.count)
+                val enchant = if (com.example.game.core.CddaClothingAndArmor.isGarment(d.itemId) && sim.rng.nextFloat() < 0.65f) {
+                    com.example.game.core.CddaClothingAndArmor.UNFITTED_BIT
+                } else 0
+                spawnLootDrop(bx + 0.5f, by + 0.8f, bz + 0.5f, d.itemId, d.count, enchant = enchant)
             }
             sim.spawnBlockParticles(bx + 0.5f, by + 0.5f, bz + 0.5f, BlockRegistry.get(blockId).sideTile, 12, 0f)
         }
@@ -1033,7 +1041,10 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
         val drops = com.example.game.core.CddaLootTables.rollLoot(BlockId.COMPUTER_TERMINAL, district, sim.rng)
         for (d in drops) {
-            spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, d.itemId, d.count)
+            val enchant = if (com.example.game.core.CddaClothingAndArmor.isGarment(d.itemId) && sim.rng.nextFloat() < 0.65f) {
+                com.example.game.core.CddaClothingAndArmor.UNFITTED_BIT
+            } else 0
+            spawnLootDrop(bx + 0.5f, by + 0.85f, bz + 0.5f, d.itemId, d.count, enchant = enchant)
         }
         sim.spawnBlockParticles(bx + 0.5f, by + 0.65f, bz + 0.5f, com.example.game.core.CddaTileId.COMPUTER_TERMINAL, 14, 0.7f)
         if (skillRes.leveledUp || masteredLabels.isNotEmpty()) sim.audio.playLevelUp() else sim.audio.playChest()
@@ -1952,6 +1963,56 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.saveDirty = true
         } else {
             sim.showToast("Could not reinforce garment", 0xFFF59E0B)
+        }
+        sim.pushHudSnapshot()
+    }
+
+    /** Starts a timed Tailoring action to fit an unfitted garment in [slotIndex]. */
+    fun startFitGarment(slotIndex: Int): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (sim.activeCraft != null) {
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return false
+        }
+        val tailoringLv = sim.skills.getLevel(com.example.game.core.SkillId.TAILORING)
+        sim.refreshCddaMovementStats()
+        when (val check = com.example.game.core.CddaClothingAndArmor.checkFit(sim.slots, slotIndex, tailoringLv, sim.cddaSpeed)) {
+            is com.example.game.core.TailoringActionCheck.Blocked -> {
+                sim.showToast(check.reason, 0xFFF59E0B)
+                return false
+            }
+            is com.example.game.core.TailoringActionCheck.Ready -> {
+                sim.activeCraft = ActiveCraftState(
+                    recipeId = "fit_garment_$slotIndex",
+                    station = CraftStation.INVENTORY,
+                    ingredients = emptyList(),
+                    elapsed = 0f,
+                    duration = check.durationSeconds,
+                    actionKind = TimedActionKind.FIT_GARMENT,
+                    labelOverride = check.actionLabel,
+                    slotFrom = slotIndex,
+                )
+                sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+                sim.showToast("${check.actionLabel} (${"%.1f".format(check.durationSeconds)}s)", 0xFF38BDF8)
+                sim.pushHudSnapshot()
+                return true
+            }
+        }
+    }
+
+    private fun completeFitGarment(active: ActiveCraftState) {
+        val slotIndex = active.slotFrom
+        val tailoringLv = sim.skills.getLevel(com.example.game.core.SkillId.TAILORING)
+        val ok = com.example.game.core.CddaClothingAndArmor.applyFit(sim.slots, slotIndex, tailoringLv)
+        if (ok) {
+            val name = sim.slots.getOrNull(slotIndex)?.let { ItemRegistry.nameOf(it.itemId) } ?: "garment"
+            sim.adjustSkillXp(com.example.game.core.SkillId.TAILORING, 26, announce = true)
+            sim.refreshCddaMovementStats()
+            sim.audio.playPickup()
+            sim.showToast("Fitted $name — encumbrance reduced!", 0xFF34D399)
+            sim.saveDirty = true
+        } else {
+            sim.showToast("Could not fit garment", 0xFFF59E0B)
         }
         sim.pushHudSnapshot()
     }

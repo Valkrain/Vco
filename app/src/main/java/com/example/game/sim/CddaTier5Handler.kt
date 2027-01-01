@@ -781,6 +781,11 @@ internal class CddaTier5Handler(private val sim: GameSimulation) {
             }
             parts += "${d.count}× ${ItemRegistry.nameOf(d.itemId)}"
         }
+        val wpProgress = sim.weakpoints.recordDissection(
+            variant = corpse.variant,
+            healthCareLevel = sim.skills.getLevel(SkillId.HEALTH_CARE),
+        )
+        val wpPct = kotlin.math.round(wpProgress * 100f).toInt()
         sim.adjustSkillXp(SkillId.SURVIVAL, outcome.survivalXp, announce = false)
         sim.adjustSkillXp(outcome.secondarySkill, outcome.secondaryXp, announce = false)
         sim.adjustProficiencyXp(ProficiencyId.CARVING, outcome.carvingXp, announce = false)
@@ -788,7 +793,7 @@ internal class CddaTier5Handler(private val sim: GameSimulation) {
 
         sim.refreshCddaMovementStats()
         sim.audio.playPickup()
-        sim.showToast("${outcome.message}: ${parts.joinToString(", ")}", 0xFF34D399)
+        sim.showToast("${outcome.message}: ${parts.joinToString(", ")} · Weakpoint $wpPct%", 0xFF34D399)
         sim.saveDirty = true
         sim.pushHudSnapshot()
     }

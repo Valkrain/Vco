@@ -800,6 +800,90 @@ private fun CharacterAndArmorTabContent(
                         color = if (enc.overVolume) Color(0xFFFB7185) else MutedMist,
                     )
                 }
+                val cardioArrow = when {
+                    hud.bodyMedical.cardioTrend > 0.01f -> "▲"
+                    hud.bodyMedical.cardioTrend < -0.01f -> "▼"
+                    else -> "▬"
+                }
+                Text(
+                    text = stringResource(
+                        R.string.character_cardio_summary,
+                        kotlin.math.round(hud.bodyMedical.cardio).toInt(),
+                        hud.bodyMedical.cardioTier.label,
+                        cardioArrow,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(hud.bodyMedical.cardioTier.accentHex),
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("character_cardio_summary"),
+                )
+            }
+        }
+        item(key = "char_weakpoints") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ObsidianSlateDeep, RoundedCornerShape(8.dp))
+                    .border(1.5.dp, SolarGold.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                    .padding(12.dp)
+                    .testTag("character_weakpoints_card"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.character_weakpoints_header),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = SolarGold,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (hud.weakpoints.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.character_weakpoints_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedMist,
+                    )
+                } else {
+                    hud.weakpoints.forEach { wp ->
+                        val wpAccent = if (wp.mastered) VoidEmerald else Color(0xFF38BDF8)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(SteelSurface.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                                .border(1.dp, wpAccent.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "${wp.variant.label} · ${wp.progressPercent}%",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = CrispIvory,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.character_weakpoint_stats,
+                                        wp.armorBypassPercent,
+                                        wp.critBonusPercent,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MutedMist,
+                                )
+                            }
+                            if (wp.mastered) {
+                                Text(
+                                    text = stringResource(R.string.character_weakpoint_mastered),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ObsidianSlateDeep,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .background(VoidEmerald, RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
         item(key = "zone_armor_hdr") {

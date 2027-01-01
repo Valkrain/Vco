@@ -214,6 +214,7 @@ class Part1SurvivalSystemsTest {
             bleedChance = 1f,
             heavyBleedChance = 1f,
             deepBiteChance = 1f,
+            arterialChance = 0f,
         )
         assertEquals(LimbZone.LEFT_ARM, hit.limb)
         assertEquals(BleedingLevel.HEAVY, hit.causedBleeding)

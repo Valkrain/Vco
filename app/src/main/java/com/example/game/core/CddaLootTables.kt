@@ -269,6 +269,8 @@ object CddaLootTables {
             PoolEntry(ItemId.LIQUID_DETERGENT, 1, 2, 9),
             PoolEntry(ItemId.BREWED_COFFEE, 1, 2, 10),
             PoolEntry(ItemId.ENERGY_DRINK, 1, 2, 10),
+            PoolEntry(ItemId.TOURNIQUET, 1, 2, 8),
+            PoolEntry(ItemId.HEMOSTATIC_POWDER, 1, 1, 5),
         )
         BlockId.METAL_LOCKER -> listOf(
             PoolEntry(ItemId.AMMO_9MM, 6, 14, 16),
@@ -276,6 +278,8 @@ object CddaLootTables {
             PoolEntry(ItemId.RIFLE_ROUNDS, 4, 10, 10),
             PoolEntry(ItemId.CLOTH_RAG, 2, 5, 14),
             PoolEntry(ItemId.BANDAGE, 1, 2, 14),
+            PoolEntry(ItemId.TOURNIQUET, 1, 2, 10),
+            PoolEntry(ItemId.HEMOSTATIC_POWDER, 1, 2, 7),
             PoolEntry(ItemId.ANTISEPTIC_VIAL, 1, 1, 8),
             PoolEntry(ItemId.IMPROVISED_LOCKPICK, 1, 2, 8),
             PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 2, 10),

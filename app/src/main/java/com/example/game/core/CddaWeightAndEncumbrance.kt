@@ -286,6 +286,7 @@ object CddaWeightAndEncumbrance {
             carriedVolumeMl += spec.volumeMl * s.count
         }
 
+        val unfittedBonusByPart = HashMap<BodyPart, Int>(4)
         for (armor in ArmorSlot.entries) {
             val idx = armor.slotIndex
             if (idx !in slots.indices) continue
@@ -297,6 +298,10 @@ object CddaWeightAndEncumbrance {
                 val condMult = CddaClothingAndArmor.conditionOf(s).storageMult
                 val scaledVol = (gear.storageVolumeMl * condMult * effVolMult).roundToInt().coerceAtLeast(0)
                 wornSpecs.add(gear.copy(storageVolumeMl = scaledVol))
+                if (CddaClothingAndArmor.isUnfitted(s)) {
+                    val pen = CddaClothingAndArmor.unfittedEncumbrancePenalty(s.itemId)
+                    unfittedBonusByPart[gear.bodyPart] = (unfittedBonusByPart[gear.bodyPart] ?: 0) + pen
+                }
             }
         }
 
@@ -307,7 +312,7 @@ object CddaWeightAndEncumbrance {
 
         for (part in BodyPart.entries) {
             val partGear = wornSpecs.filter { it.bodyPart == part }
-            baseEncByPart[part] = partGear.sumOf { it.baseEncumbrance }
+            baseEncByPart[part] = partGear.sumOf { it.baseEncumbrance } + (unfittedBonusByPart[part] ?: 0)
             layerPenByPart[part] = layerPenaltyFor(partGear)
         }
 

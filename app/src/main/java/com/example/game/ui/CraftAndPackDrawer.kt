@@ -444,6 +444,12 @@ internal fun CraftAndPackContent(
                 ) {
                     { onCommand(GameCommand.ReinforceGarment(inspectedIdx)) }
                 } else null,
+                onFitGarment = if (isCdda && inspectedSlot != null && inspectedIdx != null &&
+                    com.example.game.core.CddaClothingAndArmor.specFor(inspectedSlot.itemId) != null &&
+                    com.example.game.core.CddaClothingAndArmor.isUnfitted(inspectedSlot)
+                ) {
+                    { onCommand(GameCommand.FitGarment(inspectedIdx)) }
+                } else null,
                 onWashFilthy = if (isCdda && inspectedSlot != null && inspectedIdx != null &&
                     CddaClothingAndArmor.isFilthy(inspectedSlot)
                 ) {

@@ -116,6 +116,12 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.flashlightOn = false
         sim.cddaBionics.reset()
         sim.cddaMutations.reset()
+        sim.weakpoints.clear()
+        sim.scentGrid.reset()
+        sim.isDiving = false
+        sim.isSinking = false
+        sim.breathSeconds = com.example.game.core.CddaSwimmingRules.BASE_BREATH_SECONDS
+        sim.maxBreathSeconds = com.example.game.core.CddaSwimmingRules.BASE_BREATH_SECONDS
         sim.aimHazardHandler.resetForNewCharacter()
         sim.wildHygieneHandler.reset()
         sim.furnitureSystem.releaseGrabbedFurniture(silent = true)
@@ -562,6 +568,15 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.aimHazardHandler.restoreHazards(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "HAZD"))
             sim.wildHygieneHandler.reset()
             sim.wildHygieneHandler.stimulantState.decode(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "STIM"))
+            sim.weakpoints.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "WKPT"))
+            sim.scentGrid.reset()
+            sim.isDiving = false
+            sim.isSinking = false
+            sim.maxBreathSeconds = com.example.game.core.CddaSwimmingRules.maxBreathSeconds(
+                athleticsLevel = sim.skills.getLevel(com.example.game.core.SkillId.ATHLETICS),
+                cardio = sim.cddaSurvival.cardio,
+            )
+            sim.breathSeconds = sim.maxBreathSeconds
             sim.furnitureSystem.releaseGrabbedFurniture(silent = true)
             sim.armedC4Charges.clear()
             sim.activeNoisemakers.clear()
@@ -576,6 +591,12 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.cddaCharacterDead = false
             sim.cddaBionics.reset()
             sim.cddaMutations.reset()
+            sim.weakpoints.clear()
+            sim.scentGrid.reset()
+            sim.isDiving = false
+            sim.isSinking = false
+            sim.breathSeconds = com.example.game.core.CddaSwimmingRules.BASE_BREATH_SECONDS
+            sim.maxBreathSeconds = com.example.game.core.CddaSwimmingRules.BASE_BREATH_SECONDS
             sim.cddaTraps.clear()
             sim.cddaPowerGrid.clear()
             sim.cddaAgriculture.clear()
@@ -1073,6 +1094,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 stimulantBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                     sim.wildHygieneHandler.stimulantState.encode()
                 } else "",
+                weakpointsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.weakpoints.serialize()
+                } else "",
             ),
         )
         sim.onRequestSave(
@@ -1546,6 +1570,29 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                         }
                     }
                 } else null,
+                weakpoints = if (isCddaMode) sim.weakpoints.toHudEntries() else emptyList(),
+                scentHud = if (isCddaMode) sim.scentGrid.hudState() else com.example.game.core.ScentHudState(),
+                waterDiveHud = if (isCddaMode) {
+                    val athLv = sim.skills.getLevel(com.example.game.core.SkillId.ATHLETICS)
+                    val totalEnc = sim.cddaEncumbrance.head.total +
+                        sim.cddaEncumbrance.torso.total +
+                        sim.cddaEncumbrance.legs.total +
+                        sim.cddaEncumbrance.feet.total
+                    val loadRatio = com.example.game.core.CddaSwimmingRules.buoyancyLoadRatio(
+                        carriedWeightGrams = sim.cddaEncumbrance.carriedWeightGrams,
+                        limbEncumbranceTotal = totalEnc,
+                        athleticsLevel = athLv,
+                    )
+                    com.example.game.core.WaterDiveHudState(
+                        inWater = sim.inWaterNow,
+                        isDiving = sim.isDiving,
+                        isSinking = sim.isSinking,
+                        breathSeconds = sim.breathSeconds,
+                        maxBreathSeconds = sim.maxBreathSeconds,
+                        buoyancyLoadRatio = loadRatio,
+                        canDive = sim.inWaterNow,
+                    )
+                } else com.example.game.core.WaterDiveHudState(),
             ),
         )
     }

@@ -1,5 +1,6 @@
 package com.example.game.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.SportsMartialArts
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -298,6 +300,38 @@ internal fun BoxScope.HudTouchControls(
             onPressChanged = { pressed ->
                 input.jumpHeld = pressed
                 if (pressed) input.jumpQueued = true
+            },
+        )
+    }
+
+    // Context-dependent Dive / Surface button (shown only while in water)
+    AnimatedVisibility(
+        visible = hud.waterDiveHud.inWater,
+        modifier = Modifier
+            .align(actionAlign)
+            .padding(
+                bottom = 86.dp,
+                end = if (touchSettings.leftyMode) 0.dp else if (tapToInteract) 16.dp else 94.dp,
+                start = if (touchSettings.leftyMode) if (tapToInteract) 16.dp else 94.dp else 0.dp,
+            ),
+    ) {
+        val diving = hud.waterDiveHud.isDiving
+        val diveAccent = if (diving) SolarGold else Color(0xFF38BDF8)
+        HoldActionCircle(
+            label = stringResource(if (diving) R.string.hud_btn_surface else R.string.hud_btn_dive),
+            accent = diveAccent,
+            sizeDp = 52f,
+            tag = "btn_toggle_dive",
+            icon = {
+                Icon(
+                    Icons.Rounded.Waves,
+                    contentDescription = stringResource(R.string.hud_cd_dive),
+                    tint = diveAccent,
+                    modifier = Modifier.size(22.dp),
+                )
+            },
+            onPressChanged = { pressed ->
+                if (pressed) onCommand(GameCommand.ToggleDive)
             },
         )
     }
