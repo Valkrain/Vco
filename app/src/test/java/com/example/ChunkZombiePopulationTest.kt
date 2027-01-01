@@ -1,7 +1,10 @@
 package com.example
 
+import com.example.game.audio.ProceduralAudioEngine
 import com.example.game.core.CddaDistrictGenerator
 import com.example.game.core.CddaLockSystem
+import com.example.game.core.CommandBus
+import com.example.game.core.InputState
 import com.example.game.core.OvermapSpecialKind
 import com.example.game.core.StreamedColumn
 import com.example.game.core.UrbanDistrict
@@ -16,7 +19,15 @@ import kotlin.random.Random
 class ChunkZombiePopulationTest {
 
     private fun newCddaSim(seed: Long = 202612L): GameSimulation {
-        val sim = GameSimulation(onRequestSave = { _, _, _ -> })
+        val audio = ProceduralAudioEngine().also { it.enabled = false }
+        val sim = GameSimulation(
+            input = InputState(),
+            commands = CommandBus(),
+            audio = audio,
+            onHudUpdate = {},
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
         sim.worldPersistenceSystem.initNewWorld(
             mode = WorldMode.TIME_FREEZE_DEBUG,
             worldSeed = seed,
