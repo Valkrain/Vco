@@ -132,6 +132,27 @@ object BlockOrientation {
         else -> -1 to 0
     }
 
+    /** Offset from the head of a rotated block toward its front/foot face. */
+    fun forwardOffset(facing: Int): Pair<Int, Int> = when (facing and 0x3) {
+        FACING_SOUTH -> 0 to 1
+        FACING_WEST -> -1 to 0
+        FACING_NORTH -> 0 to -1
+        else -> 1 to 0
+    }
+
+    /** Offset toward the block's local +X (right) side when looking from head toward foot. */
+    fun rightOffset(facing: Int): Pair<Int, Int> = when (facing and 0x3) {
+        FACING_SOUTH -> 1 to 0
+        FACING_WEST -> 0 to 1
+        FACING_NORTH -> -1 to 0
+        else -> 0 to -1
+    }
+
+    const val BED_FOOT_BIT = 0x01
+    fun isBedFootBit(state: Int): Boolean = (state and BED_FOOT_BIT) != 0
+    fun withBedFootBit(state: Int, isFoot: Boolean): Int =
+        if (isFoot) (state or BED_FOOT_BIT) else (state and BED_FOOT_BIT.inv())
+
     /** Maps a cardinal facing to the cube face index in [VoxelMesher] (0=+X, 1=-X, 4=+Z, 5=-Z). */
     fun frontFaceIndex(facing: Int): Int = when (facing and 0x3) {
         FACING_SOUTH -> 4 // +Z

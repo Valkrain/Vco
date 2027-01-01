@@ -401,26 +401,27 @@ internal object ProceduralAtlasCddaTier3BTiles {
     }
 
     private fun paintBedQuilt(c: AtlasCanvas, tid: Int) {
-        c.fillCelBands(tid, 0xFF6E3B36.toInt(), 0xFF8E504A.toInt(), 0xFFAB6760.toInt(), 3951, period = 6)
+        // Seamless warm quilted blanket tile so 1x2 and 2x2 beds join cleanly without double stripes
+        c.fillCelBands(tid, 0xFF6B3632.toInt(), 0xFF8C4C46.toInt(), 0xFFA8625B.toInt(), 3951, period = 8)
         c.clearHeightTile(tid, 0.54f)
-        // Quilted diamond/grid stitching and folded cream sheet trim
-        for (x in listOf(16f, 32f, 48f)) {
-            c.paintLine64(tid, x, 14f, x, 62f, 1.2f, 0xFF532824.toInt())
+        for (i in listOf(0f, 32f)) {
+            c.paintLine64(tid, i, 0f, i, 64f, 1.4f, 0xFF532824.toInt())
+            c.paintLine64(tid, 0f, i, 64f, i, 1.4f, 0xFF532824.toInt())
         }
-        for (y in listOf(28f, 46f)) {
-            c.paintLine64(tid, 2f, y, 62f, y, 1.2f, 0xFF532824.toInt())
-        }
-        c.paintRect64(tid, 2f, 2f, 62f, 14f, 0f, 0xFFE6DFCF.toInt())
-        c.paintLine64(tid, 2f, 14f, 62f, 14f, 1.6f, 0xFF3E2220.toInt())
-        c.paintBevel64(tid, 0xFFC88880.toInt(), 0xFF3E201D.toInt())
+        // Subtle diamond quilting stitch pattern
+        c.paintLine64(tid, 0f, 32f, 32f, 0f, 1.0f, 0xFF5B2D28.toInt())
+        c.paintLine64(tid, 32f, 0f, 64f, 32f, 1.0f, 0xFF5B2D28.toInt())
+        c.paintLine64(tid, 0f, 32f, 32f, 64f, 1.0f, 0xFF5B2D28.toInt())
+        c.paintLine64(tid, 32f, 64f, 64f, 32f, 1.0f, 0xFF5B2D28.toInt())
     }
 
     private fun paintBedPillow(c: AtlasCanvas, tid: Int) {
-        c.fillCelBands(tid, 0xFFD0C9BA.toInt(), 0xFFE3DDD0.toInt(), 0xFFF2ECE0.toInt(), 3961, period = 6)
+        c.fillCelBands(tid, 0xFFD9D3C5.toInt(), 0xFFEAE4D8.toInt(), 0xFFF7F3EA.toInt(), 3961, period = 7)
         c.clearHeightTile(tid, 0.58f)
-        c.paintRect64(tid, 6f, 6f, 58f, 58f, 3f, 0xFFEBE6D9.toInt())
-        c.paintLine64(tid, 14f, 32f, 50f, 32f, 1.2f, 0xFFB8B0A0.toInt())
-        c.paintBevel64(tid, 0xFFFFFFFF.toInt(), 0xFF8C8577.toInt())
+        c.paintRect64(tid, 5f, 5f, 59f, 59f, 4f, 0xFFF1ECE1.toInt())
+        c.paintLine64(tid, 12f, 24f, 52f, 24f, 1.0f, 0xFFC5BCAE.toInt())
+        c.paintLine64(tid, 16f, 40f, 48f, 40f, 1.0f, 0xFFC5BCAE.toInt())
+        c.paintBevel64(tid, 0xFFFFFFFF.toInt(), 0xFFA39B8D.toInt())
     }
 
     private fun paintCounterTop(c: AtlasCanvas, tid: Int) {

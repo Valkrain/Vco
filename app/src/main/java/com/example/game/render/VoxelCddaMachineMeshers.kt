@@ -44,7 +44,7 @@ internal object VoxelCddaMachineMeshers {
             RenderStyle.GAS_PUMP -> emitGasPump(wx, wy, wz, facing, sink)
             RenderStyle.CHAIR -> emitChair(wx, wy, wz, facing, sink)
             RenderStyle.SOFA -> emitSofa(wx, wy, wz, facing, sink)
-            RenderStyle.BED_FRAME -> emitBedFrame(wx, wy, wz, facing, sink)
+            RenderStyle.BED_FRAME -> emitBedFrame(world, wx, wy, wz, facing, sink)
             RenderStyle.COUNTER -> emitKitchenCounter(wx, wy, wz, facing, sink)
             RenderStyle.DRESSER -> emitDresser(wx, wy, wz, facing, sink)
             RenderStyle.BATHTUB -> emitBathtub(wx, wy, wz, facing, sink)
@@ -405,22 +405,94 @@ internal object VoxelCddaMachineMeshers {
         box(sink, wx, wy, wz, 0.86f, 0.42f, 0.28f, 1.00f, 0.66f, 0.94f, fabric, fabric, fabric, fabric, 0f, facing)
     }
 
-    /** Cozy wooden bed frame with quilted blanket, headboard, and plump pillow. */
-    private fun emitBedFrame(wx: Int, wy: Int, wz: Int, facing: Int, sink: VoxelMesher.QuadSink) {
+    /** Multi-block wooden bed supporting 1x2 single beds and 2x2 double beds seamlessly. */
+    private fun emitBedFrame(
+        world: WorldGrid,
+        wx: Int,
+        wy: Int,
+        wz: Int,
+        facing: Int,
+        sink: VoxelMesher.QuadSink,
+    ) {
         val wood = CddaTileId.WOOD_FURNITURE_DARK
         val quilt = CddaTileId.BED_QUILT
         val pillow = CddaTileId.BED_PILLOW
-        // Four stub legs + timber frame skirt
-        box(sink, wx, wy, wz, 0.04f, 0.0f, 0.04f, 0.16f, 0.16f, 0.16f, wood, wood, wood, wood, 0f, facing)
-        box(sink, wx, wy, wz, 0.84f, 0.0f, 0.04f, 0.96f, 0.16f, 0.16f, wood, wood, wood, wood, 0f, facing)
-        box(sink, wx, wy, wz, 0.04f, 0.0f, 0.84f, 0.16f, 0.16f, 0.96f, wood, wood, wood, wood, 0f, facing)
-        box(sink, wx, wy, wz, 0.84f, 0.0f, 0.84f, 0.96f, 0.16f, 0.96f, wood, wood, wood, wood, 0f, facing)
-        box(sink, wx, wy, wz, 0.02f, 0.14f, 0.02f, 0.98f, 0.30f, 0.98f, wood, wood, wood, wood, 0f, facing)
-        // Quilted mattress
-        box(sink, wx, wy, wz, 0.05f, 0.30f, 0.06f, 0.95f, 0.52f, 0.94f, quilt, quilt, wood, quilt, 0f, facing)
-        // Wooden headboard & raised pillow
-        box(sink, wx, wy, wz, 0.02f, 0.30f, 0.02f, 0.98f, 0.92f, 0.12f, wood, wood, wood, wood, 0f, facing)
-        box(sink, wx, wy, wz, 0.12f, 0.52f, 0.13f, 0.88f, 0.66f, 0.38f, pillow, pillow, quilt, pillow, 0f, facing)
+        val sheet = CddaTileId.BED_PILLOW
+
+        val (fx, fz) = BlockOrientation.forwardOffset(facing)
+        val (rx, rz) = BlockOrientation.rightOffset(facing)
+        fun isSameBed(nx: Int, nz: Int): Boolean =
+            world.getBlock(nx, wy, nz) == com.example.game.core.BlockId.BED_FRAME &&
+                BlockOrientation.facingFromState(world.getBlockState(nx, wy, nz)) == facing
+
+        val myState = world.getBlockState(wx, wy, wz)
+        val hasHeadNeighbor = isSameBed(wx - fx, wz - fz)
+        val hasFootNeighbor = isSameBed(wx + fx, wz + fz)
+        val isFoot = BlockOrientation.isBedFootBit(myState) || hasHeadNeighbor
+        val isHead = !isFoot
+        val hasLeft = isSameBed(wx - rx, wz - rz)
+        val hasRight = isSameBed(wx + rx, wz + rz)
+
+        val xMinFrame = if (hasLeft) 0.0f else 0.03f
+        val xMaxFrame = if (hasRight) 1.0f else 0.97f
+        val zMinFrame = if (isFoot && hasHeadNeighbor) 0.0f else 0.03f
+        val zMaxFrame = if (isHead && hasFootNeighbor) 1.0f else 0.97f
+
+        val xMinMat = if (hasLeft) 0.0f else 0.06f
+        val xMaxMat = if (hasRight) 1.0f else 0.94f
+        val zMinMat = if (isFoot && hasHeadNeighbor) 0.0f else 0.08f
+        val zMaxMat = if (isHead && hasFootNeighbor) 1.0f else 0.94f
+
+        // Outer corner legs only where edges are exposed (no interior legs on 1x2 or 2x2 seams)
+        if (!hasHeadNeighbor && !hasLeft) {
+            box(sink, wx, wy, wz, 0.04f, 0.0f, 0.04f, 0.16f, 0.18f, 0.16f, wood, wood, wood, wood, 0f, facing)
+        }
+        if (!hasHeadNeighbor && !hasRight) {
+            box(sink, wx, wy, wz, 0.84f, 0.0f, 0.04f, 0.96f, 0.18f, 0.16f, wood, wood, wood, wood, 0f, facing)
+        }
+        if (!hasFootNeighbor && !hasLeft) {
+            box(sink, wx, wy, wz, 0.04f, 0.0f, 0.84f, 0.16f, 0.18f, 0.96f, wood, wood, wood, wood, 0f, facing)
+        }
+        if (!hasFootNeighbor && !hasRight) {
+            box(sink, wx, wy, wz, 0.84f, 0.0f, 0.84f, 0.96f, 0.18f, 0.96f, wood, wood, wood, wood, 0f, facing)
+        }
+
+        // Timber skirt frame spanning seamlessly to connected neighbors
+        box(sink, wx, wy, wz, xMinFrame, 0.16f, zMinFrame, xMaxFrame, 0.30f, zMaxFrame, wood, wood, wood, wood, 0f, facing)
+
+        // Seamless mattress & stitched quilt
+        if (isHead && hasFootNeighbor) {
+            // Head end shows soft cream sheet under the pillow + folded blanket edge toward the foot
+            box(sink, wx, wy, wz, xMinMat, 0.30f, zMinMat, xMaxMat, 0.50f, 0.62f, sheet, sheet, wood, sheet, 0f, facing)
+            box(sink, wx, wy, wz, xMinMat, 0.30f, 0.62f, xMaxMat, 0.52f, zMaxMat, quilt, quilt, wood, quilt, 0f, facing)
+            // Subtle crisp folded quilt lip
+            box(sink, wx, wy, wz, xMinMat, 0.50f, 0.56f, xMaxMat, 0.535f, 0.68f, sheet, sheet, quilt, sheet, 0f, facing)
+        } else {
+            box(sink, wx, wy, wz, xMinMat, 0.30f, zMinMat, xMaxMat, 0.52f, zMaxMat, quilt, quilt, wood, quilt, 0f, facing)
+        }
+
+        // Headboard + snugly seated pillow (only on head end)
+        if (isHead) {
+            box(sink, wx, wy, wz, xMinFrame, 0.30f, 0.03f, xMaxFrame, 0.92f, 0.13f, wood, wood, wood, wood, 0f, facing)
+            val pX0 = when {
+                hasRight && !hasLeft -> 0.16f
+                hasLeft && !hasRight -> 0.08f
+                else -> 0.14f
+            }
+            val pX1 = when {
+                hasRight && !hasLeft -> 0.92f
+                hasLeft && !hasRight -> 0.84f
+                else -> 0.86f
+            }
+            val pZ1 = if (hasFootNeighbor) 0.44f else 0.36f
+            val pTop = if (hasFootNeighbor) 0.59f else 0.60f
+            box(sink, wx, wy, wz, pX0, 0.50f, 0.14f, pX1, pTop, pZ1, pillow, pillow, sheet, pillow, 0f, facing)
+        }
+
+        // Low footboard on exposed foot end
+        if (!hasFootNeighbor) {
+            box(sink, wx, wy, wz, xMinFrame, 0.30f, 0.88f, xMaxFrame, 0.58f, 0.97f, wood, wood, wood, wood, 0f, facing)
+        }
     }
 
     /** Kitchen cabinet counter with recessed toe-kick, speckled laminate overhang, and backsplash. */

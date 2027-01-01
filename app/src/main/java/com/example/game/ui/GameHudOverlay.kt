@@ -583,8 +583,8 @@ fun GameHudOverlay(
                         prompt = butchery,
                         onCommand = onCommand,
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 104.dp),
+                            .align(Alignment.TopCenter)
+                            .padding(top = 56.dp, start = 12.dp, end = 12.dp),
                     )
                     heatStation != null -> HeatBoilStationCard(
                         prompt = heatStation,

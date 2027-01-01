@@ -60,6 +60,18 @@ object CddaBuildingVariants {
             clipState?.invoke(wx, y, wz, BlockOrientation.withFacing(extraStateBits, worldFacing))
         }
 
+        /** Places a multi-block bed (1x2 single or 2x2 double) anchored at its head-left tile `(u, y, v)`. */
+        fun putBed(u: Int, y: Int, v: Int, localFacing: Int, isDouble: Boolean = false) {
+            val (fu, fv) = BlockOrientation.forwardOffset(localFacing)
+            val (ru, rv) = BlockOrientation.rightOffset(localFacing)
+            putOriented(u, y, v, BlockId.BED_FRAME, localFacing, BlockOrientation.withBedFootBit(0, false))
+            putOriented(u + fu, y, v + fv, BlockId.BED_FRAME, localFacing, BlockOrientation.withBedFootBit(0, true))
+            if (isDouble) {
+                putOriented(u + ru, y, v + rv, BlockId.BED_FRAME, localFacing, BlockOrientation.withBedFootBit(0, false))
+                putOriented(u + ru + fu, y, v + rv + fv, BlockId.BED_FRAME, localFacing, BlockOrientation.withBedFootBit(0, true))
+            }
+        }
+
         /**
          * Places a solid two-block-tall rotated door spanning [y] (lower half) and `[y] + 1` (upper half)
          * with synchronized [stateBits] (open/latch/locked/barricaded).
@@ -495,14 +507,14 @@ object CddaBuildingVariants {
                     // Subdivide each floor into central hallway + West & East apartments (keeping stairU,stairV clear!)
                     c.partitionWallU(6, v0 + 1, v1 - 1, fy + 1, fy + floorHeight - 1, BlockId.DRYWALL, doorVs = listOf(midV + 1), saltBase = 1100 + f * 17)
                     c.partitionWallU(9, v0 + 4, v1 - 1, fy + 1, fy + floorHeight - 1, BlockId.DRYWALL, doorVs = listOf(midV + 1), saltBase = 1150 + f * 17)
-                    // West Apt A: Bedroom + Kitchenette + Warm Ceiling Lamp
-                    c.putOriented(u0 + 1, fy + 1, v0 + 1, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                    // West Apt A: Bedroom + Kitchenette + Warm Ceiling Lamp (2x2 double bed on even floors)
+                    c.putBed(u0 + 1, fy + 1, v0 + 1, BlockOrientation.FACING_SOUTH, isDouble = (f % 2 == 0))
                     c.putOriented(u0 + 1, fy + 1, v0 + 3, BlockId.DRESSER_CABINET, BlockOrientation.FACING_EAST)
                     c.putOriented(u0 + 1, fy + 1, v1 - 2, BlockId.KITCHEN_COUNTER, BlockOrientation.FACING_EAST)
                     c.putOriented(u0 + 1, fy + 1, v1 - 1, if (f % 2 == 0) BlockId.METAL_LOCKER else BlockId.SUPPLY_CRATE, BlockOrientation.FACING_EAST)
                     c.put(4, fy + floorHeight - 1, midV, BlockId.CEILING_LAMP)
-                    // East Apt B: Living + Bath + Warm Ceiling Lamp
-                    c.putOriented(u1 - 1, fy + 1, v0 + 5, BlockId.BED_FRAME, BlockOrientation.FACING_WEST)
+                    // East Apt B: Living + Bath + Warm Ceiling Lamp (1x2 single bed)
+                    c.putBed(u1 - 1, fy + 1, v0 + 5, BlockOrientation.FACING_WEST, isDouble = false)
                     c.putOriented(10, fy + 1, v1 - 2, BlockId.SOFA_COUCH, BlockOrientation.FACING_EAST)
                     c.put(u1 - 1, fy + 1, v1 - 1, BlockId.TOILET)
                     c.put(u1 - 2, fy + 1, v1 - 1, BlockId.SINK)
@@ -566,7 +578,7 @@ object CddaBuildingVariants {
                     c.partitionWallU(7, v0 + 1, 5, fy + 1, fy + floorHeight - 1, BlockId.DRYWALL, saltBase = 1280 + f * 23)
                     c.partitionWallU(8, 11, v1 - 1, fy + 1, fy + floorHeight - 1, BlockId.DRYWALL, saltBase = 1290 + f * 23)
                     // Patient ward & exam room furniture
-                    c.putOriented(u0 + 1, fy + 1, v0 + 1, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                    c.putBed(u0 + 1, fy + 1, v0 + 1, BlockOrientation.FACING_SOUTH, isDouble = false)
                     c.putOriented(u0 + 3, fy + 1, v0 + 1, BlockId.CANVAS_COT, BlockOrientation.FACING_SOUTH)
                     c.putOriented(9, fy + 1, v0 + 1, BlockId.OFFICE_DESK, BlockOrientation.FACING_SOUTH)
                     c.putOriented(9, fy + 1, v0 + 2, BlockId.WOODEN_CHAIR, BlockOrientation.FACING_NORTH)
@@ -734,7 +746,7 @@ object CddaBuildingVariants {
                 c.partitionWallU(4, 2, 5, 1, 3, BlockId.CINDER_BLOCK, doorVs = listOf(4), doorBlock = BlockId.BUNKER_DOOR, saltBase = 1420, isSecurity = true)
                 c.put(5, 3, 5, BlockId.EMERGENCY_LIGHT_RED)
                 c.put(3, 3, 3, BlockId.LAB_FLUORESCENT)
-                c.putOriented(6, 1, 2, BlockId.BED_FRAME, BlockOrientation.FACING_WEST)
+                c.putBed(6, 1, 2, BlockOrientation.FACING_WEST, isDouble = false)
                 c.put(6, 1, 4, BlockId.TOOL_BIN)
                 c.put(6, 1, 5, BlockId.SUPPLY_CRATE)
                 c.putOriented(2, 1, 6, BlockId.OFFICE_DESK, BlockOrientation.FACING_NORTH)
@@ -873,12 +885,12 @@ object CddaBuildingVariants {
                 c.partitionWallV(7, u0 + 1, 7, 5, 7, BlockId.DRYWALL, doorUs = listOf(5), saltBase = 2220)
                 // Stairwell safety guard rail along south drop edge (keeps top landing open)
                 for (su in (u1 - 5)..(u1 - 3)) c.put(su, 5, v0 + 3, BlockId.FENCE)
-                // Upper NW Master Bedroom
-                c.putOriented(u0 + 1, 5, v0 + 1, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                // Upper NW Master Bedroom (2x2 double bed)
+                c.putBed(u0 + 1, 5, v0 + 1, BlockOrientation.FACING_SOUTH, isDouble = true)
                 c.putOriented(u0 + 3, 5, v0 + 1, BlockId.DRESSER_CABINET, BlockOrientation.FACING_SOUTH)
                 c.put(4, 7, 4, BlockId.CEILING_LAMP)
-                // Upper SW Guest Bedroom
-                c.putOriented(u0 + 1, 5, v1 - 2, BlockId.BED_FRAME, BlockOrientation.FACING_EAST)
+                // Upper SW Guest Bedroom (1x2 single bed)
+                c.putBed(u0 + 1, 5, v1 - 2, BlockOrientation.FACING_EAST, isDouble = false)
                 c.putOriented(u0 + 2, 5, v1 - 1, BlockId.DRESSER_CABINET, BlockOrientation.FACING_NORTH)
                 c.put(u0 + 4, 5, v1 - 1, BlockId.SUPPLY_CRATE)
                 c.put(5, 7, 9, BlockId.CEILING_LAMP)
@@ -915,9 +927,9 @@ object CddaBuildingVariants {
                 c.placeDoorInOpening(2, 1, d - 3, BlockId.WOOD_DOOR, BlockOrientation.FACING_SOUTH, salt = 2300, isExterior = true)
                 c.placeDoorInOpening(3, 1, d - 3, BlockId.WOOD_DOOR, BlockOrientation.FACING_SOUTH, salt = 2301, isExterior = true)
                 c.partitionWallV(7, 1, midU - 2, 1, 4, BlockId.DRYWALL, doorUs = listOf(4), saltBase = 2310)
-                c.putOriented(1, 1, 3, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                c.putBed(1, 1, 3, BlockOrientation.FACING_SOUTH, isDouble = false)
                 c.putOriented(5, 1, 3, BlockId.DRESSER_CABINET, BlockOrientation.FACING_SOUTH)
-                c.put(2, 1, 3, BlockId.METAL_LOCKER)
+                c.put(3, 1, 3, BlockId.METAL_LOCKER)
                 c.putOriented(1, 1, 9, BlockId.KITCHEN_COUNTER, BlockOrientation.FACING_EAST)
                 c.putOriented(5, 1, 9, BlockId.SOFA_COUCH, BlockOrientation.FACING_WEST)
                 c.put(3, 1, 10, BlockId.WOODEN_TABLE)
@@ -956,7 +968,7 @@ object CddaBuildingVariants {
                 c.partitionWallV(7, midU + 2, w - 3, 5, 7, BlockId.DRYWALL, doorUs = listOf(midU + 3), saltBase = 2350)
                 c.put(w - 3, 5, 8, BlockId.FENCE)
                 c.put(w - 3, 5, 6, BlockId.FENCE)
-                c.putOriented(midU + 2, 5, 2, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                c.putBed(midU + 2, 5, 2, BlockOrientation.FACING_SOUTH, isDouble = false)
                 c.putOriented(midU + 2, 5, 4, BlockId.DRESSER_CABINET, BlockOrientation.FACING_EAST)
                 c.putOriented(midU + 2, 5, 10, BlockId.OFFICE_DESK, BlockOrientation.FACING_EAST)
                 c.putOriented(midU + 3, 5, 10, BlockId.WOODEN_CHAIR, BlockOrientation.FACING_WEST)
@@ -1014,7 +1026,7 @@ object CddaBuildingVariants {
                 // Upper floor rooms (3-block walls y=5..7 sealed flush to ceiling at y=8 + stairwell railing)
                 c.partitionWallV(7, 4, u1 - 1, 5, 7, BlockId.DRYWALL, doorUs = listOf(6), saltBase = 2430)
                 for (sv in 7..9) c.put(3, 5, sv, BlockId.FENCE)
-                c.putOriented(u1 - 2, 5, 2, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                c.putBed(u1 - 2, 5, 2, BlockOrientation.FACING_SOUTH, isDouble = false)
                 c.putOriented(u1 - 1, 5, 4, BlockId.DRESSER_CABINET, BlockOrientation.FACING_WEST)
                 c.putOriented(u1 - 1, 5, 10, BlockId.OFFICE_DESK, BlockOrientation.FACING_WEST)
                 c.putOriented(u1 - 2, 5, 10, BlockId.WOODEN_CHAIR, BlockOrientation.FACING_EAST)
@@ -1072,7 +1084,7 @@ object CddaBuildingVariants {
                 // Upper rooms: Quarters + Watch Room (3-block walls y=5..7 sealed flush to ceiling at y=8 + stair guard rail)
                 c.partitionWallV(7, 5, w - 4, 5, 7, BlockId.DRYWALL, doorUs = listOf(8), saltBase = 2530)
                 for (sv in 7..9) c.put(4, 5, sv, BlockId.FENCE)
-                c.putOriented(w - 4, 5, 3, BlockId.BED_FRAME, BlockOrientation.FACING_WEST)
+                c.putBed(w - 4, 5, 3, BlockOrientation.FACING_WEST, isDouble = true)
                 c.putOriented(w - 4, 5, 5, BlockId.DRESSER_CABINET, BlockOrientation.FACING_WEST)
                 c.putOriented(w - 4, 5, 10, BlockId.OFFICE_DESK, BlockOrientation.FACING_WEST)
                 c.putOriented(w - 5, 5, 10, BlockId.WOODEN_CHAIR, BlockOrientation.FACING_EAST)
@@ -1202,9 +1214,9 @@ object CddaBuildingVariants {
                 // Upper apartment: Bedroom + Bath + Living/Kitchen
                 c.partitionWallU(7, 2, d - 3, 5, 7, BlockId.DRYWALL, doorVs = listOf(5, 10), saltBase = 2780)
                 c.partitionWallV(7, 1, 6, 5, 7, BlockId.DRYWALL, doorUs = listOf(4), saltBase = 2790)
-                c.putOriented(1, 5, 2, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                c.putBed(1, 5, 2, BlockOrientation.FACING_SOUTH, isDouble = false)
                 c.putOriented(3, 5, 2, BlockId.DRESSER_CABINET, BlockOrientation.FACING_SOUTH)
-                c.put(2, 5, 3, BlockId.METAL_LOCKER)
+                c.put(2, 5, 2, BlockId.METAL_LOCKER)
                 c.putOriented(1, 5, 9, BlockId.BATHTUB, BlockOrientation.FACING_EAST)
                 c.putOriented(1, 5, 12, BlockId.TOILET, BlockOrientation.FACING_EAST)
                 c.putOriented(2, 5, 12, BlockId.SINK, BlockOrientation.FACING_NORTH)

@@ -39,7 +39,7 @@ import com.example.ui.theme.SolarGold
 import com.example.ui.theme.SteelSurface
 import com.example.ui.theme.VoidEmerald
 
-/** Bottom-docked contextual card for Animal Butchery, Butcher's Racks, and Zombie Dissection. */
+/** Compact contextual bar for Animal Butchery, Butcher's Racks, and Zombie Dissection. */
 @Composable
 internal fun ButcheryPromptCard(
     prompt: ButcheryPromptState,
@@ -47,19 +47,24 @@ internal fun ButcheryPromptCard(
     modifier: Modifier = Modifier,
 ) {
     val accent = if (prompt.rackCoord != null) Color(0xFFFB7185) else Color(0xFFF59E0B)
+    val rack = prompt.rackCoord
+    val hangLabel = prompt.hangOrUnhangLabel
+    val dragLabel = prompt.dragOrDropLabel
+    val treeHangLabel = prompt.treeHangLabel
+    val corpseId = prompt.animalCorpseId
+    val hasExtraAnimalRow = corpseId != null && (dragLabel != null || treeHangLabel != null)
+    val hasRackButton = rack != null && hangLabel != null
 
     Column(
         modifier = modifier
-            .widthIn(max = 440.dp)
-            .fillMaxWidth()
-            .background(ObsidianSlatePanel.copy(alpha = 0.96f), RoundedCornerShape(10.dp))
-            .border(1.5.dp, accent, RoundedCornerShape(10.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .widthIn(max = 420.dp)
+            .background(ObsidianSlatePanel.copy(alpha = 0.92f), RoundedCornerShape(10.dp))
+            .border(1.25.dp, accent, RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp)
             .testTag("butchery_prompt_card"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -67,51 +72,32 @@ internal fun ButcheryPromptCard(
                 imageVector = Icons.Rounded.ContentCut,
                 contentDescription = null,
                 tint = accent,
+                modifier = Modifier.height(18.dp),
             )
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
                 Text(
                     text = prompt.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelLarge,
                     color = CrispIvory,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
                 )
                 Text(
-                    text = prompt.subtitle,
+                    text = prompt.missingToolHint ?: prompt.subtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MutedMist,
-                )
-                prompt.missingToolHint?.let { hint ->
-                    Text(
-                        text = hint,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFEF4444),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        }
-
-        if (prompt.progressFraction > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .background(ObsidianSlateDeep, RoundedCornerShape(3.dp)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(prompt.progressFraction.coerceIn(0f, 1f))
-                        .height(6.dp)
-                        .background(accent, RoundedCornerShape(3.dp)),
+                    color = if (prompt.missingToolHint != null) Color(0xFFEF4444) else MutedMist,
+                    fontWeight = if (prompt.missingToolHint != null) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
                 )
             }
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
             prompt.primaryLabel?.let { prim ->
+                val shortPrim = prim
+                    .removeSuffix(" Corpse")
+                    .removeSuffix(" corpse")
                 Button(
                     onClick = {
                         when {
@@ -140,12 +126,17 @@ internal fun ButcheryPromptCard(
                         disabledContentColor = MutedMist,
                     ),
                     shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     modifier = Modifier
-                        .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag("btn_butchery_primary"),
                 ) {
-                    Text(prim, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = shortPrim,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
                 }
             }
 
@@ -174,55 +165,70 @@ internal fun ButcheryPromptCard(
                         disabledContentColor = MutedMist,
                     ),
                     shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     modifier = Modifier
-                        .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag("btn_butchery_secondary"),
                 ) {
-                    Text(sec, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                }
-            }
-
-            val rack = prompt.rackCoord
-            val hangLabel = prompt.hangOrUnhangLabel
-            if (rack != null && hangLabel != null) {
-                Button(
-                    onClick = {
-                        onCommand(
-                            GameCommand.InteractButcherRack(
-                                x = rack.x,
-                                y = rack.y,
-                                z = rack.z,
-                                hangNearest = !prompt.isRackHanging,
-                            ),
-                        )
-                    },
-                    enabled = prompt.hangOrUnhangEnabled,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = VoidEmerald.copy(alpha = 0.28f),
-                        contentColor = VoidEmerald,
-                        disabledContainerColor = SteelSurface,
-                        disabledContentColor = MutedMist,
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("btn_butcher_rack_hang"),
-                ) {
-                    Text(hangLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = sec,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
                 }
             }
         }
-        val dragLabel = prompt.dragOrDropLabel
-        val treeHangLabel = prompt.treeHangLabel
-        val corpseId = prompt.animalCorpseId
-        if (corpseId != null && (dragLabel != null || treeHangLabel != null)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+
+        if (prompt.progressFraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(ObsidianSlateDeep, RoundedCornerShape(2.dp)),
             ) {
-                if (dragLabel != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(prompt.progressFraction.coerceIn(0f, 1f))
+                        .height(4.dp)
+                        .background(accent, RoundedCornerShape(2.dp)),
+                )
+            }
+        }
+
+        if (hasRackButton || hasExtraAnimalRow) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (rack != null && hangLabel != null) {
+                    Button(
+                        onClick = {
+                            onCommand(
+                                GameCommand.InteractButcherRack(
+                                    x = rack.x,
+                                    y = rack.y,
+                                    z = rack.z,
+                                    hangNearest = !prompt.isRackHanging,
+                                ),
+                            )
+                        },
+                        enabled = prompt.hangOrUnhangEnabled,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VoidEmerald.copy(alpha = 0.28f),
+                            contentColor = VoidEmerald,
+                            disabledContainerColor = SteelSurface,
+                            disabledContentColor = MutedMist,
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_butcher_rack_hang"),
+                    ) {
+                        Text(hangLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+                if (corpseId != null && dragLabel != null) {
                     Button(
                         onClick = { onCommand(GameCommand.ToggleDragCorpse(corpseId)) },
                         colors = ButtonDefaults.buttonColors(
@@ -230,15 +236,15 @@ internal fun ButcheryPromptCard(
                             contentColor = CrispIvory,
                         ),
                         shape = RoundedCornerShape(8.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .weight(1f)
                             .heightIn(min = 48.dp)
                             .testTag("btn_butchery_drag"),
                     ) {
-                        Text(dragLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(dragLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
-                if (treeHangLabel != null) {
+                if (corpseId != null && treeHangLabel != null) {
                     Button(
                         onClick = { onCommand(GameCommand.HangCorpseOnTree(corpseId)) },
                         enabled = prompt.treeHangEnabled,
@@ -249,12 +255,12 @@ internal fun ButcheryPromptCard(
                             disabledContentColor = MutedMist,
                         ),
                         shape = RoundedCornerShape(8.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .weight(1f)
                             .heightIn(min = 48.dp)
                             .testTag("btn_butchery_tree_hang"),
                     ) {
-                        Text(treeHangLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(treeHangLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }

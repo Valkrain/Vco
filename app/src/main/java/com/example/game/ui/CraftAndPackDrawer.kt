@@ -850,7 +850,7 @@ internal fun CraftAndPackContent(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "Zones (${hud.zonesHud.zones.size})",
+                            text = "ZONES [${hud.zonesHud.zones.size}]",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (showZonesPanel) zoneAccent else CrispIvory,
                             fontWeight = FontWeight.Bold,
@@ -981,11 +981,6 @@ internal fun CraftAndPackContent(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    NestedContainerBrowserCard(
-                        hud = hud,
-                        selectedSlotIndex = inspectedSlotIndex,
-                        onCommand = onCommand,
-                    )
                     CddaNearbyGroundPanel(
                         drops = hud.nearbyGroundDrops,
                         heldSlot = heldSlot,

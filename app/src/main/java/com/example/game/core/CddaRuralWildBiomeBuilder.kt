@@ -90,8 +90,8 @@ internal object CddaRuralWildBiomeBuilder {
                 // Interior room partitions: West Bedroom | Center Kitchen/Living | East Bathroom
                 c.partitionWallU(5, 2, 6, 1, 4, BlockId.DRYWALL, doorVs = listOf(4), saltBase = 7120)
                 c.partitionWallU(10, 2, 6, 1, 4, BlockId.DRYWALL, doorVs = listOf(4), saltBase = 7140)
-                // West Bedroom
-                c.putOriented(2, 1, 2, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                // West Bedroom (2x2 double bed)
+                c.putBed(2, 1, 2, BlockOrientation.FACING_SOUTH, isDouble = true)
                 c.putOriented(2, 1, 5, BlockId.DRESSER_CABINET, BlockOrientation.FACING_EAST)
                 c.put(3, 4, 4, BlockId.CEILING_LAMP)
                 // Center Kitchen / Living
@@ -245,9 +245,9 @@ internal object CddaRuralWildBiomeBuilder {
                 c.partitionWallU(7, 3, bV1 - 1, 1, 4, BlockId.DRYWALL, doorVs = listOf(6), saltBase = 7220)
                 c.partitionWallU(9, 3, 5, 1, 4, BlockId.DRYWALL, doorVs = emptyList(), saltBase = 7240)
                 c.partitionWallV(6, 10, w - 4, 1, 4, BlockId.DRYWALL, doorUs = listOf(11), doorBlock = BlockId.REINFORCED_DOOR, saltBase = 7260, isSecurity = true)
-                // West Bunk Room
-                c.putOriented(3, 1, 3, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
-                c.putOriented(5, 1, 3, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                // West Bunk Room (two full 1x2 single beds)
+                c.putBed(3, 1, 3, BlockOrientation.FACING_SOUTH, isDouble = false)
+                c.putBed(5, 1, 3, BlockOrientation.FACING_SOUTH, isDouble = false)
                 c.putOriented(3, 1, bV1 - 1, BlockId.METAL_LOCKER, BlockOrientation.FACING_NORTH)
                 c.putOriented(4, 1, bV1 - 1, BlockId.DRESSER_CABINET, BlockOrientation.FACING_NORTH)
                 c.put(5, 4, 6, BlockId.CEILING_LAMP)
@@ -349,7 +349,7 @@ internal object CddaRuralWildBiomeBuilder {
                 c.putCurtainOrGlass(9, 2, 5, BlockOrientation.FACING_WEST, salt = 7304, curtainChance = 55)
                 // Partition: West sleeping nook | East stove & dining room
                 c.partitionWallU(5, 4, 7, 1, 4, BlockId.OAK_PLANKS, doorVs = listOf(6), saltBase = 7310)
-                c.putOriented(4, 1, 4, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                c.putBed(4, 1, 4, BlockOrientation.FACING_SOUTH, isDouble = false)
                 c.putOriented(4, 1, 7, BlockId.DRESSER_CABINET, BlockOrientation.FACING_NORTH)
                 c.put(4, 4, 5, BlockId.CEILING_LAMP)
                 c.putOriented(8, 1, 4, BlockId.WOOD_STOVE, BlockOrientation.FACING_SOUTH)
@@ -416,7 +416,7 @@ internal object CddaRuralWildBiomeBuilder {
                 c.putOriented(4, 1, 5, BlockId.WOODEN_CHAIR, BlockOrientation.FACING_NORTH)
                 c.put(4, 1, 6, BlockId.SUPPLY_CRATE)
                 c.put(5, 4, 5, BlockId.CEILING_LAMP)
-                c.putOriented(7, 1, 4, BlockId.BED_FRAME, BlockOrientation.FACING_SOUTH)
+                c.putBed(7, 1, 4, BlockOrientation.FACING_SOUTH, isDouble = false)
                 c.put(7, 1, 6, BlockId.TOOL_BIN)
                 c.put(7, 4, 5, BlockId.CEILING_LAMP)
                 c.put(2, 1, 2, BlockId.SWAMP_REEDS)

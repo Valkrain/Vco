@@ -2,9 +2,10 @@ package com.example.game.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +58,7 @@ import kotlin.math.roundToInt
  * In CDDA mode, also displays physical weight/volume, worn pocket capacity, loaded
  * magazine/battery charge, and a comfortable 48.dp action strip (MOVE, UNLOAD, RELOAD, OFF, DROP).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ItemInspectorBar(
     slot: InventorySlot?,
@@ -414,12 +415,10 @@ internal fun ItemInspectorBar(
             }
         }
         if (hasCddaActions) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (onReadBook != null) {
                     Button(
