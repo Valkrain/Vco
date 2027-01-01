@@ -161,6 +161,13 @@ class CddaWildAndHygieneHandler(
         }
     }
 
+    /** Immediately rebuilds [vicinitySnapshot] so HUD changes (e.g., item pickups) reflect with zero lag. */
+    fun refreshVicinityNow() {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        vicinityRefreshAccum = 0f
+        vicinitySnapshot = buildVicinityEntries()
+    }
+
     /** Simulation tick driven by scaled CDDA world time. */
     fun tickWorld(dt: Float) {
         if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG || dt <= 0f) return

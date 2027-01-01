@@ -378,4 +378,129 @@ class CddaInventoryControlsTest {
         assertTrue("Non-CDDA mode must keep magnet autopickup", sim.drops.isEmpty())
         assertEquals(2, InventoryOps.countOf(sim.slots, ItemId.DIAMOND))
     }
+
+    @Test
+    fun furnitureLootContainers_openIntactWithTailoredLoot() {
+        val furnitureIds = listOf(
+            BlockId.CDDA_BOOKSHELF to "Bookshelf",
+            BlockId.BOOKSHELF to "Bookshelf",
+            BlockId.OFFICE_DESK to "Office Desk",
+            BlockId.DRESSER_CABINET to "Dresser",
+            BlockId.KITCHEN_COUNTER to "Kitchen Counter",
+            BlockId.WOODEN_TABLE to "Wooden Table",
+        )
+        var latestHud: com.example.game.core.HudSnapshot? = null
+        val hudSim = GameSimulation(
+            input = InputState(),
+            commands = CommandBus(),
+            audio = ProceduralAudioEngine().also { it.enabled = false },
+            onHudUpdate = { latestHud = it },
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        hudSim.worldPersistenceSystem.initNewWorld(WorldMode.TIME_FREEZE_DEBUG, worldSeed = 445566L, saveNow = false)
+        hudSim.input.inTitleDiorama = false
+        hudSim.input.simPaused = false
+        clearAllSlots(hudSim)
+        val hpx = kotlin.math.floor(hudSim.playerX).toInt()
+        val hpy = kotlin.math.floor(hudSim.playerY).toInt()
+        val hpz = kotlin.math.floor(hudSim.playerZ).toInt()
+        val (ox, oy, oz) = hudSim.getEyePosition()
+        val (dx, dy, dz) = hudSim.getLookDirection()
+        val bx = hpx + 1
+        val bz = hpz
+        val packed = com.example.game.sim.GrowthNode.packCoord(bx, hpy, bz)
+
+        for ((blockId, expectedTitle) in furnitureIds) {
+            hudSim.chestInventories.remove(packed)
+            hudSim.world.setBlock(bx, hpy, bz, blockId)
+            hudSim.worldInteractionSystem.handlePlaceOrUse(ox, oy, oz, dx, dy, dz, RaycastHit(bx, hpy, bz, -1, 0, 0, 1f))
+            assertEquals("Furniture $expectedTitle must stay intact when opened", blockId, hudSim.world.getBlock(bx, hpy, bz))
+            assertEquals("Furniture $expectedTitle must focus chest drawer", packed, hudSim.activeChestCoord)
+            assertEquals("Drawer title must match", expectedTitle, latestHud?.activeChest?.title)
+            val inv = hudSim.chestInventories[packed]
+            assertTrue("Furniture $expectedTitle must lazily populate loot", inv != null && inv.any { !it.isEmpty })
+            assertTrue(BlockId.isInteractiveWorldLootContainer(blockId))
+            assertTrue(BlockId.storageCapacity(blockId) >= 12)
+            hudSim.activeChestCoord = null
+        }
+    }
+
+    @Test
+    fun vicinityPickup_refreshesPublishedHudImmediately() {
+        var latestHud: com.example.game.core.HudSnapshot? = null
+        val sim = GameSimulation(
+            input = InputState(),
+            commands = CommandBus(),
+            audio = ProceduralAudioEngine().also { it.enabled = false },
+            onHudUpdate = { latestHud = it },
+            onRequestSave = {},
+            onRequestClearSave = {},
+        )
+        sim.worldPersistenceSystem.initNewWorld(WorldMode.TIME_FREEZE_DEBUG, worldSeed = 112233L, saveNow = false)
+        sim.input.inTitleDiorama = false
+        sim.input.simPaused = false
+        clearAllSlots(sim)
+
+        val dropA = LootDrop(sim.playerX + 0.4f, sim.playerY + 0.2f, sim.playerZ, 0f, 0f, 0f, ItemId.WATER_BOTTLE, 1, 1f, id = sim.nextDropId++)
+        val dropB = LootDrop(sim.playerX - 0.4f, sim.playerY + 0.2f, sim.playerZ, 0f, 0f, 0f, ItemId.BANDAGE, 1, 1f, id = sim.nextDropId++)
+        sim.drops.add(dropA)
+        sim.drops.add(dropB)
+        sim.wildHygieneHandler.refreshVicinityNow()
+        sim.pushHudSnapshot()
+        assertEquals(2, latestHud?.tacticalHud?.vicinityEntries?.count { it.canTake })
+
+        // Single pickup must update published vicinity immediately (no tickRealTimeHud wait)
+        sim.progressionAndLootSystem.handlePickupGroundDrop(dropA.id)
+        val afterOne = latestHud?.tacticalHud?.vicinityEntries.orEmpty()
+        assertFalse("Picked-up item must disappear from vicinity immediately", afterOne.any { it.entityId.toLong() == dropA.id })
+        assertTrue("Other item must remain in vicinity", afterOne.any { it.entityId.toLong() == dropB.id })
+
+        // Take-all pickup must clear vicinity immediately
+        sim.progressionAndLootSystem.handlePickupAllGroundDrops()
+        assertTrue(
+            "Take all must clear vicinity list immediately",
+            latestHud?.tacticalHud?.vicinityEntries.orEmpty().none { it.canTake },
+        )
+        assertTrue(latestHud?.nearbyGroundDrops.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun furnitureUsesOpaqueDepthPassWhileWindowsStayTranslucent() {
+        val opaqueFurniture = listOf(
+            BlockId.WOODEN_CHAIR,
+            BlockId.SOFA_COUCH,
+            BlockId.BED_FRAME,
+            BlockId.KITCHEN_COUNTER,
+            BlockId.DRESSER_CABINET,
+            BlockId.BATHTUB,
+            BlockId.OFFICE_DESK,
+            BlockId.CEILING_LAMP,
+            BlockId.POWERED_WORKLIGHT,
+            BlockId.WINDOW_CURTAIN_CLOSED,
+        )
+        for (id in opaqueFurniture) {
+            val def = com.example.game.core.BlockRegistry.get(id, WorldMode.TIME_FREEZE_DEBUG)
+            assertFalse(
+                "Furniture ${def.name} must render in opaque depth-writing pass so windows cannot draw through it",
+                com.example.game.render.VoxelMesher.usesTranslucentPass(def),
+            )
+        }
+        val translucentBlocks = listOf(
+            BlockId.CRACKED_GLASS,
+            BlockId.VOID_GLASS,
+            BlockId.SOLAR_GLASS,
+            BlockId.WATER,
+            BlockId.CHAINLINK_FENCE,
+            BlockId.RAIN_PUDDLE,
+            BlockId.LADDER,
+        )
+        for (id in translucentBlocks) {
+            val def = com.example.game.core.BlockRegistry.get(id, WorldMode.TIME_FREEZE_DEBUG)
+            assertTrue(
+                "Translucent/cutout block ${def.name} must remain in translucent pass",
+                com.example.game.render.VoxelMesher.usesTranslucentPass(def),
+            )
+        }
+    }
 }

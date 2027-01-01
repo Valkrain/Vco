@@ -653,12 +653,23 @@ object BlockId {
 
     /** World loot containers that lazily roll contents once and remain intact as interactive storage. */
     fun isInteractiveWorldLootContainer(id: Byte): Boolean =
-        id == SUPPLY_CRATE || id == METAL_LOCKER || id == STORE_SHELF || id == TOOL_BIN || id == SECURITY_SAFE
+        id == SUPPLY_CRATE ||
+            id == METAL_LOCKER ||
+            id == STORE_SHELF ||
+            id == TOOL_BIN ||
+            id == SECURITY_SAFE ||
+            id == CDDA_BOOKSHELF ||
+            id == BOOKSHELF ||
+            id == OFFICE_DESK ||
+            id == DRESSER_CABINET ||
+            id == KITCHEN_COUNTER ||
+            id == WOODEN_TABLE
 
     fun storageCapacity(id: Byte): Int = when (id) {
         BUILT_LOCKER, METAL_LOCKER -> 27
-        STORAGE_CRATE, SUPPLY_CRATE, STORE_SHELF, CHEST -> 18
-        TOOL_BIN, SECURITY_SAFE -> 12
+        STORAGE_CRATE, SUPPLY_CRATE, STORE_SHELF, CHEST,
+        CDDA_BOOKSHELF, BOOKSHELF, DRESSER_CABINET -> 18
+        TOOL_BIN, SECURITY_SAFE, OFFICE_DESK, KITCHEN_COUNTER, WOODEN_TABLE -> 12
         else -> 0
     }
 

@@ -1327,6 +1327,11 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                             BlockId.STORE_SHELF -> "Store Shelf"
                             BlockId.TOOL_BIN -> "Tool Bin"
                             BlockId.SECURITY_SAFE -> "Security Safe"
+                            BlockId.CDDA_BOOKSHELF, BlockId.BOOKSHELF -> "Bookshelf"
+                            BlockId.OFFICE_DESK -> "Office Desk"
+                            BlockId.DRESSER_CABINET -> "Dresser"
+                            BlockId.KITCHEN_COUNTER -> "Kitchen Counter"
+                            BlockId.WOODEN_TABLE -> "Wooden Table"
                             else -> "Chest"
                         }
                         ChestSessionHud(cp, arr.toList(), title = title)

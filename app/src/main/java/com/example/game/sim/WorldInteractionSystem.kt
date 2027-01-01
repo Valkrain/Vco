@@ -1167,6 +1167,14 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 }
                 BlockId.SUPPLY_CRATE -> return ContextActionPrompt(ContextActionKind.OPEN_CHEST, "OPEN CRATE")
                 BlockId.STORE_SHELF -> return ContextActionPrompt(ContextActionKind.OPEN_CHEST, "OPEN SHELF")
+                BlockId.CDDA_BOOKSHELF -> return ContextActionPrompt(ContextActionKind.OPEN_CHEST, "OPEN BOOKSHELF")
+                BlockId.BOOKSHELF -> if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+                    return ContextActionPrompt(ContextActionKind.OPEN_CHEST, "OPEN BOOKSHELF")
+                }
+                BlockId.OFFICE_DESK -> return ContextActionPrompt(ContextActionKind.OPEN_CHEST, "OPEN DESK")
+                BlockId.DRESSER_CABINET -> return ContextActionPrompt(ContextActionKind.OPEN_CHEST, "OPEN DRESSER")
+                BlockId.KITCHEN_COUNTER -> return ContextActionPrompt(ContextActionKind.OPEN_CHEST, "OPEN COUNTER")
+                BlockId.WOODEN_TABLE -> return ContextActionPrompt(ContextActionKind.OPEN_CHEST, "OPEN TABLE")
                 BlockId.SNARE_TRAP, BlockId.SPIKE_TRAP -> return ContextActionPrompt(
                     ContextActionKind.DISARM_TRAP,
                     UiText.Resource(R.string.prompt_disarm_trap, fallback = "DISARM TRAP"),

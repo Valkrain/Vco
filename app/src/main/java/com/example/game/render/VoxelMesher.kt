@@ -93,6 +93,24 @@ object VoxelMesher {
         floatArrayOf(0f, 0f),
     )
 
+    /**
+     * Only truly see-through or alpha-cutout geometry belongs in the depth-read-only translucent pass.
+     * Solid-textured furniture/fixtures (chair, sofa, bed, counter, dresser, desk, bathtub, lamps)
+     * keep `translucent = true` in BlockRegistry to prevent neighbor face culling, yet MUST write to
+     * the depth buffer in the opaque pass so windows never render through them.
+     */
+    internal fun usesTranslucentPass(def: com.example.game.core.BlockDef): Boolean = when (def.renderStyle) {
+        RenderStyle.WIRE -> true
+        RenderStyle.RAIN_PUDDLE,
+        RenderStyle.CROSS_QUAD,
+        RenderStyle.CARPET,
+        RenderStyle.FENCE,
+        RenderStyle.WALL_PANEL,
+        RenderStyle.TORCH,
+        RenderStyle.CUBE -> def.translucent
+        else -> false
+    }
+
     fun buildChunkMesh(world: WorldGrid, cx: Int, cy: Int, cz: Int): ChunkMeshResult {
         val originX = world.originX(cx)
         val originY = world.originY(cy)
@@ -195,7 +213,7 @@ object VoxelMesher {
                     if (def.renderStyle != RenderStyle.CUBE) {
                         shapeSky = VoxelLightEngine.sampleSkyLight(world, wx, wy, wz)
                         shapeBlk = maxOf(VoxelLightEngine.sampleBlockLight(world, wx, wy, wz), selfBlockEm)
-                        val useTransSink = isTrans || def.renderStyle == RenderStyle.WIRE
+                        val useTransSink = usesTranslucentPass(def)
                         VoxelShapeMeshers.emitShape(world, wx, wy, wz, def, if (useTransSink) transSink else opaqueSink)
                         continue
                     }

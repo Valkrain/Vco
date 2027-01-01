@@ -407,6 +407,22 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     sim.redstoneAndUtilitySystem.openChest(hit.x, hit.y, hit.z)
                     return
                 }
+                BlockId.CDDA_BOOKSHELF,
+                BlockId.OFFICE_DESK,
+                BlockId.DRESSER_CABINET,
+                BlockId.KITCHEN_COUNTER,
+                BlockId.WOODEN_TABLE -> {
+                    sim.swingProgress = 1f
+                    sim.redstoneAndUtilitySystem.openChest(hit.x, hit.y, hit.z)
+                    return
+                }
+                BlockId.BOOKSHELF -> {
+                    if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                        sim.swingProgress = 1f
+                        sim.redstoneAndUtilitySystem.openChest(hit.x, hit.y, hit.z)
+                        return
+                    }
+                }
                 BlockId.SNARE_TRAP -> {
                     sim.progressionAndLootSystem.startLockAction(hit.x, hit.y, hit.z, hitBlock)
                     return

@@ -2081,7 +2081,11 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
 
     fun handlePickupGroundDrop(dropId: Long) {
         val idx = sim.drops.indexOfFirst { it.id == dropId && it.active && it.count > 0 }
-        if (idx < 0) return
+        if (idx < 0) {
+            sim.wildHygieneHandler.refreshVicinityNow()
+            sim.pushHudSnapshot()
+            return
+        }
         val d = sim.drops[idx]
         val name = ItemRegistry.nameOf(d.itemId)
         val dx = sim.playerX - d.x
@@ -2120,6 +2124,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         val extra = if (d.count > 0 && sim.drops.any { it.id == dropId }) " (partial — pockets full)" else ""
         sim.showToast("Picked up ${added}× $name$extra (+${"%.1f".format(pickupSec)}s)", 0xFF34D399)
         sim.saveDirty = true
+        sim.wildHygieneHandler.refreshVicinityNow()
         sim.pushHudSnapshot()
     }
 
@@ -2162,6 +2167,7 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             val note = if (blockedCount > 0) " · some stayed (full/heavy)" else ""
             sim.showToast("Picked up $totalPicked items$note (+${"%.1f".format(pickupSec)}s)", 0xFF34D399)
             sim.saveDirty = true
+            sim.wildHygieneHandler.refreshVicinityNow()
             sim.pushHudSnapshot()
         } else if (blockedCount > 0) {
             sim.showToast("No room or too heavy for nearby items!", 0xFFF59E0B)
