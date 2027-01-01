@@ -271,8 +271,9 @@ object CddaWeightAndEncumbrance {
         slots: Array<InventorySlot>,
         strength: Int = DEFAULT_STRENGTH,
         pocketVolumeMultiplier: Float = 1.0f,
+        extraCarriedWeightGrams: Int = 0,
     ): CddaEncumbranceSnapshot {
-        var carriedWeightG = 0
+        var carriedWeightG = extraCarriedWeightGrams.coerceAtLeast(0)
         var carriedVolumeMl = 0
         val wornSpecs = ArrayList<WornGearSpec>(ArmorSlot.entries.size)
         val effVolMult = pocketVolumeMultiplier.coerceIn(0.5f, 2.0f)
@@ -719,5 +720,32 @@ object CddaWeightAndEncumbrance {
         ItemId.CHARCOAL_KILN_KIT to ItemPhysicalSpec(8_500, 6_000),
         ItemId.MAKESHIFT_FORGE_KIT to ItemPhysicalSpec(9_200, 6_500),
         ItemId.IRON_ANVIL_KIT to ItemPhysicalSpec(12_000, 5_000),
+        // Tier 1 Hemostasis
+        ItemId.TOURNIQUET to ItemPhysicalSpec(110, 120),
+        ItemId.HEMOSTATIC_POWDER to ItemPhysicalSpec(90, 80),
+        // Tier 2 Nested Containers (empty shell weight & exterior volume)
+        ItemId.MED_POUCH to ItemPhysicalSpec(260, 1_100),
+        ItemId.AMMO_CAN to ItemPhysicalSpec(2_100, 3_600),
+        ItemId.TACTICAL_POUCH to ItemPhysicalSpec(340, 1_450),
+        ItemId.DUFFEL_BAG to ItemPhysicalSpec(980, 4_200),
+        ItemId.CARDBOARD_BOX to ItemPhysicalSpec(420, 6_500),
+        ItemId.TOOLBOX to ItemPhysicalSpec(2_400, 5_200),
+        // Tier 2 Trait Gear
+        ItemId.RESCUE_INHALER to ItemPhysicalSpec(55, 65),
+        ItemId.EYEGLASSES to ItemPhysicalSpec(40, 85),
+        ItemId.BIFOCALS to ItemPhysicalSpec(45, 90),
+        ItemId.GLASSES_STRAP to ItemPhysicalSpec(25, 40),
+        // Tier 2 Diagnostics & Targeted Meds
+        ItemId.THERMOMETER to ItemPhysicalSpec(60, 75),
+        ItemId.COLD_FLU_MEDS to ItemPhysicalSpec(55, 55),
+        ItemId.COUGH_SYRUP to ItemPhysicalSpec(280, 260),
+        // Tier 2 Classic CDDA Substances
+        ItemId.CIGARETTES to ItemPhysicalSpec(25, 60),
+        ItemId.NICOTINE_GUM to ItemPhysicalSpec(40, 45),
+        ItemId.BEER_CAN to ItemPhysicalSpec(380, 355),
+        ItemId.WHISKEY_BOTTLE to ItemPhysicalSpec(760, 750),
+        ItemId.CODEINE_TABS to ItemPhysicalSpec(45, 45),
+        ItemId.MORPHINE_AUTOINJECTOR to ItemPhysicalSpec(85, 70),
+        ItemId.AMPHETAMINE_PILLS to ItemPhysicalSpec(40, 40),
     )
 }

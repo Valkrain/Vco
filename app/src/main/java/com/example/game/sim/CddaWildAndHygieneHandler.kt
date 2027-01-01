@@ -264,6 +264,38 @@ class CddaWildAndHygieneHandler(
                 sim.cddaSurvival.pain = (sim.cddaSurvival.pain - 32f).coerceAtLeast(0f)
                 stimulantState.applyDose(StimSubstance.ADRENALINE, rawPotency = 82f, toleranceGain = 24f, dependenceGain = 22f)
             }
+            ItemId.CIGARETTES -> {
+                sim.cddaSurvival.recordMoraleEvent("nicotine_cig", "Cigarette", 10, 120f, MoraleCategory.COMFORT)
+                stimulantState.applyDose(StimSubstance.NICOTINE, rawPotency = 46f, toleranceGain = 14f, dependenceGain = 16f)
+            }
+            ItemId.NICOTINE_GUM -> {
+                sim.cddaSurvival.recordMoraleEvent("nicotine_gum", "Nicotine Gum", 7, 150f, MoraleCategory.COMFORT)
+                stimulantState.applyDose(StimSubstance.NICOTINE, rawPotency = 34f, toleranceGain = 9f, dependenceGain = 8f)
+            }
+            ItemId.BEER_CAN -> {
+                sim.cddaSurvival.thirst = (sim.cddaSurvival.thirst + 12f).coerceAtMost(com.example.game.core.CddaSurvivalState.MAX_THIRST)
+                sim.cddaSurvival.recordMoraleEvent("alcohol_beer", "Beer", 12, 160f, MoraleCategory.COMFORT)
+                stimulantState.applyDose(StimSubstance.ALCOHOL, rawPotency = 36f, toleranceGain = 12f, dependenceGain = 13f)
+            }
+            ItemId.WHISKEY_BOTTLE -> {
+                sim.cddaSurvival.pain = (sim.cddaSurvival.pain - 12f).coerceAtLeast(0f)
+                sim.cddaSurvival.recordMoraleEvent("alcohol_whiskey", "Whiskey", 20, 210f, MoraleCategory.COMFORT)
+                stimulantState.applyDose(StimSubstance.ALCOHOL, rawPotency = 64f, toleranceGain = 20f, dependenceGain = 22f)
+            }
+            ItemId.CODEINE_TABS -> {
+                sim.cddaSurvival.pain = (sim.cddaSurvival.pain - 36f).coerceAtLeast(0f)
+                stimulantState.applyDose(StimSubstance.OPIOID, rawPotency = 48f, toleranceGain = 16f, dependenceGain = 19f)
+            }
+            ItemId.MORPHINE_AUTOINJECTOR -> {
+                sim.cddaSurvival.pain = (sim.cddaSurvival.pain - 68f).coerceAtLeast(0f)
+                sim.cddaSurvival.recordMoraleEvent("opioid_morphine", "Morphine", 16, 180f, MoraleCategory.COMFORT)
+                stimulantState.applyDose(StimSubstance.OPIOID, rawPotency = 84f, toleranceGain = 26f, dependenceGain = 28f)
+            }
+            ItemId.AMPHETAMINE_PILLS -> {
+                sim.stamina = (sim.stamina + 48f).coerceAtMost(sim.maxStamina)
+                sim.cddaSurvival.fatigue = (sim.cddaSurvival.fatigue - 28f).coerceAtLeast(0f)
+                stimulantState.applyDose(StimSubstance.AMPHETAMINE, rawPotency = 76f, toleranceGain = 24f, dependenceGain = 25f)
+            }
             else -> return false
         }
 

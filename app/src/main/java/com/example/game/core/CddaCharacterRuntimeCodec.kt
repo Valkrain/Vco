@@ -26,6 +26,11 @@ data class CddaCharacterRuntimeState(
     val hazardBlob: String = "",
     val stimulantBlob: String = "",
     val weakpointsBlob: String = "",
+    val containersBlob: String = "",
+    val autoPickupBlob: String = "",
+    val illnessBlob: String = "",
+    val mentalBlob: String = "",
+    val traitGearBlob: String = "",
 )
 
 object CddaCharacterRuntimeCodec {
@@ -57,6 +62,11 @@ object CddaCharacterRuntimeCodec {
             escapeField(state.hazardBlob),
             escapeField(state.stimulantBlob),
             escapeField(state.weakpointsBlob),
+            escapeField(state.containersBlob),
+            escapeField(state.autoPickupBlob),
+            escapeField(state.illnessBlob),
+            escapeField(state.mentalBlob),
+            escapeField(state.traitGearBlob),
         ).joinToString("\n")
     }
 
@@ -109,6 +119,11 @@ object CddaCharacterRuntimeCodec {
             hazardBlob = lines.getOrNull(15)?.let { unescapeField(it) } ?: "",
             stimulantBlob = lines.getOrNull(16)?.let { unescapeField(it) } ?: "",
             weakpointsBlob = lines.getOrNull(17)?.let { unescapeField(it) } ?: "",
+            containersBlob = lines.getOrNull(18)?.let { unescapeField(it) } ?: "",
+            autoPickupBlob = lines.getOrNull(19)?.let { unescapeField(it) } ?: "",
+            illnessBlob = lines.getOrNull(20)?.let { unescapeField(it) } ?: "",
+            mentalBlob = lines.getOrNull(21)?.let { unescapeField(it) } ?: "",
+            traitGearBlob = lines.getOrNull(22)?.let { unescapeField(it) } ?: "",
         )
     }
 

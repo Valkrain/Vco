@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -236,6 +237,80 @@ fun GameHudOverlay(
                         ),
                     ),
             )
+        }
+        val blurAlpha = if (isCddaHud) hud.traitGearHud.visionBlurAlpha else 0f
+        if (blurAlpha > 0.05f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("hud_nearsighted_blur")
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color(0xFFCBD5E1).copy(alpha = (blurAlpha * 0.42f).coerceIn(0f, 0.34f)),
+                                Color(0xFF0F172A).copy(alpha = (blurAlpha * 0.56f).coerceIn(0f, 0.46f)),
+                            ),
+                        ),
+                    ),
+            )
+        }
+        if (isCddaHud && hud.hallucinationAlpha > 0.05f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("hud_hallucination_vignette")
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                ArcaneAmethyst.copy(alpha = (hud.hallucinationAlpha * 0.35f).coerceIn(0f, 0.25f)),
+                            ),
+                        ),
+                    ),
+            )
+        }
+        if (isCddaHud && hud.zonesHud.editMode) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 68.dp)
+                    .background(ObsidianSlatePanel.copy(alpha = 0.88f), RoundedCornerShape(10.dp))
+                    .border(1.5.dp, Color(hud.zonesHud.activePaintKind.accentHex), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .testTag("hud_zone_edit_banner"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "ZONE: ${hud.zonesHud.activePaintKind.shortLabel}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(hud.zonesHud.activePaintKind.accentHex),
+                    fontWeight = FontWeight.Bold,
+                )
+                Button(
+                    onClick = { onCommand(GameCommand.PaintZoneCornerHere) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(hud.zonesHud.activePaintKind.accentHex),
+                        contentColor = ObsidianSlateDeep,
+                    ),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_hud_mark_zone_corner"),
+                ) {
+                    Text(
+                        if (hud.zonesHud.pendingCornerX == null) "Corner 1" else "Finish",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onCommand(GameCommand.ToggleZoneEditMode) },
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_hud_done_zone_edit"),
+                ) {
+                    Text("Done", style = MaterialTheme.typography.labelSmall, color = CrispIvory)
+                }
+            }
         }
         if (isCddaHud && tacHud.bileBlindnessSec > 0f) {
             val bileStrength = (tacHud.bileBlindnessSec / 14f).coerceIn(0.35f, 1f)

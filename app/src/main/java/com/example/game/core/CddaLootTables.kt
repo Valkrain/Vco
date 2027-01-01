@@ -164,6 +164,11 @@ object CddaLootTables {
             PoolEntry(ItemId.POTASSIUM_IODIDE, 1, 3, 9),
             PoolEntry(ItemId.BOOK_MA_KRAV_MAGA, 1, 1, 6),
             PoolEntry(ItemId.BOOK_MA_SWORDSMANSHIP, 1, 1, 5),
+            PoolEntry(ItemId.AMMO_CAN, 1, 1, 6),
+            PoolEntry(ItemId.MORPHINE_AUTOINJECTOR, 1, 2, 7),
+            PoolEntry(ItemId.CODEINE_TABS, 1, 3, 8),
+            PoolEntry(ItemId.AMPHETAMINE_PILLS, 1, 2, 6),
+            PoolEntry(ItemId.THERMOMETER, 1, 1, 5),
         )
         BlockId.COMPUTER_TERMINAL -> listOf(
             PoolEntry(ItemId.CIRCUIT_BOARD, 2, 4, 20),
@@ -226,6 +231,9 @@ object CddaLootTables {
             PoolEntry(ItemId.COOKING_POT, 1, 1, 5),
             PoolEntry(ItemId.UTILITY_SHEATH, 1, 1, 7),
             PoolEntry(ItemId.WINDUP_NOISEMAKER, 1, 2, 7),
+            PoolEntry(ItemId.TOOLBOX, 1, 1, 7),
+            PoolEntry(ItemId.AMMO_CAN, 1, 1, 5),
+            PoolEntry(ItemId.CARDBOARD_BOX, 1, 1, 8),
         )
         BlockId.STORE_SHELF -> listOf(
             PoolEntry(ItemId.CANNED_FOOD, 1, 3, 22),
@@ -271,6 +279,21 @@ object CddaLootTables {
             PoolEntry(ItemId.ENERGY_DRINK, 1, 2, 10),
             PoolEntry(ItemId.TOURNIQUET, 1, 2, 8),
             PoolEntry(ItemId.HEMOSTATIC_POWDER, 1, 1, 5),
+            PoolEntry(ItemId.MED_POUCH, 1, 1, 7),
+            PoolEntry(ItemId.DUFFEL_BAG, 1, 1, 5),
+            PoolEntry(ItemId.CARDBOARD_BOX, 1, 2, 8),
+            PoolEntry(ItemId.RESCUE_INHALER, 1, 1, 8),
+            PoolEntry(ItemId.EYEGLASSES, 1, 1, 7),
+            PoolEntry(ItemId.BIFOCALS, 1, 1, 5),
+            PoolEntry(ItemId.GLASSES_STRAP, 1, 1, 6),
+            PoolEntry(ItemId.THERMOMETER, 1, 1, 8),
+            PoolEntry(ItemId.COLD_FLU_MEDS, 1, 2, 10),
+            PoolEntry(ItemId.COUGH_SYRUP, 1, 2, 9),
+            PoolEntry(ItemId.CIGARETTES, 1, 4, 10),
+            PoolEntry(ItemId.NICOTINE_GUM, 1, 3, 7),
+            PoolEntry(ItemId.BEER_CAN, 1, 3, 11),
+            PoolEntry(ItemId.WHISKEY_BOTTLE, 1, 2, 7),
+            PoolEntry(ItemId.CODEINE_TABS, 1, 2, 5),
         )
         BlockId.METAL_LOCKER -> listOf(
             PoolEntry(ItemId.AMMO_9MM, 6, 14, 16),
@@ -321,6 +344,13 @@ object CddaLootTables {
             PoolEntry(ItemId.ENERGY_DRINK, 1, 2, 8),
             PoolEntry(ItemId.COMBAT_STIM_INJECTOR, 1, 2, 7),
             PoolEntry(ItemId.SOAP_BAR, 1, 2, 6),
+            PoolEntry(ItemId.TACTICAL_POUCH, 1, 1, 8),
+            PoolEntry(ItemId.AMMO_CAN, 1, 1, 7),
+            PoolEntry(ItemId.DUFFEL_BAG, 1, 1, 6),
+            PoolEntry(ItemId.RESCUE_INHALER, 1, 1, 6),
+            PoolEntry(ItemId.CIGARETTES, 1, 3, 7),
+            PoolEntry(ItemId.BEER_CAN, 1, 2, 6),
+            PoolEntry(ItemId.AMPHETAMINE_PILLS, 1, 2, 5),
         )
         else -> when (district) {
             UrbanDistrict.INDUSTRIAL -> listOf(
@@ -381,6 +411,16 @@ object CddaLootTables {
                 PoolEntry(ItemId.BOOK_MA_BRAWLING, 1, 1, 6),
                 PoolEntry(ItemId.BOOK_MA_BOXING, 1, 1, 5),
                 PoolEntry(ItemId.BOOK_MA_ESKRIMA, 1, 1, 4),
+                PoolEntry(ItemId.MED_POUCH, 1, 1, 6),
+                PoolEntry(ItemId.CARDBOARD_BOX, 1, 1, 9),
+                PoolEntry(ItemId.EYEGLASSES, 1, 1, 6),
+                PoolEntry(ItemId.THERMOMETER, 1, 1, 6),
+                PoolEntry(ItemId.COLD_FLU_MEDS, 1, 2, 7),
+                PoolEntry(ItemId.COUGH_SYRUP, 1, 1, 7),
+                PoolEntry(ItemId.RESCUE_INHALER, 1, 1, 5),
+                PoolEntry(ItemId.CIGARETTES, 1, 2, 6),
+                PoolEntry(ItemId.BEER_CAN, 1, 2, 7),
+                PoolEntry(ItemId.WHISKEY_BOTTLE, 1, 1, 4),
             )
             UrbanDistrict.SOCIAL -> listOf(
                 PoolEntry(ItemId.WOOD_PLANK, 2, 5, 18),

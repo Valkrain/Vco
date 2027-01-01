@@ -56,6 +56,8 @@ enum class TimedActionKind {
     BUTCHER_ANIMAL,
     DISSECT_ZOMBIE,
     CLIMB_FENCE,
+    SORT_TO_ZONE,
+    DIAGNOSE_ILLNESS,
 }
 
 data class ActiveCraftState(
@@ -874,6 +876,14 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
                     completeClimbFence(active)
                     return
                 }
+                TimedActionKind.SORT_TO_ZONE -> {
+                    completeSortToZone()
+                    return
+                }
+                TimedActionKind.DIAGNOSE_ILLNESS -> {
+                    completeDiagnoseIllness()
+                    return
+                }
                 TimedActionKind.PULP_CORPSE -> return
                 TimedActionKind.CRAFT -> {
                     val recipe = com.example.game.core.CddaRecipeCatalog.findById(active.recipeId)
@@ -1256,6 +1266,12 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             return false
         }
         if (isCdda) {
+            val isEmergencyMedical = cddaEntry?.tab == com.example.game.core.CddaCraftTab.MEDICAL
+            if (!isEmergencyMedical && (sim.cddaSurvival.blocksCraftAndRead || sim.mentalState.blocksCraftAndRead)) {
+                val thr = if (sim.mentalState.blocksCraftAndRead) sim.mentalState.threshold else sim.cddaSurvival.moraleThreshold
+                sim.showToast("Too ${thr.label.lowercase()} to craft! Raise morale first (emergency meds exempted).", 0xFFEF4444)
+                return false
+            }
             val availableBooks = availableBookIds()
             if (!com.example.game.core.CddaBookCatalog.isRecipeUnlockedByBooks(recipeId, availableBooks)) {
                 val req = com.example.game.core.CddaBookCatalog.requiredBooksForRecipe(recipeId)
@@ -1622,13 +1638,20 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             val dz = sim.playerZ - d.z
             val dist = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.01f)
 
-            if (!isCdda && d.age > 0.25f && dist < magnetRadius) {
+            val autoPickCdda = isCdda && sim.autoPickupSettings.shouldPickup(d.itemId) && dist < 2.1f && d.age > 0.35f
+            if ((!isCdda && d.age > 0.25f && dist < magnetRadius) || autoPickCdda) {
                 val pull = 9.5f * dt
                 d.x += (dx / dist) * pull
                 d.y += (dy / dist) * pull
                 d.z += (dz / dist) * pull
-                if (dist < 0.75f) {
-                    val added = InventoryOps.addItem(sim.slots, d.itemId, d.count)
+                if (dist < 0.85f) {
+                    val autoTarget = if (isCdda) sim.containerStore.findAutoInsertTarget(d.itemId, d.count) else 0
+                    val added = if (autoTarget > 0) {
+                        val res = sim.containerStore.insertItem(autoTarget, d.itemId, d.count)
+                        if (res is com.example.game.core.ContainerOpResult.Success) res.movedCount else 0
+                    } else {
+                        if (isCdda) sim.addCddaItem(d.itemId, d.count, d.enchant) else InventoryOps.addItem(sim.slots, d.itemId, d.count)
+                    }
                     if (added > 0) {
                         if (added < d.count) {
                             d.count -= added
@@ -2241,6 +2264,11 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
             sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
             return false
         }
+        if (sim.cddaSurvival.blocksCraftAndRead || sim.mentalState.blocksCraftAndRead) {
+            val thr = if (sim.mentalState.blocksCraftAndRead) sim.mentalState.threshold else sim.cddaSurvival.moraleThreshold
+            sim.showToast("Too ${thr.label.lowercase()} to concentrate on reading! Raise morale first.", 0xFFEF4444)
+            return false
+        }
         val currentLv = sim.skills.getLevel(spec.targetSkill)
         val ambientLight = sim.computeAmbientLightReading()
         if (ambientLight.blocksComplexTasks) {
@@ -2278,6 +2306,89 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         sim.showToast("Studying ${spec.title} (${spec.targetSkill.label} Lv.$currentLv/${spec.maxSkillLevel}$styleNote)", spec.targetSkill.accentHex)
         sim.pushHudSnapshot()
         return true
+    }
+
+    fun startSortToZone(): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (sim.activeCraft != null) {
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return false
+        }
+        val plan = sim.zoneManager.planSortFromInventory(sim.slots)
+        if (plan.isEmpty()) {
+            sim.showToast("No pack items match painted ground zones", 0xFFF59E0B)
+            return false
+        }
+        val dur = (0.8f + plan.size * 0.22f).coerceIn(1.0f, 4.5f)
+        sim.activeCraft = ActiveCraftState(
+            recipeId = "sort_to_zone",
+            station = CraftStation.INVENTORY,
+            ingredients = emptyList(),
+            elapsed = 0f,
+            duration = dur,
+            actionKind = TimedActionKind.SORT_TO_ZONE,
+            labelOverride = "Sorting ${plan.size} stack(s) to zones",
+        )
+        sim.audio.playHit(com.example.game.core.SoundKind.WOOD)
+        sim.pushHudSnapshot()
+        return true
+    }
+
+    private fun completeSortToZone() {
+        val plan = sim.zoneManager.planSortFromInventory(sim.slots)
+        if (plan.isEmpty()) {
+            sim.showToast("Nothing left to sort", 0xFF94A3B8)
+            sim.pushHudSnapshot()
+            return
+        }
+        var movedStacks = 0
+        for (mv in plan) {
+            val slot = sim.slots.getOrNull(mv.sourceSlotIndex) ?: continue
+            if (slot.isEmpty || slot.itemId != mv.itemId) continue
+            spawnLootDrop(mv.targetX + 0.5f, mv.targetY + 0.45f, mv.targetZ + 0.5f, slot.itemId, slot.count, slot.enchant)
+            sim.slots[mv.sourceSlotIndex] = InventorySlot()
+            movedStacks++
+        }
+        sim.lastZoneSortSummary = "Sorted $movedStacks stack(s) into painted zones"
+        sim.showToast(sim.lastZoneSortSummary, 0xFF34D399)
+        sim.audio.playPickup()
+        sim.refreshCddaMovementStats()
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
+    }
+
+    fun startDiagnoseIllness(): Boolean {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return false
+        if (sim.activeCraft != null) {
+            sim.showToast("Finish or cancel current action first", 0xFFF59E0B)
+            return false
+        }
+        sim.activeCraft = ActiveCraftState(
+            recipeId = "diagnose_illness",
+            station = CraftStation.INVENTORY,
+            ingredients = emptyList(),
+            elapsed = 0f,
+            duration = 1.6f,
+            actionKind = TimedActionKind.DIAGNOSE_ILLNESS,
+            labelOverride = "Checking symptoms & vitals",
+        )
+        sim.pushHudSnapshot()
+        return true
+    }
+
+    private fun completeDiagnoseIllness() {
+        val hc = sim.skills.getLevel(com.example.game.core.SkillId.HEALTH_CARE)
+        val hasThermo = sim.slots.any { !it.isEmpty && it.itemId == ItemId.THERMOMETER } ||
+            sim.containerStore.countItemRecursive(ItemId.THERMOMETER) > 0
+        val hasBook = availableBookIds().contains(ItemId.BOOK_FIRST_AID_MANUAL)
+        val (ok, msg) = sim.illnessState.diagnose(hc, hasThermo, hasBook, sim.rng)
+        if (ok) {
+            sim.adjustSkillXp(com.example.game.core.SkillId.HEALTH_CARE, 10, announce = false)
+            sim.audio.playPickup()
+        }
+        sim.showToast(msg, if (ok) 0xFF34D399 else 0xFFF59E0B)
+        sim.saveDirty = true
+        sim.pushHudSnapshot()
     }
 
     private fun completeReadBook(active: ActiveCraftState) {

@@ -1271,6 +1271,30 @@ object CddaItemCatalog {
         // Tier 1 Arterial Hemostasis Supplies (642..643)
         ItemDef(ItemId.TOURNIQUET, "Tourniquet", ItemCategory.FOOD, maxStack = 6, primaryColor = 0xFFDC2626.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.BANDAGE, scope = ContentScope.CDDA),
         ItemDef(ItemId.HEMOSTATIC_POWDER, "Hemostatic Powder", ItemCategory.FOOD, maxStack = 8, primaryColor = 0xFFF8FAFC.toInt(), secondaryColor = 0xFF10B981.toInt(), iconStyle = IconStyle.ANTISEPTIC_VIAL, scope = ContentScope.CDDA),
+        // Tier 2 Nested Containers (644..649)
+        ItemDef(ItemId.MED_POUCH, "Medical Pouch", ItemCategory.TOOL, maxStack = 1, primaryColor = 0xFFF1F5F9.toInt(), secondaryColor = 0xFFDC2626.toInt(), iconStyle = IconStyle.MEDKIT, scope = ContentScope.CDDA),
+        ItemDef(ItemId.AMMO_CAN, "Steel Ammo Can", ItemCategory.TOOL, maxStack = 1, primaryColor = 0xFF3F6212.toInt(), secondaryColor = 0xFF1E293B.toInt(), iconStyle = IconStyle.BLOCK_CUBE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.TACTICAL_POUCH, "Tactical Pouch", ItemCategory.TOOL, maxStack = 1, primaryColor = 0xFF475569.toInt(), secondaryColor = 0xFFD97706.toInt(), iconStyle = IconStyle.HIKING_PACK, scope = ContentScope.CDDA),
+        ItemDef(ItemId.DUFFEL_BAG, "Duffel Bag", ItemCategory.TOOL, maxStack = 1, primaryColor = 0xFF365314.toInt(), secondaryColor = 0xFF94A3B8.toInt(), iconStyle = IconStyle.HIKING_PACK, scope = ContentScope.CDDA),
+        ItemDef(ItemId.CARDBOARD_BOX, "Cardboard Box", ItemCategory.BLOCK, maxStack = 4, primaryColor = 0xFFB48A5A.toInt(), secondaryColor = 0xFF78522E.toInt(), iconStyle = IconStyle.BLOCK_CUBE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.TOOLBOX, "Metal Toolbox", ItemCategory.TOOL, maxStack = 1, primaryColor = 0xFFB91C1C.toInt(), secondaryColor = 0xFFE2E8F0.toInt(), iconStyle = IconStyle.REPAIR_KIT, scope = ContentScope.CDDA),
+        // Tier 2 Asthma Inhaler & Corrective Glasses (650..653)
+        ItemDef(ItemId.RESCUE_INHALER, "Rescue Inhaler", ItemCategory.FOOD, maxStack = 4, primaryColor = 0xFF0EA5E9.toInt(), secondaryColor = 0xFFF8FAFC.toInt(), iconStyle = IconStyle.ANTISEPTIC_VIAL, scope = ContentScope.CDDA),
+        ItemDef(ItemId.EYEGLASSES, "Eyeglasses", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.HELMET, armorDefense = 0.2f, primaryColor = 0xFF94A3B8.toInt(), secondaryColor = 0xFFBAE6FD.toInt(), iconStyle = IconStyle.GAS_MASK, scope = ContentScope.CDDA),
+        ItemDef(ItemId.BIFOCALS, "Bifocals", ItemCategory.ARMOR, maxStack = 1, armorSlot = ArmorSlot.HELMET, armorDefense = 0.2f, primaryColor = 0xFFD97706.toInt(), secondaryColor = 0xFFBAE6FD.toInt(), iconStyle = IconStyle.GAS_MASK, scope = ContentScope.CDDA),
+        ItemDef(ItemId.GLASSES_STRAP, "Glasses Strap", ItemCategory.MATERIAL, maxStack = 4, primaryColor = 0xFF1E293B.toInt(), secondaryColor = 0xFF38BDF8.toInt(), iconStyle = IconStyle.CORDAGE, scope = ContentScope.CDDA),
+        // Tier 2 Illness Diagnostics & Targeted Meds (654..656)
+        ItemDef(ItemId.THERMOMETER, "Digital Thermometer", ItemCategory.TOOL, maxStack = 1, primaryColor = 0xFFE2E8F0.toInt(), secondaryColor = 0xFF22D3EE.toInt(), iconStyle = IconStyle.GEIGER_COUNTER, scope = ContentScope.CDDA),
+        ItemDef(ItemId.COLD_FLU_MEDS, "Cold & Flu Tablets", ItemCategory.FOOD, maxStack = 12, primaryColor = 0xFF38BDF8.toInt(), secondaryColor = 0xFFFEF08A.toInt(), iconStyle = IconStyle.ANTIBIOTICS, scope = ContentScope.CDDA),
+        ItemDef(ItemId.COUGH_SYRUP, "Cough Syrup", ItemCategory.FOOD, maxStack = 8, primaryColor = 0xFF7E22CE.toInt(), secondaryColor = 0xFFFCE7F3.toInt(), iconStyle = IconStyle.ANTISEPTIC_VIAL, scope = ContentScope.CDDA),
+        // Tier 2 Classic CDDA Substances (657..663)
+        ItemDef(ItemId.CIGARETTES, "Cigarettes", ItemCategory.FOOD, maxStack = 20, primaryColor = 0xFFF8FAFC.toInt(), secondaryColor = 0xFFD97706.toInt(), iconStyle = IconStyle.GLOWSTICK, scope = ContentScope.CDDA),
+        ItemDef(ItemId.NICOTINE_GUM, "Nicotine Gum", ItemCategory.FOOD, maxStack = 16, primaryColor = 0xFFCCFBF1.toInt(), secondaryColor = 0xFF14B8A6.toInt(), iconStyle = IconStyle.PAINKILLERS, scope = ContentScope.CDDA),
+        ItemDef(ItemId.BEER_CAN, "Beer Can", ItemCategory.FOOD, maxStack = 12, hungerAmount = 2.0f, primaryColor = 0xFFF59E0B.toInt(), secondaryColor = 0xFFF8FAFC.toInt(), iconStyle = IconStyle.ENERGY_DRINK, scope = ContentScope.CDDA),
+        ItemDef(ItemId.WHISKEY_BOTTLE, "Whiskey Bottle", ItemCategory.FOOD, maxStack = 6, hungerAmount = 1.5f, primaryColor = 0xFF92400E.toInt(), secondaryColor = 0xFFFCD34D.toInt(), iconStyle = IconStyle.WATER_BOTTLE, scope = ContentScope.CDDA),
+        ItemDef(ItemId.CODEINE_TABS, "Codeine Tabs", ItemCategory.FOOD, maxStack = 12, primaryColor = 0xFFE2E8F0.toInt(), secondaryColor = 0xFF6366F1.toInt(), iconStyle = IconStyle.PAINKILLERS, scope = ContentScope.CDDA),
+        ItemDef(ItemId.MORPHINE_AUTOINJECTOR, "Morphine Injector", ItemCategory.MATERIAL, maxStack = 6, primaryColor = 0xFFE11D48.toInt(), secondaryColor = 0xFFF8FAFC.toInt(), iconStyle = IconStyle.COMBAT_STIM_INJECTOR, scope = ContentScope.CDDA),
+        ItemDef(ItemId.AMPHETAMINE_PILLS, "Amphetamine Pills", ItemCategory.FOOD, maxStack = 12, primaryColor = 0xFF06B6D4.toInt(), secondaryColor = 0xFFFB7185.toInt(), iconStyle = IconStyle.PAINKILLERS, scope = ContentScope.CDDA),
     ) + BionicId.entries.map { b ->
         ItemDef(
             id = b.itemId,

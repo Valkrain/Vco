@@ -422,6 +422,7 @@ class ZombieEntityState(
         allowDestruction = true,
         headDestructionIsFatal = true,
     ),
+    var isHallucination: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_EVOLUTION_SECONDS = 180f

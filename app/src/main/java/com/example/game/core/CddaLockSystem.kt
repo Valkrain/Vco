@@ -263,6 +263,12 @@ object CddaLockSystem {
         metalworkBlob: String = "",
         lodgedBlob: String = "",
         weakpointsBlob: String = "",
+        containersBlob: String = "",
+        zonesBlob: String = "",
+        autoPickupBlob: String = "",
+        illnessBlob: String = "",
+        mentalBlob: String = "",
+        traitGearBlob: String = "",
     ): String {
         val unlockedPart = encodeUnlocked(unlocked)
         val base = when {
@@ -315,6 +321,12 @@ object CddaLockSystem {
         if (metalworkBlob.isNotBlank()) sb.append(";MW=").append(metalworkBlob)
         if (lodgedBlob.isNotBlank()) sb.append(";LODG=").append(lodgedBlob)
         if (weakpointsBlob.isNotBlank()) sb.append(";WKPT=").append(weakpointsBlob)
+        if (containersBlob.isNotBlank()) sb.append(";CONT=").append(containersBlob)
+        if (zonesBlob.isNotBlank()) sb.append(";ZONE=").append(zonesBlob)
+        if (autoPickupBlob.isNotBlank()) sb.append(";APKP=").append(autoPickupBlob)
+        if (illnessBlob.isNotBlank()) sb.append(";ILLN=").append(illnessBlob)
+        if (mentalBlob.isNotBlank()) sb.append(";MIND=").append(mentalBlob)
+        if (traitGearBlob.isNotBlank()) sb.append(";TGR=").append(traitGearBlob)
         return sb.toString()
     }
 

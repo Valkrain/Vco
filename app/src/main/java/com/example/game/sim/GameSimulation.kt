@@ -349,6 +349,20 @@ class GameSimulation(
     var isSinking: Boolean = false
     var breathSeconds: Float = com.example.game.core.CddaSwimmingRules.BASE_BREATH_SECONDS
     var maxBreathSeconds: Float = com.example.game.core.CddaSwimmingRules.BASE_BREATH_SECONDS
+    // Tier 2 state stores
+    val containerStore = com.example.game.core.NestedContainerStore()
+    var activeContainerId: Int = 0
+    val zoneManager = com.example.game.core.BaseZoneManager()
+    var zoneEditMode: Boolean = false
+    var activeZonePaintKind: com.example.game.core.BaseZoneKind = com.example.game.core.BaseZoneKind.FOOD
+    var zonePendingCornerX: Int? = null
+    var zonePendingCornerZ: Int? = null
+    var lastZoneSortSummary: String = ""
+    var autoPickupSettings = com.example.game.core.AutoPickupSettings()
+    val traitGearState = com.example.game.core.AsthmaAndGlassesState()
+    val illnessState = com.example.game.core.CommonIllnessState()
+    val mentalState = com.example.game.core.MentalThresholdState()
+    var hallucinationAlpha: Float = 0f
     val cddaMutations = com.example.game.core.CddaMutationState()
     val cddaTraps = com.example.game.core.CddaTrapManager()
     val cddaPowerGrid = com.example.game.core.CddaPowerGridManager()
@@ -1606,7 +1620,12 @@ class GameSimulation(
             limbHpMultiplier = (baseEff.limbHpMultiplier * mMod.limbHpMult).coerceIn(0.55f, 2.2f),
             vitalHpMultiplier = (baseEff.vitalHpMultiplier * mMod.vitalHpMult).coerceIn(0.55f, 2.2f),
             meleeDamageMultiplier = (baseEff.meleeDamageMultiplier * mMod.meleeDamageMult).coerceIn(0.5f, 2.5f),
-            rangedSpreadMultiplier = (baseEff.rangedSpreadMultiplier * bMod.rangedSpreadMult).coerceIn(0.4f, 1.8f),
+            rangedSpreadMultiplier = (
+                baseEff.rangedSpreadMultiplier * bMod.rangedSpreadMult +
+                    traitGearState.accuracyPenaltyDeg(
+                        characterBuild.traits.contains(com.example.game.core.CddaTraitId.NEAR_SIGHTED),
+                    ) * 0.08f
+                ).coerceIn(0.4f, 2.5f),
             maxStamina = (baseEff.maxStamina * bMod.maxStaminaMult + cddaSurvival.cardioTier.staminaCapBonus).coerceIn(50f, 260f),
             healRateMultiplier = (baseEff.healRateMultiplier * mMod.healRateMult).coerceIn(0.4f, 2.6f),
             hungerThirstRateMultiplier = (baseEff.hungerThirstRateMultiplier * mMod.hungerThirstMult).coerceIn(0.5f, 2.4f),
@@ -1644,6 +1663,7 @@ class GameSimulation(
             slots = slots,
             strength = playerStrength,
             pocketVolumeMultiplier = effectiveStats.pocketVolumeMultiplier,
+            extraCarriedWeightGrams = containerStore.totalStoredContentsWeightGrams(),
         )
         val encumbranceCost = cddaEncumbrance.totalEncumbranceMoveCost
         val hpRatio = if (maxHealth > 0f) health / maxHealth else 1f
@@ -1724,6 +1744,20 @@ class GameSimulation(
                 brokeLimb = false,
                 fatalVitalLoss = false,
             )
+        }
+        if (targetZone == com.example.game.core.LimbZone.HEAD && fleshDmg >= 3f) {
+            val glassesMsg = traitGearState.rollHeadHitRisk(fleshDmg, rng)
+            if (glassesMsg != null) {
+                showToast(glassesMsg, 0xFFF59E0B)
+                saveDirty = true
+            }
+        }
+        if (targetZone == com.example.game.core.LimbZone.HEAD && fleshDmg >= 3f) {
+            val glassesMsg = traitGearState.rollHeadHitRisk(fleshDmg, rng)
+            if (glassesMsg != null) {
+                showToast(glassesMsg, 0xFFF59E0B)
+                saveDirty = true
+            }
         }
         if (armorRes.hitGarmentNames.isNotEmpty()) {
             refreshCddaMovementStats()
@@ -2343,6 +2377,37 @@ class GameSimulation(
                     windAngleRad = weatherState.windAngleRad,
                     windSpeedMps = weatherState.windSpeedMps,
                 )
+                // Tier 2: Asthma airway risk, illness progression/exposure, mental thresholds & hallucinations
+                val isAsthmatic = characterBuild.traits.contains(com.example.game.core.CddaTraitId.ASTHMATIC)
+                val inSmokeNow = cddaFireAndSmoke.sampleSmokeCloudDensityAt(playerX, playerY + 1.4f, playerZ) > 0.25f
+                val asthmaDmg = traitGearState.tickAsthma(
+                    dtSeconds = simDt,
+                    isAsthmatic = isAsthmatic,
+                    isSprinting = movingNow && input.isSprinting,
+                    inSmokeOrDust = inSmokeNow,
+                    isSwimming = inWaterNow,
+                )
+                if (asthmaDmg > 0f) {
+                    val torso = cddaSurvival.limb(com.example.game.core.LimbZone.TORSO)
+                    cddaSurvival.setLimbHp(com.example.game.core.LimbZone.TORSO, (torso.currentHp - asthmaDmg).coerceAtLeast(0f))
+                    hitFlashAlpha = maxOf(hitFlashAlpha, 0.22f)
+                }
+                val isColdAndWet = (weatherState.weather == com.example.game.core.WeatherKind.RAIN ||
+                    weatherState.weather == com.example.game.core.WeatherKind.THUNDERSTORM) &&
+                    cddaSurvival.limb(com.example.game.core.LimbZone.TORSO).wetness >= 50f
+                val contracted = illnessState.rollExposure(simDt, isColdAndWet, rng)
+                if (contracted != null) {
+                    showToast("You start feeling unwell...", 0xFFF59E0B)
+                }
+                illnessState.tick(simDt, cddaSurvival, isColdAndWet, isResting = !movingNow && input.isSneaking)
+                mentalState.tick(simDt, cddaSurvival, wildHygieneHandler.stimulantState.withdrawalSeverity)
+                if (mentalState.shouldSpawnHallucination(simDt, rng)) {
+                    zombieAndStealthSystem.spawnHallucinationPhantom()
+                    hallucinationAlpha = maxOf(hallucinationAlpha, 0.45f)
+                }
+                if (hallucinationAlpha > 0f) {
+                    hallucinationAlpha = (hallucinationAlpha - simDt * 0.25f).coerceAtLeast(0f)
+                }
                 if (cddaSurvival.isVitalDead ||
                     kotlin.math.abs(cddaSurvival.overallHealthRatio() - limbRatioBeforeTick) > 1e-5f
                 ) {
@@ -2961,6 +3026,234 @@ class GameSimulation(
                         )
                     } else {
                         isDiving = false
+                    }
+                    pushHudSnapshot()
+                }
+                is GameCommand.OpenContainer -> {
+                    if (containerStore.getNode(cmd.containerId) != null) {
+                        activeContainerId = cmd.containerId
+                    }
+                    pushHudSnapshot()
+                }
+                is GameCommand.OpenContainerSlot -> {
+                    val slot = slots.getOrNull(cmd.slotIndex)
+                    if (slot != null && !slot.isEmpty) {
+                        val node = containerStore.ensureContainerForSlot(cmd.slotIndex, slot.itemId)
+                        if (node != null) activeContainerId = node.containerId
+                    }
+                    pushHudSnapshot()
+                }
+                GameCommand.CloseContainer -> {
+                    val cur = containerStore.getNode(activeContainerId)
+                    activeContainerId = cur?.parentContainerId ?: 0
+                    pushHudSnapshot()
+                }
+                is GameCommand.MoveSlotIntoContainer -> {
+                    val slot = slots.getOrNull(cmd.slotIndex)
+                    if (slot != null && !slot.isEmpty) {
+                        val srcCid = containerStore.containerIdForSlot(cmd.slotIndex)
+                        val res = containerStore.insertItem(
+                            targetContainerId = cmd.targetContainerId,
+                            itemId = slot.itemId,
+                            count = slot.count,
+                            durability = slot.durability,
+                            childContainerId = srcCid,
+                        )
+                        when (res) {
+                            is com.example.game.core.ContainerOpResult.Success -> {
+                                slots[cmd.slotIndex] = InventorySlot()
+                                showToast("Stored in container", 0xFF34D399)
+                                audio.playPickup()
+                                refreshCddaMovementStats()
+                                saveDirty = true
+                            }
+                            is com.example.game.core.ContainerOpResult.Rejected -> {
+                                showToast(res.reason, 0xFFF59E0B)
+                            }
+                        }
+                    }
+                    pushHudSnapshot()
+                }
+                is GameCommand.MoveContainerEntry -> {
+                    when (val res = containerStore.moveBetweenContainers(cmd.sourceContainerId, cmd.entryIndex, cmd.targetContainerId)) {
+                        is com.example.game.core.ContainerOpResult.Success -> {
+                            showToast("Moved inside container", 0xFF34D399)
+                            audio.playPickup()
+                            refreshCddaMovementStats()
+                            saveDirty = true
+                        }
+                        is com.example.game.core.ContainerOpResult.Rejected -> {
+                            showToast(res.reason, 0xFFF59E0B)
+                        }
+                    }
+                    pushHudSnapshot()
+                }
+                is GameCommand.RemoveContainerEntry -> {
+                    val removed = containerStore.removeEntry(cmd.sourceContainerId, cmd.entryIndex)
+                    if (removed != null) {
+                        val added = InventoryOps.addItem(slots, removed.itemId, removed.count, durability = removed.durability)
+                        if (added < removed.count) {
+                            spawnLootDrop(playerX, playerY + 0.6f, playerZ, removed.itemId, removed.count - added)
+                        }
+                        if (removed.isNestedContainer && added > 0) {
+                            val idx = slots.indexOfFirst { !it.isEmpty && it.itemId == removed.itemId }
+                            if (idx >= 0) containerStore.syncWithInventory(slots)
+                        }
+                        showToast("Removed ${ItemRegistry.nameOf(removed.itemId)}", 0xFF38BDF8)
+                        refreshCddaMovementStats()
+                        saveDirty = true
+                    }
+                    pushHudSnapshot()
+                }
+                is GameCommand.UnloadContainer -> {
+                    val items = containerStore.unloadAll(cmd.containerId, includeNested = false)
+                    var moved = 0
+                    for (entry in items) {
+                        val added = InventoryOps.addItem(slots, entry.itemId, entry.count, durability = entry.durability)
+                        if (added < entry.count) {
+                            spawnLootDrop(playerX, playerY + 0.6f, playerZ, entry.itemId, entry.count - added)
+                        }
+                        moved++
+                    }
+                    showToast(if (moved > 0) "Unloaded $moved stack(s)" else "Container empty", 0xFF38BDF8)
+                    refreshCddaMovementStats()
+                    saveDirty = true
+                    pushHudSnapshot()
+                }
+                is GameCommand.UpdatePocketRules -> {
+                    containerStore.updateRule(cmd.containerId, cmd.rule)
+                    saveDirty = true
+                    pushHudSnapshot()
+                }
+                GameCommand.ToggleZoneEditMode -> {
+                    zoneEditMode = !zoneEditMode
+                    zonePendingCornerX = null
+                    zonePendingCornerZ = null
+                    showToast(
+                        if (zoneEditMode) "Edit Zones ON — mark two corners" else "Edit Zones OFF",
+                        if (zoneEditMode) 0xFF38BDF8 else 0xFF94A3B8,
+                    )
+                    pushHudSnapshot()
+                }
+                is GameCommand.SetZonePaintKind -> {
+                    activeZonePaintKind = cmd.kind
+                    pushHudSnapshot()
+                }
+                GameCommand.PaintZoneCornerHere -> {
+                    val px = kotlin.math.floor(playerX).toInt()
+                    val py = kotlin.math.floor(playerY).toInt()
+                    val pz = kotlin.math.floor(playerZ).toInt()
+                    val c1x = zonePendingCornerX
+                    val c1z = zonePendingCornerZ
+                    if (c1x == null || c1z == null) {
+                        zonePendingCornerX = px
+                        zonePendingCornerZ = pz
+                        showToast("Corner 1 set at ($px, $pz) — move & tap again", 0xFF38BDF8)
+                    } else {
+                        val z = zoneManager.paintZone(activeZonePaintKind, c1x, c1z, px, pz, py)
+                        zonePendingCornerX = null
+                        zonePendingCornerZ = null
+                        showToast("Painted ${z.kind.label} zone (${z.width}×${z.depth})", z.kind.accentHex)
+                        saveDirty = true
+                    }
+                    pushHudSnapshot()
+                }
+                is GameCommand.DeleteZone -> {
+                    zoneManager.deleteZone(cmd.zoneId)
+                    saveDirty = true
+                    pushHudSnapshot()
+                }
+                GameCommand.StartSortToZone -> {
+                    progressionAndLootSystem.startSortToZone()
+                }
+                is GameCommand.UpdateAutoPickup -> {
+                    autoPickupSettings = cmd.settings
+                    saveDirty = true
+                    pushHudSnapshot()
+                }
+                GameCommand.UseRescueInhaler -> {
+                    val idx = slots.indexOfFirst { !it.isEmpty && it.itemId == com.example.game.core.ItemId.RESCUE_INHALER }
+                    if (idx < 0) {
+                        showToast("No Rescue Inhaler carried!", 0xFFEF4444)
+                    } else {
+                        val s = slots[idx]
+                        slots[idx] = if (s.count <= 1) InventorySlot() else s.copy(count = s.count - 1)
+                        traitGearState.useRescueInhaler()
+                        audio.playPickup()
+                        showToast("Inhaler used — airways clearing!", 0xFF34D399)
+                        saveDirty = true
+                    }
+                    pushHudSnapshot()
+                }
+                is GameCommand.EquipGlasses -> {
+                    val preferredId = if (cmd.itemId > 0) cmd.itemId else -1
+                    val idx = if (preferredId > 0) {
+                        slots.indexOfFirst { !it.isEmpty && it.itemId == preferredId }
+                    } else {
+                        slots.indexOfFirst { !it.isEmpty && (it.itemId == com.example.game.core.ItemId.EYEGLASSES || it.itemId == com.example.game.core.ItemId.BIFOCALS) }
+                    }
+                    if (idx < 0) {
+                        showToast("No corrective glasses in pack", 0xFFF59E0B)
+                    } else {
+                        val item = slots[idx].itemId
+                        traitGearState.equipGlasses(item)
+                        showToast("Equipped ${ItemRegistry.nameOf(item)}", 0xFF34D399)
+                        refreshCddaMovementStats()
+                        saveDirty = true
+                    }
+                    pushHudSnapshot()
+                }
+                GameCommand.ToggleGlassesStrap -> {
+                    if (!traitGearState.glassesStrapped) {
+                        val strapIdx = slots.indexOfFirst { !it.isEmpty && it.itemId == com.example.game.core.ItemId.GLASSES_STRAP }
+                        if (strapIdx < 0) {
+                            showToast("Need a Glasses Strap", 0xFFF59E0B)
+                        } else {
+                            val s = slots[strapIdx]
+                            slots[strapIdx] = if (s.count <= 1) InventorySlot() else s.copy(count = s.count - 1)
+                            traitGearState.glassesStrapped = true
+                            showToast("Glasses strapped securely!", 0xFF34D399)
+                            saveDirty = true
+                        }
+                    } else {
+                        traitGearState.glassesStrapped = false
+                        showToast("Removed glasses strap", 0xFF94A3B8)
+                        saveDirty = true
+                    }
+                    pushHudSnapshot()
+                }
+                GameCommand.DiagnoseIllness -> {
+                    progressionAndLootSystem.startDiagnoseIllness()
+                }
+                is GameCommand.TreatIllness -> {
+                    val idx = slots.indexOfFirst { !it.isEmpty && it.itemId == cmd.itemId }
+                    if (idx < 0) {
+                        showToast("Not carried: ${ItemRegistry.nameOf(cmd.itemId)}", 0xFFF59E0B)
+                    } else {
+                        val msg = illnessState.treatWith(cmd.itemId)
+                        if (msg != null) {
+                            val s = slots[idx]
+                            slots[idx] = if (s.count <= 1) InventorySlot() else s.copy(count = s.count - 1)
+                            if (cmd.itemId == com.example.game.core.ItemId.ANTIBIOTICS || cmd.itemId == com.example.game.core.ItemId.ANTISEPTIC_VIAL) {
+                                cddaMetabolism.cureFoodPoisoning()
+                                cddaMetabolism.cureParasites()
+                            }
+                            audio.playPickup()
+                            showToast(msg, 0xFF34D399)
+                            saveDirty = true
+                        } else {
+                            showToast("No active illness to treat", 0xFF94A3B8)
+                        }
+                    }
+                    pushHudSnapshot()
+                }
+                is GameCommand.TriggerHallucinationCheck -> {
+                    val hit = zombieAndStealthSystem.zombies.firstOrNull { z ->
+                        z.isHallucination && kotlin.math.abs(z.x - cmd.x) < 2.2f && kotlin.math.abs(z.z - cmd.z) < 2.2f
+                    }
+                    if (hit != null) {
+                        zombieAndStealthSystem.zombies.remove(hit)
+                        showToast("It vanishes — a hallucination.", 0xFFA78BFA)
                     }
                     pushHudSnapshot()
                 }

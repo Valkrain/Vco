@@ -213,6 +213,7 @@ fun BodyMedicalDrawerContent(
                                 MoraleAndFocusCard(
                                     body = body,
                                     weather = hud.weather,
+                                    mental = hud.mentalHud,
                                 )
                                 SurvivalVitalsAndRestCard(
                                     hud = hud,
@@ -245,6 +246,7 @@ fun BodyMedicalDrawerContent(
                             MoraleAndFocusCard(
                                 body = body,
                                 weather = hud.weather,
+                                mental = hud.mentalHud,
                             )
                             SurvivalVitalsAndRestCard(
                                 hud = hud,
@@ -656,6 +658,14 @@ private fun StatusTabContent(
                 hud = hud,
                 onCommand = onCommand,
             )
+            TraitGearCard(
+                hud = hud,
+                onCommand = onCommand,
+            )
+            IllnessDiagnosisCard(
+                hud = hud,
+                onCommand = onCommand,
+            )
         }
     }
 }
@@ -1044,6 +1054,42 @@ private fun StimulantsAndDependenceCard(
                 onClick = { onCommand(GameCommand.ConsumeStimulant(ItemId.COMBAT_STIM_INJECTOR)) },
                 modifier = Modifier.weight(1f),
             )
+        }
+        // Classic CDDA expanded substances: Alcohol, Nicotine, Opioids, Amphetamines
+        val expanded = stim.profiles.filter {
+            it.substance == com.example.game.core.StimSubstance.NICOTINE ||
+                it.substance == com.example.game.core.StimSubstance.ALCOHOL ||
+                it.substance == com.example.game.core.StimSubstance.OPIOID ||
+                it.substance == com.example.game.core.StimSubstance.AMPHETAMINE
+        }
+        expanded.forEach { row ->
+            VitalBarRow(
+                label = "${row.substance.label} (Tol ${row.tolerancePercent}% · Dep ${row.dependencePercent}%${if (row.withdrawalPercent >= 12) " · WD ${row.withdrawalPercent}%" else ""})",
+                valueText = "${row.activePercent}%",
+                progress = (row.activePercent / 100f).coerceIn(0f, 1f),
+                accent = Color(row.substance.accentHex),
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            expanded.forEach { row ->
+                OutlinedButton(
+                    onClick = { onCommand(GameCommand.ConsumeStimulant(row.quickUseItemId)) },
+                    enabled = row.inventoryCount > 0,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_use_sub_${row.substance.id}"),
+                    shape = RoundedCornerShape(6.dp),
+                ) {
+                    Text(
+                        text = "${row.substance.label} (${row.inventoryCount})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (row.inventoryCount > 0) Color(row.substance.accentHex) else MutedMist,
+                    )
+                }
+            }
         }
     }
 }
@@ -1577,6 +1623,7 @@ private fun SelectedLimbTreatmentCard(
 private fun MoraleAndFocusCard(
     body: BodyMedicalHudState,
     weather: WeatherHudState,
+    mental: com.example.game.core.MentalHudState = com.example.game.core.MentalHudState(),
 ) {
     val moraleSigned = if (body.morale > 0) "+${body.morale}" else "${body.morale}"
     val moraleAccent = when {
@@ -1613,10 +1660,38 @@ private fun MoraleAndFocusCard(
                 color = ArcaneAmethyst,
             )
             StatusBadgeChip(
-                text = stringResource(R.string.medical_morale_signed, moraleSigned),
-                accent = moraleAccent,
+                text = "${mental.threshold.label.uppercase()} · ${stringResource(R.string.medical_morale_signed, moraleSigned)}",
+                accent = Color(mental.threshold.accentHex),
                 tag = "body_morale_badge",
             )
+        }
+
+        if (mental.blocksCraftAndRead) {
+            Text(
+                text = mental.refusalReason,
+                style = MaterialTheme.typography.labelSmall,
+                color = CrimsonHeart,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CrimsonHeart.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                    .border(1.dp, CrimsonHeart.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                    .padding(6.dp)
+                    .testTag("morale_refusal_banner"),
+            )
+        }
+        if (mental.guiltSeconds > 0 || mental.hallucinationIntensity >= 25) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (mental.guiltSeconds > 0) {
+                    StatusBadgeChip("GUILT ${mental.guiltSeconds}s", SolarGold, tag = "morale_guilt_badge")
+                }
+                if (mental.hallucinationIntensity >= 25) {
+                    StatusBadgeChip("HALLUCINATIONS ${mental.hallucinationIntensity}%", ArcaneAmethyst, tag = "morale_hallucination_badge")
+                }
+            }
         }
 
         VitalBarRow(

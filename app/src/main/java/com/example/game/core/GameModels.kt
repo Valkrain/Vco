@@ -595,6 +595,27 @@ sealed interface GameCommand {
     data class CauterizeLimb(val zone: LimbZone) : GameCommand
     data class FitGarment(val slotIndex: Int) : GameCommand
     data object ToggleDive : GameCommand
+    // Tier 2: Recursive nested containers, painted ground zones, auto-pickup, asthma/glasses, illness diagnosis, mental thresholds
+    data class OpenContainer(val containerId: Int) : GameCommand
+    data class OpenContainerSlot(val slotIndex: Int) : GameCommand
+    data object CloseContainer : GameCommand
+    data class MoveSlotIntoContainer(val slotIndex: Int, val targetContainerId: Int) : GameCommand
+    data class MoveContainerEntry(val sourceContainerId: Int, val entryIndex: Int, val targetContainerId: Int) : GameCommand
+    data class RemoveContainerEntry(val sourceContainerId: Int, val entryIndex: Int) : GameCommand
+    data class UnloadContainer(val containerId: Int) : GameCommand
+    data class UpdatePocketRules(val containerId: Int, val rule: PocketRule) : GameCommand
+    data object ToggleZoneEditMode : GameCommand
+    data class SetZonePaintKind(val kind: BaseZoneKind) : GameCommand
+    data object PaintZoneCornerHere : GameCommand
+    data class DeleteZone(val zoneId: Int) : GameCommand
+    data object StartSortToZone : GameCommand
+    data class UpdateAutoPickup(val settings: AutoPickupSettings) : GameCommand
+    data object UseRescueInhaler : GameCommand
+    data class EquipGlasses(val itemId: Int = -1) : GameCommand
+    data object ToggleGlassesStrap : GameCommand
+    data object DiagnoseIllness : GameCommand
+    data class TreatIllness(val itemId: Int) : GameCommand
+    data class TriggerHallucinationCheck(val x: Float, val z: Float) : GameCommand
 }
 
 enum class SewingKitChoice {
@@ -892,6 +913,14 @@ data class HudSnapshot(
     val weakpoints: List<WeakpointHudEntry> = emptyList(),
     val scentHud: ScentHudState = ScentHudState(),
     val waterDiveHud: WaterDiveHudState = WaterDiveHudState(),
+    // Tier 2 additions: Recursive containers, painted zones, auto-pickup, asthma/glasses, illness diagnosis, mental thresholds
+    val containersHud: ContainerBrowserHudState = ContainerBrowserHudState(),
+    val zonesHud: ZonesHudState = ZonesHudState(),
+    val autoPickupHud: AutoPickupHudState = AutoPickupHudState(),
+    val traitGearHud: TraitGearHudState = TraitGearHudState(),
+    val illnessHud: IllnessHudState = IllnessHudState(),
+    val mentalHud: MentalHudState = MentalHudState(),
+    val hallucinationAlpha: Float = 0f,
 ) {
     val discoveredBiomeCount: Int
         get() = BiomeRegistry.discoveredCount(discoveredBiomesMask)

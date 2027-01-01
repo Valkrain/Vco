@@ -510,6 +510,30 @@ object ItemId {
     // Tier 1 Arterial Hemostasis Supplies (642..643)
     const val TOURNIQUET = 642
     const val HEMOSTATIC_POWDER = 643
+    // Tier 2 Nested Containers (644..649)
+    const val MED_POUCH = 644
+    const val AMMO_CAN = 645
+    const val TACTICAL_POUCH = 646
+    const val DUFFEL_BAG = 647
+    const val CARDBOARD_BOX = 648
+    const val TOOLBOX = 649
+    // Tier 2 Asthma Inhaler & Corrective Glasses (650..653)
+    const val RESCUE_INHALER = 650
+    const val EYEGLASSES = 651
+    const val BIFOCALS = 652
+    const val GLASSES_STRAP = 653
+    // Tier 2 Illness Diagnostics & Targeted Meds (654..656)
+    const val THERMOMETER = 654
+    const val COLD_FLU_MEDS = 655
+    const val COUGH_SYRUP = 656
+    // Tier 2 Classic CDDA Substances (657..663)
+    const val CIGARETTES = 657
+    const val NICOTINE_GUM = 658
+    const val BEER_CAN = 659
+    const val WHISKEY_BOTTLE = 660
+    const val CODEINE_TABS = 661
+    const val MORPHINE_AUTOINJECTOR = 662
+    const val AMPHETAMINE_PILLS = 663
 }
 
 data class ItemDef(

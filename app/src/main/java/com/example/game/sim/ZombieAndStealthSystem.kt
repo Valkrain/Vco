@@ -1422,6 +1422,12 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         z.attackCooldown = z.variant.attackCooldown
         z.swingAnim = 1.0f
 
+        if (z.isHallucination) {
+            z.hp = 0f
+            zombies.remove(z)
+            sim.showToast("It flickers and vanishes — just a hallucination!", 0xFFA78BFA)
+            return
+        }
         // Roll player automatic sidestep Dodge first!
         val dodged = sim.physicsSystem.tryAutoDodgeIncomingAttack(
             attackerX = z.x,
@@ -1549,6 +1555,12 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         attackDamageKind: com.example.game.core.DamageKind? = null,
     ): Boolean {
         if (z.hp <= 0f) return false
+        if (z.isHallucination) {
+            z.hp = 0f
+            zombies.remove(z)
+            sim.showToast("Your strike passes through smoke — a hallucination.", 0xFFA78BFA)
+            return true
+        }
         val targetZone = hitZone ?: com.example.game.core.LimbZone.TORSO
         val wpStrike = sim.weakpoints.rollWeakpointStrike(z.variant, sim.rng)
         var scaledDamage = if (ammoVariant != null) {
@@ -1972,5 +1984,30 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             }
         }
         return false
+    }
+
+    /** Spawns a non-destructive phantom hallucination zombie that vanishes harmlessly on strike or contact. */
+    fun spawnHallucinationPhantom() {
+        if (zombies.count { it.isHallucination } >= 2) return
+        val angle = sim.rng.nextFloat() * (kotlin.math.PI.toFloat() * 2f)
+        val dist = 6.0f + sim.rng.nextFloat() * 4.0f
+        val px = sim.playerX + kotlin.math.cos(angle) * dist
+        val pz = sim.playerZ + kotlin.math.sin(angle) * dist
+        val py = sim.playerY
+        val phantom = ZombieEntityState(
+            id = -(1000 + sim.rng.nextInt(90000)),
+            variant = ZombieVariant.SHAMBLER,
+            x = px,
+            y = py,
+            z = pz,
+            yaw = angle + kotlin.math.PI.toFloat(),
+            hp = 1f,
+            aiState = ZombieAiState.CHASING,
+            targetX = sim.playerX,
+            targetY = sim.playerY,
+            targetZ = sim.playerZ,
+            isHallucination = true,
+        )
+        zombies.add(phantom)
     }
 }

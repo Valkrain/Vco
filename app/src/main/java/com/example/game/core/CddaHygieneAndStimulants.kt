@@ -88,16 +88,53 @@ object CddaHygieneRules {
     fun applyWash(slot: InventorySlot): InventorySlot = CddaClothingAndArmor.cleanFilthy(slot)
 }
 
-/** PG-13 survival stimulant and analgesic classes tracked for tolerance, crashes, and withdrawal. */
+/** Classic CDDA stimulant, depressant, nicotine, analgesic, and adrenaline substance profiles. */
 enum class StimSubstance(
     val id: String,
     val label: String,
     val accentHex: Long,
+    val decayPerSec: Float,
+    val crashThreshold: Float = 15f,
+    val baseCrashSec: Float = 26f,
+    val cravingLabel: String = "Craving",
 ) {
-    CAFFEINE("caffeine", "Caffeine", 0xFF84CC16),
-    PAINKILLER("painkiller", "Painkiller", 0xFF38BDF8),
-    ADRENALINE("adrenaline", "Adrenaline", 0xFFF97316),
+    CAFFEINE("caffeine", "Caffeine", 0xFF84CC16, decayPerSec = 0.28f, baseCrashSec = 24f, cravingLabel = "Drowsy"),
+    NICOTINE("nicotine", "Nicotine", 0xFF14B8A6, decayPerSec = 0.34f, baseCrashSec = 20f, cravingLabel = "Irritable"),
+    ALCOHOL("alcohol", "Alcohol", 0xFFF59E0B, decayPerSec = 0.22f, baseCrashSec = 42f, cravingLabel = "Shakes"),
+    OPIOID("opioid", "Opioids", 0xFFE11D48, decayPerSec = 0.20f, baseCrashSec = 38f, cravingLabel = "Dope Sick"),
+    AMPHETAMINE("amphetamine", "Amphetamines", 0xFF06B6D4, decayPerSec = 0.30f, baseCrashSec = 52f, cravingLabel = "Burnout"),
+    PAINKILLER("painkiller", "Painkillers", 0xFF38BDF8, decayPerSec = 0.24f, baseCrashSec = 18f, cravingLabel = "Aching"),
+    ADRENALINE("adrenaline", "Adrenaline", 0xFFF97316, decayPerSec = 0.65f, baseCrashSec = 34f, cravingLabel = "Crash"),
 }
+
+/** Independent tolerance, dependence, crash, and withdrawal curve for a single substance. */
+data class SubstanceProfile(
+    var active: Float = 0f,
+    var tolerance: Float = 0f,
+    var dependence: Float = 0f,
+    var crashSeconds: Float = 0f,
+    var withdrawalSeverity: Float = 0f,
+) {
+    fun reset() {
+        active = 0f
+        tolerance = 0f
+        dependence = 0f
+        crashSeconds = 0f
+        withdrawalSeverity = 0f
+    }
+}
+
+/** Read-only UI snapshot row for one of the 7 substance profiles. */
+data class SubstanceProfileHud(
+    val substance: StimSubstance,
+    val activePercent: Int = 0,
+    val tolerancePercent: Int = 0,
+    val dependencePercent: Int = 0,
+    val withdrawalPercent: Int = 0,
+    val crashSeconds: Int = 0,
+    val inventoryCount: Int = 0,
+    val quickUseItemId: Int = 0,
+)
 
 /** Derived per-tick modifiers applied to player movement, stamina, aiming, pain, and morale. */
 data class StimulantEffectSummary(
@@ -131,9 +168,15 @@ data class StimulantHudSnapshot(
     val energyDrinkCount: Int = 0,
     val painkillerCount: Int = 0,
     val combatStimCount: Int = 0,
+    // Tier 2 expanded classic CDDA substance profiles (all 7)
+    val profiles: List<SubstanceProfileHud> = emptyList(),
+    val nicotineCount: Int = 0,
+    val alcoholCount: Int = 0,
+    val opioidCount: Int = 0,
+    val amphetamineCount: Int = 0,
 )
 
-/** Result of consuming a stimulant or analgesic dose. */
+/** Result of consuming a stimulant, depressant, nicotine, or analgesic dose. */
 data class StimDoseOutcome(
     val substance: StimSubstance,
     val effectivePotency: Float,
@@ -143,74 +186,105 @@ data class StimDoseOutcome(
 )
 
 /**
- * Classic CDDA stimulant, tolerance, post-boost crash, and withdrawal tracker.
- * Persists cleanly inside [CddaCharacterRuntimeState] as a compact CSV blob.
+ * Classic CDDA 7-substance tracker with independent tolerance, dependence,
+ * post-boost crashes, and withdrawal curves. Backward compatible with `stim_v1`.
  */
 class CddaStimulantState {
-    var caffeineActive: Float = 0f
-    var painkillerActive: Float = 0f
-    var adrenalineActive: Float = 0f
+    private val profiles: MutableMap<StimSubstance, SubstanceProfile> =
+        StimSubstance.entries.associateWith { SubstanceProfile() }.toMutableMap()
 
-    var caffeineTolerance: Float = 0f
-    var painkillerTolerance: Float = 0f
-    var adrenalineTolerance: Float = 0f
+    fun profile(substance: StimSubstance): SubstanceProfile =
+        profiles.getOrPut(substance) { SubstanceProfile() }
 
-    /** Dependence builds from frequent high-tolerance dosing; drives withdrawal when dry. */
-    var dependence: Float = 0f
-    /** Post-boost crash countdown (seconds) causing sluggish speed and fatigue spike. */
-    var crashSeconds: Float = 0f
-    /** Active withdrawal severity (0..100) causing shakes/aim tremor and morale drop. */
-    var withdrawalSeverity: Float = 0f
+    // Legacy compatibility accessors so existing code & tests work seamlessly.
+    var caffeineActive: Float
+        get() = profile(StimSubstance.CAFFEINE).active
+        set(v) { profile(StimSubstance.CAFFEINE).active = v }
+    var painkillerActive: Float
+        get() = profile(StimSubstance.PAINKILLER).active
+        set(v) { profile(StimSubstance.PAINKILLER).active = v }
+    var adrenalineActive: Float
+        get() = profile(StimSubstance.ADRENALINE).active
+        set(v) { profile(StimSubstance.ADRENALINE).active = v }
+    var caffeineTolerance: Float
+        get() = profile(StimSubstance.CAFFEINE).tolerance
+        set(v) { profile(StimSubstance.CAFFEINE).tolerance = v }
+    var painkillerTolerance: Float
+        get() = profile(StimSubstance.PAINKILLER).tolerance
+        set(v) { profile(StimSubstance.PAINKILLER).tolerance = v }
+    var adrenalineTolerance: Float
+        get() = profile(StimSubstance.ADRENALINE).tolerance
+        set(v) { profile(StimSubstance.ADRENALINE).tolerance = v }
+
+    /** Peak dependence across all tracked substances (setter applies to legacy caffeine/painkiller pool). */
+    var dependence: Float
+        get() = profiles.values.maxOfOrNull { it.dependence } ?: 0f
+        set(v) {
+            val clamped = v.coerceIn(0f, 100f)
+            profile(StimSubstance.CAFFEINE).dependence = clamped
+        }
+
+    /** Peak active post-boost crash countdown across all tracked substances. */
+    var crashSeconds: Float
+        get() = profiles.values.maxOfOrNull { it.crashSeconds } ?: 0f
+        set(v) {
+            val clamped = v.coerceAtLeast(0f)
+            profile(StimSubstance.CAFFEINE).crashSeconds = clamped
+        }
+
+    /** Peak active withdrawal severity across all tracked substances. */
+    var withdrawalSeverity: Float
+        get() = profiles.values.maxOfOrNull { it.withdrawalSeverity } ?: 0f
+        set(v) {
+            val clamped = v.coerceIn(0f, 100f)
+            profile(StimSubstance.CAFFEINE).withdrawalSeverity = clamped
+        }
 
     fun reset() {
-        caffeineActive = 0f
-        painkillerActive = 0f
-        adrenalineActive = 0f
-        caffeineTolerance = 0f
-        painkillerTolerance = 0f
-        adrenalineTolerance = 0f
-        dependence = 0f
-        crashSeconds = 0f
-        withdrawalSeverity = 0f
+        profiles.values.forEach { it.reset() }
     }
 
-    /** Applies a dose of [substance], scaled down by current tolerance while pushing tolerance & dependence. */
+    /** Applies a dose of [substance], scaled down by tolerance while building independent dependence. */
     fun applyDose(
         substance: StimSubstance,
         rawPotency: Float,
         toleranceGain: Float,
         dependenceGain: Float,
     ): StimDoseOutcome {
-        val currentTol = toleranceFor(substance)
-        // High tolerance reduces effective peak down to 45%
+        val prof = profile(substance)
+        val currentTol = prof.tolerance
         val effScale = (1f - (currentTol / 100f) * 0.55f).coerceIn(0.45f, 1f)
         val effPotency = rawPotency * effScale
         val newTol = (currentTol + toleranceGain).coerceIn(0f, 100f)
-        setTolerance(substance, newTol)
+        prof.tolerance = newTol
 
-        val prevActive = activeFor(substance)
-        val nextActive = (prevActive + effPotency).coerceIn(0f, 120f)
-        setActive(substance, nextActive)
+        val nextActive = (prof.active + effPotency).coerceIn(0f, 120f)
+        prof.active = nextActive
 
-        // Stacking doses while tolerance is elevated ramps dependence & overdose risk
         val depMult = if (currentTol >= 35f) 1.55f else 1.0f
-        dependence = (dependence + dependenceGain * depMult).coerceIn(0f, 100f)
-        // Fresh dose temporarily quiets withdrawal & crash
-        if (withdrawalSeverity > 0f) {
-            withdrawalSeverity = (withdrawalSeverity - effPotency * 0.7f).coerceAtLeast(0f)
+        prof.dependence = (prof.dependence + dependenceGain * depMult).coerceIn(0f, 100f)
+
+        // Fresh dose temporarily quiets that substance's withdrawal & crash
+        if (prof.withdrawalSeverity > 0f) {
+            prof.withdrawalSeverity = (prof.withdrawalSeverity - effPotency * 0.7f).coerceAtLeast(0f)
         }
-        if (crashSeconds > 0f && substance != StimSubstance.PAINKILLER) {
-            crashSeconds = (crashSeconds * 0.35f).coerceAtLeast(0f)
+        // Opioids cross-quiet painkiller withdrawal slightly
+        if (substance == StimSubstance.OPIOID) {
+            val pk = profile(StimSubstance.PAINKILLER)
+            pk.withdrawalSeverity = (pk.withdrawalSeverity - effPotency * 0.35f).coerceAtLeast(0f)
+        }
+        if (prof.crashSeconds > 0f && substance != StimSubstance.PAINKILLER) {
+            prof.crashSeconds = (prof.crashSeconds * 0.35f).coerceAtLeast(0f)
         }
 
         val overdose = nextActive >= 105f
         if (overdose) {
-            crashSeconds = maxOf(crashSeconds, 45f)
+            prof.crashSeconds = maxOf(prof.crashSeconds, 48f)
         }
         val msg = when {
-            overdose -> "${substance.label} overload! Jitters & crash incoming."
+            overdose -> "${substance.label} overload! Heavy crash incoming."
             currentTol >= 50f -> "${substance.label} dulled by tolerance (${newTol.roundToInt()}%)."
-            else -> "${substance.label} surge active (+${effPotency.roundToInt()}%)."
+            else -> "${substance.label} active (+${effPotency.roundToInt()}%)."
         }
         return StimDoseOutcome(
             substance = substance,
@@ -221,91 +295,106 @@ class CddaStimulantState {
         )
     }
 
-    /** Advances stimulant decay, triggers post-boost crashes, and updates withdrawal / detox recovery. */
+    /** Advances all 7 independent substance curves, crashes, tolerance recovery, and withdrawal. */
     fun tick(dtSeconds: Float) {
         if (dtSeconds <= 0f) return
-        val prevStimHigh = maxOf(caffeineActive, adrenalineActive)
+        for (sub in StimSubstance.entries) {
+            val p = profile(sub)
+            val prevActive = p.active
+            p.active = (p.active - dtSeconds * sub.decayPerSec).coerceAtLeast(0f)
 
-        // Active levels decay at distinct rates (adrenaline burns hot & fast; caffeine lasts longer)
-        caffeineActive = (caffeineActive - dtSeconds * 0.28f).coerceAtLeast(0f)
-        painkillerActive = (painkillerActive - dtSeconds * 0.24f).coerceAtLeast(0f)
-        adrenalineActive = (adrenalineActive - dtSeconds * 0.65f).coerceAtLeast(0f)
-
-        val nowStimHigh = maxOf(caffeineActive, adrenalineActive)
-        // Crossing below 15% from an elevated high triggers a classic stimulant crash
-        if (prevStimHigh >= 15f && nowStimHigh < 15f) {
-            val addedCrash = 26f + (caffeineTolerance + adrenalineTolerance) * 0.22f
-            crashSeconds = (crashSeconds + addedCrash).coerceAtMost(90f)
-        }
-
-        if (crashSeconds > 0f) {
-            crashSeconds = (crashSeconds - dtSeconds).coerceAtLeast(0f)
-        }
-
-        // Tolerance slowly fades when clean
-        if (caffeineActive < 5f) caffeineTolerance = (caffeineTolerance - dtSeconds * 0.045f).coerceAtLeast(0f)
-        if (painkillerActive < 5f) painkillerTolerance = (painkillerTolerance - dtSeconds * 0.035f).coerceAtLeast(0f)
-        if (adrenalineActive < 5f) adrenalineTolerance = (adrenalineTolerance - dtSeconds * 0.040f).coerceAtLeast(0f)
-
-        val totalActive = caffeineActive + painkillerActive + adrenalineActive
-        if (dependence >= 25f && totalActive < 12f) {
-            // Dry with high dependence -> withdrawal ramps up while dependence slowly detoxes
-            val targetWithdrawal = ((dependence - 20f) * 1.15f).coerceIn(0f, 100f)
-            withdrawalSeverity = if (withdrawalSeverity < targetWithdrawal) {
-                (withdrawalSeverity + dtSeconds * 0.55f).coerceAtMost(targetWithdrawal)
-            } else {
-                (withdrawalSeverity - dtSeconds * 0.15f).coerceAtLeast(targetWithdrawal)
+            if (prevActive >= sub.crashThreshold && p.active < sub.crashThreshold && sub != StimSubstance.PAINKILLER) {
+                val addedCrash = sub.baseCrashSec + p.tolerance * 0.24f
+                p.crashSeconds = (p.crashSeconds + addedCrash).coerceAtMost(120f)
             }
-            dependence = (dependence - dtSeconds * 0.055f).coerceAtLeast(0f)
-        } else {
-            withdrawalSeverity = (withdrawalSeverity - dtSeconds * 0.8f).coerceAtLeast(0f)
-            if (totalActive < 8f) {
-                dependence = (dependence - dtSeconds * 0.03f).coerceAtLeast(0f)
+            if (p.crashSeconds > 0f) {
+                p.crashSeconds = (p.crashSeconds - dtSeconds).coerceAtLeast(0f)
+            }
+            if (p.active < 5f) {
+                p.tolerance = (p.tolerance - dtSeconds * 0.04f).coerceAtLeast(0f)
+            }
+            if (p.dependence >= 25f && p.active < 12f) {
+                val targetW = ((p.dependence - 20f) * 1.15f).coerceIn(0f, 100f)
+                p.withdrawalSeverity = if (p.withdrawalSeverity < targetW) {
+                    (p.withdrawalSeverity + dtSeconds * 0.55f).coerceAtMost(targetW)
+                } else {
+                    (p.withdrawalSeverity - dtSeconds * 0.15f).coerceAtLeast(targetW)
+                }
+                p.dependence = (p.dependence - dtSeconds * 0.055f).coerceAtLeast(0f)
+            } else {
+                p.withdrawalSeverity = (p.withdrawalSeverity - dtSeconds * 0.8f).coerceAtLeast(0f)
+                if (p.active < 8f) {
+                    p.dependence = (p.dependence - dtSeconds * 0.03f).coerceAtLeast(0f)
+                }
             }
         }
     }
 
     fun evaluateEffects(): StimulantEffectSummary {
-        val caffNorm = (caffeineActive / 100f).coerceIn(0f, 1.1f)
-        val pkNorm = (painkillerActive / 100f).coerceIn(0f, 1.1f)
-        val adrNorm = (adrenalineActive / 100f).coerceIn(0f, 1.1f)
-        val isCrashing = crashSeconds > 0.5f
-        val isWithdrawing = withdrawalSeverity >= 12f
-        val isBoosted = caffNorm > 0.12f || pkNorm > 0.12f || adrNorm > 0.12f
+        val caff = (profile(StimSubstance.CAFFEINE).active / 100f).coerceIn(0f, 1.1f)
+        val nic = (profile(StimSubstance.NICOTINE).active / 100f).coerceIn(0f, 1.1f)
+        val alc = (profile(StimSubstance.ALCOHOL).active / 100f).coerceIn(0f, 1.1f)
+        val opi = (profile(StimSubstance.OPIOID).active / 100f).coerceIn(0f, 1.1f)
+        val amp = (profile(StimSubstance.AMPHETAMINE).active / 100f).coerceIn(0f, 1.1f)
+        val pk = (profile(StimSubstance.PAINKILLER).active / 100f).coerceIn(0f, 1.1f)
+        val adr = (profile(StimSubstance.ADRENALINE).active / 100f).coerceIn(0f, 1.1f)
 
-        var speed = 1f + caffNorm * 0.08f + adrNorm * 0.22f
-        var stamRegen = 1f + caffNorm * 0.28f + adrNorm * 0.55f
+        val maxCrash = crashSeconds
+        val maxWithdrawal = withdrawalSeverity
+        val isCrashing = maxCrash > 0.5f
+        val isWithdrawing = maxWithdrawal >= 12f
+        val isBoosted = profiles.values.any { it.active > 12f }
+
+        var speed = 1f + caff * 0.08f + adr * 0.22f + amp * 0.18f - alc * 0.16f - opi * 0.08f
+        var stamRegen = 1f + caff * 0.28f + adr * 0.55f + amp * 0.42f - alc * 0.15f
         var tremor = 0f
         var morale = 0
-        if (caffeineActive > 95f || adrenalineActive > 95f) {
-            tremor += 1.6f
+
+        if (alc > 0.15f) {
+            morale += (alc * 14f).roundToInt()
+            tremor += alc * 3.2f
         }
+        if (nic > 0.15f) morale += (nic * 8f).roundToInt()
+        if (opi > 0.20f) morale += (opi * 12f).roundToInt()
+        if (amp > 0.20f) {
+            morale += (amp * 10f).roundToInt()
+            tremor += if (amp > 0.7f) 2.2f else 0.7f
+        }
+        if (caffeineActive > 95f || adrenalineActive > 95f) tremor += 1.6f
+
         if (isCrashing) {
             speed -= 0.14f
             stamRegen -= 0.28f
-            morale -= 8
+            morale -= 10
         }
         if (isWithdrawing) {
-            val wNorm = (withdrawalSeverity / 100f).coerceIn(0f, 1f)
+            val wNorm = (maxWithdrawal / 100f).coerceIn(0f, 1f)
             speed -= 0.10f * wNorm
-            tremor += 2.4f * wNorm
-            morale -= (6 + (wNorm * 14f).roundToInt())
+            tremor += 2.6f * wNorm
+            morale -= (6 + (wNorm * 16f).roundToInt())
         }
-        if (adrNorm > 0.25f) morale += 5
+        if (adr > 0.25f) morale += 5
 
         val badge = when {
-            isWithdrawing -> "WITHDRAWAL"
-            isCrashing -> "CRASH ${crashSeconds.roundToInt()}s"
-            adrNorm >= 0.20f -> "ADRENALINE"
-            caffNorm >= 0.20f -> "STIMMED"
-            pkNorm >= 0.20f -> "ANALGESIC"
+            isWithdrawing -> {
+                val worst = profiles.entries.maxByOrNull { it.value.withdrawalSeverity }?.key
+                "${worst?.label?.uppercase() ?: ""} WITHDRAWAL".trim()
+            }
+            isCrashing -> "CRASH ${maxCrash.roundToInt()}s"
+            adr >= 0.20f -> "ADRENALINE"
+            amp >= 0.20f -> "AMPHETAMINE"
+            opi >= 0.20f -> "OPIOID"
+            alc >= 0.20f -> "INTOXICATED"
+            caff >= 0.20f -> "STIMMED"
+            nic >= 0.20f -> "NICOTINE"
+            pk >= 0.20f -> "ANALGESIC"
             else -> ""
         }
         return StimulantEffectSummary(
-            speedMultiplier = speed.coerceIn(0.72f, 1.32f),
-            staminaRegenMultiplier = stamRegen.coerceIn(0.55f, 1.80f),
-            painDampening = (pkNorm * 38f + adrNorm * 22f).coerceIn(0f, 55f),
-            fatigueSuppression = (caffNorm * 0.45f + adrNorm * 0.70f).coerceIn(0f, 0.90f),
+            speedMultiplier = speed.coerceIn(0.68f, 1.38f),
+            staminaRegenMultiplier = stamRegen.coerceIn(0.50f, 1.90f),
+            painDampening = (pk * 38f + adr * 22f + opi * 62f + alc * 16f).coerceIn(0f, 80f),
+            fatigueSuppression = (caff * 0.45f + adr * 0.70f + amp * 0.85f).coerceIn(0f, 0.95f),
             aimTremorDeg = tremor,
             moraleDelta = morale,
             isBoosted = isBoosted,
@@ -321,6 +410,13 @@ class CddaStimulantState {
         var energy = 0
         var pk = 0
         var stim = 0
+        var cigs = 0
+        var gum = 0
+        var beer = 0
+        var whiskey = 0
+        var codeine = 0
+        var morphine = 0
+        var amp = 0
         for (s in slots) {
             if (s.isEmpty) continue
             when (s.itemId) {
@@ -328,8 +424,42 @@ class CddaStimulantState {
                 ItemId.ENERGY_DRINK -> energy += s.count
                 ItemId.PAINKILLERS -> pk += s.count
                 ItemId.COMBAT_STIM_INJECTOR -> stim += s.count
+                ItemId.CIGARETTES -> cigs += s.count
+                ItemId.NICOTINE_GUM -> gum += s.count
+                ItemId.BEER_CAN -> beer += s.count
+                ItemId.WHISKEY_BOTTLE -> whiskey += s.count
+                ItemId.CODEINE_TABS -> codeine += s.count
+                ItemId.MORPHINE_AUTOINJECTOR -> morphine += s.count
+                ItemId.AMPHETAMINE_PILLS -> amp += s.count
             }
         }
+        val nicTotal = cigs + gum
+        val alcTotal = beer + whiskey
+        val opiTotal = codeine + morphine
+
+        val profileList = StimSubstance.entries.map { sub ->
+            val p = profile(sub)
+            val (cnt, quickId) = when (sub) {
+                StimSubstance.CAFFEINE -> (coffee + energy) to (if (coffee > 0) ItemId.BREWED_COFFEE else ItemId.ENERGY_DRINK)
+                StimSubstance.NICOTINE -> nicTotal to (if (gum > 0) ItemId.NICOTINE_GUM else ItemId.CIGARETTES)
+                StimSubstance.ALCOHOL -> alcTotal to (if (beer > 0) ItemId.BEER_CAN else ItemId.WHISKEY_BOTTLE)
+                StimSubstance.OPIOID -> opiTotal to (if (codeine > 0) ItemId.CODEINE_TABS else ItemId.MORPHINE_AUTOINJECTOR)
+                StimSubstance.AMPHETAMINE -> amp to ItemId.AMPHETAMINE_PILLS
+                StimSubstance.PAINKILLER -> pk to ItemId.PAINKILLERS
+                StimSubstance.ADRENALINE -> stim to ItemId.COMBAT_STIM_INJECTOR
+            }
+            SubstanceProfileHud(
+                substance = sub,
+                activePercent = p.active.roundToInt().coerceIn(0, 100),
+                tolerancePercent = p.tolerance.roundToInt().coerceIn(0, 100),
+                dependencePercent = p.dependence.roundToInt().coerceIn(0, 100),
+                withdrawalPercent = p.withdrawalSeverity.roundToInt().coerceIn(0, 100),
+                crashSeconds = p.crashSeconds.roundToInt().coerceAtLeast(0),
+                inventoryCount = cnt,
+                quickUseItemId = quickId,
+            )
+        }
+
         val label = fx.statusBadge.ifEmpty {
             if (dependence >= 25f) "Dependent (${dependence.roundToInt()}%)" else "Clean"
         }
@@ -350,63 +480,69 @@ class CddaStimulantState {
             energyDrinkCount = energy,
             painkillerCount = pk,
             combatStimCount = stim,
+            profiles = profileList,
+            nicotineCount = nicTotal,
+            alcoholCount = alcTotal,
+            opioidCount = opiTotal,
+            amphetamineCount = amp,
         )
     }
 
-    fun encode(): String = listOf(
-        "stim_v1",
-        (caffeineActive * 10f).roundToInt(),
-        (painkillerActive * 10f).roundToInt(),
-        (adrenalineActive * 10f).roundToInt(),
-        (caffeineTolerance * 10f).roundToInt(),
-        (painkillerTolerance * 10f).roundToInt(),
-        (adrenalineTolerance * 10f).roundToInt(),
-        (dependence * 10f).roundToInt(),
-        (crashSeconds * 10f).roundToInt(),
-        (withdrawalSeverity * 10f).roundToInt(),
-    ).joinToString("|")
+    /** Encodes all 7 substance profiles (`stim_v2|id:a:t:d:c:w;...`). */
+    fun encode(): String {
+        val body = StimSubstance.entries.joinToString(";") { sub ->
+            val p = profile(sub)
+            listOf(
+                sub.id,
+                (p.active * 10f).roundToInt(),
+                (p.tolerance * 10f).roundToInt(),
+                (p.dependence * 10f).roundToInt(),
+                (p.crashSeconds * 10f).roundToInt(),
+                (p.withdrawalSeverity * 10f).roundToInt(),
+            ).joinToString(":")
+        }
+        return "stim_v2|$body"
+    }
 
+    /** Backward-compatible decoder supporting both `stim_v2` and legacy `stim_v1`. */
     fun decode(raw: String?) {
         reset()
         if (raw.isNullOrBlank()) return
         val p = raw.split('|')
-        if (p.size < 10 || p[0] != "stim_v1") return
-        caffeineActive = (p[1].toIntOrNull() ?: 0) / 10f
-        painkillerActive = (p[2].toIntOrNull() ?: 0) / 10f
-        adrenalineActive = (p[3].toIntOrNull() ?: 0) / 10f
-        caffeineTolerance = (p[4].toIntOrNull() ?: 0) / 10f
-        painkillerTolerance = (p[5].toIntOrNull() ?: 0) / 10f
-        adrenalineTolerance = (p[6].toIntOrNull() ?: 0) / 10f
-        dependence = (p[7].toIntOrNull() ?: 0) / 10f
-        crashSeconds = (p[8].toIntOrNull() ?: 0) / 10f
-        withdrawalSeverity = (p[9].toIntOrNull() ?: 0) / 10f
-    }
-
-    private fun activeFor(s: StimSubstance): Float = when (s) {
-        StimSubstance.CAFFEINE -> caffeineActive
-        StimSubstance.PAINKILLER -> painkillerActive
-        StimSubstance.ADRENALINE -> adrenalineActive
-    }
-
-    private fun setActive(s: StimSubstance, v: Float) {
-        when (s) {
-            StimSubstance.CAFFEINE -> caffeineActive = v
-            StimSubstance.PAINKILLER -> painkillerActive = v
-            StimSubstance.ADRENALINE -> adrenalineActive = v
-        }
-    }
-
-    private fun toleranceFor(s: StimSubstance): Float = when (s) {
-        StimSubstance.CAFFEINE -> caffeineTolerance
-        StimSubstance.PAINKILLER -> painkillerTolerance
-        StimSubstance.ADRENALINE -> adrenalineTolerance
-    }
-
-    private fun setTolerance(s: StimSubstance, v: Float) {
-        when (s) {
-            StimSubstance.CAFFEINE -> caffeineTolerance = v
-            StimSubstance.PAINKILLER -> painkillerTolerance = v
-            StimSubstance.ADRENALINE -> adrenalineTolerance = v
+        when (p[0]) {
+            "stim_v1" -> {
+                if (p.size < 10) return
+                caffeineActive = (p[1].toIntOrNull() ?: 0) / 10f
+                painkillerActive = (p[2].toIntOrNull() ?: 0) / 10f
+                adrenalineActive = (p[3].toIntOrNull() ?: 0) / 10f
+                caffeineTolerance = (p[4].toIntOrNull() ?: 0) / 10f
+                painkillerTolerance = (p[5].toIntOrNull() ?: 0) / 10f
+                adrenalineTolerance = (p[6].toIntOrNull() ?: 0) / 10f
+                val dep = (p[7].toIntOrNull() ?: 0) / 10f
+                val crash = (p[8].toIntOrNull() ?: 0) / 10f
+                val wd = (p[9].toIntOrNull() ?: 0) / 10f
+                profile(StimSubstance.CAFFEINE).apply {
+                    dependence = dep
+                    crashSeconds = crash
+                    withdrawalSeverity = wd
+                }
+            }
+            "stim_v2" -> {
+                val body = raw.removePrefix("stim_v2|")
+                if (body.isBlank()) return
+                for (chunk in body.split(';')) {
+                    val f = chunk.split(':')
+                    if (f.size < 6) continue
+                    val sub = StimSubstance.entries.firstOrNull { it.id == f[0] } ?: continue
+                    profile(sub).apply {
+                        active = (f[1].toIntOrNull() ?: 0) / 10f
+                        tolerance = (f[2].toIntOrNull() ?: 0) / 10f
+                        dependence = (f[3].toIntOrNull() ?: 0) / 10f
+                        crashSeconds = (f[4].toIntOrNull() ?: 0) / 10f
+                        withdrawalSeverity = (f[5].toIntOrNull() ?: 0) / 10f
+                    }
+                }
+            }
         }
     }
 }

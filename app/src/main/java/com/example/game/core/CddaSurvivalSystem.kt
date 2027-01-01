@@ -271,6 +271,21 @@ class CddaSurvivalState {
 
     fun moraleTotal(): Int = moraleMap.values.sumOf { it.bonus }.coerceIn(-100, 100)
 
+    val moraleThreshold: MoraleThreshold
+        get() {
+            val total = moraleTotal()
+            return when {
+                total >= 35 -> MoraleThreshold.ELATED
+                total >= -5 -> MoraleThreshold.CONTENT
+                total >= -24 -> MoraleThreshold.LOW
+                total >= -50 -> MoraleThreshold.DEPRESSED
+                else -> MoraleThreshold.BROKEN
+            }
+        }
+
+    val blocksCraftAndRead: Boolean
+        get() = moraleThreshold == MoraleThreshold.DEPRESSED || moraleThreshold == MoraleThreshold.BROKEN
+
     fun focusXpMultiplier(): Float {
         val f = focus.coerceIn(MIN_FOCUS, MAX_FOCUS)
         return if (f >= BASELINE_FOCUS) {
@@ -311,6 +326,11 @@ class CddaSurvivalState {
             temperatureC = temperatureC.coerceIn(24.0f, 43.0f),
             wetness = wetness.coerceIn(0f, 100f),
         )
+    }
+
+    fun setLimbHp(zone: LimbZone, hp: Float) {
+        val cur = limb(zone)
+        limbMap[zone] = cur.copy(currentHp = hp.coerceIn(0f, cur.maxHp))
     }
 
     fun resetFull() {

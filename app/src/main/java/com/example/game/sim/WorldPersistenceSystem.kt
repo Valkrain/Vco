@@ -117,6 +117,18 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.cddaBionics.reset()
         sim.cddaMutations.reset()
         sim.weakpoints.clear()
+        sim.containerStore.clear()
+        sim.activeContainerId = 0
+        sim.zoneManager.clear()
+        sim.zoneEditMode = false
+        sim.zonePendingCornerX = null
+        sim.zonePendingCornerZ = null
+        sim.lastZoneSortSummary = ""
+        sim.autoPickupSettings = com.example.game.core.AutoPickupSettings()
+        sim.traitGearState.reset()
+        sim.illnessState.reset()
+        sim.mentalState.reset()
+        sim.hallucinationAlpha = 0f
         sim.scentGrid.reset()
         sim.isDiving = false
         sim.isSinking = false
@@ -569,6 +581,16 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.wildHygieneHandler.reset()
             sim.wildHygieneHandler.stimulantState.decode(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "STIM"))
             sim.weakpoints.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "WKPT"))
+            sim.containerStore.decode(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "CONT"))
+            sim.activeContainerId = 0
+            sim.zoneManager.decode(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "ZONE"))
+            sim.autoPickupSettings = com.example.game.core.AutoPickupSettings.decode(
+                com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "APKP"),
+            )
+            sim.illnessState.decode(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "ILLN"))
+            sim.mentalState.decode(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "MIND"))
+            sim.traitGearState.decode(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "TGR"))
+            sim.containerStore.syncWithInventory(sim.slots)
             sim.scentGrid.reset()
             sim.isDiving = false
             sim.isSinking = false
@@ -592,6 +614,14 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.cddaBionics.reset()
             sim.cddaMutations.reset()
             sim.weakpoints.clear()
+            sim.containerStore.clear()
+            sim.activeContainerId = 0
+            sim.zoneManager.clear()
+            sim.autoPickupSettings = com.example.game.core.AutoPickupSettings()
+            sim.traitGearState.reset()
+            sim.illnessState.reset()
+            sim.mentalState.reset()
+            sim.hallucinationAlpha = 0f
             sim.scentGrid.reset()
             sim.isDiving = false
             sim.isSinking = false
@@ -1097,6 +1127,24 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 weakpointsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                     sim.weakpoints.serialize()
                 } else "",
+                containersBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.containerStore.encode()
+                } else "",
+                zonesBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.zoneManager.encode()
+                } else "",
+                autoPickupBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.autoPickupSettings.encode()
+                } else "",
+                illnessBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.illnessState.encode()
+                } else "",
+                mentalBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.mentalState.encode()
+                } else "",
+                traitGearBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.traitGearState.encode()
+                } else "",
             ),
         )
         sim.onRequestSave(
@@ -1593,6 +1641,39 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                         canDive = sim.inWaterNow,
                     )
                 } else com.example.game.core.WaterDiveHudState(),
+                containersHud = if (isCddaMode) {
+                    sim.containerStore.syncWithInventory(sim.slots)
+                    sim.containerStore.buildHudSnapshot(sim.activeContainerId)
+                } else com.example.game.core.ContainerBrowserHudState(),
+                zonesHud = if (isCddaMode) {
+                    com.example.game.core.ZonesHudState(
+                        editMode = sim.zoneEditMode,
+                        activePaintKind = sim.activeZonePaintKind,
+                        pendingCornerX = sim.zonePendingCornerX,
+                        pendingCornerZ = sim.zonePendingCornerZ,
+                        zones = sim.zoneManager.allZones(),
+                        pendingSortCount = sim.zoneManager.planSortFromInventory(sim.slots).size,
+                        lastSortSummary = sim.lastZoneSortSummary,
+                    )
+                } else com.example.game.core.ZonesHudState(),
+                autoPickupHud = if (isCddaMode) {
+                    com.example.game.core.AutoPickupHudState(
+                        enabled = sim.autoPickupSettings.enabled,
+                        enabledCategories = sim.autoPickupSettings.enabledCategories,
+                        whitelistCount = sim.autoPickupSettings.whitelistItemIds.size,
+                        blacklistCount = sim.autoPickupSettings.blacklistItemIds.size,
+                    )
+                } else com.example.game.core.AutoPickupHudState(),
+                traitGearHud = if (isCddaMode) {
+                    val isAsthmatic = sim.characterBuild.traits.contains(com.example.game.core.CddaTraitId.ASTHMATIC)
+                    val isNearSighted = sim.characterBuild.traits.contains(com.example.game.core.CddaTraitId.NEAR_SIGHTED)
+                    sim.traitGearState.hudSnapshot(isAsthmatic, isNearSighted, sim.slots)
+                } else com.example.game.core.TraitGearHudState(),
+                illnessHud = if (isCddaMode) {
+                    sim.illnessState.hudSnapshot(sim.slots, sim.cddaMetabolism)
+                } else com.example.game.core.IllnessHudState(),
+                mentalHud = if (isCddaMode) sim.mentalState.hudSnapshot() else com.example.game.core.MentalHudState(),
+                hallucinationAlpha = if (isCddaMode) sim.hallucinationAlpha else 0f,
             ),
         )
     }

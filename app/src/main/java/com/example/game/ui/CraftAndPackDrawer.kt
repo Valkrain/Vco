@@ -105,6 +105,7 @@ internal fun CraftAndPackContent(
     var moveModeActive by remember { mutableStateOf(false) }
     var heldSlotIndex by remember { mutableStateOf<Int?>(null) }
     var showGroundPanel by remember { mutableStateOf(false) }
+    var showZonesPanel by remember { mutableStateOf(false) }
     var pendingDropSlotIndex by remember { mutableStateOf<Int?>(null) }
     var pendingDecantFromSlot by remember { mutableStateOf<Int?>(null) }
     var pendingRepairKitSlot by remember { mutableStateOf<Int?>(null) }
@@ -787,10 +788,11 @@ internal fun CraftAndPackContent(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val craftActive = !showGroundPanel
+                    val craftActive = !showGroundPanel && !showZonesPanel
                     val groundCount = hud.nearbyGroundDrops.size
                     val craftAccent = VoidEmerald
                     val groundAccent = Color(0xFF38BDF8)
+                    val zoneAccent = SolarGold
                     Box(
                         modifier = Modifier
                             .height(48.dp)
@@ -798,7 +800,10 @@ internal fun CraftAndPackContent(
                             .clip(RoundedCornerShape(6.dp))
                             .background(if (craftActive) craftAccent.copy(alpha = 0.22f) else SteelSurface)
                             .border(1.5.dp, if (craftActive) craftAccent else SteelBorder, RoundedCornerShape(6.dp))
-                            .clickable { showGroundPanel = false }
+                            .clickable {
+                                showGroundPanel = false
+                                showZonesPanel = false
+                            }
                             .testTag("btn_right_pane_craft"),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -814,21 +819,45 @@ internal fun CraftAndPackContent(
                             .height(48.dp)
                             .weight(1f)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(if (!craftActive) groundAccent.copy(alpha = 0.22f) else SteelSurface)
-                            .border(1.5.dp, if (!craftActive) groundAccent else SteelBorder, RoundedCornerShape(6.dp))
-                            .clickable { showGroundPanel = true }
+                            .background(if (showGroundPanel) groundAccent.copy(alpha = 0.22f) else SteelSurface)
+                            .border(1.5.dp, if (showGroundPanel) groundAccent else SteelBorder, RoundedCornerShape(6.dp))
+                            .clickable {
+                                showGroundPanel = true
+                                showZonesPanel = false
+                            }
                             .testTag("btn_right_pane_ground"),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = stringResource(R.string.cdda_right_tab_ground, groundCount),
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (!craftActive) groundAccent else if (groundCount > 0) SolarGold else CrispIvory,
+                            color = if (showGroundPanel) groundAccent else if (groundCount > 0) SolarGold else CrispIvory,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .weight(0.9f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (showZonesPanel) zoneAccent.copy(alpha = 0.22f) else SteelSurface)
+                            .border(1.5.dp, if (showZonesPanel) zoneAccent else SteelBorder, RoundedCornerShape(6.dp))
+                            .clickable {
+                                showZonesPanel = true
+                                showGroundPanel = false
+                            }
+                            .testTag("btn_right_pane_zones"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Zones (${hud.zonesHud.zones.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (showZonesPanel) zoneAccent else CrispIvory,
                             fontWeight = FontWeight.Bold,
                         )
                     }
                 }
-                if (!showGroundPanel) {
+                if (!showGroundPanel && !showZonesPanel) {
                     val lightReading = hud.ambientLight
                     val lightColor = Color(lightReading.tier.accentHex)
                     Row(
@@ -931,17 +960,43 @@ internal fun CraftAndPackContent(
                 if (isCdda) CddaRecipeCatalog.recipesForTab(selectedCddaTab)
                 else ProgressionRegistry.recipesForStation(station, selectedTab)
             }
-            if (isCdda && showGroundPanel) {
-                CddaNearbyGroundPanel(
-                    drops = hud.nearbyGroundDrops,
-                    heldSlot = heldSlot,
-                    onDropHeldHere = {
-                        heldSlotIndex?.let { idx -> pendingDropSlotIndex = idx }
-                    },
-                    onPickupOne = { dropId -> onCommand(GameCommand.PickupGroundDrop(dropId)) },
-                    onPickupAll = { onCommand(GameCommand.PickupAllGroundDrops) },
+            if (isCdda && showZonesPanel) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).testTag("zones_and_containers_list"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    item {
+                        ZonesAndAutoPickupCard(hud = hud, onCommand = onCommand)
+                    }
+                    item {
+                        NestedContainerBrowserCard(
+                            hud = hud,
+                            selectedSlotIndex = inspectedSlotIndex,
+                            onCommand = onCommand,
+                        )
+                    }
+                }
+            } else if (isCdda && showGroundPanel) {
+                Column(
                     modifier = Modifier.weight(1f),
-                )
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    NestedContainerBrowserCard(
+                        hud = hud,
+                        selectedSlotIndex = inspectedSlotIndex,
+                        onCommand = onCommand,
+                    )
+                    CddaNearbyGroundPanel(
+                        drops = hud.nearbyGroundDrops,
+                        heldSlot = heldSlot,
+                        onDropHeldHere = {
+                            heldSlotIndex?.let { idx -> pendingDropSlotIndex = idx }
+                        },
+                        onPickupOne = { dropId -> onCommand(GameCommand.PickupGroundDrop(dropId)) },
+                        onPickupAll = { onCommand(GameCommand.PickupAllGroundDrops) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             } else {
             LazyColumn(
                 modifier = Modifier.weight(1f).testTag("craft_recipe_list"),
