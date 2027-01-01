@@ -269,6 +269,7 @@ object CddaLockSystem {
         illnessBlob: String = "",
         mentalBlob: String = "",
         traitGearBlob: String = "",
+        zombiePopulatedChunksBlob: String = "",
     ): String {
         val unlockedPart = encodeUnlocked(unlocked)
         val base = when {
@@ -327,6 +328,7 @@ object CddaLockSystem {
         if (illnessBlob.isNotBlank()) sb.append(";ILLN=").append(illnessBlob)
         if (mentalBlob.isNotBlank()) sb.append(";MIND=").append(mentalBlob)
         if (traitGearBlob.isNotBlank()) sb.append(";TGR=").append(traitGearBlob)
+        if (zombiePopulatedChunksBlob.isNotBlank()) sb.append(";ZPOP=").append(zombiePopulatedChunksBlob)
         return sb.toString()
     }
 

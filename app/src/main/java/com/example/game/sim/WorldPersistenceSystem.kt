@@ -272,7 +272,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.overmapState.clear()
             sim.resetOvermapTracking()
             sim.updateOvermapScouting(announceElevation = false)
-            sim.zombieAndStealthSystem.seedInitialZombiesAroundPlayer(count = 5)
+            sim.zombieAndStealthSystem.populateInitialChunks(sim.cddaGeneratedChunks)
             sim.refreshCddaMovementStats()
         } else {
             sim.world.resize(
@@ -503,6 +503,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             outCorpses = sim.zombieAndStealthSystem.corpses,
             nextId = { sim.zombieAndStealthSystem.nextEntityId++ },
         )
+        sim.zombieAndStealthSystem.decodePopulatedChunks(
+            com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "ZPOP"),
+        )
         if (isStreaming) {
             val loadedBuild = com.example.game.core.CddaCharacterBuild.deserialize(
                 com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "CBLD"),
@@ -703,16 +706,17 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
 
         if (isStreaming) {
             sim.cddaGeneratedChunks.clear()
+            val hadSavedPopulated = sim.zombieAndStealthSystem.populatedChunks.isNotEmpty()
             // Restore active streaming window from disk (or generate deterministically if missing)
             sim.updateCddaExploration()
+            if (!hadSavedPopulated) {
+                sim.zombieAndStealthSystem.markChunksPopulated(sim.cddaGeneratedChunks)
+            }
             sim.currentDistrict = com.example.game.core.CddaDistrictGenerator.districtAt(
                 worldSeed = sim.world.worldSeed,
                 wx = floor(sim.playerX).toInt(),
                 wz = floor(sim.playerZ).toInt(),
             )
-            if (sim.zombieAndStealthSystem.zombies.isEmpty() && sim.zombieAndStealthSystem.corpses.isEmpty()) {
-                sim.zombieAndStealthSystem.seedInitialZombiesAroundPlayer(count = 5)
-            }
         } else {
             val isLegacy18Layout = !isTrad && payload.chunks.size == WorldGrid.LEGACY_TOTAL_CHUNKS &&
                 payload.chunks.all { it.first in 0 until WorldGrid.LEGACY_TOTAL_CHUNKS }
@@ -1144,6 +1148,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 } else "",
                 traitGearBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                     sim.traitGearState.encode()
+                } else "",
+                zombiePopulatedChunksBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.zombieAndStealthSystem.encodePopulatedChunks()
                 } else "",
             ),
         )

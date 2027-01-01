@@ -20,7 +20,7 @@ class ChunkStreamScheduler(
     private val attachBudgetNanos: Long = 2_000_000L, // 2.0 ms
     private val maxInFlight: Int = 12,
 ) {
-    private data class ReadyEntry(val epoch: Int, val key: Long, val column: StreamedColumn)
+    private data class ReadyEntry(val epoch: Int, val key: Long, val column: StreamedColumn, val isNewlyGenerated: Boolean)
     private data class Candidate(val cx: Int, val cz: Int, val key: Long, val score: Float)
 
     private val epoch = AtomicInteger(0)
@@ -66,6 +66,7 @@ class ChunkStreamScheduler(
         radiusChunks: Int,
         loadColumn: ((slotId: String, cx: Int, cz: Int, chunksY: Int) -> StreamedColumn?)?,
         onEvictColumn: ((cx: Int, cz: Int, col: StreamedColumn) -> Unit)?,
+        onColumnGenerated: ((cx: Int, cz: Int) -> Unit)? = null,
     ): Int {
         val currentEpoch = epoch.get()
         val r = radiusChunks.coerceIn(2, 10)
@@ -94,6 +95,9 @@ class ChunkStreamScheduler(
             if (world.attachColumn(col)) {
                 generatedChunks.add(ready.key)
                 world.markNeighborBordersIfNeeded(col)
+                if (ready.isNewlyGenerated) {
+                    onColumnGenerated?.invoke(col.cx, col.cz)
+                }
                 attached++
                 changed++
             }
@@ -200,7 +204,7 @@ class ChunkStreamScheduler(
                         inFlightKeys.remove(cand.key)
                         continue
                     }
-                    readyQueue.add(ReadyEntry(currentEpoch, cand.key, col))
+                    readyQueue.add(ReadyEntry(currentEpoch, cand.key, col, isNewlyGenerated = loaded == null))
                 }
             } finally {
                 workerActive.set(false)

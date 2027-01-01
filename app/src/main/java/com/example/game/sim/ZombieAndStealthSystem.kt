@@ -45,7 +45,8 @@ import kotlin.math.sqrt
  */
 internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     companion object {
-        const val MAX_ACTIVE_ZOMBIES = 12
+        const val MAX_ACTIVE_ZOMBIES = 24
+        const val MAX_POPULATED_CHUNKS_SAVED = 4096
         const val MAX_CORPSES = 36
         const val MAX_SCENT_CELLS = 28
         const val MAX_NOISE_EVENTS = 16
@@ -60,6 +61,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
     val scentCells = mutableListOf<ScentCell>()
     val acidPools = mutableListOf<AcidPoolNode>()
     val electricArcs = mutableListOf<com.example.game.core.ElectricArcFlash>()
+    val populatedChunks = HashSet<Long>()
 
     internal var nextEntityId = 1
     var windAngleRad: Float = 0.45f
@@ -80,6 +82,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         acidPools.clear()
         electricArcs.clear()
         zombieTrapCooldowns.clear()
+        populatedChunks.clear()
         nextEntityId = 1
         lastNoiseDb = 0f
         scentDepositAccum = 0f
@@ -313,9 +316,244 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         return zEntity
     }
 
-    private fun pickSubsurfaceVariant(wx: Int, wz: Int, groundY: Int, day: Int): ZombieVariant {
+    /** Marks a set of chunk keys as already populated without spawning zombies. */
+    fun markChunksPopulated(chunkKeys: Collection<Long>) {
+        populatedChunks.addAll(chunkKeys)
+    }
+
+    /** Encodes populated chunk keys into a compact base-36 comma-separated save blob. */
+    fun encodePopulatedChunks(): String {
+        if (populatedChunks.isEmpty()) return ""
+        return populatedChunks
+            .take(MAX_POPULATED_CHUNKS_SAVED)
+            .joinToString(",") { it.toString(36) }
+    }
+
+    /** Restores populated chunk keys from a saved ZPOP blob. */
+    fun decodePopulatedChunks(blob: String?) {
+        populatedChunks.clear()
+        if (blob.isNullOrBlank()) return
+        for (tok in blob.split(',')) {
+            val trimmed = tok.trim()
+            if (trimmed.isEmpty()) continue
+            trimmed.toLongOrNull(36)?.let { populatedChunks.add(it) }
+        }
+    }
+
+    /** Populates zombies for all newly generated initial chunks around spawn based on biome. */
+    fun populateInitialChunks(chunkKeys: Collection<Long>, minPlayerClearance: Float = 12f): Int {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return 0
+        var total = 0
+        for (key in chunkKeys) {
+            val cx = com.example.game.core.WorldGrid.unpackColumnX(key)
+            val cz = com.example.game.core.WorldGrid.unpackColumnZ(key)
+            total += populateChunkIfNeeded(cx, cz, minPlayerClearance = minPlayerClearance)
+        }
+        return total
+    }
+
+    /**
+     * One-time biome-based zombie population when chunk ([cx], [cz]) is generated.
+     * Once a chunk is marked in [populatedChunks], it is never repopulated so cleared areas stay cleared.
+     */
+    fun populateChunkIfNeeded(
+        cx: Int,
+        cz: Int,
+        minPlayerClearance: Float = 10f,
+    ): Int {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return 0
+        val key = com.example.game.core.WorldGrid.packColumnKey(cx, cz)
+        if (!populatedChunks.add(key)) return 0
+        if (zombies.size >= MAX_ACTIVE_ZOMBIES) return 0
+
+        val worldSeed = sim.world.worldSeed
+        val chunkSize = com.example.game.core.WorldGrid.CHUNK_SIZE
+        val baseWx = cx * chunkSize
+        val baseWz = cz * chunkSize
+        val centerWx = baseWx + chunkSize / 2
+        val centerWz = baseWz + chunkSize / 2
+        val district = CddaDistrictGenerator.districtAt(worldSeed, centerWx, centerWz)
+        val overmap = com.example.game.core.OvermapBlueprint.tileAtWorld(worldSeed, centerWx, centerWz)
+
+        val chunkSeed = (worldSeed xor (cx.toLong() * 0x9E3779B97F4A7C15UL.toLong()) xor (cz.toLong() * 0xBF58476D1CE4E5B9UL.toLong())) + 0x517CC1B727220A95L
+        val chunkRng = kotlin.random.Random(chunkSeed)
+
+        val targetCount = computeBiomeChunkSpawnCount(district, overmap.special, chunkRng)
+        if (targetCount <= 0) return 0
+
+        val day = currentEvolutionDay()
+        var spawned = 0
+        val clearanceSq = minPlayerClearance * minPlayerClearance
+        var attempts = 0
+        while (spawned < targetCount && zombies.size < MAX_ACTIVE_ZOMBIES && attempts < targetCount * 6) {
+            attempts++
+            val wx = baseWx + 1 + chunkRng.nextInt(chunkSize - 2)
+            val wz = baseWz + 1 + chunkRng.nextInt(chunkSize - 2)
+            val dx = (wx + 0.5f) - sim.playerX
+            val dz = (wz + 0.5f) - sim.playerZ
+            if (dx * dx + dz * dz < clearanceSq) continue
+            if (!sim.world.inBounds(wx, 2, wz)) continue
+            val groundY = findChunkSurfaceSpawnY(wx, wz) ?: continue
+            val variant = pickVariantForBiome(district, overmap.special, groundY, day, chunkRng)
+            zombies.add(
+                ZombieEntityState(
+                    id = nextEntityId++,
+                    variant = variant,
+                    x = wx + 0.5f,
+                    y = groundY.toFloat(),
+                    z = wz + 0.5f,
+                    yaw = chunkRng.nextFloat() * 360f,
+                    hp = variant.maxHp,
+                ),
+            )
+            spawned++
+        }
+        return spawned
+    }
+
+    internal fun computeBiomeChunkSpawnCount(
+        district: com.example.game.core.UrbanDistrict,
+        special: com.example.game.core.OvermapSpecialKind,
+        rng: kotlin.random.Random,
+    ): Int {
+        val roll = rng.nextInt(100)
+        var count = when (district) {
+            com.example.game.core.UrbanDistrict.COMMERCIAL,
+            com.example.game.core.UrbanDistrict.SOCIAL,
+            -> when {
+                roll < 25 -> 2
+                roll < 85 -> 1
+                else -> 0
+            }
+            com.example.game.core.UrbanDistrict.INDUSTRIAL,
+            com.example.game.core.UrbanDistrict.DERELICT,
+            -> when {
+                roll < 20 -> 2
+                roll < 78 -> 1
+                else -> 0
+            }
+            com.example.game.core.UrbanDistrict.RESIDENTIAL -> when {
+                roll < 15 -> 2
+                roll < 65 -> 1
+                else -> 0
+            }
+            com.example.game.core.UrbanDistrict.FARM,
+            com.example.game.core.UrbanDistrict.RANCH,
+            -> if (roll < 25) 1 else 0
+            com.example.game.core.UrbanDistrict.SWAMP -> if (roll < 20) 1 else 0
+            com.example.game.core.UrbanDistrict.FIELD -> if (roll < 12) 1 else 0
+            com.example.game.core.UrbanDistrict.WOODS,
+            com.example.game.core.UrbanDistrict.FOREST,
+            -> if (roll < 10) 1 else 0
+        }
+        if (special == com.example.game.core.OvermapSpecialKind.MILITARY_BUNKER ||
+            special == com.example.game.core.OvermapSpecialKind.SCIENCE_LAB ||
+            special == com.example.game.core.OvermapSpecialKind.HOSPITAL
+        ) {
+            count = (count + 1).coerceAtMost(3)
+        }
+        return count
+    }
+
+    private fun pickVariantForBiome(
+        district: com.example.game.core.UrbanDistrict,
+        special: com.example.game.core.OvermapSpecialKind,
+        groundY: Int,
+        day: Int,
+        rng: kotlin.random.Random,
+    ): ZombieVariant {
+        if (groundY < -1) return pickSubsurfaceVariant(0, 0, groundY, day, rng)
+        if (special == com.example.game.core.OvermapSpecialKind.MILITARY_BUNKER) {
+            val r = rng.nextInt(100)
+            return when {
+                day >= 3 && r < 24 -> ZombieVariant.BRUTE
+                r < 52 -> ZombieVariant.RUNNER
+                r < 76 -> ZombieVariant.GRABBER
+                r < 90 -> ZombieVariant.BOOMER
+                else -> ZombieVariant.SHAMBLER
+            }
+        }
+        if (special == com.example.game.core.OvermapSpecialKind.SCIENCE_LAB) {
+            val r = rng.nextInt(100)
+            return when {
+                day >= 2 && r < 24 -> ZombieVariant.SHOCKER
+                day >= 2 && r < 48 -> ZombieVariant.SPITTER
+                r < 70 -> ZombieVariant.BOOMER
+                r < 85 -> ZombieVariant.GRABBER
+                else -> ZombieVariant.SHAMBLER
+            }
+        }
+        val r = rng.nextInt(100)
+        return when (district) {
+            com.example.game.core.UrbanDistrict.SWAMP -> when {
+                day >= 2 && r < 28 -> ZombieVariant.SPITTER
+                r < 48 -> ZombieVariant.BOOMER
+                r < 62 -> ZombieVariant.GRABBER
+                else -> ZombieVariant.SHAMBLER
+            }
+            com.example.game.core.UrbanDistrict.INDUSTRIAL -> when {
+                day >= 3 && r < 20 -> ZombieVariant.BRUTE
+                day >= 2 && r < 34 -> ZombieVariant.SMOKER
+                day >= 2 && r < 44 -> ZombieVariant.SHOCKER
+                r < 62 -> ZombieVariant.GRABBER
+                else -> ZombieEvolutionTable.pickVariantForDay(day, rng)
+            }
+            com.example.game.core.UrbanDistrict.SOCIAL -> when {
+                r < 20 -> ZombieVariant.SCREAMER
+                r < 42 -> ZombieVariant.RUNNER
+                r < 56 -> ZombieVariant.GRABBER
+                else -> ZombieEvolutionTable.pickVariantForDay(day, rng)
+            }
+            com.example.game.core.UrbanDistrict.DERELICT -> when {
+                day >= 2 && r < 22 -> ZombieVariant.SPITTER
+                r < 38 -> ZombieVariant.BOOMER
+                day >= 2 && r < 52 -> ZombieVariant.SMOKER
+                else -> ZombieEvolutionTable.pickVariantForDay(day, rng)
+            }
+            com.example.game.core.UrbanDistrict.WOODS,
+            com.example.game.core.UrbanDistrict.FOREST,
+            com.example.game.core.UrbanDistrict.FIELD,
+            com.example.game.core.UrbanDistrict.FARM,
+            com.example.game.core.UrbanDistrict.RANCH,
+            -> when {
+                r < 68 -> ZombieVariant.SHAMBLER
+                r < 88 -> ZombieVariant.RUNNER
+                else -> ZombieVariant.GRABBER
+            }
+            else -> ZombieEvolutionTable.pickVariantForDay(day, rng)
+        }
+    }
+
+    private fun findChunkSurfaceSpawnY(wx: Int, wz: Int): Int? {
+        val estSurface = CddaDistrictGenerator.surfaceYAt(sim.world.worldSeed, wx, wz)
+        val top = (sim.world.maxY - 2).coerceAtMost(estSurface + 8)
+        val bottom = (sim.world.minY + 1).coerceAtLeast(estSurface - 6)
+        for (y in top downTo bottom) {
+            val below = sim.world.getBlock(wx, y - 1, wz)
+            val feet = sim.world.getBlock(wx, y, wz)
+            val head = sim.world.getBlock(wx, y + 1, wz)
+            if (BlockRegistry.isSolid(below) &&
+                below != BlockId.WATER &&
+                below != BlockId.LAVA &&
+                !BlockRegistry.isSolid(feet) &&
+                feet != BlockId.WATER &&
+                !BlockRegistry.isSolid(head)
+            ) {
+                return y
+            }
+        }
+        return null
+    }
+
+    private fun pickSubsurfaceVariant(
+        wx: Int,
+        wz: Int,
+        groundY: Int,
+        day: Int,
+        rng: kotlin.random.Random = sim.rng,
+    ): ZombieVariant {
         val om = com.example.game.core.OvermapBlueprint.tileAtWorld(sim.world.worldSeed, wx, wz)
-        val r = sim.rng.nextInt(100)
+        val r = rng.nextInt(100)
         return when {
             om.special == com.example.game.core.OvermapSpecialKind.MILITARY_BUNKER -> when {
                 r < 8 -> ZombieVariant.HULK
@@ -342,7 +580,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                 r < 92 -> ZombieVariant.RUNNER
                 else -> ZombieVariant.SHAMBLER
             }
-            else -> ZombieEvolutionTable.pickVariantForDay(day, sim.rng)
+            else -> ZombieEvolutionTable.pickVariantForDay(day, rng)
         }
     }
 
@@ -445,14 +683,7 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
             }
         }
 
-        // Periodic ambient spawning scaled by day evolution
-        spawnAccum += dt
-        if (spawnAccum >= 12f) {
-            spawnAccum = 0f
-            if (zombies.size < 8) {
-                trySpawnZombieNearPlayer(currentEvolutionDay())
-            }
-        }
+        // Zombies only populate once on chunk generation (or from unpulped corpse revival); cleared areas stay cleared.
 
         val visRadius = computePlayerVisibilityRadius()
         val playerEyeY = sim.playerY + if (sim.input.isSneaking) GameSimulation.CROUCH_EYE_OFFSET else GameSimulation.STAND_EYE_OFFSET

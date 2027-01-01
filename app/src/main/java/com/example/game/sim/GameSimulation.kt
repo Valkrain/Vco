@@ -3634,6 +3634,9 @@ class GameSimulation(
                         pendingEvict.add(copy)
                     }
                 },
+                onColumnGenerated = { cx, cz ->
+                    zombieAndStealthSystem.populateChunkIfNeeded(cx, cz)
+                },
             )
         } else {
             com.example.game.core.CddaDistrictGenerator.ensureChunksAroundPlayer(
@@ -3651,6 +3654,9 @@ class GameSimulation(
                         col.needsSave = false
                         pendingEvict.add(copy)
                     }
+                },
+                onColumnGenerated = { cx, cz ->
+                    zombieAndStealthSystem.populateChunkIfNeeded(cx, cz)
                 },
             )
         }

@@ -361,6 +361,7 @@ object CddaDistrictGenerator {
         radiusChunks: Int = 4,
         loadColumn: ((cx: Int, cz: Int) -> StreamedColumn?)? = null,
         onEvictColumn: ((cx: Int, cz: Int, col: StreamedColumn) -> Unit)? = null,
+        onColumnGenerated: ((cx: Int, cz: Int) -> Unit)? = null,
     ): Int {
         val px = floor(playerX).toInt()
         val pz = floor(playerZ).toInt()
@@ -375,6 +376,7 @@ object CddaDistrictGenerator {
 
         var created = 0
         val newCoords = ArrayList<Pair<Int, Int>>()
+        val newlyGeneratedCoords = ArrayList<Pair<Int, Int>>()
 
         for (cz in minCz..maxCz) {
             for (cx in minCx..maxCx) {
@@ -402,11 +404,13 @@ object CddaDistrictGenerator {
                         col.hasGenerated = true
                         generatedChunks.add(key)
                         newCoords.add(cx to cz)
+                        newlyGeneratedCoords.add(cx to cz)
                         created++
                     }
                 } else {
                     if (generatedChunks.add(key)) {
                         generateChunkColumn(world, cx, cz, worldSeed)
+                        newlyGeneratedCoords.add(cx to cz)
                         created++
                     }
                 }
@@ -421,6 +425,12 @@ object CddaDistrictGenerator {
                 world.markColumnDirty(cx + 1, cz)
                 world.markColumnDirty(cx, cz - 1)
                 world.markColumnDirty(cx, cz + 1)
+            }
+        }
+
+        if (onColumnGenerated != null && newlyGeneratedCoords.isNotEmpty()) {
+            for ((cx, cz) in newlyGeneratedCoords) {
+                onColumnGenerated.invoke(cx, cz)
             }
         }
 
