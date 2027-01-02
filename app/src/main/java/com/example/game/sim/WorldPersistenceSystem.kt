@@ -139,6 +139,11 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
         sim.furnitureSystem.releaseGrabbedFurniture(silent = true)
         sim.cddaTraps.clear()
         sim.cddaPowerGrid.clear()
+        sim.pendingPowerCableSource = null
+        sim.cddaPhysicalFluids.clear()
+        sim.livestockHandler.clear()
+        sim.cddaTanning.clear()
+        sim.cddaPotteryKiln.clear()
         sim.cddaAgriculture.clear()
         sim.cddaBloodDecals.clear()
         sim.cddaFloorBrass.clear()
@@ -529,6 +534,12 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.cddaMutations.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "MUTS"))
             sim.cddaTraps.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "TRAP"))
             sim.cddaPowerGrid.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "GRID"))
+            sim.cddaPowerGrid.deserializeCables(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "CABLES"))
+            sim.cddaPhysicalFluids.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "FLUIDS"))
+            sim.cddaLivestock.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "LIVE"))
+            sim.cddaTanning.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "TAN"))
+            sim.cddaPotteryKiln.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "KILN"))
+            sim.inspectedLivestockId = 0
             sim.cddaMetabolism.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "METB"))
             sim.cddaPreservation.deserialize(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "PRES"))
             sim.cddaMetalwork.decode(com.example.game.core.CddaLockSystem.extractMetaSection(m.skillsBlob, "MW"))
@@ -632,6 +643,11 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
             sim.maxBreathSeconds = com.example.game.core.CddaSwimmingRules.BASE_BREATH_SECONDS
             sim.cddaTraps.clear()
             sim.cddaPowerGrid.clear()
+            sim.pendingPowerCableSource = null
+            sim.cddaPhysicalFluids.clear()
+            sim.livestockHandler.clear()
+            sim.cddaTanning.clear()
+            sim.cddaPotteryKiln.clear()
             sim.cddaAgriculture.clear()
             sim.cddaBloodDecals.clear()
             sim.cddaFloorBrass.clear()
@@ -1149,6 +1165,21 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 traitGearBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                     sim.traitGearState.encode()
                 } else "",
+                physicalFluidsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.cddaPhysicalFluids.serialize()
+                } else "",
+                powerCablesBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.cddaPowerGrid.serializeCables()
+                } else "",
+                livestockBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.cddaLivestock.serialize()
+                } else "",
+                tanningBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.cddaTanning.serialize()
+                } else "",
+                kilnsBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                    sim.cddaPotteryKiln.serialize()
+                } else "",
                 zombiePopulatedChunksBlob = if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
                     sim.zombieAndStealthSystem.encodePopulatedChunks()
                 } else "",
@@ -1507,6 +1538,9 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                                 sensorMode = node.sensorMode,
                                 sensorParam = node.sensorParam,
                                 sensorTriggered = node.sensorTriggered,
+                                nodeCableCount = sim.cddaPowerGrid.cableLinksFor(node.coord).size,
+                                isPendingCableSource = sim.pendingPowerCableSource == node.coord,
+                                hasPendingCableSource = sim.pendingPowerCableSource != null,
                             )
                         } else null
                     }
@@ -1514,16 +1548,21 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 targetedTrap = if (isCddaMode) {
                     val h = hit
                     val bid = if (h != null && sim.world.inBounds(h.x, h.y, h.z)) sim.world.getBlock(h.x, h.y, h.z) else BlockId.AIR
-                    if (h != null && BlockId.isCddaTrap(bid)) {
-                        val kind = com.example.game.core.CddaTrapKind.fromBlockId(bid)
+                    val rec = if (h != null) sim.cddaTraps.trapAt(h.x, h.y, h.z) else null
+                    if (h != null && (BlockId.isCddaTrap(bid) || rec != null)) {
+                        val kind = rec?.kind ?: com.example.game.core.CddaTrapKind.fromBlockId(bid)
                         if (kind != null) {
-                            val rec = sim.cddaTraps.trapAt(h.x, h.y, h.z)
                             val hasKit = InventoryOps.countOf(sim.slots, ItemId.LOCKPICK_KIT) > 0
                             val hasPick = InventoryOps.countOf(sim.slots, ItemId.IMPROVISED_LOCKPICK) > 0
                             val hasMultitool = sim.cddaBionics.computeModifiers().multitoolPassive
                             val preview = com.example.game.core.CddaLockSystem.previewAction(
                                 bid, sim.skills, hasKit, hasPick, hasMultitool,
                             )
+                            val ammoLabel = when {
+                                kind.isFluidTrap -> "Acid / Alcohol / Fuel"
+                                kind.ammoItemId > 0 -> com.example.game.core.ItemRegistry.get(kind.ammoItemId)?.name ?: "Ammo"
+                                else -> ""
+                            }
                             com.example.game.core.TargetedTrapHudState(
                                 x = h.x,
                                 y = h.y,
@@ -1534,10 +1573,30 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                                 playerPlaced = rec?.playerPlaced ?: false,
                                 disarmSuccessPercent = preview.successPercent,
                                 devicesLevel = sim.skills.getLevel(com.example.game.core.SkillId.DEVICES),
+                                loadedAmmo = rec?.loadedAmmo ?: 0,
+                                maxAmmo = kind.maxAmmo,
+                                ammoLabel = ammoLabel,
+                                fluidPayload = rec?.fluidPayload,
+                                canReload = kind.requiresReload && (rec?.loadedAmmo ?: 0) < kind.maxAmmo,
+                                isPlayerSafe = rec?.playerPlaced == true,
+                                usesPowerShock = kind.usesPowerShock,
                             )
                         } else null
                     } else null
                 } else null,
+                inspectedLivestock = if (isCddaMode) {
+                    val target = sim.cddaLivestock.getById(sim.inspectedLivestockId)
+                        ?: if (sim.cddaLivestock.mountedId == 0) sim.cddaLivestock.nearestTo(sim.playerX, sim.playerY, sim.playerZ, maxDist = 3.2f) else null
+                    target?.let { sim.cddaLivestock.toHudState(it) }
+                } else null,
+                mountedHorse = if (isCddaMode) sim.cddaLivestock.toMountedHudState() else null,
+                targetedTanning = if (isCddaMode && hit != null) {
+                    sim.cddaTanning.stationAt(hit.x, hit.y, hit.z)?.let { sim.cddaTanning.toHudState(it) }
+                } else null,
+                targetedKiln = if (isCddaMode && hit != null) {
+                    sim.cddaPotteryKiln.kilnAt(hit.x, hit.y, hit.z)?.let { sim.cddaPotteryKiln.toHudState(it) }
+                } else null,
+                hasClayCrucibleBonus = isCddaMode && com.example.game.core.CddaPotteryKilnManager.hasCrucibleBonus(sim.slots.toList()),
                 nearMinifridgePowered = isCddaMode && sim.cddaPowerGrid.isMinifridgePoweredNear(
                     sim.playerX, sim.playerY, sim.playerZ, sim.dayTime, sim.weatherState.solarMultiplier(),
                 ),
@@ -1546,7 +1605,7 @@ internal class WorldPersistenceSystem(private val sim: GameSimulation) {
                 targetedPreservation = if (isCddaMode) {
                     val h = hit
                     val bid = if (h != null && sim.world.inBounds(h.x, h.y, h.z)) sim.world.getBlock(h.x, h.y, h.z) else BlockId.AIR
-                    if (h != null && (bid == BlockId.RAIN_FUNNEL || bid == BlockId.SMOKING_RACK)) {
+                    if (h != null && (bid == BlockId.RAIN_FUNNEL || (bid == BlockId.SMOKING_RACK && sim.cddaTanning.stationAt(h.x, h.y, h.z) == null))) {
                         val hasRoom = (0 until 36).any { idx ->
                             val st = com.example.game.core.CddaLiquidSystem.inspectSlot(sim.slots[idx])
                             st != null &&

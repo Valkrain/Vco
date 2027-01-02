@@ -651,6 +651,8 @@ internal fun BoxScope.HudTopChrome(
         hud.targetedButchery != null ||
         hud.targetedHeatStation != null ||
         hud.targetedCrop != null ||
+        hud.targetedTanning != null ||
+        hud.targetedKiln != null ||
         hud.isHandsOccupied
     if (activePlacement != null) {
         CddaBlueprintPlacementBanner(

@@ -534,6 +534,66 @@ object ItemId {
     const val CODEINE_TABS = 661
     const val MORPHINE_AUTOINJECTOR = 662
     const val AMPHETAMINE_PILLS = 663
+    // Tier 3 Wave 1: Expanded Fluids & Chemical Vessels (664..672)
+    const val CHEMICAL_CAN = 664
+    const val ACID_BOTTLE = 665
+    const val BLEACH_BOTTLE = 666
+    const val AMMONIA_BOTTLE = 667
+    const val ALCOHOL_BOTTLE = 668
+    const val SOLVENT_BOTTLE = 669
+    const val BLOOD_VIAL = 670
+    const val BARK_TANNIN_JUG = 671
+    const val MILK_BOTTLE = 672
+    // Tier 3 Wave 1: Power Grid Expansion, Appliances & Extension Cable (673..678)
+    const val ITEM_EXTENSION_CABLE = 673
+    const val ITEM_ELECTRIC_OVEN = 674
+    const val ITEM_DEHYDRATOR = 675
+    const val ITEM_WATER_HEATER = 676
+    const val ITEM_WELDING_RIG = 677
+    const val ITEM_ELECTRIC_FENCE = 678
+    // Tier 3 Wave 2A: Expanded Reloadable Traps (679..683)
+    const val ITEM_LANDMINE = 679
+    const val ITEM_SHOTGUN_TRAP = 680
+    const val ITEM_CROSSBOW_TRAP = 681
+    const val ITEM_SPIKED_PIT = 682
+    const val ITEM_ACID_FIRE_TRAP = 683
+    // Tier 3 Wave 2A: Livestock Husbandry & Horse Riding (684..689)
+    const val CHICKEN_EGG = 684
+    const val ANIMAL_FEED = 685
+    const val TETHER_ROPE = 686
+    const val HORSE_SADDLE = 687
+    const val SADDLEBAGS = 688
+    const val RAW_CHICKEN = 689
+    // Tier 3 Wave 2B: Expanded Agriculture (690..702)
+    const val CORN_SEEDS = 690
+    const val CORN_COB = 691
+    const val SEED_POTATO = 692
+    const val POTATO = 693
+    const val TOMATO_SEEDS = 694
+    const val TOMATO = 695
+    const val FLAX_SEEDS = 696
+    const val FLAX_FIBER = 697
+    const val HERB_SEEDS = 698
+    const val FERTILIZER_COMPOST = 699
+    const val FERTILIZER_NITER = 700
+    const val DIGGING_STICK = 701
+    const val STEEL_PLOW = 702
+    // Tier 3 Wave 2B: Realistic Leather Tanning Pipeline (703..706)
+    const val CURED_HIDE = 703
+    const val FUR_PELT = 704
+    const val ITEM_CURING_RACK = 705
+    const val ITEM_TANNING_VAT = 706
+    // Tier 3 Wave 2B: Pottery & Clay Metallurgy (707..716)
+    const val WET_CLAY = 707
+    const val UNFIRED_CLAY_JAR = 708
+    const val UNFIRED_CLAY_BOWL = 709
+    const val UNFIRED_CRUCIBLE = 710
+    const val UNFIRED_INGOT_MOLD = 711
+    const val CLAY_JAR = 712
+    const val CLAY_BOWL = 713
+    const val CLAY_CRUCIBLE = 714
+    const val CLAY_INGOT_MOLD = 715
+    const val ITEM_CLAY_KILN = 716
 }
 
 data class ItemDef(

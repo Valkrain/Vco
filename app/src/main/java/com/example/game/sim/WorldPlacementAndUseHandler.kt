@@ -468,6 +468,14 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                     sim.pushHudSnapshot()
                     return
                 }
+                BlockId.CHAINLINK_FENCE -> {
+                    if (sim.cddaPowerGrid.nodeAt(hit.x, hit.y, hit.z) != null) {
+                        sim.inspectedPowerNodeCoord = com.example.game.core.ContainerCoord(hit.x, hit.y, hit.z)
+                        sim.audio.playLeverClick()
+                        sim.pushHudSnapshot()
+                        return
+                    }
+                }
                 BlockId.THIRD_RAIL -> {
                     interactThirdRail(hit.x, hit.y, hit.z)
                     return
@@ -622,12 +630,21 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                 }
                 return
             }
-            ItemId.WHEAT_SEEDS -> {
+            ItemId.WHEAT_SEEDS,
+            ItemId.CORN_SEEDS,
+            ItemId.SEED_POTATO,
+            ItemId.TOMATO_SEEDS,
+            ItemId.FLAX_SEEDS,
+            ItemId.HERB_SEEDS -> {
                 if ((BlockRegistry.isFarmlandBlock(hitBlock) || hitBlock == BlockId.DIRT || hitBlock == BlockId.GRASS) &&
                     sim.world.getBlock(hit.x, hit.y + 1, hit.z) == BlockId.AIR
                 ) {
                     sim.world.setBlock(hit.x, hit.y + 1, hit.z, BlockId.WHEAT_0)
                     sim.growthNodes[GrowthNode.packCoord(hit.x, hit.y + 1, hit.z)] = GrowthNode(hit.x, hit.y + 1, hit.z, BlockId.WHEAT_0)
+                    val variant = com.example.game.core.CropVariant.fromSeedItemId(held.itemId)
+                    if (variant != null && sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                        sim.cddaAgriculture.setCropVariant(hit.x, hit.y, hit.z, variant)
+                    }
                     sim.dryFarmlandTimers.remove(GrowthNode.packCoord(hit.x, hit.y, hit.z))
                     val nc = held.count - 1
                     sim.slots[sim.selectedHotbarIndex] = if (nc <= 0) InventorySlot() else held.copy(count = nc)
@@ -733,15 +750,19 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
         }
         if (BlockRegistry.get(heldDef.placeBlockId).gravity) BlockMechanics.applyGravityAt(sim.world, px, py, pz)
         if (sim.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
-            com.example.game.core.CddaTrapKind.fromBlockId(heldDef.placeBlockId)?.let { tk ->
+            val placedTrapKind = com.example.game.core.CddaTrapKind.fromPlaceItemId(held.itemId)
+                ?: com.example.game.core.CddaTrapKind.fromBlockId(heldDef.placeBlockId)
+            placedTrapKind?.let { tk ->
                 sim.cddaTraps.recordPlaced(px, py, pz, tk, playerPlaced = true)
-                if (tk == com.example.game.core.CddaTrapKind.BEAR_TRAP || tk == com.example.game.core.CddaTrapKind.TRIPWIRE_ALARM) {
+                if (tk == com.example.game.core.CddaTrapKind.BEAR_TRAP || tk == com.example.game.core.CddaTrapKind.TRIPWIRE_ALARM || tk == com.example.game.core.CddaTrapKind.LANDMINE) {
                     if (sim.worldUnlockLedger.unlockBlueprint(com.example.game.core.WorldTechBlueprint.TRAP_CACHE)) {
                         sim.showToast("World Unlock: Perimeter Defense Kit!", 0xFFF59E0B)
                     }
                 }
             }
-            com.example.game.core.PowerNodeKind.fromBlockId(heldDef.placeBlockId)?.let { pk ->
+            val placedPowerKind = com.example.game.core.PowerNodeKind.fromPlaceItemId(held.itemId)
+                ?: com.example.game.core.PowerNodeKind.fromBlockId(heldDef.placeBlockId)
+            placedPowerKind?.let { pk ->
                 if (pk != com.example.game.core.PowerNodeKind.THIRD_RAIL_TAP) {
                     sim.cddaPowerGrid.placeNode(px, py, pz, pk)
                     val unlockedBp = when (pk) {
@@ -755,6 +776,14 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
                         sim.showToast("World Unlock: ${unlockedBp.label}!", 0xFF22D3EE)
                     }
                 }
+            }
+            com.example.game.core.TanningStationKind.fromPlaceItemId(held.itemId)?.let { tk ->
+                sim.cddaTanning.placeStation(px, py, pz, tk)
+                sim.showToast("Placed ${tk.label}", 0xFF34D399)
+            }
+            if (held.itemId == ItemId.ITEM_CLAY_KILN) {
+                sim.cddaPotteryKiln.placeKiln(px, py, pz)
+                sim.showToast("Placed Clay Kiln", 0xFFF59E0B)
             }
         }
         sim.reconcileWaterFlow(allowResumeExpand = false)

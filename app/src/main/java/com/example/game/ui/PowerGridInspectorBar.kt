@@ -4,9 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +48,7 @@ import kotlin.math.roundToInt
 private val GridCyan = Color(0xFF22D3EE)
 
 /** Bottom-docked compact Base Power Grid inspector card matching ObsidianSlate styling. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PowerGridInspectorBar(
     inspector: PowerGridInspectorHudState,
@@ -54,16 +58,25 @@ internal fun PowerGridInspectorBar(
     val cluster = inspector.cluster
     val statusColor = when {
         cluster.masterOff -> CrimsonHeart
+        cluster.isOverloaded -> CrimsonHeart
         cluster.isPowered -> VoidEmerald
         else -> SolarGold
     }
     val statusLabel = when {
         cluster.masterOff -> "MASTER OFF"
+        cluster.isOverloaded -> "OVERLOADED"
         cluster.isPowered -> "POWERED"
         cluster.automationControlled && !cluster.automationActive -> "STANDBY"
         else -> "OFFLINE"
     }
     val netSign = if (cluster.netWatts >= 0f) "+" else ""
+    val applianceActionLabel = when (inspector.nodeKind) {
+        PowerNodeKind.ELECTRIC_OVEN -> "Cook / Boil"
+        PowerNodeKind.DEHYDRATOR -> "Dehydrate"
+        PowerNodeKind.WATER_HEATER -> "Purify Water"
+        PowerNodeKind.WELDING_RIG -> "Weld Repair"
+        else -> null
+    }
 
     Column(
         modifier = modifier
@@ -92,8 +105,9 @@ internal fun PowerGridInspectorBar(
                     color = CrispIvory,
                     fontWeight = FontWeight.Bold,
                 )
+                val cableSuffix = if (cluster.cableLinkCount > 0) " · ${cluster.cableLinkCount} cable(s)" else ""
                 Text(
-                    text = "Cluster: ${cluster.nodeCount} nodes · $statusLabel",
+                    text = "Cluster: ${cluster.nodeCount} nodes$cableSuffix · $statusLabel",
                     style = MaterialTheme.typography.labelSmall,
                     color = statusColor,
                 )
@@ -157,9 +171,10 @@ internal fun PowerGridInspectorBar(
         }
 
         if (cluster.maxKj > 0f) {
+            val runtimeSuffix = if (cluster.estimatedRuntimeSeconds > 0) " · ~${cluster.estimatedRuntimeSeconds}s left" else ""
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Battery Bank: ${cluster.storedKj.roundToInt()} / ${cluster.maxKj.roundToInt()} kJ",
+                    text = "Battery Bank: ${cluster.storedKj.roundToInt()} / ${cluster.maxKj.roundToInt()} kJ$runtimeSuffix",
                     style = MaterialTheme.typography.labelSmall,
                     color = MutedMist,
                 )
@@ -205,9 +220,10 @@ internal fun PowerGridInspectorBar(
             }
         }
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Button(
                 onClick = { onCommand(GameCommand.TogglePowerNode(inspector.x, inspector.y, inspector.z)) },
@@ -215,14 +231,41 @@ internal fun PowerGridInspectorBar(
                     containerColor = if (inspector.nodeEnabled) GridCyan else ObsidianSlateDeep,
                     contentColor = if (inspector.nodeEnabled) ObsidianSlateDeep else CrispIvory,
                 ),
-                modifier = Modifier.weight(1f).height(48.dp).testTag("btn_toggle_power_node"),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("btn_toggle_power_node"),
             ) {
                 Text(if (inspector.nodeEnabled) "Switch OFF" else "Switch ON", fontWeight = FontWeight.Bold)
+            }
+            if (applianceActionLabel != null) {
+                OutlinedButton(
+                    onClick = { onCommand(GameCommand.UsePowerAppliance(inspector.x, inspector.y, inspector.z)) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_use_power_appliance"),
+                ) {
+                    Text(applianceActionLabel, color = VoidEmerald, fontWeight = FontWeight.Bold)
+                }
+            }
+            val linkLabel = when {
+                inspector.isPendingCableSource -> "Cancel Link"
+                inspector.hasPendingCableSource -> "Connect Cable"
+                else -> "Link Cable"
+            }
+            OutlinedButton(
+                onClick = { onCommand(GameCommand.LinkPowerCable(inspector.x, inspector.y, inspector.z)) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("btn_link_power_cable"),
+            ) {
+                Text(linkLabel, color = GridCyan, fontWeight = FontWeight.Bold)
+            }
+            if (inspector.nodeCableCount > 0) {
+                OutlinedButton(
+                    onClick = { onCommand(GameCommand.CutPowerCables(inspector.x, inspector.y, inspector.z)) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_cut_power_cables"),
+                ) {
+                    Text("Cut Cables (${inspector.nodeCableCount})", color = CrimsonHeart, fontWeight = FontWeight.Bold)
+                }
             }
             if (inspector.nodeKind == PowerNodeKind.DARKNESS_SENSOR || inspector.nodeKind == PowerNodeKind.TIMER_RELAY) {
                 OutlinedButton(
                     onClick = { onCommand(GameCommand.CyclePowerNodeMode(inspector.x, inspector.y, inspector.z)) },
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("btn_cycle_power_mode"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_cycle_power_mode"),
                 ) {
                     Text("Cycle Mode", color = GridCyan, fontWeight = FontWeight.Bold)
                 }
@@ -233,7 +276,7 @@ internal fun PowerGridInspectorBar(
             ) {
                 OutlinedButton(
                     onClick = { onCommand(GameCommand.CyclePowerNodeParam(inspector.x, inspector.y, inspector.z)) },
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("btn_cycle_power_param"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_cycle_power_param"),
                 ) {
                     Text(
                         if (inspector.nodeKind == PowerNodeKind.MOTION_SENSOR) "Hold ${inspector.sensorParam}s" else "${inspector.sensorParam}s",
@@ -245,13 +288,13 @@ internal fun PowerGridInspectorBar(
             if (inspector.nodeKind.usesFuel) {
                 OutlinedButton(
                     onClick = { onCommand(GameCommand.RefuelPowerGenerator(inspector.x, inspector.y, inspector.z)) },
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("btn_refuel_generator"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_refuel_generator"),
                 ) {
                     Text("Refuel (+50%)", color = SolarGold, fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
                     onClick = { onCommand(GameCommand.SiphonGeneratorFuel(inspector.x, inspector.y, inspector.z)) },
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("btn_siphon_generator"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_siphon_generator"),
                 ) {
                     Text("Siphon Fuel", color = GridCyan, fontWeight = FontWeight.Bold)
                 }
@@ -259,7 +302,7 @@ internal fun PowerGridInspectorBar(
             if (inspector.nodeKind == PowerNodeKind.CHARGING_STATION) {
                 OutlinedButton(
                     onClick = { onCommand(GameCommand.ChargeFromStation(inspector.x, inspector.y, inspector.z)) },
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("btn_charge_from_station"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("btn_charge_from_station"),
                 ) {
                     Text("Recharge Gear", color = GridCyan, fontWeight = FontWeight.Bold)
                 }

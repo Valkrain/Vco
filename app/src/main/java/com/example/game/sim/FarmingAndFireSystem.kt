@@ -183,6 +183,9 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
         val targetSoil = if (sim.world.isNearWater(bx, by, bz, radius = 3)) BlockId.FARMLAND_WET else BlockId.FARMLAND
         sim.world.setBlock(bx, by, bz, targetSoil)
         sim.dryFarmlandTimers.remove(GrowthNode.packCoord(bx, by, bz))
+        if (sim.worldMode == com.example.game.core.WorldMode.TIME_FREEZE_DEBUG) {
+            sim.homesteadCraftsHandler.handleSteelPlowExtraTiles(bx, by, bz, held.itemId)
+        }
         if (heldDef.toolTier != ToolTier.HAND && held.durability > 0) {
             val nd = held.durability - 1
             sim.slots[sim.selectedHotbarIndex] = if (nd <= 0) {
@@ -462,11 +465,15 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
         val protected = isIndoorsCell(x, soilY + 1, z) ||
             hasHeatSourceNear(x, soilY + 1, z, com.example.game.core.CddaAgricultureManager.WARMTH_RADIUS)
         return com.example.game.core.CropInspectionSummary(
-            label = spec?.cropLabel ?: "Farmland",
+            label = plot.cropVariant?.label ?: spec?.cropLabel ?: "Farmland",
             seasonFit = fit,
             moisturePercent = plot.moisture.toInt().coerceIn(0, 100),
             frostPercent = plot.frostDamage.toInt().coerceIn(0, 100),
             protectedFromFrost = protected,
+            fertilityTier = plot.fertilityTier,
+            x = x,
+            y = soilY,
+            z = z,
         )
     }
 
@@ -1064,7 +1071,8 @@ internal class FarmingAndFireSystem(private val sim: GameSimulation) {
                     } else {
                         if (hydrated) 1.0f else 0.5f
                     }
-                    rateMult *= fit.growthMult * moistureMult
+                    val fertilityMult = com.example.game.core.CddaAgricultureManager.fertilityGrowthMultiplier(plot?.fertilityTier ?: 0)
+                    rateMult *= fit.growthMult * moistureMult * fertilityMult
                 }
             }
             node.age += dt * rateMult

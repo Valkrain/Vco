@@ -1495,9 +1495,31 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
                 sim.furnitureSystem.spawnSmashedFurnitureDrops(bx, by, bz, blockId)
                 if (def.xpDrop > 0) sim.addXp(def.xpDrop)
                 awardDismantleXp(blockId, def, succeeded = true, announce = true)
+            } else if (blockId == BlockId.WHEAT_3) {
+                val plot = sim.cddaAgriculture.get(bx, by - 1, bz)
+                val variant = plot?.cropVariant ?: com.example.game.core.CropVariant.WHEAT
+                val bonus = com.example.game.core.CddaAgricultureManager.fertilityYieldBonus(plot?.fertilityTier ?: 0)
+                val qty = variant.baseYield + bonus
+                sim.spawnLootDrop(bx + 0.5f, by + 0.55f, bz + 0.5f, variant.harvestItemId, qty)
+                sim.spawnLootDrop(bx + 0.5f, by + 0.55f, bz + 0.5f, variant.seedItemId, 1 + sim.rng.nextInt(2))
+                if (def.xpDrop > 0) sim.addXp(def.xpDrop)
+                awardDismantleXp(blockId, def, succeeded = true, announce = true)
             } else {
                 if (BlockId.isPlayerStorageBlock(blockId)) {
                     sim.redstoneAndUtilitySystem.dropChestContentsOnBreak(packed, bx, by, bz)
+                }
+                if (blockId == BlockId.SMOKING_RACK || blockId == BlockId.COMPOSTER) {
+                    val removedTan = sim.cddaTanning.removeAt(bx, by, bz)
+                    if (removedTan != null && removedTan.outputReadyCount > 0) {
+                        val outId = if (removedTan.kind == com.example.game.core.TanningStationKind.TANNING_VAT && removedTan.makeFurPelt) ItemId.FUR_PELT else removedTan.kind.outputItemId
+                        sim.spawnLootDrop(bx + 0.5f, by + 0.8f, bz + 0.5f, outId, removedTan.outputReadyCount)
+                    }
+                }
+                if (blockId == BlockId.FURNACE) {
+                    val removedKiln = sim.cddaPotteryKiln.removeAt(bx, by, bz)
+                    if (removedKiln != null && removedKiln.readyCount > 0 && removedKiln.readyItemId > 0) {
+                        sim.spawnLootDrop(bx + 0.5f, by + 0.8f, bz + 0.5f, removedKiln.readyItemId, removedKiln.readyCount)
+                    }
                 }
                 val matDrops = com.example.game.core.CddaBlockDestructionRules.smashedSalvageDropsFor(blockId, sim.rng)
                 for (d in matDrops) {

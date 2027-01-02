@@ -567,6 +567,33 @@ sealed interface GameCommand {
     data class SiphonFuelFixture(val x: Int, val y: Int, val z: Int) : GameCommand
     data class RefuelFuelBarrel(val x: Int, val y: Int, val z: Int) : GameCommand
     data class SiphonGeneratorFuel(val x: Int, val y: Int, val z: Int) : GameCommand
+    // Tier 3 Wave 1: Physical Fluids & Power Cable/Appliance Controls
+    data class PourFluidToGround(val slotIndex: Int) : GameCommand
+    data object ScoopFluidFromGround : GameCommand
+    data object MopFluidTile : GameCommand
+    data class LinkPowerCable(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class CutPowerCables(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class UsePowerAppliance(val x: Int, val y: Int, val z: Int) : GameCommand
+    // Tier 3 Wave 2A: Reloadable Traps & Livestock Husbandry / Horse Riding
+    data class ReloadTrap(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class InspectLivestock(val livestockId: Int) : GameCommand
+    data object DismissLivestockCard : GameCommand
+    data class FeedLivestock(val livestockId: Int) : GameCommand
+    data class ToggleTetherLivestock(val livestockId: Int) : GameCommand
+    data class CollectLivestockProduct(val livestockId: Int) : GameCommand
+    data class BreedLivestock(val livestockId: Int) : GameCommand
+    data class EquipHorseGear(val livestockId: Int, val isSaddlebag: Boolean) : GameCommand
+    data class ToggleMountHorse(val livestockId: Int) : GameCommand
+    data class TransferToSaddlebag(val horseId: Int, val slotIndex: Int, val toBag: Boolean) : GameCommand
+    // Tier 3 Wave 2B: Expanded Agriculture, Leather Tanning & Pottery Clay Kiln
+    data class LoadTanningStation(val x: Int, val y: Int, val z: Int, val makeFurPelt: Boolean = false) : GameCommand
+    data class CollectTanningStation(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class LoadPotteryKiln(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class FuelPotteryKiln(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class CollectPotteryKiln(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class FertilizeCropPlot(val x: Int, val y: Int, val z: Int) : GameCommand
+    data class PlantExpandedCrop(val x: Int, val y: Int, val z: Int) : GameCommand
+    data object DigWetClay : GameCommand
     // Room-Clearing & Breaching: Pack Drop, Quick-Draw Holsters & CQC Shove/Block
     data object DropBackpack : GameCommand
     data class RetrieveDroppedPack(val packId: Int = -1) : GameCommand
@@ -636,6 +663,13 @@ data class TargetedTrapHudState(
     val playerPlaced: Boolean,
     val disarmSuccessPercent: Int,
     val devicesLevel: Int,
+    val loadedAmmo: Int = 0,
+    val maxAmmo: Int = 0,
+    val ammoLabel: String = "",
+    val fluidPayload: FluidKind? = null,
+    val canReload: Boolean = false,
+    val isPlayerSafe: Boolean = false,
+    val usesPowerShock: Boolean = false,
 )
 
 /** Compact HUD snapshot for the bottom Power Grid Inspector overlay. */
@@ -650,6 +684,9 @@ data class PowerGridInspectorHudState(
     val sensorMode: Int = 0,
     val sensorParam: Int = 0,
     val sensorTriggered: Boolean = false,
+    val nodeCableCount: Int = 0,
+    val isPendingCableSource: Boolean = false,
+    val hasPendingCableSource: Boolean = false,
 )
 
 /** Compact HUD projection for Tier 2 CDDA tactical combat, books, peeking, and choking smoke. */
@@ -882,6 +919,11 @@ data class HudSnapshot(
     val cddaCharacterDead: Boolean = false,
     val powerGridInspector: PowerGridInspectorHudState? = null,
     val targetedTrap: TargetedTrapHudState? = null,
+    val inspectedLivestock: LivestockHudState? = null,
+    val mountedHorse: MountedHorseHudState? = null,
+    val targetedTanning: TanningHudState? = null,
+    val targetedKiln: PotteryKilnHudState? = null,
+    val hasClayCrucibleBonus: Boolean = false,
     val nearMinifridgePowered: Boolean = false,
     val worldUnlockLedger: CddaWorldUnlockLedger = CddaWorldUnlockLedger(),
     val metabolismHud: CddaMetabolismHudState = CddaMetabolismHudState(),

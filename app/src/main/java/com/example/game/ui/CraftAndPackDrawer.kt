@@ -168,6 +168,10 @@ internal fun CraftAndPackContent(
                 onCommand(GameCommand.DecantFluid(decantFromIdx, toIdx))
                 pendingDecantFromSlot = null
             },
+            onPourToFloor = {
+                onCommand(GameCommand.PourFluidToGround(decantFromIdx))
+                pendingDecantFromSlot = null
+            },
             onDismiss = { pendingDecantFromSlot = null },
         )
     }

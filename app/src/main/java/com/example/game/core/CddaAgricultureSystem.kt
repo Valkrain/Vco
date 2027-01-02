@@ -13,6 +13,41 @@ enum class CropSeasonFit(
     OFF_SEASON("Off Season", 0.0f, 0xFFEF4444),
 }
 
+/** Expanded Wave 2B farmable crop variants overlaid onto existing farmland/crop tiles. */
+enum class CropVariant(
+    val label: String,
+    val seedItemId: Int,
+    val harvestItemId: Int,
+    val baseYield: Int,
+    val optimalSeasons: Set<CddaSeason>,
+    val marginalSeasons: Set<CddaSeason>,
+    val minSafeTempC: Float,
+    val waterDrainPerSec: Float,
+) {
+    WHEAT("Wheat", ItemId.WHEAT_SEEDS, ItemId.WHEAT, 2, setOf(CddaSeason.SPRING, CddaSeason.AUTUMN), setOf(CddaSeason.SUMMER), -1f, 0.65f),
+    MELON("Melon", ItemId.RANDOM_SEED_BAG, ItemId.MELON_SLICE, 2, setOf(CddaSeason.SUMMER), setOf(CddaSeason.SPRING), 4f, 0.95f),
+    PUMPKIN("Pumpkin", ItemId.RANDOM_SEED_BAG, BlockId.PUMPKIN.toInt() and 0xFF, 1, setOf(CddaSeason.SUMMER, CddaSeason.AUTUMN), setOf(CddaSeason.SPRING), 2f, 0.80f),
+    CORN("Corn", ItemId.CORN_SEEDS, ItemId.CORN_COB, 3, setOf(CddaSeason.SUMMER, CddaSeason.AUTUMN), setOf(CddaSeason.SPRING), 3f, 0.82f),
+    POTATO("Potato", ItemId.SEED_POTATO, ItemId.POTATO, 3, setOf(CddaSeason.SPRING, CddaSeason.AUTUMN), setOf(CddaSeason.SUMMER), -2f, 0.62f),
+    TOMATO("Tomato", ItemId.TOMATO_SEEDS, ItemId.TOMATO, 3, setOf(CddaSeason.SPRING, CddaSeason.SUMMER), setOf(CddaSeason.AUTUMN), 3f, 0.90f),
+    FLAX("Flax", ItemId.FLAX_SEEDS, ItemId.FLAX_FIBER, 3, setOf(CddaSeason.SPRING, CddaSeason.AUTUMN), setOf(CddaSeason.SUMMER), 0f, 0.58f),
+    MEDICINAL_HERB("Medicinal Herb", ItemId.HERB_SEEDS, ItemId.WILD_HERBS, 3, setOf(CddaSeason.SPRING, CddaSeason.SUMMER, CddaSeason.AUTUMN), emptySet(), 1f, 0.72f);
+
+    fun toSpec(): CropSeasonSpec = CropSeasonSpec(
+        cropLabel = label,
+        optimalSeasons = optimalSeasons,
+        marginalSeasons = marginalSeasons,
+        minSafeTempC = minSafeTempC,
+        waterDrainPerSec = waterDrainPerSec,
+        seedItemId = seedItemId,
+    )
+
+    companion object {
+        fun fromSeedItemId(itemId: Int): CropVariant? = entries.firstOrNull { it.seedItemId == itemId && it != MELON && it != PUMPKIN }
+        fun fromOrdinalOrNull(ord: Int): CropVariant? = entries.getOrNull(ord)
+    }
+}
+
 /** Seasonal growth, thermal tolerance, and water demand profile for a farmable crop. */
 data class CropSeasonSpec(
     val cropLabel: String,
@@ -26,6 +61,8 @@ data class CropSeasonSpec(
 data class CropPlotState(
     var moisture: Float = 65f,
     var frostDamage: Float = 0f,
+    var fertilityTier: Int = 0, // 0..3 (boosted by compost/niter fertilizer)
+    var cropVariant: CropVariant? = null,
 ) {
     val isDry: Boolean get() = moisture < 25f
     val isFrostStressed: Boolean get() = frostDamage > 1f
@@ -38,6 +75,10 @@ data class CropInspectionSummary(
     val moisturePercent: Int,
     val frostPercent: Int,
     val protectedFromFrost: Boolean,
+    val fertilityTier: Int = 0,
+    val x: Int = 0,
+    val y: Int = 0,
+    val z: Int = 0,
 ) {
     fun toPromptLabel(): String = buildString {
         append(label.uppercase())
@@ -46,6 +87,10 @@ data class CropInspectionSummary(
         append(" · ")
         append(moisturePercent)
         append("% WET")
+        if (fertilityTier > 0) {
+            append(" · FERT T")
+            append(fertilityTier)
+        }
         if (frostPercent > 0) {
             append(" · FROST ")
             append(frostPercent)
@@ -55,13 +100,14 @@ data class CropInspectionSummary(
 }
 
 /**
- * Season-gated, frost-sensitive, and moisture-driven agriculture rules for CDDA mode.
- * Persists compactly inside `;AGRI=` metadata without altering the Room database schema.
+ * Season-gated, frost-sensitive, fertility-tiered, and moisture-driven agriculture rules for CDDA mode.
+ * Persists compactly inside `;AGRI=` metadata (backward-compatible with legacy 5-field rows).
  */
 class CddaAgricultureManager {
     companion object {
         const val MAX_MOISTURE = 100f
         const val MAX_FROST = 100f
+        const val MAX_FERTILITY_TIER = 3
         const val WATER_CONTAINER_REFILL = 100f
         const val RAIN_REFILL_PER_SEC = 18f
         const val NEAR_WATER_MIN_MOISTURE = 85f
@@ -70,30 +116,9 @@ class CddaAgricultureManager {
         const val WARMTH_RADIUS = 5
         const val MAX_TRACKED_PLOTS = 512
 
-        val WHEAT_SPEC = CropSeasonSpec(
-            cropLabel = "Wheat",
-            optimalSeasons = setOf(CddaSeason.SPRING, CddaSeason.AUTUMN),
-            marginalSeasons = setOf(CddaSeason.SUMMER),
-            minSafeTempC = -1f,
-            waterDrainPerSec = 0.65f,
-            seedItemId = ItemId.WHEAT_SEEDS,
-        )
-        val MELON_SPEC = CropSeasonSpec(
-            cropLabel = "Melon",
-            optimalSeasons = setOf(CddaSeason.SUMMER),
-            marginalSeasons = setOf(CddaSeason.SPRING),
-            minSafeTempC = 4f,
-            waterDrainPerSec = 0.95f,
-            seedItemId = ItemId.RANDOM_SEED_BAG,
-        )
-        val PUMPKIN_SPEC = CropSeasonSpec(
-            cropLabel = "Pumpkin",
-            optimalSeasons = setOf(CddaSeason.SUMMER, CddaSeason.AUTUMN),
-            marginalSeasons = setOf(CddaSeason.SPRING),
-            minSafeTempC = 2f,
-            waterDrainPerSec = 0.80f,
-            seedItemId = ItemId.RANDOM_SEED_BAG,
-        )
+        val WHEAT_SPEC = CropVariant.WHEAT.toSpec()
+        val MELON_SPEC = CropVariant.MELON.toSpec()
+        val PUMPKIN_SPEC = CropVariant.PUMPKIN.toSpec()
 
         fun specForBlock(blockId: Byte): CropSeasonSpec? = when (blockId) {
             BlockId.WHEAT_0, BlockId.WHEAT_1, BlockId.WHEAT_2, BlockId.WHEAT_3 -> WHEAT_SPEC
@@ -118,6 +143,24 @@ class CddaAgricultureManager {
             else -> 1.0f
         }
 
+        /** Growth speed multiplier from soil fertility tier [0..3]. */
+        fun fertilityGrowthMultiplier(tier: Int): Float = when (tier.coerceIn(0, MAX_FERTILITY_TIER)) {
+            0 -> 1.0f
+            1 -> 1.35f
+            2 -> 1.75f
+            else -> 2.20f
+        }
+
+        /** Harvest bonus count granted by soil fertility tier [0..3]. */
+        fun fertilityYieldBonus(tier: Int): Int = tier.coerceIn(0, MAX_FERTILITY_TIER)
+
+        /** Number of row tiles tilled in a single swing by tool item ID (Steel Plow tills 3-tile strips). */
+        fun tillStripCountForTool(itemId: Int): Int = when (itemId) {
+            ItemId.STEEL_PLOW -> 3
+            ItemId.DIGGING_STICK -> 1
+            else -> 1
+        }
+
         /**
          * Updates moisture & frost damage for a single tick and returns true if the crop withered
          * from cumulative frost damage (>= 100%).
@@ -135,8 +178,8 @@ class CddaAgricultureManager {
         ): Boolean {
             if (dt <= 0f) return false
 
-            // Moisture update
-            val drainBase = spec?.waterDrainPerSec ?: BASE_DRY_DRAIN_PER_SEC
+            val effectiveSpec = plot.cropVariant?.toSpec() ?: spec
+            val drainBase = effectiveSpec?.waterDrainPerSec ?: BASE_DRY_DRAIN_PER_SEC
             val drainMult = if (isHeatwave) HEATWAVE_DRAIN_MULT else 1.0f
             when {
                 isRaining && !isSheltered -> plot.moisture = (plot.moisture + RAIN_REFILL_PER_SEC * dt).coerceAtMost(MAX_MOISTURE)
@@ -144,15 +187,13 @@ class CddaAgricultureManager {
                 else -> plot.moisture = (plot.moisture - drainBase * drainMult * dt).coerceIn(0f, MAX_MOISTURE)
             }
 
-            // Frost update
-            if (spec == null) {
+            if (effectiveSpec == null) {
                 plot.frostDamage = (plot.frostDamage - 8f * dt).coerceAtLeast(0f)
                 return false
             }
             val protected = isSheltered || nearHeatSource
-            val belowSafe = spec.minSafeTempC - ambientTempC
+            val belowSafe = effectiveSpec.minSafeTempC - ambientTempC
             if (belowSafe > 0f && !protected) {
-                // +2.0/s just below freezing, scaling up to +7.5/s in deep winter snaps
                 val rate = (1.5f + belowSafe * 0.55f).coerceIn(1.5f, 7.5f)
                 plot.frostDamage = (plot.frostDamage + rate * dt).coerceAtMost(MAX_FROST)
                 return plot.frostDamage >= MAX_FROST
@@ -184,6 +225,21 @@ class CddaAgricultureManager {
         return p
     }
 
+    /** Applies compost (+1) or niter (+2) fertilizer to raise soil fertility up to tier 3. */
+    fun applyFertilizer(x: Int, y: Int, z: Int, tierBoost: Int): CropPlotState? {
+        if (tierBoost <= 0) return null
+        val p = getOrCreate(x, y, z)
+        if (p.fertilityTier >= MAX_FERTILITY_TIER) return null
+        p.fertilityTier = (p.fertilityTier + tierBoost).coerceAtMost(MAX_FERTILITY_TIER)
+        return p
+    }
+
+    fun setCropVariant(x: Int, y: Int, z: Int, variant: CropVariant): CropPlotState {
+        val p = getOrCreate(x, y, z)
+        p.cropVariant = variant
+        return p
+    }
+
     fun removePlot(x: Int, y: Int, z: Int) {
         plots.remove(ContainerCoord(x, y, z))
     }
@@ -193,7 +249,8 @@ class CddaAgricultureManager {
     fun allEntries(): Set<Map.Entry<ContainerCoord, CropPlotState>> = plots.entries
 
     fun serialize(): String = plots.entries.joinToString(",") { (c, s) ->
-        "${c.x}:${c.y}:${c.z}:${s.moisture.roundToInt()}:${s.frostDamage.roundToInt()}"
+        val varOrd = s.cropVariant?.ordinal ?: -1
+        "${c.x}:${c.y}:${c.z}:${s.moisture.roundToInt()}:${s.frostDamage.roundToInt()}:${s.fertilityTier}:$varOrd"
     }
 
     fun deserialize(encoded: String?) {
@@ -207,7 +264,10 @@ class CddaAgricultureManager {
             val z = t[2].toIntOrNull() ?: continue
             val m = (t[3].toIntOrNull() ?: 65).toFloat().coerceIn(0f, MAX_MOISTURE)
             val f = (t[4].toIntOrNull() ?: 0).toFloat().coerceIn(0f, MAX_FROST)
-            plots[ContainerCoord(x, y, z)] = CropPlotState(m, f)
+            val fert = t.getOrNull(5)?.toIntOrNull()?.coerceIn(0, MAX_FERTILITY_TIER) ?: 0
+            val varOrd = t.getOrNull(6)?.toIntOrNull() ?: -1
+            val variant = if (varOrd >= 0) CropVariant.fromOrdinalOrNull(varOrd) else null
+            plots[ContainerCoord(x, y, z)] = CropPlotState(m, f, fert, variant)
         }
     }
 }

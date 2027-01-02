@@ -6,6 +6,7 @@ import kotlin.math.roundToInt
 enum class FluidDomain(val label: String) {
     POTABLE_CLASS("Drinkable"),
     FUEL_CLASS("Fuel"),
+    CHEMICAL_CLASS("Chemical"),
 }
 
 /**
@@ -19,12 +20,26 @@ enum class FluidKind(
     val domain: FluidDomain,
     val isPotable: Boolean,
     val accentHex: Long,
+    val freezeTempC: Float = 0f,
+    val boilTempC: Float = 100f,
+    val isFlammable: Boolean = false,
+    val isCorrosive: Boolean = false,
+    val viscosity: Float = 1.0f, // higher spreads slower
 ) {
-    CLEAN_WATER(0, "Clean Water", "Clean", FluidDomain.POTABLE_CLASS, isPotable = true, accentHex = 0xFF38BDF8),
-    MURKY_WATER(1, "Murky Water", "Murky", FluidDomain.POTABLE_CLASS, isPotable = false, accentHex = 0xFF84CC16),
-    HERBAL_TEA(2, "Herbal Tea", "Tea", FluidDomain.POTABLE_CLASS, isPotable = true, accentHex = 0xFF34D399),
-    GASOLINE(3, "Gasoline", "Gas", FluidDomain.FUEL_CLASS, isPotable = false, accentHex = 0xFFF59E0B),
-    LAMP_OIL(4, "Lamp Oil", "Oil", FluidDomain.FUEL_CLASS, isPotable = false, accentHex = 0xFFFBBF24),
+    CLEAN_WATER(0, "Clean Water", "Clean", FluidDomain.POTABLE_CLASS, isPotable = true, accentHex = 0xFF38BDF8, freezeTempC = 0f, boilTempC = 100f),
+    MURKY_WATER(1, "Murky Water", "Murky", FluidDomain.POTABLE_CLASS, isPotable = false, accentHex = 0xFF84CC16, freezeTempC = 0f, boilTempC = 100f),
+    HERBAL_TEA(2, "Herbal Tea", "Tea", FluidDomain.POTABLE_CLASS, isPotable = true, accentHex = 0xFF34D399, freezeTempC = -1f, boilTempC = 100f),
+    GASOLINE(3, "Gasoline", "Gas", FluidDomain.FUEL_CLASS, isPotable = false, accentHex = 0xFFF59E0B, freezeTempC = -40f, boilTempC = 85f, isFlammable = true, viscosity = 0.85f),
+    LAMP_OIL(4, "Lamp Oil", "Oil", FluidDomain.FUEL_CLASS, isPotable = false, accentHex = 0xFFFBBF24, freezeTempC = -18f, boilTempC = 180f, isFlammable = true, viscosity = 1.4f),
+    ACID(5, "Acid", "Acid", FluidDomain.CHEMICAL_CLASS, isPotable = false, accentHex = 0xFFA3E635, freezeTempC = -25f, boilTempC = 105f, isCorrosive = true, viscosity = 1.1f),
+    BLEACH(6, "Bleach", "Bleach", FluidDomain.CHEMICAL_CLASS, isPotable = false, accentHex = 0xFFE2E8F0, freezeTempC = -12f, boilTempC = 101f),
+    AMMONIA(7, "Ammonia", "Ammonia", FluidDomain.CHEMICAL_CLASS, isPotable = false, accentHex = 0xFF93C5FD, freezeTempC = -30f, boilTempC = 78f),
+    ALCOHOL(8, "Alcohol", "Alc", FluidDomain.CHEMICAL_CLASS, isPotable = false, accentHex = 0xFFFDE68A, freezeTempC = -114f, boilTempC = 78f, isFlammable = true, viscosity = 0.9f),
+    SOLVENT(9, "Solvent", "Solv", FluidDomain.CHEMICAL_CLASS, isPotable = false, accentHex = 0xFFC084FC, freezeTempC = -65f, boilTempC = 80f, isFlammable = true, viscosity = 0.8f),
+    BLOOD(10, "Blood", "Blood", FluidDomain.CHEMICAL_CLASS, isPotable = false, accentHex = 0xFFDC2626, freezeTempC = -2f, boilTempC = 100f, viscosity = 1.5f),
+    LIQUID_FAT(11, "Liquid Fat", "Fat", FluidDomain.FUEL_CLASS, isPotable = false, accentHex = 0xFFFCD34D, freezeTempC = 18f, boilTempC = 220f, isFlammable = true, viscosity = 2.0f),
+    BARK_TANNIN(12, "Bark Tannin", "Tannin", FluidDomain.CHEMICAL_CLASS, isPotable = false, accentHex = 0xFF92400E, freezeTempC = -2f, boilTempC = 100f, viscosity = 1.2f),
+    MILK(13, "Fresh Milk", "Milk", FluidDomain.POTABLE_CLASS, isPotable = true, accentHex = 0xFFFAF5FF, freezeTempC = -1f, boilTempC = 100f, viscosity = 1.15f),
     ;
 
     companion object {
@@ -168,6 +183,15 @@ object CddaLiquidSystem {
         LiquidVesselSpec(ItemId.WATER_BOTTLE, maxCharges = 1, domain = FluidDomain.POTABLE_CLASS, isDiscreteBottle = true, fixedFluid = FluidKind.CLEAN_WATER),
         LiquidVesselSpec(ItemId.MURKY_WATER, maxCharges = 1, domain = FluidDomain.POTABLE_CLASS, isDiscreteBottle = true, fixedFluid = FluidKind.MURKY_WATER),
         LiquidVesselSpec(ItemId.HERBAL_TEA, maxCharges = 1, domain = FluidDomain.POTABLE_CLASS, isDiscreteBottle = true, fixedFluid = FluidKind.HERBAL_TEA),
+        LiquidVesselSpec(ItemId.MILK_BOTTLE, maxCharges = 1, domain = FluidDomain.POTABLE_CLASS, isDiscreteBottle = true, fixedFluid = FluidKind.MILK),
+        LiquidVesselSpec(ItemId.CHEMICAL_CAN, maxCharges = 8, domain = FluidDomain.CHEMICAL_CLASS, isDiscreteBottle = false),
+        LiquidVesselSpec(ItemId.ACID_BOTTLE, maxCharges = 1, domain = FluidDomain.CHEMICAL_CLASS, isDiscreteBottle = true, fixedFluid = FluidKind.ACID),
+        LiquidVesselSpec(ItemId.BLEACH_BOTTLE, maxCharges = 1, domain = FluidDomain.CHEMICAL_CLASS, isDiscreteBottle = true, fixedFluid = FluidKind.BLEACH),
+        LiquidVesselSpec(ItemId.AMMONIA_BOTTLE, maxCharges = 1, domain = FluidDomain.CHEMICAL_CLASS, isDiscreteBottle = true, fixedFluid = FluidKind.AMMONIA),
+        LiquidVesselSpec(ItemId.ALCOHOL_BOTTLE, maxCharges = 1, domain = FluidDomain.CHEMICAL_CLASS, isDiscreteBottle = true, fixedFluid = FluidKind.ALCOHOL),
+        LiquidVesselSpec(ItemId.SOLVENT_BOTTLE, maxCharges = 1, domain = FluidDomain.CHEMICAL_CLASS, isDiscreteBottle = true, fixedFluid = FluidKind.SOLVENT),
+        LiquidVesselSpec(ItemId.BLOOD_VIAL, maxCharges = 1, domain = FluidDomain.CHEMICAL_CLASS, isDiscreteBottle = true, fixedFluid = FluidKind.BLOOD),
+        LiquidVesselSpec(ItemId.BARK_TANNIN_JUG, maxCharges = 1, domain = FluidDomain.CHEMICAL_CLASS, isDiscreteBottle = true, fixedFluid = FluidKind.BARK_TANNIN),
     ).associateBy { it.itemId }
 
     fun specFor(itemId: Int): LiquidVesselSpec? = specs[itemId]
@@ -242,7 +266,80 @@ object CddaLiquidSystem {
         FluidKind.CLEAN_WATER -> ItemId.WATER_BOTTLE
         FluidKind.MURKY_WATER -> ItemId.MURKY_WATER
         FluidKind.HERBAL_TEA -> ItemId.HERBAL_TEA
-        FluidKind.GASOLINE, FluidKind.LAMP_OIL -> null
+        FluidKind.MILK -> ItemId.MILK_BOTTLE
+        FluidKind.ACID -> ItemId.ACID_BOTTLE
+        FluidKind.BLEACH -> ItemId.BLEACH_BOTTLE
+        FluidKind.AMMONIA -> ItemId.AMMONIA_BOTTLE
+        FluidKind.ALCOHOL -> ItemId.ALCOHOL_BOTTLE
+        FluidKind.SOLVENT -> ItemId.SOLVENT_BOTTLE
+        FluidKind.BLOOD -> ItemId.BLOOD_VIAL
+        FluidKind.BARK_TANNIN -> ItemId.BARK_TANNIN_JUG
+        FluidKind.GASOLINE, FluidKind.LAMP_OIL, FluidKind.LIQUID_FAT -> null
+    }
+
+    /**
+     * Draws up to [maxCharges] from [slotIndex] for pouring onto the world floor.
+     * Returns `(fluid, pouredCharges)` or null if empty / not a fluid container.
+     */
+    fun drawFluidForPour(slots: Array<InventorySlot>, slotIndex: Int, maxCharges: Int = 2): Pair<FluidKind, Int>? {
+        if (slotIndex !in 0 until PACK_LIMIT) return null
+        val s = slots[slotIndex]
+        val st = inspectSlot(s) ?: return null
+        val fluid = st.fluid ?: return null
+        val spec = specs[s.itemId] ?: return null
+        if (st.charges <= 0) return null
+        if (st.isDiscreteBottle) {
+            val rem = s.count - 1
+            if (rem <= 0) {
+                slots[slotIndex] = InventorySlot(ItemId.EMPTY_BOTTLE, 1)
+            } else {
+                slots[slotIndex] = s.copy(count = rem)
+                InventoryOps.addItem(slots, ItemId.EMPTY_BOTTLE, 1)
+            }
+            return fluid to 1
+        }
+        val take = minOf(maxCharges.coerceAtLeast(1), st.charges)
+        val next = st.charges - take
+        slots[slotIndex] = if (s.count > 1) {
+            val freeIdx = (0 until PACK_LIMIT).firstOrNull { slots[it].isEmpty } ?: return null
+            slots[freeIdx] = InventorySlot(s.itemId, 1, durability = packDurability(spec, fluid, next))
+            s.copy(count = s.count - 1)
+        } else {
+            s.copy(durability = packDurability(spec, fluid, next))
+        }
+        return fluid to take
+    }
+
+    /** Deposits scooped world fluid back into a matching multi-charge vessel or empty bottle. Returns stored charges. */
+    fun depositScoopedFluid(slots: Array<InventorySlot>, fluid: FluidKind, charges: Int): Int {
+        var rem = charges.coerceAtLeast(0)
+        // 1) Multi-charge vessel with matching domain and empty or same fluid
+        for (i in 0 until PACK_LIMIT) {
+            if (rem <= 0) break
+            val s = slots[i]
+            val spec = specs[s.itemId] ?: continue
+            if (spec.isDiscreteBottle || spec.domain != fluid.domain) continue
+            val st = inspectSlot(s) ?: continue
+            if (!st.isEmpty && st.fluid != fluid) continue
+            if (st.room <= 0) continue
+            val put = minOf(rem, st.room)
+            slots[i] = s.copy(durability = packDurability(spec, fluid, st.charges + put))
+            rem -= put
+        }
+        // 2) Discrete Empty Bottle if bottleable
+        val bottleId = discreteBottleItemFor(fluid)
+        if (bottleId != null && rem > 0) {
+            for (i in 0 until PACK_LIMIT) {
+                if (rem <= 0) break
+                val s = slots[i]
+                if (s.itemId != ItemId.EMPTY_BOTTLE || s.count <= 0) continue
+                val left = s.count - 1
+                slots[i] = if (left <= 0) InventorySlot(bottleId, 1) else s.copy(count = left)
+                if (left > 0) InventoryOps.addItem(slots, bottleId, 1)
+                rem -= 1
+            }
+        }
+        return charges - rem
     }
 
     /** Checks whether fluid in [fromSlot] can be poured into [toSlot]. Returns null if allowed or error reason if blocked. */

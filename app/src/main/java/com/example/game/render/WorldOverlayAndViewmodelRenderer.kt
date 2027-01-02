@@ -39,11 +39,16 @@ internal class WorldOverlayAndViewmodelRenderer(
         .order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val weatherLinesBuf: FloatBuffer = ByteBuffer.allocateDirect(MAX_WEATHER_STREAKS * 2 * 3 * 4)
         .order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private val puddleQuadBuf: FloatBuffer = ByteBuffer.allocateDirect(6 * 3 * 4)
+        .order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private val cableLineBuf: FloatBuffer = ByteBuffer.allocateDirect(MAX_CABLE_LINES * 2 * 3 * 4)
+        .order(ByteOrder.nativeOrder()).asFloatBuffer()
     private var projectileTrailFade = 0f
     private var lastOverlayWorldTime = 0f
 
     companion object {
         private const val MAX_WEATHER_STREAKS = 180
+        private const val MAX_CABLE_LINES = 48
     }
 
     fun drawOverlays() {
@@ -169,6 +174,84 @@ internal class WorldOverlayAndViewmodelRenderer(
                 GLES30.glLineWidth(2.5f)
                 GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, wireCubeBuf)
                 GLES30.glDrawArrays(GLES30.GL_LINES, 0, 24)
+            }
+        }
+
+        // Physical fluid puddles / ice sheets / boiling pools (color-tinted flat quads, zero per-frame allocations)
+        if (!sim.input.inTitleDiorama && sim.worldMode == WorldMode.TIME_FREEZE_DEBUG && sim.cddaPhysicalFluids.cells.isNotEmpty()) {
+            val px = sim.playerX
+            val py = sim.playerY
+            val pz = sim.playerZ
+            val maxDistSq = 28f * 28f
+            GLES30.glEnable(GLES30.GL_BLEND)
+            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+            GLES30.glDepthMask(false)
+            puddleQuadBuf.position(0)
+            puddleQuadBuf.put(0f).put(0.032f).put(0f)
+            puddleQuadBuf.put(1f).put(0.032f).put(0f)
+            puddleQuadBuf.put(1f).put(0.032f).put(1f)
+            puddleQuadBuf.put(0f).put(0.032f).put(0f)
+            puddleQuadBuf.put(1f).put(0.032f).put(1f)
+            puddleQuadBuf.put(0f).put(0.032f).put(1f)
+            puddleQuadBuf.position(0)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, puddleQuadBuf)
+            var drawn = 0
+            for (c in sim.cddaPhysicalFluids.cells.values) {
+                if (drawn >= 96) break
+                val dx = (c.x + 0.5f) - px
+                val dy = (c.y + 0.1f) - py
+                val dz = (c.z + 0.5f) - pz
+                if (dx * dx + dy * dy + dz * dz > maxDistSq) continue
+                val hex = c.kind.accentHex.toInt()
+                var r = ((hex ushr 16) and 0xFF) / 255f
+                var g = ((hex ushr 8) and 0xFF) / 255f
+                var b = (hex and 0xFF) / 255f
+                val a = when (c.phase) {
+                    com.example.game.core.FluidPhase.FROZEN -> {
+                        r = r * 0.55f + 0.42f
+                        g = g * 0.55f + 0.44f
+                        b = b * 0.55f + 0.45f
+                        0.80f
+                    }
+                    com.example.game.core.FluidPhase.BOILING -> {
+                        r = minOf(1f, r + 0.18f)
+                        g = minOf(1f, g + 0.18f)
+                        b = minOf(1f, b + 0.18f)
+                        0.72f
+                    }
+                    else -> (0.34f + c.depth * 0.11f).coerceAtMost(0.76f)
+                }
+                Matrix.setIdentityM(host.modelMatrix, 0)
+                Matrix.translateM(host.modelMatrix, 0, c.x.toFloat(), c.y.toFloat(), c.z.toFloat())
+                Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+                GLES30.glUniformMatrix4fv(host.uColMvp, 1, false, host.mvpMatrix, 0)
+                GLES30.glUniform4f(host.uColColor, r, g, b, a)
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
+                drawn++
+            }
+            GLES30.glDepthMask(true)
+            GLES30.glDisable(GLES30.GL_BLEND)
+        }
+
+        // Physical Power Grid extension cables bridging distant nodes
+        if (!sim.input.inTitleDiorama && sim.worldMode == WorldMode.TIME_FREEZE_DEBUG && sim.cddaPowerGrid.allCableLinks().isNotEmpty()) {
+            cableLineBuf.clear()
+            var count = 0
+            for (link in sim.cddaPowerGrid.allCableLinks()) {
+                if (count >= MAX_CABLE_LINES) break
+                cableLineBuf.put(link.a.x + 0.5f).put(link.a.y + 0.55f).put(link.a.z + 0.5f)
+                cableLineBuf.put(link.b.x + 0.5f).put(link.b.y + 0.55f).put(link.b.z + 0.5f)
+                count++
+            }
+            if (count > 0) {
+                cableLineBuf.flip()
+                Matrix.setIdentityM(host.modelMatrix, 0)
+                Matrix.multiplyMM(host.mvpMatrix, 0, host.vpMatrix, 0, host.modelMatrix, 0)
+                GLES30.glUniformMatrix4fv(host.uColMvp, 1, false, host.mvpMatrix, 0)
+                GLES30.glUniform4f(host.uColColor, 0.98f, 0.72f, 0.14f, 0.92f)
+                GLES30.glLineWidth(3.0f)
+                GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, cableLineBuf)
+                GLES30.glDrawArrays(GLES30.GL_LINES, 0, count * 2)
             }
         }
 

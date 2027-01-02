@@ -289,8 +289,9 @@ internal class PlayerPhysicsSystem(private val sim: GameSimulation) {
         val ladderMoveScale = if (isCdda && onLadder) 0.52f else 1.0f
         val haulingScale = if (isCdda && sim.cddaButchery.isDragging()) 0.56f else 1.0f
         val grabScale = if (isCdda) sim.furnitureSystem.furnitureMoveSpeedScale() else 1.0f
-        val targetVx = if (climbingFenceNow) 0f else (fwdX * my + rightX * mx) * moveSpeed * ladderMoveScale * haulingScale * grabScale
-        val targetVz = if (climbingFenceNow) 0f else (fwdZ * my + rightZ * mx) * moveSpeed * ladderMoveScale * haulingScale * grabScale
+        val mountScale = if (isCdda) sim.cddaLivestock.rideSpeedMultiplier() else 1.0f
+        val targetVx = if (climbingFenceNow) 0f else (fwdX * my + rightX * mx) * moveSpeed * ladderMoveScale * haulingScale * grabScale * mountScale
+        val targetVz = if (climbingFenceNow) 0f else (fwdZ * my + rightZ * mx) * moveSpeed * ladderMoveScale * haulingScale * grabScale * mountScale
         val accel = when {
             sim.inWaterNow -> 6.5f
             onLadder -> 14f

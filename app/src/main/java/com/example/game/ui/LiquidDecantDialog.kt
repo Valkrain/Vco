@@ -51,6 +51,7 @@ internal fun LiquidDecantDialog(
     fromSlotIndex: Int,
     slots: List<InventorySlot>,
     onPourInto: (Int) -> Unit,
+    onPourToFloor: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val fromSlot = slots.getOrNull(fromSlotIndex)
@@ -159,6 +160,21 @@ internal fun LiquidDecantDialog(
                             }
                         }
                     }
+                }
+            }
+            if (onPourToFloor != null) {
+                Button(
+                    onClick = onPourToFloor,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF0E7490),
+                        contentColor = CrispIvory,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_decant_pour_floor"),
+                ) {
+                    Text("Pour On Floor", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
             }
             Button(

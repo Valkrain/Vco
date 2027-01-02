@@ -242,12 +242,15 @@ internal class CddaTier3BHandler(private val sim: GameSimulation) {
             return
         }
         val bid = sim.world.getBlock(x, y, z)
-        if (!BlockId.isCddaTrap(bid)) return
         val rec = sim.cddaTraps.trapAt(x, y, z)
+        if (!BlockId.isCddaTrap(bid) && rec == null) return
         if (reset) {
             if (sim.cddaTraps.resetTrap(x, y, z)) {
                 sim.audio.playLeverClick()
                 sim.showToast("${rec?.kind?.label ?: "Trap"} re-armed.", 0xFF34D399)
+            } else if (rec?.kind?.requiresReload == true && rec.loadedAmmo <= 0) {
+                sim.showToast("Reload ${rec.kind.label} before arming.", 0xFFF59E0B)
+                return
             } else {
                 val kind = CddaTrapKind.fromBlockId(bid) ?: return
                 sim.cddaTraps.recordPlaced(x, y, z, kind, playerPlaced = true)
@@ -257,15 +260,93 @@ internal class CddaTier3BHandler(private val sim: GameSimulation) {
         } else {
             sim.cddaTraps.disarmTrap(x, y, z)
             val dropId = rec?.kind?.itemId ?: BlockRegistry.get(bid).dropItemId
-            sim.world.setBlock(x, y, z, BlockId.AIR)
+            if (rec?.kind != CddaTrapKind.ELECTRIC_FENCE) {
+                sim.world.setBlock(x, y, z, BlockId.AIR)
+            }
             if (dropId > 0) {
                 sim.spawnLootDrop(x + 0.5f, y + 0.35f, z + 0.5f, dropId, 1)
             }
             sim.audio.playLeverClick()
-            sim.showToast("Disarmed ${BlockRegistry.get(bid).name}.", 0xFF94A3B8)
+            sim.showToast("Disarmed ${rec?.kind?.label ?: BlockRegistry.get(bid).name}.", 0xFF94A3B8)
         }
         sim.saveDirty = true
         sim.pushHudSnapshot()
+    }
+
+    fun handleReloadTrap(x: Int, y: Int, z: Int) {
+        if (sim.worldMode != WorldMode.TIME_FREEZE_DEBUG) return
+        if (!sim.world.inBounds(x, y, z)) return
+        if (!sim.isBlockWithinCloseReach(x, y, z)) {
+            sim.notifyTooFarToInteract("Move closer to the trap")
+            return
+        }
+        val rec = sim.cddaTraps.trapAt(x, y, z) ?: return
+        val kind = rec.kind
+        if (!kind.requiresReload) return
+        val space = (kind.maxAmmo - rec.loadedAmmo).coerceAtLeast(0)
+        if (space <= 0) {
+            sim.showToast("${kind.label} is already fully loaded.", 0xFF94A3B8)
+            return
+        }
+        if (kind.isFluidTrap) {
+            val acidIdx = sim.slots.indexOfFirst { it.itemId == ItemId.ACID_BOTTLE && it.count > 0 }
+            val alcoholIdx = sim.slots.indexOfFirst { it.itemId == ItemId.ALCOHOL_BOTTLE && it.count > 0 }
+            val fuelIdx = sim.slots.indexOfFirst { it.itemId == ItemId.FUEL_CAN && it.count > 0 }
+            val payload: com.example.game.core.FluidKind
+            val consumed: Boolean
+            when {
+                acidIdx >= 0 -> {
+                    consumeSlotOne(acidIdx)
+                    payload = com.example.game.core.FluidKind.ACID
+                    consumed = true
+                }
+                alcoholIdx >= 0 -> {
+                    consumeSlotOne(alcoholIdx)
+                    payload = com.example.game.core.FluidKind.ALCOHOL
+                    consumed = true
+                }
+                fuelIdx >= 0 -> {
+                    val draw = com.example.game.core.CddaLiquidSystem.drawFuelForGenerator(sim.slots, requestedCharges = 1)
+                    if (!draw.succeeded) {
+                        consumeSlotOne(fuelIdx)
+                    }
+                    payload = com.example.game.core.FluidKind.GASOLINE
+                    consumed = true
+                }
+                else -> {
+                    payload = com.example.game.core.FluidKind.ACID
+                    consumed = false
+                }
+            }
+            if (!consumed) {
+                sim.showToast("Need Acid Bottle, Strong Alcohol, or Fuel Can to reload.", 0xFFF59E0B)
+                return
+            }
+            if (sim.cddaTraps.reloadTrap(x, y, z, 1, fluid = payload)) {
+                sim.audio.playPlace()
+                sim.showToast("Loaded ${payload.label} into ${kind.label}.", 0xFF34D399)
+                sim.saveDirty = true
+                sim.pushHudSnapshot()
+            }
+            return
+        }
+        val ammoIdx = sim.slots.indexOfFirst { it.itemId == kind.ammoItemId && it.count > 0 }
+        if (ammoIdx < 0) {
+            val ammoName = com.example.game.core.ItemRegistry.get(kind.ammoItemId)?.name ?: "ammo"
+            sim.showToast("Need $ammoName to reload ${kind.label}.", 0xFFF59E0B)
+            return
+        }
+        val avail = sim.slots[ammoIdx].count
+        val loadCount = minOf(space, avail)
+        val slot = sim.slots[ammoIdx]
+        val left = slot.count - loadCount
+        sim.slots[ammoIdx] = if (left <= 0) InventorySlot() else slot.copy(count = left)
+        if (sim.cddaTraps.reloadTrap(x, y, z, loadCount)) {
+            sim.audio.playLeverClick()
+            sim.showToast("Reloaded ${kind.label} (+$loadCount).", 0xFF34D399)
+            sim.saveDirty = true
+            sim.pushHudSnapshot()
+        }
     }
 
     fun handleRefuelGenerator(x: Int, y: Int, z: Int) {

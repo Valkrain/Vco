@@ -1478,6 +1478,8 @@ class WorldSaveRepository(private val dao: WorldSaveDao) {
             martialArtsBlob = runtime.martialArtsBlob,
             hazardBlob = runtime.hazardBlob,
             weakpointsBlob = runtime.weakpointsBlob,
+            physicalFluidsBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "FLUIDS").orEmpty(),
+            powerCablesBlob = CddaLockSystem.extractMetaSection(m.skillsBlob, "CABLES").orEmpty(),
         )
         val slotArray = Array(InventoryOps.TOTAL_SLOTS) { InventorySlot() }
         for ((idx, sl) in runtime.slots) {

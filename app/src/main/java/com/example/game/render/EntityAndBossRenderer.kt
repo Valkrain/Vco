@@ -221,6 +221,7 @@ internal class EntityAndBossRenderer(
                 sim.wildHygieneHandler.wildCorpses,
             )
             CddaExpansionWorldRenderer.drawWorldEntities(host, sim)
+            CddaLivestockRenderer.drawAll(host, sim)
         }
 
         // Articulated Third-Person Player Rig

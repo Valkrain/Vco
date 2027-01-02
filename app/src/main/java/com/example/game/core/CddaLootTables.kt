@@ -236,6 +236,12 @@ object CddaLootTables {
             PoolEntry(ItemId.TOOLBOX, 1, 1, 7),
             PoolEntry(ItemId.AMMO_CAN, 1, 1, 5),
             PoolEntry(ItemId.CARDBOARD_BOX, 1, 1, 8),
+            PoolEntry(ItemId.SOLVENT_BOTTLE, 1, 2, 8),
+            PoolEntry(ItemId.ACID_BOTTLE, 1, 1, 5),
+            PoolEntry(ItemId.CHEMICAL_CAN, 1, 1, 5),
+            PoolEntry(ItemId.ITEM_EXTENSION_CABLE, 1, 2, 9),
+            PoolEntry(ItemId.ITEM_CROSSBOW_TRAP, 1, 1, 4),
+            PoolEntry(ItemId.TETHER_ROPE, 1, 1, 6),
         )
         BlockId.STORE_SHELF -> listOf(
             PoolEntry(ItemId.CANNED_FOOD, 1, 3, 22),
@@ -296,6 +302,10 @@ object CddaLootTables {
             PoolEntry(ItemId.BEER_CAN, 1, 3, 11),
             PoolEntry(ItemId.WHISKEY_BOTTLE, 1, 2, 7),
             PoolEntry(ItemId.CODEINE_TABS, 1, 2, 5),
+            PoolEntry(ItemId.BLEACH_BOTTLE, 1, 2, 8),
+            PoolEntry(ItemId.AMMONIA_BOTTLE, 1, 2, 8),
+            PoolEntry(ItemId.ALCOHOL_BOTTLE, 1, 2, 7),
+            PoolEntry(ItemId.MILK_BOTTLE, 1, 1, 5),
         )
         BlockId.METAL_LOCKER -> listOf(
             PoolEntry(ItemId.AMMO_9MM, 6, 14, 16),
@@ -330,6 +340,9 @@ object CddaLootTables {
             PoolEntry(ItemId.KEVLAR_PLATE, 1, 2, 8),
             PoolEntry(ItemId.STEEL_HELMET, 1, 1, 6),
             PoolEntry(ItemId.METAL_CANTEEN, 1, 1, 8),
+            PoolEntry(ItemId.ITEM_LANDMINE, 1, 1, 4),
+            PoolEntry(ItemId.ITEM_SHOTGUN_TRAP, 1, 1, 4),
+            PoolEntry(ItemId.STEEL_BOLT, 4, 10, 7),
             PoolEntry(ItemId.SCREWDRIVER, 1, 1, 7),
             PoolEntry(ItemId.PISTOL_HOLSTER, 1, 1, 8),
             PoolEntry(ItemId.UTILITY_SHEATH, 1, 1, 8),
@@ -577,6 +590,15 @@ object CddaLootTables {
                 PoolEntry(ItemId.KINDLING, 1, 3, 12),
                 PoolEntry(ItemId.WATER_BOTTLE, 1, 2, 10),
                 PoolEntry(ItemId.DUCT_TAPE, 1, 1, 8),
+                PoolEntry(ItemId.ANIMAL_FEED, 2, 4, 14),
+                PoolEntry(ItemId.CHICKEN_EGG, 1, 3, 10),
+                PoolEntry(ItemId.TETHER_ROPE, 1, 1, 8),
+                PoolEntry(ItemId.CORN_SEEDS, 2, 4, 14),
+                PoolEntry(ItemId.SEED_POTATO, 2, 4, 14),
+                PoolEntry(ItemId.TOMATO_SEEDS, 2, 4, 12),
+                PoolEntry(ItemId.FLAX_SEEDS, 2, 4, 12),
+                PoolEntry(ItemId.HERB_SEEDS, 2, 3, 10),
+                PoolEntry(ItemId.FERTILIZER_COMPOST, 1, 3, 12),
             )
             UrbanDistrict.FIELD -> listOf(
                 PoolEntry(ItemId.KINDLING, 2, 4, 20),
@@ -598,6 +620,10 @@ object CddaLootTables {
                 PoolEntry(ItemId.CROWBAR, 1, 1, 4),
                 PoolEntry(ItemId.METAL_CANTEEN, 1, 1, 6),
                 PoolEntry(ItemId.COOKING_POT, 1, 1, 5),
+                PoolEntry(ItemId.ANIMAL_FEED, 2, 5, 16),
+                PoolEntry(ItemId.HORSE_SADDLE, 1, 1, 4),
+                PoolEntry(ItemId.SADDLEBAGS, 1, 1, 5),
+                PoolEntry(ItemId.TETHER_ROPE, 1, 2, 10),
             )
             UrbanDistrict.WOODS -> listOf(
                 PoolEntry(ItemId.KINDLING, 2, 5, 22),
@@ -631,6 +657,8 @@ object CddaLootTables {
                 PoolEntry(ItemId.BROKEN_ELECTRONICS, 1, 1, 6),
                 PoolEntry(ItemId.MURKY_WATER, 1, 3, 14),
                 PoolEntry(ItemId.CORDAGE, 1, 2, 8),
+                PoolEntry(ItemId.WET_CLAY, 2, 5, 18),
+                PoolEntry(ItemId.HERB_SEEDS, 1, 3, 10),
             )
         }
     }

@@ -1274,23 +1274,67 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
                 BlockId.BEAR_TRAP,
                 BlockId.NAILBOARD_TRAP,
                 BlockId.CALTROPS,
-                BlockId.TRIPWIRE_ALARM -> {
-                    if (stepBlock == BlockId.TRIPWIRE_ALARM &&
+                BlockId.TRIPWIRE_ALARM,
+                BlockId.SPIKE_TRAP,
+                BlockId.CHAINLINK_FENCE -> {
+                    val isElectricFenceBlock = stepBlock == BlockId.CHAINLINK_FENCE
+                    val trapRec = sim.cddaTraps.trapAt(fx, fy, fz)
+                    if (isElectricFenceBlock && trapRec?.kind != com.example.game.core.CddaTrapKind.ELECTRIC_FENCE) {
+                        // Plain non-electrified fence
+                    } else if (stepBlock == BlockId.TRIPWIRE_ALARM &&
+                        trapRec?.kind == com.example.game.core.CddaTrapKind.TRIPWIRE_ALARM &&
                         com.example.game.core.ContainerCoord(fx, fy, fz) in sim.silencedAlarms
                     ) {
                         speed *= 0.85f
+                    } else if (trapRec?.kind == com.example.game.core.CddaTrapKind.ELECTRIC_FENCE) {
+                        if ((zombieTrapCooldowns[z.id] ?: 0f) <= 0f) {
+                            val shocked = sim.cddaPowerGrid.triggerElectricFenceShock(
+                                fx, fy, fz, sim.dayTime, sim.weatherState.solarMultiplier(),
+                            )
+                            if (shocked) {
+                                zombieTrapCooldowns[z.id] = 1.1f
+                                speed *= 0.35f
+                                z.vy = maxOf(z.vy, 2.0f)
+                                emitNoise(z.x, z.y, z.z, 10f)
+                                sim.audio.playHit(com.example.game.core.SoundKind.ORE)
+                                sim.spawnBlockParticles(z.x, z.y + 0.4f, z.z, TileId.SWATCH_DIAMOND, 6, 0.7f)
+                                val shockDmg = trapRec.kind.damage
+                                if (damageZombie(z, shockDmg, hitZone = com.example.game.core.LimbZone.TORSO)) return
+                            }
+                        }
                     } else {
                         val tr = sim.cddaTraps.triggerAt(fx, fy, fz)
                         if (tr != null) {
-                            speed *= if (tr.kind == com.example.game.core.CddaTrapKind.BEAR_TRAP) 0.22f else 0.50f
+                            speed *= if (tr.kind == com.example.game.core.CddaTrapKind.BEAR_TRAP || tr.kind == com.example.game.core.CddaTrapKind.SPIKED_PIT) 0.22f else 0.50f
                             zombieTrapCooldowns[z.id] = tr.slowSeconds.coerceAtLeast(0.6f)
                             emitNoise(z.x, z.y, z.z, tr.noiseRadius)
                             sim.audio.playHit(
-                                if (tr.kind == com.example.game.core.CddaTrapKind.TRIPWIRE_ALARM) com.example.game.core.SoundKind.ORE else com.example.game.core.SoundKind.WOOD,
+                                if (tr.kind == com.example.game.core.CddaTrapKind.TRIPWIRE_ALARM || tr.isExplosive) com.example.game.core.SoundKind.ORE else com.example.game.core.SoundKind.WOOD,
                             )
                             sim.showToast(tr.logMessage, if (tr.kind == com.example.game.core.CddaTrapKind.TRIPWIRE_ALARM) 0xFFF59E0B else 0xFFEF4444)
                             if (tr.consumed) {
                                 sim.world.setBlock(fx, fy, fz, BlockId.AIR)
+                            }
+                            if (tr.isExplosive) {
+                                sim.screenShake = maxOf(sim.screenShake, 0.45f)
+                                sim.spawnBlockParticles(fx + 0.5f, fy + 0.4f, fz + 0.5f, TileId.SWATCH_FIRE, 14, 0.9f)
+                                sim.farmingAndFireSystem.spawnSmokeCloud(fx + 0.5f, fy + 0.6f, fz + 0.5f, density = 0.85f, ttl = 6.0f)
+                                val blastR2 = 3.8f * 3.8f
+                                val nearby = zombies.filter { nz ->
+                                    nz.id != z.id && (nz.x - z.x) * (nz.x - z.x) + (nz.z - z.z) * (nz.z - z.z) <= blastR2
+                                }
+                                for (nz in nearby) {
+                                    damageZombie(nz, tr.damage * 0.55f, hitZone = com.example.game.core.LimbZone.TORSO)
+                                }
+                            }
+                            if (tr.fluidPayload != null) {
+                                val tempC = sim.weatherState.effectiveAirTempC(isSheltered = false, isUnderground = fy < 0, nearHeatSource = false)
+                                val fl = tr.fluidPayload
+                                sim.cddaPhysicalFluids.pourAt(fx, fy, fz, fl, amount = 4, ambientTempC = tempC)
+                                if (fl.isFlammable && sim.world.inBounds(fx, fy, fz)) {
+                                    sim.world.setBlock(fx, fy, fz, BlockId.FIRE)
+                                    sim.cddaFireAndSmoke.ignite(fx, fy, fz, BlockId.CAMPFIRE, durationSeconds = 9f)
+                                }
                             }
                             if (tr.damage > 0f) {
                                 val legZone = if (sim.rng.nextBoolean()) com.example.game.core.LimbZone.LEFT_LEG else com.example.game.core.LimbZone.RIGHT_LEG

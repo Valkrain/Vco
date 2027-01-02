@@ -23,11 +23,52 @@ enum class PowerNodeKind(
     MASTER_SWITCH(BlockId.MASTER_SWITCH, "Master Grid Switch", maxChargeKj = 0f, nominalWatts = 0f, isController = true),
     DARKNESS_SENSOR(BlockId.DARKNESS_SENSOR, "Darkness Sensor", maxChargeKj = 0f, nominalWatts = 0f, isController = true),
     MOTION_SENSOR(BlockId.MOTION_SENSOR, "Motion Sensor", maxChargeKj = 0f, nominalWatts = 0f, isController = true),
-    TIMER_RELAY(BlockId.TIMER_RELAY, "Timer Relay", maxChargeKj = 0f, nominalWatts = 0f, isController = true);
+    TIMER_RELAY(BlockId.TIMER_RELAY, "Timer Relay", maxChargeKj = 0f, nominalWatts = 0f, isController = true),
+    // Tier 3 Wave 1 appliances & electric fence (reuses existing block slots via coordinate-keyed node records)
+    ELECTRIC_OVEN(BlockId.POWERED_MINIFRIDGE, "Electric Oven", maxChargeKj = 0f, nominalWatts = -120f),
+    DEHYDRATOR(BlockId.POWERED_MINIFRIDGE, "Food Dehydrator", maxChargeKj = 0f, nominalWatts = -65f),
+    WATER_HEATER(BlockId.CHARGING_STATION, "Water Heater", maxChargeKj = 0f, nominalWatts = -110f),
+    WELDING_RIG(BlockId.AUTODOC_RIG, "Welding Rig", maxChargeKj = 0f, nominalWatts = -180f),
+    ELECTRIC_FENCE(BlockId.CHAINLINK_FENCE, "Electric Fence", maxChargeKj = 0f, nominalWatts = -40f);
 
     companion object {
-        fun fromBlockId(blockId: Byte): PowerNodeKind? = entries.firstOrNull { it.blockId == blockId }
+        fun fromBlockId(blockId: Byte): PowerNodeKind? = entries.firstOrNull {
+            it.blockId == blockId &&
+                it != ELECTRIC_OVEN && it != DEHYDRATOR && it != WATER_HEATER && it != WELDING_RIG && it != ELECTRIC_FENCE
+        }
         fun fromName(name: String): PowerNodeKind? = entries.firstOrNull { it.name == name }
+        fun fromPlaceItemId(itemId: Int): PowerNodeKind? = when (itemId) {
+            ItemId.ITEM_ELECTRIC_OVEN -> ELECTRIC_OVEN
+            ItemId.ITEM_DEHYDRATOR -> DEHYDRATOR
+            ItemId.ITEM_WATER_HEATER -> WATER_HEATER
+            ItemId.ITEM_WELDING_RIG -> WELDING_RIG
+            ItemId.ITEM_ELECTRIC_FENCE -> ELECTRIC_FENCE
+            else -> null
+        }
+    }
+}
+
+/** Explicit physical extension-cable edge bridging two power nodes across any distance up to [CddaPowerGridManager.MAX_CABLE_LENGTH]. */
+data class PowerCableLink(
+    val a: ContainerCoord,
+    val b: ContainerCoord,
+) {
+    fun normalized(): PowerCableLink =
+        if (compareCoords(a, b) <= 0) this else PowerCableLink(b, a)
+
+    fun connects(c: ContainerCoord): Boolean = a == c || b == c
+    fun other(c: ContainerCoord): ContainerCoord? = when (c) {
+        a -> b
+        b -> a
+        else -> null
+    }
+
+    companion object {
+        private fun compareCoords(p: ContainerCoord, q: ContainerCoord): Int {
+            if (p.x != q.x) return p.x - q.x
+            if (p.y != q.y) return p.y - q.y
+            return p.z - q.z
+        }
     }
 }
 
@@ -99,6 +140,14 @@ data class PowerClusterSnapshot(
     val masterOff: Boolean = false,
     val automationControlled: Boolean = false,
     val automationActive: Boolean = true,
+    val ovenCount: Int = 0,
+    val dehydratorCount: Int = 0,
+    val waterHeaterCount: Int = 0,
+    val weldingRigCount: Int = 0,
+    val electricFenceCount: Int = 0,
+    val cableLinkCount: Int = 0,
+    val isOverloaded: Boolean = false,
+    val estimatedRuntimeSeconds: Int = -1, // -1 = indefinite / charging
 ) {
     val chargeRatio: Float get() = if (maxKj > 0f) (storedKj / maxKj).coerceIn(0f, 1f) else 0f
 }
@@ -117,12 +166,15 @@ data class PowerGridTickReport(
 class CddaPowerGridManager {
     companion object {
         const val LINK_RADIUS = 10
+        const val MAX_CABLE_LENGTH = 28
+        const val MAX_CABLE_LINKS = 48
         const val MOTION_SENSOR_RADIUS = 8f
         const val MINIFRIDGE_SPOILAGE_MULTIPLIER = 0.12f
         const val GENERATOR_FUEL_BURN_PER_SEC = 0.18f
         const val DEFAULT_BUFFER_KJ = 60f
         const val THIRD_RAIL_MIN_SKILL_LEVEL = 3
         const val THIRD_RAIL_FOOT_Y_TOLERANCE = 0.25f
+        const val ELECTRIC_FENCE_ZAP_KJ = 8f
 
         /** Block Y coordinate containing an entity's feet with a small float-rounding bias. */
         fun thirdRailTileY(entityY: Float): Int = kotlin.math.floor(entityY + 0.02f).toInt()
@@ -154,8 +206,30 @@ class CddaPowerGridManager {
     }
 
     private val nodes = LinkedHashMap<ContainerCoord, PowerNodeState>()
+    private val cableLinks = LinkedHashSet<PowerCableLink>()
 
     fun all(): Collection<PowerNodeState> = nodes.values
+    fun allCableLinks(): Collection<PowerCableLink> = cableLinks
+
+    fun linkCable(a: ContainerCoord, b: ContainerCoord): Boolean {
+        if (a == b) return false
+        if (a !in nodes || b !in nodes) return false
+        val dx = abs(a.x - b.x)
+        val dy = abs(a.y - b.y)
+        val dz = abs(a.z - b.z)
+        if (dx > MAX_CABLE_LENGTH || dy > MAX_CABLE_LENGTH || dz > MAX_CABLE_LENGTH) return false
+        if (cableLinks.size >= MAX_CABLE_LINKS) return false
+        return cableLinks.add(PowerCableLink(a, b).normalized())
+    }
+
+    fun unlinkCablesAt(coord: ContainerCoord): Int {
+        val before = cableLinks.size
+        cableLinks.removeAll { it.connects(coord) }
+        return before - cableLinks.size
+    }
+
+    fun cableLinksFor(coord: ContainerCoord): List<PowerCableLink> =
+        cableLinks.filter { it.connects(coord) }
 
     fun placeNode(x: Int, y: Int, z: Int, kind: PowerNodeKind, initialFuel: Float = 0f): PowerNodeState {
         val node = PowerNodeState(
@@ -174,7 +248,11 @@ class CddaPowerGridManager {
         return node
     }
 
-    fun removeNode(x: Int, y: Int, z: Int): PowerNodeState? = nodes.remove(ContainerCoord(x, y, z))
+    fun removeNode(x: Int, y: Int, z: Int): PowerNodeState? {
+        val c = ContainerCoord(x, y, z)
+        cableLinks.removeAll { it.connects(c) }
+        return nodes.remove(c)
+    }
 
     fun nodeAt(x: Int, y: Int, z: Int): PowerNodeState? = nodes[ContainerCoord(x, y, z)]
 
@@ -256,6 +334,13 @@ class CddaPowerGridManager {
                     queue.add(other)
                 }
             }
+            for (link in cableLinks) {
+                val neighborCoord = link.other(cur.coord) ?: continue
+                if (neighborCoord in visited) continue
+                val neighbor = nodes[neighborCoord] ?: continue
+                visited.add(neighborCoord)
+                queue.add(neighbor)
+            }
         }
         return out
     }
@@ -309,6 +394,11 @@ class CddaPowerGridManager {
         var autodocs = 0
         var chargers = 0
         var worklights = 0
+        var ovens = 0
+        var dehydrators = 0
+        var waterHeaters = 0
+        var weldingRigs = 0
+        var electricFences = 0
 
         for (n in cluster) {
             when (n.kind) {
@@ -329,6 +419,11 @@ class CddaPowerGridManager {
                 PowerNodeKind.POWERED_MINIFRIDGE -> { fridges++; if (n.enabled && !masterOff && automationActive) load += -n.kind.nominalWatts }
                 PowerNodeKind.CHARGING_STATION -> { chargers++; if (n.enabled && !masterOff && automationActive) load += -n.kind.nominalWatts }
                 PowerNodeKind.AUTODOC_RIG -> { autodocs++; if (n.enabled && !masterOff && automationActive) load += -n.kind.nominalWatts }
+                PowerNodeKind.ELECTRIC_OVEN -> { ovens++; if (n.enabled && !masterOff && automationActive) load += -n.kind.nominalWatts }
+                PowerNodeKind.DEHYDRATOR -> { dehydrators++; if (n.enabled && !masterOff && automationActive) load += -n.kind.nominalWatts }
+                PowerNodeKind.WATER_HEATER -> { waterHeaters++; if (n.enabled && !masterOff && automationActive) load += -n.kind.nominalWatts }
+                PowerNodeKind.WELDING_RIG -> { weldingRigs++; if (n.enabled && !masterOff && automationActive) load += -n.kind.nominalWatts }
+                PowerNodeKind.ELECTRIC_FENCE -> { electricFences++; if (n.enabled && !masterOff && automationActive) load += -n.kind.nominalWatts }
                 PowerNodeKind.MASTER_SWITCH,
                 PowerNodeKind.DARKNESS_SENSOR,
                 PowerNodeKind.MOTION_SENSOR,
@@ -336,7 +431,16 @@ class CddaPowerGridManager {
             }
         }
         val net = gen - load
+        val isOverloaded = !masterOff && automationActive && load > gen && stored <= 1f
         val isPowered = !masterOff && automationActive && (stored > 1f || (gen > 0.1f && gen >= load))
+        val clusterCoords = cluster.mapTo(HashSet()) { it.coord }
+        val linkCount = cableLinks.count { it.a in clusterCoords && it.b in clusterCoords }
+        val runtimeSec = if (net < -0.5f && stored > 0.5f) {
+            val drainKjPerSec = (-net / 1000f) * 8f
+            (stored / drainKjPerSec).roundToInt().coerceAtLeast(1)
+        } else {
+            -1
+        }
         return PowerClusterSnapshot(
             nodeCount = cluster.size,
             generationWatts = gen,
@@ -353,6 +457,14 @@ class CddaPowerGridManager {
             masterOff = masterOff,
             automationControlled = automationControlled,
             automationActive = automationActive,
+            ovenCount = ovens,
+            dehydratorCount = dehydrators,
+            waterHeaterCount = waterHeaters,
+            weldingRigCount = weldingRigs,
+            electricFenceCount = electricFences,
+            cableLinkCount = linkCount,
+            isOverloaded = isOverloaded,
+            estimatedRuntimeSeconds = runtimeSec,
         )
     }
 
@@ -397,6 +509,26 @@ class CddaPowerGridManager {
 
     fun isChargerPoweredNear(px: Float, py: Float, pz: Float, dayTime: Float, weatherSolarMult: Float, radius: Float = 6f): Boolean =
         isPoweredNodeNear(PowerNodeKind.CHARGING_STATION, px, py, pz, radius, dayTime, weatherSolarMult)
+
+    fun isWeldingRigPoweredNear(px: Float, py: Float, pz: Float, dayTime: Float, weatherSolarMult: Float, radius: Float = 6f): Boolean =
+        isPoweredNodeNear(PowerNodeKind.WELDING_RIG, px, py, pz, radius, dayTime, weatherSolarMult)
+
+    /** Attempts to draw a shock burst from an ELECTRIC_FENCE cluster (ready for Wave 2 trap zaps). */
+    fun triggerElectricFenceShock(x: Int, y: Int, z: Int, dayTime: Float, weatherSolarMult: Float): Boolean {
+        val node = nodes[ContainerCoord(x, y, z)] ?: return false
+        if (node.kind != PowerNodeKind.ELECTRIC_FENCE || !node.enabled) return false
+        val cluster = linkedClusterFrom(node)
+        val snap = snapshotOfCluster(cluster, dayTime, weatherSolarMult)
+        if (!snap.isPowered) return false
+        var remaining = ELECTRIC_FENCE_ZAP_KJ
+        for (bat in cluster.filter { it.kind == PowerNodeKind.BATTERY_BANK }) {
+            if (remaining <= 0.01f) break
+            val take = minOf(remaining, bat.chargeKj)
+            bat.chargeKj -= take
+            remaining -= take
+        }
+        return true
+    }
 
     fun consumeClusterChargeNear(px: Float, py: Float, pz: Float, amountKj: Float, radius: Float = 6f): Float {
         if (amountKj <= 0f) return 0f
@@ -511,13 +643,37 @@ class CddaPowerGridManager {
         return PowerGridTickReport(noiseList)
     }
 
-    fun clear() = nodes.clear()
+    fun clear() {
+        nodes.clear()
+        cableLinks.clear()
+    }
 
     /** Serializes into a compact `;`-safe string for `;GRID=` sections (backwards compatible with 7-field legacy rows). */
     fun serialize(): String =
         nodes.values.joinToString(",") { n ->
             "${n.x}:${n.y}:${n.z}:${n.kind.name}:${(n.chargeKj * 10f).roundToInt()}:${(n.fuelPercent * 10f).roundToInt()}:${if (n.enabled) 1 else 0}:${n.sensorMode}:${n.sensorParam}:${if (n.sensorTriggered) 1 else 0}"
         }
+
+    fun serializeCables(): String =
+        cableLinks.joinToString(",") { l ->
+            "${l.a.x}:${l.a.y}:${l.a.z}:${l.b.x}:${l.b.y}:${l.b.z}"
+        }
+
+    fun deserializeCables(encoded: String?) {
+        cableLinks.clear()
+        if (encoded.isNullOrBlank()) return
+        for (entry in encoded.split(',')) {
+            val t = entry.split(':')
+            if (t.size != 6) continue
+            val ax = t[0].toIntOrNull() ?: continue
+            val ay = t[1].toIntOrNull() ?: continue
+            val az = t[2].toIntOrNull() ?: continue
+            val bx = t[3].toIntOrNull() ?: continue
+            val by = t[4].toIntOrNull() ?: continue
+            val bz = t[5].toIntOrNull() ?: continue
+            linkCable(ContainerCoord(ax, ay, az), ContainerCoord(bx, by, bz))
+        }
+    }
 
     fun deserialize(encoded: String?) {
         nodes.clear()

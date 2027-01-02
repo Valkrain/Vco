@@ -552,6 +552,39 @@ fun GameHudOverlay(
             )
 
             if (hud.worldMode == WorldMode.TIME_FREEZE_DEBUG) {
+                hud.mountedHorse?.let { mount ->
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 56.dp)
+                            .background(ObsidianSlatePanel.copy(alpha = 0.94f), RoundedCornerShape(10.dp))
+                            .border(1.5.dp, Color(0xFF22D3EE), RoundedCornerShape(10.dp))
+                            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+                            .testTag("mounted_horse_pill"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "${mount.label} · Stamina ${mount.staminaPercent}%",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = CrispIvory,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Button(
+                            onClick = { onCommand(GameCommand.ToggleMountHorse(mount.id)) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SolarGold,
+                                contentColor = ObsidianSlateDeep,
+                            ),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_horse_dismount_pill"),
+                        ) {
+                            Text("DISMOUNT", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
                 val inspector = hud.powerGridInspector
                 val trap = hud.targetedTrap
                 val preservation = hud.targetedPreservation
@@ -593,6 +626,28 @@ fun GameHudOverlay(
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 104.dp),
                     )
+                    hud.targetedTanning != null -> TanningPromptCard(
+                        station = hud.targetedTanning,
+                        onCommand = onCommand,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 104.dp),
+                    )
+                    hud.targetedKiln != null -> PotteryKilnPromptCard(
+                        kiln = hud.targetedKiln,
+                        onCommand = onCommand,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 104.dp),
+                    )
+                    hud.inspectedLivestock != null -> LivestockPromptCard(
+                        animal = hud.inspectedLivestock,
+                        selectedHotbarIndex = hud.selectedHotbarIndex,
+                        onCommand = onCommand,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 104.dp),
+                    )
                     hud.targetedCrop != null -> {
                         val crop = hud.targetedCrop
                         val cropAccent = Color(crop.seasonFit.accentHex)
@@ -620,6 +675,19 @@ fun GameHudOverlay(
                                     color = VoidEmerald,
                                     fontWeight = FontWeight.SemiBold,
                                 )
+                            }
+                            if (crop.fertilityTier < com.example.game.core.CddaAgricultureManager.MAX_FERTILITY_TIER) {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { onCommand(GameCommand.FertilizeCropPlot(crop.x, crop.y, crop.z)) },
+                                    modifier = Modifier.testTag("btn_crop_fertilize"),
+                                ) {
+                                    Text(
+                                        text = "Fertilize",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SolarGold,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
                             }
                         }
                     }

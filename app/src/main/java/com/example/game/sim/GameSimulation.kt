@@ -365,6 +365,10 @@ class GameSimulation(
     var hallucinationAlpha: Float = 0f
     val cddaMutations = com.example.game.core.CddaMutationState()
     val cddaTraps = com.example.game.core.CddaTrapManager()
+    val cddaLivestock = com.example.game.core.CddaLivestockManager()
+    val cddaTanning = com.example.game.core.CddaTanningManager()
+    val cddaPotteryKiln = com.example.game.core.CddaPotteryKilnManager()
+    var inspectedLivestockId: Int = 0
     val cddaPowerGrid = com.example.game.core.CddaPowerGridManager()
     val cddaMetabolism = com.example.game.core.CddaMetabolismState()
     val cddaPreservation = com.example.game.core.CddaPreservationSystem()
@@ -380,6 +384,7 @@ class GameSimulation(
     val cddaCraftQueue = com.example.game.core.CddaCraftQueueManager()
     val cddaButchery = com.example.game.core.CddaAnimalButcheryManager()
     val cddaBoilStations = com.example.game.core.HeatBoilStationManager()
+    val cddaPhysicalFluids = com.example.game.core.CddaPhysicalFluidEngine()
     val cddaAgriculture = com.example.game.core.CddaAgricultureManager()
     val cddaBloodDecals = com.example.game.core.BloodDecalManager()
     val cddaFloorBrass = com.example.game.core.FloorBrassManager()
@@ -398,6 +403,7 @@ class GameSimulation(
     val lockedDownDoors = HashSet<com.example.game.core.ContainerCoord>()
     val silencedAlarms = HashSet<com.example.game.core.ContainerCoord>()
     var inspectedPowerNodeCoord: com.example.game.core.ContainerCoord? = null
+    var pendingPowerCableSource: com.example.game.core.ContainerCoord? = null
     var isGrippingLadder: Boolean = false
     var grippedLadderCoord: com.example.game.core.ContainerCoord? = null
     private var lastHandsOccupiedToastTime: Float = -10f
@@ -407,6 +413,9 @@ class GameSimulation(
     internal val roomClearingHandler = CddaRoomClearingHandler(this)
     internal val aimHazardHandler = CddaAimMartialArtsHazardHandler(this)
     internal val wildHygieneHandler = CddaWildAndHygieneHandler(this)
+    internal val wave1Handler = CddaWave1FluidsAndPowerHandler(this)
+    internal val livestockHandler = CddaLivestockHandler(this)
+    internal val homesteadCraftsHandler = CddaHomesteadCraftsHandler(this)
     val droppedPacks = ArrayList<com.example.game.core.DroppedPackState>()
     var nextDroppedPackId: Int = 1
     var quickDrawRig = com.example.game.core.QuickDrawRigState()
@@ -1829,6 +1838,7 @@ class GameSimulation(
         updateBushRegrowth(seconds)
         updateTerminalLockouts(seconds)
         zombieAndStealthSystem.updateCorpses(seconds)
+        homesteadCraftsHandler.advanceTime(seconds)
         val limbRatioBefore = cddaSurvival.overallHealthRatio()
         tickCddaWeatherAndSpoilage(seconds)
         if (cddaSurvival.isVitalDead ||
@@ -2433,6 +2443,9 @@ class GameSimulation(
                 for ((coord, rad) in gridReport.activeGeneratorNoiseCoords) {
                     zombieAndStealthSystem.emitNoise(coord.x + 0.5f, coord.y + 0.5f, coord.z + 0.5f, rad)
                 }
+                wave1Handler.tickPhysicalFluids(simDt)
+                livestockHandler.tick(simDt, movingNow = movingNow, sprintingNow = input.isSprinting)
+                homesteadCraftsHandler.advanceTime(simDt)
                 updateCddaFlashlightBattery(simDt)
                 idleStatsRefreshAccum += simDt
                 if (idleStatsRefreshAccum >= 0.5f) {
@@ -2953,6 +2966,30 @@ class GameSimulation(
                         pushHudSnapshot()
                     }
                 }
+                is GameCommand.PourFluidToGround -> wave1Handler.pourFluidToGround(cmd.slotIndex)
+                GameCommand.ScoopFluidFromGround -> wave1Handler.scoopFluidFromGround()
+                GameCommand.MopFluidTile -> wave1Handler.mopFluidTile()
+                is GameCommand.LinkPowerCable -> wave1Handler.linkPowerCable(cmd.x, cmd.y, cmd.z)
+                is GameCommand.CutPowerCables -> wave1Handler.cutPowerCables(cmd.x, cmd.y, cmd.z)
+                is GameCommand.UsePowerAppliance -> wave1Handler.usePowerAppliance(cmd.x, cmd.y, cmd.z)
+                is GameCommand.ReloadTrap -> tier3BHandler.handleReloadTrap(cmd.x, cmd.y, cmd.z)
+                is GameCommand.InspectLivestock -> livestockHandler.inspectLivestock(cmd.livestockId)
+                GameCommand.DismissLivestockCard -> livestockHandler.dismissCard()
+                is GameCommand.FeedLivestock -> livestockHandler.feedLivestock(cmd.livestockId)
+                is GameCommand.ToggleTetherLivestock -> livestockHandler.toggleTether(cmd.livestockId)
+                is GameCommand.CollectLivestockProduct -> livestockHandler.collectProduct(cmd.livestockId)
+                is GameCommand.BreedLivestock -> livestockHandler.breedLivestock(cmd.livestockId)
+                is GameCommand.EquipHorseGear -> livestockHandler.equipHorseGear(cmd.livestockId, cmd.isSaddlebag)
+                is GameCommand.ToggleMountHorse -> livestockHandler.toggleMount(cmd.livestockId)
+                is GameCommand.TransferToSaddlebag -> livestockHandler.transferSaddlebag(cmd.horseId, cmd.slotIndex, cmd.toBag)
+                is GameCommand.LoadTanningStation -> homesteadCraftsHandler.loadTanningStation(cmd.x, cmd.y, cmd.z, cmd.makeFurPelt)
+                is GameCommand.CollectTanningStation -> homesteadCraftsHandler.collectTanningStation(cmd.x, cmd.y, cmd.z)
+                is GameCommand.LoadPotteryKiln -> homesteadCraftsHandler.loadPotteryKiln(cmd.x, cmd.y, cmd.z)
+                is GameCommand.FuelPotteryKiln -> homesteadCraftsHandler.fuelPotteryKiln(cmd.x, cmd.y, cmd.z)
+                is GameCommand.CollectPotteryKiln -> homesteadCraftsHandler.collectPotteryKiln(cmd.x, cmd.y, cmd.z)
+                is GameCommand.FertilizeCropPlot -> homesteadCraftsHandler.fertilizeCropPlot(cmd.x, cmd.y, cmd.z)
+                is GameCommand.PlantExpandedCrop -> homesteadCraftsHandler.plantExpandedCrop(cmd.x, cmd.y, cmd.z)
+                GameCommand.DigWetClay -> homesteadCraftsHandler.digWetClay()
                 is GameCommand.AttachFirearmMod -> CddaFirearmModHandler.attachMod(this, cmd.firearmSlotIndex, cmd.modId)
                 is GameCommand.DetachFirearmMod -> CddaFirearmModHandler.detachMod(this, cmd.firearmSlotIndex, cmd.modId)
                 is GameCommand.SetAiming -> aimHazardHandler.setAiming(cmd.aiming)
