@@ -366,13 +366,15 @@ internal class CddaAimMartialArtsHazardHandler(private val sim: GameSimulation) 
         }
         lastWarnedRadTier = tier
 
-        // 2. Corpse Miasma from unpulped nearby corpses
-        val miasma = CddaHazardRules.computeMiasmaIntensity(
+        // 2. Corpse Miasma & hazardous site fumes (Landfill leachate / deep Mine air)
+        val corpseMiasma = CddaHazardRules.computeMiasmaIntensity(
             playerX = sim.playerX,
             playerY = sim.playerY,
             playerZ = sim.playerZ,
             corpses = sim.zombieAndStealthSystem.corpses,
         )
+        val siteMiasma = CddaHazardRules.toxicSiteMiasmaAt(special, sim.playerY)
+        val miasma = maxOf(corpseMiasma, siteMiasma)
         hazardState.miasmaIntensity = miasma
         hazardState.miasmaProtected = maskEquipped
         if (miasma > 0.18f && !maskEquipped) {

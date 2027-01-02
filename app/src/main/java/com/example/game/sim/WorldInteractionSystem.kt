@@ -1448,7 +1448,8 @@ internal class WorldInteractionSystem(private val sim: GameSimulation) {
             if (wasLocked) sim.unlockedContainers.add(com.example.game.core.ContainerCoord(bx, by, bz))
             sim.audio.playChest()
             val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
-            val drops = com.example.game.core.CddaLootTables.rollLoot(blockId, district, sim.rng)
+            val special = com.example.game.core.OvermapBlueprint.tileAtWorld(sim.world.worldSeed, bx, bz).special
+            val drops = com.example.game.core.CddaLootTables.rollPoiLoot(blockId, district, special, sim.rng)
             // Brute-force smashing damages part of the container's contents compared to careful deconstruction
             val keptDrops = when {
                 isCddaMode && wasLocked && drops.size > 2 -> drops.dropLast(2)

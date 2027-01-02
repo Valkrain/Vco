@@ -843,10 +843,15 @@ internal class WorldPlacementAndUseHandler(private val sim: GameSimulation) {
             sim.blockStates.remove(packed)
             return
         }
-        val facing = if (BlockOrientation.isWallPanelBlock(blockId)) {
-            BlockOrientation.resolveWallPanelFacing(sim.world, px, py, pz, hitNx, hitNz, lookDx, lookDz, sim.yaw)
-        } else {
-            BlockOrientation.facingTowardPlayer(lookDx, lookDz, sim.yaw)
+        val baseFacing = BlockOrientation.facingTowardPlayer(lookDx, lookDz, sim.yaw)
+        val facing = when {
+            BlockOrientation.isWallPanelBlock(blockId) ->
+                BlockOrientation.resolveWallPanelFacing(sim.world, px, py, pz, hitNx, hitNz, lookDx, lookDz, sim.yaw)
+            blockId == BlockId.WINDOW_CURTAIN_CLOSED ->
+                BlockOrientation.resolveWindowWallFacing(sim.world, px, py, pz, baseFacing)
+            blockId == BlockId.SUBWAY_RAIL || blockId == BlockId.THIRD_RAIL ->
+                BlockOrientation.resolveRailFacing(sim.world, px, py, pz, baseFacing)
+            else -> baseFacing
         }
         val state = if (blockId == BlockId.PAINTING) {
             BlockOrientation.encodePaintingState(ItemRegistry.paintingVariantForItemId(heldItemId), facing)

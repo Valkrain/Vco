@@ -84,8 +84,13 @@ object CddaHazardRules {
         special: OvermapSpecialKind,
     ): Float {
         var rate = 0f
-        // Subsurface lab & bunker containment zones are radioactive pockets
-        if (special == OvermapSpecialKind.SCIENCE_LAB) {
+        // Subsurface lab, bunker & nuclear power plant containment radiation pockets
+        if (special == OvermapSpecialKind.NUCLEAR_PLANT) {
+            rate += when {
+                y < -1.5f -> 158f // Shielded spent-fuel/cooling vault beneath containment dome
+                else -> 68f       // Elevated surface campus dose rate (spiking higher near core)
+            }
+        } else if (special == OvermapSpecialKind.SCIENCE_LAB) {
             rate += if (y < 0f) 78f else 26f
         } else if (special == OvermapSpecialKind.MILITARY_BUNKER) {
             rate += if (y < 0f) 52f else 18f
@@ -107,6 +112,16 @@ object CddaHazardRules {
             }
         }
         return rate.coerceIn(0f, 180f)
+    }
+
+    /**
+     * Ambient toxic leachate / fume miasma intensity (`0f..1f`) inside hazardous Overmap sites
+     * such as [OvermapSpecialKind.LANDFILL], blending smoothly with corpse miasma checks.
+     */
+    fun toxicSiteMiasmaAt(special: OvermapSpecialKind, y: Float): Float = when {
+        special == OvermapSpecialKind.LANDFILL && y >= -2f -> 0.58f
+        special == OvermapSpecialKind.MINE && y <= -22f -> 0.30f // Stale deep-shaft air pocket
+        else -> 0f
     }
 
     /** Steps radiation exposure, shielding, and natural/Prussian-Blue clearance over [dtSec]. */

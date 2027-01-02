@@ -1053,6 +1053,8 @@ private fun OvermapSectorCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val comp = tile.compound
+    val isMultiCompound = comp != null && (comp.spanX > 1 || comp.spanZ > 1)
     val bgColor = sectorTileColor(tile, activeTier, visibility)
     val borderColor = when {
         isSelected -> CrispIvory
@@ -1060,17 +1062,22 @@ private fun OvermapSectorCell(
         isPlayerHere -> VoidEmerald
         isCleared -> VoidEmerald.copy(alpha = 0.72f)
         isPlayerColumn -> VoidEmerald.copy(alpha = 0.55f)
+        visibility != OvermapVisibility.UNKNOWN && activeTier == OvermapZTier.SURFACE && isMultiCompound -> SolarGold.copy(alpha = 0.65f)
         else -> Color(0xFF1F2937)
     }
-    val borderWidth = if (isSelected || isWaypoint || isPlayerHere) 2.dp else 1.dp
+    val borderWidth = if (isSelected || isWaypoint || isPlayerHere || isMultiCompound) 2.dp else 1.dp
 
+    val isCompoundLabelTile = comp == null || (tile.omX == comp.labelOmX && tile.omZ == comp.labelOmZ)
     val codeLabel = when {
         visibility == OvermapVisibility.UNKNOWN -> "?"
-        activeTier == OvermapZTier.SURFACE && tile.special != OvermapSpecialKind.NONE -> tile.special.shortCode
+        activeTier == OvermapZTier.SURFACE && tile.special != OvermapSpecialKind.NONE ->
+            if (isCompoundLabelTile) tile.special.shortCode else ""
         activeTier == OvermapZTier.SHALLOW_SUB && tile.isSubwayStation -> "SUB"
         activeTier == OvermapZTier.SHALLOW_SUB && tile.hasManhole -> "MH"
         activeTier == OvermapZTier.DEEP_SUB && tile.special == OvermapSpecialKind.SCIENCE_LAB -> "LAB"
         activeTier == OvermapZTier.DEEP_SUB && tile.special == OvermapSpecialKind.MILITARY_BUNKER -> "BNK"
+        activeTier == OvermapZTier.DEEP_SUB && tile.special == OvermapSpecialKind.MINE && isCompoundLabelTile -> "MIN"
+        activeTier == OvermapZTier.DEEP_SUB && tile.special == OvermapSpecialKind.NUCLEAR_PLANT && isCompoundLabelTile -> "NUC"
         else -> ""
     }
 
@@ -1333,6 +1340,14 @@ private fun OvermapInspectorSection(
                 } else if (tile.special == OvermapSpecialKind.MILITARY_BUNKER) {
                     Text(stringResource(R.string.overmap_sub_bunker), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFB7185))
                 }
+                tile.compound?.let { comp ->
+                    if (comp.spanX > 1 || comp.spanZ > 1) {
+                        Text("Compound Footprint: ${comp.spanLabel} sectors", style = MaterialTheme.typography.bodySmall, color = SolarGold)
+                    }
+                }
+                tile.special.hazardTag?.let { hazard ->
+                    Text("Hazard: $hazard", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFACC15))
+                }
             }
         }
 
@@ -1565,6 +1580,19 @@ private fun sectorTileColor(
             OvermapSpecialKind.SUBWAY_STATION -> Color(0xFFB45309)
             OvermapSpecialKind.APARTMENT_TOWER -> Color(0xFF475569)
             OvermapSpecialKind.BRIDGE -> Color(0xFF0369A1)
+            OvermapSpecialKind.POLICE_STATION -> Color(0xFF2563EB)
+            OvermapSpecialKind.FIRE_STATION -> Color(0xFFDC2626)
+            OvermapSpecialKind.PHARMACY -> Color(0xFF10B981)
+            OvermapSpecialKind.GUN_STORE -> Color(0xFF78350F)
+            OvermapSpecialKind.HARDWARE_STORE -> Color(0xFFEA580C)
+            OvermapSpecialKind.LIBRARY -> Color(0xFF0D9488)
+            OvermapSpecialKind.SCHOOL -> Color(0xFFD97706)
+            OvermapSpecialKind.CHURCH -> Color(0xFF64748B)
+            OvermapSpecialKind.SHOPPING_MALL -> Color(0xFFC026D3)
+            OvermapSpecialKind.PRISON -> Color(0xFF374151)
+            OvermapSpecialKind.MINE -> Color(0xFF57534E)
+            OvermapSpecialKind.LANDFILL -> Color(0xFF65A30D)
+            OvermapSpecialKind.NUCLEAR_PLANT -> Color(0xFFEAB308)
             OvermapSpecialKind.NONE -> when (tile.district) {
                 UrbanDistrict.COMMERCIAL -> Color(0xFF334155)
                 UrbanDistrict.RESIDENTIAL -> Color(0xFF3F4E4F)
@@ -1583,12 +1611,16 @@ private fun sectorTileColor(
             tile.isSubwayStation -> Color(0xFFB45309)
             tile.subwayMask != 0 -> Color(0xFF452B11)
             tile.sewerMask != 0 -> Color(0xFF12372A)
+            tile.special == OvermapSpecialKind.NUCLEAR_PLANT -> Color(0xFFA16207)
+            tile.special == OvermapSpecialKind.MINE -> Color(0xFF44403C)
             tile.hasBasement -> Color(0xFF283142)
             else -> Color(0xFF141821)
         }
         OvermapZTier.DEEP_SUB -> when (tile.special) {
             OvermapSpecialKind.SCIENCE_LAB -> Color(0xFF0E7490)
             OvermapSpecialKind.MILITARY_BUNKER -> Color(0xFF7F1D1D)
+            OvermapSpecialKind.MINE -> Color(0xFF57534E)
+            OvermapSpecialKind.NUCLEAR_PLANT -> Color(0xFFCA8A04)
             else -> Color(0xFF11141C)
         }
     }

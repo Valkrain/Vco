@@ -1699,7 +1699,8 @@ internal class ZombieAndStealthSystem(private val sim: GameSimulation) {
         when {
             BlockId.isCddaContainer(bid) -> {
                 val district = CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
-                val rolled = CddaLootTables.rollLoot(bid, district, sim.rng)
+                val special = com.example.game.core.OvermapBlueprint.tileAtWorld(sim.world.worldSeed, bx, bz).special
+                val rolled = CddaLootTables.rollPoiLoot(bid, district, special, sim.rng)
                 val kept = if (rolled.size > 1) rolled.dropLast(1) else rolled
                 for (drop in kept) {
                     sim.spawnLootDrop(bx + 0.5f, by + 0.75f, bz + 0.5f, drop.itemId, drop.count)

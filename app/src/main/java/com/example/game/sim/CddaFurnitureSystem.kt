@@ -613,7 +613,8 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
         }
         if (target.isLootContainer || BlockId.isCddaContainer(bid)) {
             val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
-            val intactLoot = com.example.game.core.CddaLootTables.rollLoot(bid, district, sim.rng)
+            val special = com.example.game.core.OvermapBlueprint.tileAtWorld(sim.world.worldSeed, bx, bz).special
+            val intactLoot = com.example.game.core.CddaLootTables.rollPoiLoot(bid, district, special, sim.rng)
             for (d in intactLoot) {
                 sim.spawnLootDrop(bx + 0.5f, by + 0.70f, bz + 0.5f, d.itemId, d.count)
             }
@@ -965,7 +966,11 @@ internal class CddaFurnitureSystem(private val sim: GameSimulation) {
                     BlockId.SOLAR_GLASS -> 2
                     else -> 0
                 }
-                sim.blockStates[packed] = glassCode
+                val fromWinX = (x + 0.5f) - sim.playerX
+                val fromWinZ = (z + 0.5f) - sim.playerZ
+                val playerFacing = BlockOrientation.facingTowardPlayer(fromWinX, fromWinZ, sim.yaw)
+                val curtainFacing = BlockOrientation.resolveWindowWallFacing(sim.world, x, y, z, playerFacing)
+                sim.blockStates[packed] = BlockOrientation.withFacing(glassCode, curtainFacing)
                 sim.world.setBlock(x, y, z, BlockId.WINDOW_CURTAIN_CLOSED)
                 sim.audio.playPlace()
                 sim.zombieAndStealthSystem.emitNoise(x + 0.5f, y + 0.5f, z + 0.5f, 10f)

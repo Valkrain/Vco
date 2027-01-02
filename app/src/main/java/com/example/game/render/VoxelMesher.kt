@@ -503,11 +503,37 @@ object VoxelMesher {
         val tu1 = ttx + UV_TILE - UV_INSET
         val tv1 = tty + UV_TILE_Y - UV_INSET_Y
 
+        val facing = if (bid == com.example.game.core.BlockId.SUBWAY_RAIL || bid == com.example.game.core.BlockId.THIRD_RAIL) {
+            com.example.game.core.BlockOrientation.facingFromState(world.getBlockState(wx, wy, wz))
+        } else {
+            com.example.game.core.BlockOrientation.FACING_SOUTH
+        }
+        val rotate90 = facing == com.example.game.core.BlockOrientation.FACING_EAST ||
+            facing == com.example.game.core.BlockOrientation.FACING_WEST
+        val q0u = if (rotate90) tu0 else tu0
+        val q0v = if (rotate90) tv0 else tv1
+        val q1u = if (rotate90) tu0 else tu1
+        val q1v = if (rotate90) tv1 else tv1
+        val q2u = if (rotate90) tu1 else tu1
+        val q2v = if (rotate90) tv1 else tv0
+        val q3u = if (rotate90) tu1 else tu0
+        val q3v = if (rotate90) tv0 else tv0
+
         // +Y top face
-        trLen = putTransQuad(scratch, trLen, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 0f, 1f, 0f, tu0, tv1, tu1, tv0, emissive, FACE_LIGHT[2], skyLight, blockLight)
+        trLen = putTransVertex(scratch.trans, trLen, x0, y1, z1, 0f, 1f, 0f, q0u, q0v, emissive, FACE_LIGHT[2], skyLight, blockLight)
+        trLen = putTransVertex(scratch.trans, trLen, x1, y1, z1, 0f, 1f, 0f, q1u, q1v, emissive, FACE_LIGHT[2], skyLight, blockLight)
+        trLen = putTransVertex(scratch.trans, trLen, x1, y1, z0, 0f, 1f, 0f, q2u, q2v, emissive, FACE_LIGHT[2], skyLight, blockLight)
+        trLen = putTransVertex(scratch.trans, trLen, x0, y1, z1, 0f, 1f, 0f, q0u, q0v, emissive, FACE_LIGHT[2], skyLight, blockLight)
+        trLen = putTransVertex(scratch.trans, trLen, x1, y1, z0, 0f, 1f, 0f, q2u, q2v, emissive, FACE_LIGHT[2], skyLight, blockLight)
+        trLen = putTransVertex(scratch.trans, trLen, x0, y1, z0, 0f, 1f, 0f, q3u, q3v, emissive, FACE_LIGHT[2], skyLight, blockLight)
         // -Y bottom face (cull when resting on opaque block)
         if (!BlockRegistry.isOpaque(world.getBlock(wx, wy - 1, wz))) {
-            trLen = putTransQuad(scratch, trLen, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0f, -1f, 0f, tu0, tv1, tu1, tv0, emissive, FACE_LIGHT[3], skyLight, blockLight)
+            trLen = putTransVertex(scratch.trans, trLen, x0, y0, z0, 0f, -1f, 0f, q0u, q0v, emissive, FACE_LIGHT[3], skyLight, blockLight)
+            trLen = putTransVertex(scratch.trans, trLen, x1, y0, z0, 0f, -1f, 0f, q1u, q1v, emissive, FACE_LIGHT[3], skyLight, blockLight)
+            trLen = putTransVertex(scratch.trans, trLen, x1, y0, z1, 0f, -1f, 0f, q2u, q2v, emissive, FACE_LIGHT[3], skyLight, blockLight)
+            trLen = putTransVertex(scratch.trans, trLen, x0, y0, z0, 0f, -1f, 0f, q0u, q0v, emissive, FACE_LIGHT[3], skyLight, blockLight)
+            trLen = putTransVertex(scratch.trans, trLen, x1, y0, z1, 0f, -1f, 0f, q2u, q2v, emissive, FACE_LIGHT[3], skyLight, blockLight)
+            trLen = putTransVertex(scratch.trans, trLen, x0, y0, z1, 0f, -1f, 0f, q3u, q3v, emissive, FACE_LIGHT[3], skyLight, blockLight)
         }
 
         // Crop side UV vertically to the bottom 1/16 strip so pixels stay crisp instead of squashing

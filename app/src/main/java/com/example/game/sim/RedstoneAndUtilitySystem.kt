@@ -244,7 +244,8 @@ internal class RedstoneAndUtilitySystem(private val sim: GameSimulation) {
             existing?.forEachIndexed { idx, slot -> if (idx < next.size) next[idx] = slot }
             if (isFirstLootOpen) {
                 val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, x, z)
-                val drops = com.example.game.core.CddaLootTables.rollLoot(bid, district, sim.rng)
+                val special = com.example.game.core.OvermapBlueprint.tileAtWorld(sim.world.worldSeed, x, z).special
+                val drops = com.example.game.core.CddaLootTables.rollPoiLoot(bid, district, special, sim.rng)
                 for (d in drops) {
                     val slot = InventorySlot(d.itemId, d.count)
                     insertSlotPreserving(next, next.size, slot)

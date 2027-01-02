@@ -55,7 +55,7 @@ object CddaSubsurfaceGenerator {
                 }
 
                 if (tile.subwayMask != 0 && minY <= -10) {
-                    carveSubwayMetro(omX, omZ, tile, ox, oz, xEnd, zEnd, minY, maxY, ::setClip)
+                    carveSubwayMetro(omX, omZ, tile, ox, oz, xEnd, zEnd, minY, maxY, ::setClip, ::setStateClip)
                 }
 
                 if (tile.special == OvermapSpecialKind.MILITARY_BUNKER && minY <= -16) {
@@ -64,6 +64,15 @@ object CddaSubsurfaceGenerator {
 
                 if (tile.special == OvermapSpecialKind.SCIENCE_LAB && minY <= -16) {
                     carveScienceLab(omX, omZ, ox, oz, xEnd, zEnd, minY, maxY, worldSeed, ::setClip, ::setStateClip)
+                }
+
+                val comp = tile.compound
+                if (comp != null && comp.isAnchor(omX, omZ)) {
+                    if (comp.special == OvermapSpecialKind.MINE && minY <= -10) {
+                        carveMineShafts(comp, ox, oz, xEnd, zEnd, minY, maxY, worldSeed, ::setClip)
+                    } else if (comp.special == OvermapSpecialKind.NUCLEAR_PLANT && minY <= -4) {
+                        carveNuclearSublevel(comp, ox, oz, xEnd, zEnd, minY, maxY, ::setClip)
+                    }
                 }
             }
         }
@@ -216,6 +225,7 @@ object CddaSubsurfaceGenerator {
         minY: Int,
         maxY: Int,
         put: (Int, Int, Int, Byte) -> Unit,
+        putState: (Int, Int, Int, Int) -> Unit,
     ) {
         val tx0 = omX * OvermapBlueprint.SECTOR_SIZE
         val tx1 = tx0 + OvermapBlueprint.SECTOR_SIZE - 1
@@ -246,8 +256,12 @@ object CddaSubsurfaceGenerator {
 
                 if (!inStationHall && !inNsShell && !inEwShell) continue
 
-                val isMainTrack = (hasNs && wx == midX) || (hasEw && wz == midZ)
-                val isThirdRail = !isMainTrack && ((hasNs && wx == midX - 1) || (hasEw && wz == midZ - 1))
+                val isNsMain = hasNs && wx == midX
+                val isEwMain = hasEw && wz == midZ
+                val isMainTrack = isNsMain || isEwMain
+                val isNsThird = hasNs && wx == midX - 1 && (!hasEw || dz >= 2)
+                val isEwThird = hasEw && wz == midZ - 1 && (!hasNs || dx >= 2)
+                val isThirdRail = !isMainTrack && (isNsThird || isEwThird)
                 val isWalkway = (inNsCore || inEwCore || (inStationHall && !isStationWall)) && !isMainTrack && !isThirdRail
 
                 if (-16 in minY..maxY) put(wx, -16, wz, BlockId.CONCRETE_BRICK)
@@ -260,6 +274,11 @@ object CddaSubsurfaceGenerator {
                         else -> BlockId.CONCRETE_BRICK
                     }
                     put(wx, -15, wz, b)
+                    if (b == BlockId.SUBWAY_RAIL || b == BlockId.THIRD_RAIL) {
+                        val runEw = if (b == BlockId.SUBWAY_RAIL) (isEwMain && !isNsMain) else isEwThird
+                        val facing = if (runEw) BlockOrientation.FACING_EAST else BlockOrientation.FACING_SOUTH
+                        putState(wx, -15, wz, BlockOrientation.withFacing(0, facing))
+                    }
                 }
                 for (wy in -14..-11) {
                     if (wy in minY..maxY) {
@@ -527,5 +546,131 @@ object CddaSubsurfaceGenerator {
         put(shaftX, -39, shaftZ, BlockId.METAL_GRATE)
         put(shaftX, -30, shaftZ + 1, BlockId.METAL_GRATE)
         put(shaftX, -22, shaftZ + 1, BlockId.METAL_GRATE)
+    }
+
+    /**
+     * Multi-level subterranean mine complex directly aligned under a [MINE] compound's surface headframe.
+     * Carves a continuous vertical ladder shaft down to Y = -28 with timber-braced galleries at -10, -18, and -26,
+     * ore veins, rubble cave-in hazards, lanterns, and salvage crates.
+     */
+    private fun carveMineShafts(
+        compound: PoiCompound,
+        ox: Int,
+        oz: Int,
+        xEnd: Int,
+        zEnd: Int,
+        minY: Int,
+        maxY: Int,
+        worldSeed: Long,
+        put: (Int, Int, Int, Byte) -> Unit,
+    ) {
+        val shaftX = (compound.worldLotMinX + compound.worldLotMaxX) / 2
+        val shaftZ = (compound.worldLotMinZ + compound.worldLotMaxZ) / 2
+        if (shaftX + 20 < ox || shaftX - 20 > xEnd || shaftZ + 20 < oz || shaftZ - 20 > zEnd) return
+
+        // Continuous central timber-framed ladder shaft connecting headframe (Y=0) to deep stopes (-27)
+        for (wy in -27..0) {
+            if (wy !in minY..maxY) continue
+            put(shaftX - 1, wy, shaftZ - 1, BlockId.OAK_LOG)
+            put(shaftX + 1, wy, shaftZ - 1, BlockId.OAK_LOG)
+            put(shaftX - 1, wy, shaftZ + 1, BlockId.OAK_LOG)
+            put(shaftX + 1, wy, shaftZ + 1, BlockId.OAK_LOG)
+            put(shaftX, wy, shaftZ, BlockId.LADDER)
+            put(shaftX + 1, wy, shaftZ, BlockId.AIR)
+            put(shaftX - 1, wy, shaftZ, BlockId.AIR)
+        }
+
+        val levels = intArrayOf(-10, -18, -26)
+        for ((idx, floorY) in levels.withIndex()) {
+            if (floorY + 3 < minY || floorY > maxY) continue
+            val reach = 12 + idx * 3
+            // Cross-shaped timber-braced mining drifts
+            for (d in -reach..reach) {
+                // East-West drift
+                for (wy in (floorY + 1)..(floorY + 3)) {
+                    put(shaftX + d, wy, shaftZ - 1, BlockId.AIR)
+                    put(shaftX + d, wy, shaftZ, BlockId.AIR)
+                    put(shaftX + d, wy, shaftZ + 1, BlockId.AIR)
+                }
+                put(shaftX + d, floorY, shaftZ, if (d % 2 == 0) BlockId.SUBWAY_RAIL else BlockId.COBBLESTONE)
+                // North-South drift
+                for (wy in (floorY + 1)..(floorY + 3)) {
+                    put(shaftX - 1, wy, shaftZ + d, BlockId.AIR)
+                    put(shaftX, wy, shaftZ + d, BlockId.AIR)
+                    put(shaftX + 1, wy, shaftZ + d, BlockId.AIR)
+                }
+                put(shaftX, floorY, shaftZ + d, BlockId.COBBLESTONE)
+
+                // Support timbers & periodic cave-in rubble / lanterns
+                if (abs(d) % 5 == 0 && d != 0) {
+                    put(shaftX + d, floorY + 3, shaftZ - 1, BlockId.OAK_LOG)
+                    put(shaftX + d, floorY + 3, shaftZ + 1, BlockId.OAK_LOG)
+                    put(shaftX + d, floorY + 1, shaftZ - 1, BlockId.OAK_LOG)
+                    put(shaftX + d, floorY + 1, shaftZ + 1, BlockId.OAK_LOG)
+                    put(shaftX + d, floorY + 2, shaftZ + 1, if (idx == 2) BlockId.GLOWSTICK_TORCH else BlockId.TORCH)
+                }
+                val h = CddaDistrictGenerator.hash01(worldSeed, shaftX + d, shaftZ + floorY, 613)
+                if (abs(d) >= 6 && h > 0.86f) {
+                    put(shaftX + d, floorY + 1, shaftZ, BlockId.RUBBLE_PILE)
+                }
+                // Expose ore veins along drift walls
+                val oreMat = when {
+                    idx == 2 && h > 0.72f -> BlockId.IRON_ORE
+                    idx >= 1 && h > 0.55f -> BlockId.COPPER_ORE
+                    else -> BlockId.COAL_ORE
+                }
+                if (abs(d) % 3 == 0) {
+                    put(shaftX + d, floorY + 2, shaftZ - 2, oreMat)
+                    put(shaftX + d, floorY + 2, shaftZ + 2, oreMat)
+                }
+            }
+            // Salvage crates & tool bins at drift ends
+            put(shaftX + reach - 1, floorY + 1, shaftZ, BlockId.SUPPLY_CRATE)
+            put(shaftX - reach + 1, floorY + 1, shaftZ, BlockId.TOOL_BIN)
+            if (idx == 2) {
+                put(shaftX, floorY + 1, shaftZ + reach - 1, BlockId.SECURITY_SAFE)
+            }
+        }
+    }
+
+    /**
+     * Shielded concrete cooling vault & reactor pool directly beneath a [NUCLEAR_PLANT] containment wing.
+     */
+    private fun carveNuclearSublevel(
+        compound: PoiCompound,
+        ox: Int,
+        oz: Int,
+        xEnd: Int,
+        zEnd: Int,
+        minY: Int,
+        maxY: Int,
+        put: (Int, Int, Int, Byte) -> Unit,
+    ) {
+        val cx = compound.worldLotMinX + 14
+        val cz = compound.worldLotMinZ + 14
+        val r = 8
+        if (cx + r < ox || cx - r > xEnd || cz + r < oz || cz - r > zEnd) return
+        for (wz in (cz - r)..(cz + r)) {
+            for (wx in (cx - r)..(cx + r)) {
+                val wall = wx == cx - r || wx == cx + r || wz == cz - r || wz == cz + r
+                val inPool = abs(wx - cx) <= 2 && abs(wz - cz) <= 2
+                put(wx, -9, wz, BlockId.CONCRETE_BRICK)
+                for (wy in -8..-3) {
+                    if (wy !in minY..maxY) continue
+                    when {
+                        wall -> put(wx, wy, wz, BlockId.CONCRETE_BRICK)
+                        wy == -8 && inPool -> put(wx, wy, wz, BlockId.CHEMICAL_SPILL)
+                        else -> put(wx, wy, wz, BlockId.AIR)
+                    }
+                }
+                put(wx, -2, wz, BlockId.CONCRETE_BRICK)
+            }
+        }
+        // Ladder access shaft down from plant deck
+        for (wy in -8..0) put(cx - r + 2, wy, cz - r + 2, BlockId.LADDER)
+        put(cx + r - 2, -8, cz + r - 2, BlockId.SECURITY_SAFE)
+        put(cx + r - 3, -8, cz + r - 2, BlockId.COMPUTER_TERMINAL)
+        put(cx - r + 2, -8, cz + r - 2, BlockId.SUPPLY_CRATE)
+        put(cx, -5, cz, BlockId.LAB_FLUORESCENT)
     }
 }

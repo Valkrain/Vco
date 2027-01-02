@@ -996,7 +996,8 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         sim.unlockedContainers.add(com.example.game.core.ContainerCoord(bx, by, bz))
         if (sim.world.inBounds(bx, by, bz) && sim.world.getBlock(bx, by, bz) == blockId) {
             val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
-            val drops = com.example.game.core.CddaLootTables.rollLoot(blockId, district, sim.rng)
+            val special = com.example.game.core.OvermapBlueprint.tileAtWorld(sim.world.worldSeed, bx, bz).special
+            val drops = com.example.game.core.CddaLootTables.rollPoiLoot(blockId, district, special, sim.rng)
             sim.world.setBlock(bx, by, bz, BlockId.AIR)
             for (d in drops) {
                 val enchant = if (com.example.game.core.CddaClothingAndArmor.isGarment(d.itemId) && sim.rng.nextFloat() < 0.65f) {
@@ -1049,7 +1050,8 @@ internal class ProgressionAndLootSystem(private val sim: GameSimulation) {
         sim.activeTerminalCoord = coord
         sim.activeTerminalShowLogs = false
         val district = com.example.game.core.CddaDistrictGenerator.districtAt(sim.world.worldSeed, bx, bz)
-        val drops = com.example.game.core.CddaLootTables.rollLoot(BlockId.COMPUTER_TERMINAL, district, sim.rng)
+        val special = com.example.game.core.OvermapBlueprint.tileAtWorld(sim.world.worldSeed, bx, bz).special
+        val drops = com.example.game.core.CddaLootTables.rollPoiLoot(BlockId.COMPUTER_TERMINAL, district, special, sim.rng)
         for (d in drops) {
             val enchant = if (com.example.game.core.CddaClothingAndArmor.isGarment(d.itemId) && sim.rng.nextFloat() < 0.65f) {
                 com.example.game.core.CddaClothingAndArmor.UNFITTED_BIT

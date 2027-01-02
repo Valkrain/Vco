@@ -124,6 +124,59 @@ object BlockOrientation {
         return playerFacing
     }
 
+    /**
+     * Resolves curtain/window facing from adjacent wall or window blocks so drawn curtains
+     * always align flush with the wall axis (E-W wall -> N/S facing; N-S wall -> E/W facing).
+     */
+    fun resolveWindowWallFacing(
+        world: WorldGrid,
+        x: Int,
+        y: Int,
+        z: Int,
+        fallbackFacing: Int,
+    ): Int {
+        fun isWallOrWindow(wx: Int, wy: Int, wz: Int): Boolean {
+            if (!world.inBounds(wx, wy, wz)) return false
+            val b = world.getBlock(wx, wy, wz)
+            return BlockRegistry.isSolid(b) ||
+                b == BlockId.CRACKED_GLASS ||
+                b == BlockId.VOID_GLASS ||
+                b == BlockId.SOLAR_GLASS ||
+                b == BlockId.WINDOW_CURTAIN_CLOSED
+        }
+        val xWalls = (if (isWallOrWindow(x - 1, y, z)) 1 else 0) + (if (isWallOrWindow(x + 1, y, z)) 1 else 0)
+        val zWalls = (if (isWallOrWindow(x, y, z - 1)) 1 else 0) + (if (isWallOrWindow(x, y, z + 1)) 1 else 0)
+        return when {
+            xWalls > zWalls -> if (fallbackFacing == FACING_NORTH || fallbackFacing == FACING_SOUTH) fallbackFacing else FACING_SOUTH
+            zWalls > xWalls -> if (fallbackFacing == FACING_EAST || fallbackFacing == FACING_WEST) fallbackFacing else FACING_EAST
+            else -> fallbackFacing
+        }
+    }
+
+    /**
+     * Resolves rail orientation (N/S vs E/W) from neighboring subway/third rails, falling back to [fallbackFacing].
+     */
+    fun resolveRailFacing(
+        world: WorldGrid,
+        x: Int,
+        y: Int,
+        z: Int,
+        fallbackFacing: Int,
+    ): Int {
+        fun isRail(wx: Int, wy: Int, wz: Int): Boolean {
+            if (!world.inBounds(wx, wy, wz)) return false
+            val b = world.getBlock(wx, wy, wz)
+            return b == BlockId.SUBWAY_RAIL || b == BlockId.THIRD_RAIL
+        }
+        val xRails = (if (isRail(x - 1, y, z)) 1 else 0) + (if (isRail(x + 1, y, z)) 1 else 0)
+        val zRails = (if (isRail(x, y, z - 1)) 1 else 0) + (if (isRail(x, y, z + 1)) 1 else 0)
+        return when {
+            xRails > zRails -> FACING_EAST
+            zRails > xRails -> FACING_SOUTH
+            else -> if (fallbackFacing == FACING_EAST || fallbackFacing == FACING_WEST) FACING_EAST else FACING_SOUTH
+        }
+    }
+
     /** Offset from the block to the cell directly BEHIND its front face (the supporting wall). */
     fun backOffset(facing: Int): Pair<Int, Int> = when (facing and 0x3) {
         FACING_SOUTH -> 0 to -1
@@ -164,6 +217,7 @@ object BlockOrientation {
     /** True for any block or placeable that rotates to face the player (or supporting wall) on placement. */
     fun isOrientedBlock(blockId: Byte): Boolean {
         if (blockId == BlockId.AIR) return false
+        if (blockId == BlockId.SUBWAY_RAIL || blockId == BlockId.THIRD_RAIL) return true
         val def = BlockRegistry.get(blockId)
         if (def.renderStyle == RenderStyle.CUBE) {
             return def.frontTile != def.sideTile
@@ -174,6 +228,7 @@ object BlockOrientation {
             RenderStyle.SIGN,
             RenderStyle.LEVER,
             RenderStyle.WALL_PANEL,
+            RenderStyle.CURTAIN_WINDOW,
             RenderStyle.COT,
             RenderStyle.STOVE,
             RenderStyle.WORKBENCH,

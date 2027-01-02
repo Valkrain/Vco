@@ -191,6 +191,9 @@ object CddaDistrictGenerator {
      * between cell `(lineX - 1, cellZ)` and cell `(lineX, cellZ)`.
      */
     fun hasVerticalRoadEdge(worldSeed: Long, lineX: Int, cellZ: Int): Boolean {
+        // Suppress streets strictly inside merged multi-lot POI compounds (malls, prisons, nuclear plants, etc.)
+        if (OvermapBlueprint.isInternalCompoundVerticalEdge(worldSeed, lineX, cellZ)) return false
+
         val leftDist = districtForCell(worldSeed, lineX - 1, cellZ)
         val rightDist = districtForCell(worldSeed, lineX, cellZ)
 
@@ -223,6 +226,9 @@ object CddaDistrictGenerator {
      * between cell `(cellX, lineZ - 1)` and cell `(cellX, lineZ)`.
      */
     fun hasHorizontalRoadEdge(worldSeed: Long, cellX: Int, lineZ: Int): Boolean {
+        // Suppress streets strictly inside merged multi-lot POI compounds
+        if (OvermapBlueprint.isInternalCompoundHorizontalEdge(worldSeed, cellX, lineZ)) return false
+
         val northDist = districtForCell(worldSeed, cellX, lineZ - 1)
         val southDist = districtForCell(worldSeed, cellX, lineZ)
 
@@ -286,13 +292,15 @@ object CddaDistrictGenerator {
         return isRoadAt(worldSeed, sx, sz)
     }
 
-    /** Returns negative basin bed depth (-1 or -2) for rivers, ponds, lakes, and swamp pools, or 0 if dry. */
-    fun waterBasinDepthAt(worldSeed: Long, wx: Int, wz: Int): Int {
+    /**
+     * Non-recursive basin bed depth check without consulting road edges.
+     * Safe to invoke from [OvermapBlueprint] during macro-region compound planning.
+     */
+    internal fun rawWaterBasinDepthAt(worldSeed: Long, wx: Int, wz: Int): Int {
         val rDist = riverDistanceAt(worldSeed, wx, wz)
         if (rDist < 0.008f) return -2
         if (rDist < 0.015f) return -1
 
-        if (isRoadAt(worldSeed, wx, wz)) return 0
         val district = districtAt(worldSeed, wx, wz)
         if (district.isUrban) return 0
         val pond = valueNoise2D(worldSeed xor 0x62A1L, wx * 0.036f, wz * 0.036f)
@@ -314,6 +322,26 @@ object CddaDistrictGenerator {
             }
             else -> 0
         }
+    }
+
+    /** Non-recursive hill height check for macro-region placement (0..3 in woods/forest). */
+    internal fun rawHillHeightAt(worldSeed: Long, wx: Int, wz: Int): Int {
+        val district = districtAt(worldSeed, wx, wz)
+        if (district != UrbanDistrict.WOODS && district != UrbanDistrict.FOREST) return 0
+        val hill = valueNoise2D(worldSeed xor 0x3D5BL, wx * 0.032f + 5.3f, wz * 0.032f - 4.1f)
+        val maxH = if (district == UrbanDistrict.FOREST) 3.0f else 2.4f
+        val h = ((hill - 0.25f).coerceAtLeast(0f) / 0.65f) * maxH
+        return kotlin.math.round(h).toInt().coerceIn(0, 3)
+    }
+
+    /** Returns negative basin bed depth (-1 or -2) for rivers, ponds, lakes, and swamp pools, or 0 if dry. */
+    fun waterBasinDepthAt(worldSeed: Long, wx: Int, wz: Int): Int {
+        val rDist = riverDistanceAt(worldSeed, wx, wz)
+        if (rDist < 0.008f) return -2
+        if (rDist < 0.015f) return -1
+
+        if (isRoadAt(worldSeed, wx, wz)) return 0
+        return rawWaterBasinDepthAt(worldSeed, wx, wz)
     }
 
     /** Deterministic ground surface elevation: 0 on urban/rural/roads, 0..+3 gentle hills in woods/forest, -1..-2 in water basins. */
@@ -662,14 +690,46 @@ object CddaDistrictGenerator {
             }
         }
 
-        // 2. City block & rural/wild landmark structures (skip lots overlapping rivers, ponds, or hills)
+        // 2. City block, multi-lot POI compounds (1x1 up to 3x3), & rural/wild landmark structures
         val minCellX = floor((ox - 14).toDouble() / GRID_PERIOD).toInt()
         val maxCellX = floor((xEnd + 14).toDouble() / GRID_PERIOD).toInt()
         val minCellZ = floor((oz - 14).toDouble() / GRID_PERIOD).toInt()
         val maxCellZ = floor((zEnd + 14).toDouble() / GRID_PERIOD).toInt()
 
+        val lotPut: (Int, Int, Int, Byte) -> Unit = { wx, wy, wz, id ->
+            if (wx in ox..xEnd && wz in oz..zEnd && wy in minY..maxY) {
+                put(wx, wy, wz, id)
+            }
+        }
+        val lotPutState: (Int, Int, Int, Int) -> Unit = { wx, wy, wz, state ->
+            if (wx in ox..xEnd && wz in oz..zEnd && wy in minY..maxY) {
+                putState(wx, wy, wz, state)
+            }
+        }
+
+        // Deduplicate multi-lot compounds so each intersecting compound stamps once per chunk column
+        val seenCompoundAnchors = HashSet<Long>(4)
+
         for (cellZ in minCellZ..maxCellZ) {
             for (cellX in minCellX..maxCellX) {
+                val compound = OvermapBlueprint.compoundAt(worldSeed, cellX, cellZ)
+                if (compound != null) {
+                    if (compound.worldLotMaxX < ox || compound.worldLotMinX > xEnd ||
+                        compound.worldLotMaxZ < oz || compound.worldLotMinZ > zEnd
+                    ) {
+                        continue
+                    }
+                    if (seenCompoundAnchors.add(compound.anchorKey)) {
+                        CddaPoiCompoundBuilder.stampCompound(
+                            worldSeed = worldSeed,
+                            compound = compound,
+                            clipPut = lotPut,
+                            clipState = lotPutState,
+                        )
+                    }
+                    continue
+                }
+
                 val lotMinX = cellX * GRID_PERIOD + ROAD_HALF + 3
                 val lotMaxX = (cellX + 1) * GRID_PERIOD - ROAD_HALF - 4
                 val lotMinZ = cellZ * GRID_PERIOD + ROAD_HALF + 3
@@ -692,16 +752,6 @@ object CddaDistrictGenerator {
                 if (blockedByWater || hillyLot) continue
 
                 val omTile = OvermapBlueprint.tileAt(worldSeed, cellX, cellZ)
-                val lotPut: (Int, Int, Int, Byte) -> Unit = { wx, wy, wz, id ->
-                    if (wx in ox..xEnd && wz in oz..zEnd && wy in minY..maxY) {
-                        put(wx, wy, wz, id)
-                    }
-                }
-                val lotPutState: (Int, Int, Int, Int) -> Unit = { wx, wy, wz, state ->
-                    if (wx in ox..xEnd && wz in oz..zEnd && wy in minY..maxY) {
-                        putState(wx, wy, wz, state)
-                    }
-                }
                 if (omTile.special != OvermapSpecialKind.NONE && omTile.special != OvermapSpecialKind.BRIDGE) {
                     CddaBuildingVariants.stampSpecialStructure(
                         worldSeed = worldSeed,
